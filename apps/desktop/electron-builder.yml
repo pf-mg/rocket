@@ -1,0 +1,10 @@
+extends: ./electron-builder.base.yml
+appId: com.differentai.openwork
+productName: Rocket
+protocols:
+  - name: Rocket
+    schemes:
+      - openwork
+linux:
+  executableName: openwork
+artifactName: openwork-${os}-${arch}-${version}.${ext}

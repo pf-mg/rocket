@@ -1,0 +1,114 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  buildLocalProviderBatchConfig,
+  buildLocalProviderConfig,
+  fetchOllamaModelSupportsVision,
+  mergeLocalProviderBlock,
+  parseOllamaVisionCapability,
+  type LocalProviderInstallInput,
+} from "../src/react-app/domains/settings/openai-image-extension";
+
+function providerInput(supportsVision: boolean): LocalProviderInstallInput {
+  return {
+    providerId: "ollama",
+    name: "Ollama (local)",
+    baseURL: "http://localhost:11434/v1",
+    modelId: "llava:latest",
+    modelName: "llava:latest",
+    setDefault: true,
+    supportsVision,
+  };
+}
+
+describe("Ollama local provider config", () => {
+  test("parses vision capabilities from /api/show payloads", () => {
+    expect(parseOllamaVisionCapability({ capabilities: ["completion", "vision"] })).toBe(true);
+    expect(parseOllamaVisionCapability({ capabilities: ["completion"] })).toBe(false);
+    expect(parseOllamaVisionCapability({ capabilities: ["completion", "pdf"] })).toBe(false);
+  });
+
+  test("treats /api/show failures as non-vision", async () => {
+    const originalFetch = globalThis.fetch;
+    const failingFetch: typeof fetch = () => Promise.reject(new Error("offline"));
+    globalThis.fetch = failingFetch;
+    try {
+      expect(await fetchOllamaModelSupportsVision("llava:latest", "http://localhost:11434/v1")).toBe(false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("vision models declare text and image input without PDF support", () => {
+    const config = buildLocalProviderConfig(providerInput(true));
+    const model = config.models?.["llava:latest"];
+    const inputModalities = model?.modalities?.input ?? [];
+
+    expect(model?.attachment).toBe(true);
+    expect(inputModalities).toEqual(["text", "image"]);
+    expect(inputModalities).not.toContain("pdf");
+  });
+
+  test("non-vision models stay text-only without PDF support", () => {
+    const config = buildLocalProviderConfig(providerInput(false));
+    const model = config.models?.["llava:latest"];
+    const inputModalities = model?.modalities?.input ?? [];
+
+    expect(model?.attachment).toBe(false);
+    expect(inputModalities).toEqual(["text"]);
+    expect(inputModalities).not.toContain("pdf");
+  });
+});
+
+describe("local provider model merge", () => {
+  test("keeps already-installed models when adding another", () => {
+    const fresh = buildLocalProviderConfig({ ...providerInput(false), modelId: "qwen3:32b", modelName: "Qwen 3" });
+    const merged = mergeLocalProviderBlock(
+      { npm: "@ai-sdk/openai-compatible", models: { "llama3.1:8b": { name: "Llama" } } },
+      fresh,
+    );
+
+    expect(merged.models).toMatchObject({
+      "llama3.1:8b": { name: "Llama" },
+      "qwen3:32b": { name: "Qwen 3" },
+    });
+  });
+
+  test("fresh entries win on id conflict and garbage input stays fresh", () => {
+    const fresh = buildLocalProviderConfig({ ...providerInput(false), modelId: "m", modelName: "Fresh" });
+    const conflicted = mergeLocalProviderBlock(
+      { models: { m: { name: "Stale" } } },
+      fresh,
+    );
+
+    expect(conflicted.models).toMatchObject({ m: { name: "Fresh" } });
+    expect(mergeLocalProviderBlock(null, fresh)).toEqual(fresh);
+    expect(mergeLocalProviderBlock({ models: null }, fresh)).toEqual(fresh);
+  });
+});
+
+describe("local provider batch install", () => {
+  test("packs the main model plus extras in one provider block", () => {
+    const config = buildLocalProviderBatchConfig({
+      ...providerInput(false),
+      modelId: "qwen3:32b",
+      modelName: "Qwen 3",
+      extraModels: [
+        { modelId: "llama3.1:8b", modelName: "Llama", supportsVision: false },
+        { modelId: "  ", modelName: "Blank", supportsVision: false },
+        { modelId: "qwen3:32b", modelName: "Dupe", supportsVision: false },
+      ],
+    });
+
+    expect(config.models).toMatchObject({
+      "qwen3:32b": { name: "Qwen 3" },
+      "llama3.1:8b": { name: "Llama" },
+    });
+    expect(Object.keys(config.models ?? {})).toHaveLength(2);
+  });
+
+  test("batch without extras equals the single install", () => {
+    const input = providerInput(false);
+    expect(buildLocalProviderBatchConfig(input)).toEqual(buildLocalProviderConfig(input));
+  });
+});

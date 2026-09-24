@@ -1,0 +1,17 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1024 1024"
+  fill="none"
+>
+  <title>Rocket</title>
+  <!-- Institutional Rocket mark: deep-navy tile, bold white ascending rocket
+       with solid gold porthole, thick gold trajectory arc. Serious tone,
+       legible at small sizes. -->
+  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="#10233F"/>
+  <circle cx="512" cy="1060" r="330" stroke="#C9A227" stroke-width="104"/>
+  <polygon points="432,520 432,676 344,716 384,580" fill="#FFFFFF"/>
+  <polygon points="592,520 592,676 680,716 640,580" fill="#FFFFFF"/>
+  <polygon points="512,220 432,360 592,360" fill="#FFFFFF"/>
+  <rect x="432" y="360" width="160" height="288" fill="#FFFFFF"/>
+  <circle cx="512" cy="470" r="48" fill="#C9A227"/>
+</svg>
