@@ -24,6 +24,7 @@ import { DenApiError } from "./den";
 export const PLEIADES_PROVIDER_ID = "pleiades";
 export const PLEIADES_PROVIDER_NAME = "Pleiades (institucional)";
 export const PLEIADES_APP_VERSION_PATH = "/v1/app-version";
+export const PLEIADES_HEALTH_PATH = "/health";
 export const PLEIADES_MODELS_PATH = "/models";
 export const PLEIADES_OPENAI_COMPATIBLE_SUFFIX = "/v1";
 export const PLEIADES_DEFAULT_TIMEOUT_MS = 12_000;
@@ -149,6 +150,31 @@ export function isPleiadesAppVersion(payload: unknown): payload is PleiadesAppVe
   if (!isRecord(payload)) return false;
   if (payload["server"] !== "pleiades") return false;
   return typeof payload["version"] === "string" && payload["version"].trim().length > 0;
+}
+
+/**
+ * Guarda do endpoint leve `GET /health` do pleiades-server real
+ * (`{"ok":true,"component":"pleiades-server","version":"0.1.0"}`).
+ */
+export function isPleiadesHealthPayload(payload: unknown): payload is PleiadesAppVersion {
+  if (!isRecord(payload)) return false;
+  const component = payload["component"];
+  if (typeof component !== "string" || !component.toLowerCase().includes("pleiades")) return false;
+  const version = payload["version"];
+  if (typeof version !== "string" || !version.trim()) return false;
+  const ok = payload["ok"];
+  if (ok !== undefined && ok !== true && ok !== "true") return false;
+  return true;
+}
+
+function normalizePleiadesVersionPayload(payload: unknown): PleiadesAppVersion | null {
+  if (isPleiadesAppVersion(payload)) return payload;
+  if (!isRecord(payload)) return null;
+  if (isPleiadesHealthPayload(payload)) {
+    const version = String(payload["version"]).trim();
+    return { server: "pleiades", version };
+  }
+  return null;
 }
 
 function readModelId(entry: unknown): string | null {
@@ -281,8 +307,9 @@ export function getPleiadesStatus(error: unknown): PleiadesStatus {
 }
 
 /**
- * Sonda `GET /v1/app-version` e discrimina Pleiades vs outro servidor.
- * Retorna `null` quando a origem não é Pleiades (fallback local preservado).
+ * Sonda `GET /v1/app-version` com fallback para `GET /health` e discrimina
+ * Pleiades vs outro servidor. Retorna `null` quando a origem não é Pleiades
+ * (fallback local preservado).
  */
 export async function checkPleiadesServer(
   baseUrls: PleiadesBaseUrls,
@@ -292,6 +319,23 @@ export async function checkPleiadesServer(
     fetchImpl?: PleiadesFetchImpl;
   } = {},
 ): Promise<PleiadesAppVersion | null> {
-  const payload = await pleiadesRequestJson<unknown>(baseUrls, PLEIADES_APP_VERSION_PATH, options);
-  return isPleiadesAppVersion(payload) ? payload : null;
+  let appVersionPayload: unknown = null;
+  let sawAppVersionResponse = false;
+  try {
+    appVersionPayload = await pleiadesRequestJson<unknown>(baseUrls, PLEIADES_APP_VERSION_PATH, options);
+    sawAppVersionResponse = true;
+  } catch (error) {
+    // 404/versão ausente no server real: tenta /health antes de desistir.
+    // Erro de rede (status 0) ou 401 propaga para o chamador mapear como
+    // inalcançável/não autorizado.
+    if (error instanceof DenApiError && error.status !== 404) throw error;
+  }
+  if (sawAppVersionResponse) {
+    const normalized = normalizePleiadesVersionPayload(appVersionPayload);
+    if (normalized) return normalized;
+    // Respondeu mas não é Pleiades: ainda tenta /health para não confundir um
+    // pleiades-server antigo que só expõe o health check.
+  }
+  const healthPayload = await pleiadesRequestJson<unknown>(baseUrls, PLEIADES_HEALTH_PATH, options);
+  return normalizePleiadesVersionPayload(healthPayload);
 }
