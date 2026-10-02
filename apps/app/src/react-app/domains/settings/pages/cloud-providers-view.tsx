@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { t } from "@/i18n";
 import { useCloudSession } from "@/react-app/domains/settings/cloud/cloud-session-provider";
+import { useShellConfig } from "@/react-app/shell/shell-config";
 import {
   CloudProvidersSection,
   type CloudProviderRow,
@@ -94,6 +95,7 @@ export function CloudProvidersView({
   serverSync,
 }: CloudProvidersViewProps) {
   const { activeOrganization, isSignedIn } = useCloudSession();
+  const { config: shellConfig } = useShellConfig();
   const [busy, setBusy] = React.useState(false);
   const [actionId, setActionId] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
@@ -189,6 +191,15 @@ export function CloudProvidersView({
       setActionId(null);
     }
   }, [actionId, connectCloudProvider]);
+
+  // Rocket local-first profile (shellConfig.cloudSignin === false) hides all
+  // OpenWork Cloud surfaces. Returning null here removes both the embedded
+  // sign-in notice at the end of "Provedores de IA" and the standalone
+  // "cloud-providers" route content, matching the Cloud group gating in
+  // useSettingsNavGroups / GeneralSettingsView / command palette.
+  if (!shellConfig.cloudSignin) {
+    return null;
+  }
 
   if (!isSignedIn) {
     const notice = (

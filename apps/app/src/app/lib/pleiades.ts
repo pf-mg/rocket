@@ -74,15 +74,49 @@ export type PleiadesFetchImpl = (
   init: RequestInit,
 ) => Promise<Response>;
 
+function isHttpAllowedHostname(hostnameRaw: string | null | undefined): boolean {
+  const raw = (hostnameRaw ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!raw) return false;
+  if (raw === "localhost" || raw === "::1" || raw === "0.0.0.0") return true;
+  if (raw.startsWith("127.")) return true;
+  // RFC 1918 + link-local: intranet institucional costuma rodar em HTTP puro.
+  const v4 = raw.split(".");
+  if (v4.length === 4 && v4.every((part) => /^\d{1,3}$/.test(part))) {
+    const nums = v4.map(Number);
+    if (nums.every((n) => n >= 0 && n <= 255)) {
+      if (nums[0] === 10) return true;
+      if (nums[0] === 192 && nums[1] === 168) return true;
+      if (nums[0] === 172 && nums[1] >= 16 && nums[1] <= 31) return true;
+      if (nums[0] === 169 && nums[1] === 254) return true;
+    }
+  }
+  if (
+    raw.endsWith(".local") ||
+    raw.endsWith(".localhost") ||
+    raw.endsWith(".internal") ||
+    raw.endsWith(".intranet") ||
+    raw.endsWith(".lan") ||
+    raw.endsWith(".home.arpa")
+  ) {
+    return true;
+  }
+  // Hostname de intranet sem domínio (ex.: http://pleiades:8000).
+  if (!raw.includes(".") && !raw.includes(":") && /^[a-z0-9-]+$/.test(raw)) return true;
+  return false;
+}
+
 function normalizeOrigin(value: string | null | undefined): string | null {
   const trimmed = (value ?? "").trim().replace(/\/+$/, "");
   if (!trimmed) return null;
   try {
     const url = new URL(trimmed);
-    if (url.protocol !== "https:" && url.hostname !== "localhost" && !url.hostname.startsWith("127.")) {
-      return null;
+    if (url.protocol === "https:") {
+      return trimmed;
     }
-    return trimmed;
+    if (url.protocol === "http:" && isHttpAllowedHostname(url.hostname)) {
+      return trimmed;
+    }
+    return null;
   } catch {
     return null;
   }
