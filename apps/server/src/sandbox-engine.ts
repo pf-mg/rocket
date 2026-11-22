@@ -85,6 +85,15 @@ export async function startSandboxEngine(options: {
     if (errors.length) throw new AggregateError(errors, "Sandbox cleanup failed");
   })();
   try {
+    // Recheck immediately before the VM is created: a symlink or directory may
+    // have changed while the private configuration and exclusive lock were set up.
+    // This narrows but does not eliminate the race with the native bind operation.
+    const currentMounts = await resolveSandboxMounts(
+      sandboxMountGrants(options.directory, options.externalDirectory),
+      [historyDir, privateRoot, options.pluginDir, options.binary, ...options.protectedPaths],
+      options.externalDirectory,
+    );
+    if (JSON.stringify(currentMounts) !== JSON.stringify(mounts)) throw new Error("Sandbox mounts changed before startup");
     runtime = await startSandboxRuntime({ directory: options.directory, provider });
     const config = join(root, "config");
     await mkdir(config, { mode: 0o700 });
