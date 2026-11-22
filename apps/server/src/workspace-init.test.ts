@@ -137,6 +137,15 @@ describe("ensureWorkspaceFiles", () => {
     });
   });
 
+  test("workspace initialization does not read or modify an inaccessible config path", async () => {
+    await withWorkspace(async (root) => {
+      const configPath = join(root, "opencode.jsonc");
+      await mkdir(configPath);
+      expect(await ensureWorkspaceFiles(root, "starter")).toEqual({ changed: false, reloadReasons: [] });
+      expect((await stat(configPath)).isDirectory()).toBe(true);
+    });
+  });
+
   test("does not add a default agent to an existing valid opencode config", async () => {
     await withWorkspace(async (root) => {
       const configPath = join(root, "opencode.jsonc");

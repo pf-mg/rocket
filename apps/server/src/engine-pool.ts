@@ -645,7 +645,7 @@ export class EnginePool {
 
     const busy = forceStandby
       ? true
-      : await this.hooks.engineBusy(this.config, workspace).catch(() => false);
+      : await this.hooks.engineBusy(this.config, workspace).catch(() => true);
     if (!busy) {
       await this.hooks.reloadInPlace(this.config, workspace, { awaitPostRefreshSync });
       if (primary) primary.fingerprint = fingerprint;
@@ -771,8 +771,14 @@ export class EnginePool {
       }).catch(() => undefined);
     }
 
-    const drainingSessions = await this.nonIdleSessionIds(primary);
+    const activity = await this.nonIdleSessionIds(primary);
     const pinnedRequestIds = await this.pendingRequestIds(primary);
+    const drainingSessions = activity.sessionIds;
+    if (primary && !activity.complete) {
+      for (const [sessionId, owner] of this.sessionOwnership) {
+        if (owner === primary.id && !drainingSessions.includes(sessionId)) drainingSessions.push(sessionId);
+      }
+    }
     this.flip(generation, primary, drainingSessions, pinnedRequestIds);
 
     this.hooks.logger?.log("info", "Engine rollover flipped to the new generation.", {
@@ -858,24 +864,35 @@ export class EnginePool {
   private startDrainMonitor(generation: Generation, workspace: WorkspaceInfo): void {
     generation.drainDeadline = Date.now() + drainTimeoutMs();
     this.watchDrainActivity(generation);
+    let ticking = false;
     const tick = async (): Promise<void> => {
-      if (generation.status !== "draining") return;
-      const remaining = await this.nonIdleSessionIds(generation);
-      this.updateActiveSessions(generation, remaining);
-      if (remaining.length === 0) {
-        await this.retire(generation, "idle");
-        return;
-      }
-      if (generation.drainDeadline !== null && Date.now() >= generation.drainDeadline) {
-        this.hooks.logger?.log("warn", "Engine drain saw no session activity for the grace period; aborting the remaining sessions.", {
-          "engine.drain.sessions": remaining.join(","),
-          "engine.drain.session_count": remaining.length,
-        });
-        for (const sessionId of remaining) {
-          await this.abortSession(generation, sessionId).catch(() => undefined);
+      if (ticking || generation.status !== "draining") return;
+      ticking = true;
+      try {
+        const activity = await this.nonIdleSessionIds(generation);
+        if (generation.status !== "draining") return;
+        const remaining = activity.complete ? activity.sessionIds
+          : [...new Set([...(this.activeSessionsByGeneration.get(generation.id) ?? []), ...activity.sessionIds])];
+        this.updateActiveSessions(generation, remaining);
+        if (activity.complete && remaining.length === 0) {
+          await this.retire(generation, "idle");
+          return;
         }
-        await new Promise((resolve) => setTimeout(resolve, abortSettleMs()));
-        await this.retire(generation, "forced");
+        if (generation.drainDeadline !== null && Date.now() >= generation.drainDeadline) {
+          this.hooks.logger?.log("warn", "Engine drain saw no session activity for the grace period; aborting the remaining sessions.", {
+            "engine.drain.sessions": remaining.join(","),
+            "engine.drain.session_count": remaining.length,
+            "engine.drain.activity_complete": activity.complete,
+          });
+          for (const sessionId of remaining) {
+            if (generation.status !== "draining") return;
+            await this.abortSession(generation, sessionId).catch(() => undefined);
+          }
+          await new Promise((resolve) => setTimeout(resolve, abortSettleMs()));
+          await this.retire(generation, "forced");
+        }
+      } finally {
+        ticking = false;
       }
     };
     const timer = setInterval(() => void tick().catch(() => undefined), drainPollIntervalMs());
@@ -1220,9 +1237,10 @@ export class EnginePool {
     throw new Error("Standby OpenCode engine did not report healthy");
   }
 
-  private async nonIdleSessionIds(generation: Generation | null): Promise<string[]> {
-    if (!generation || generation.status === "dead" || !generation.handle.isAlive()) return [];
+  private async nonIdleSessionIds(generation: Generation | null): Promise<{ sessionIds: string[]; complete: boolean }> {
+    if (!generation || generation.status === "dead" || !generation.handle.isAlive()) return { sessionIds: [], complete: true };
     const sessionIds = new Set<string>();
+    let complete = true;
     await Promise.all(this.engineProbeDirectories().map(async (directory) => {
       try {
         const url = new URL("/session/status", generation.handle.url);
@@ -1231,18 +1249,23 @@ export class EnginePool {
           headers: { Authorization: buildEngineAuthProbeHeader(generation.handle.username, generation.handle.password) },
           signal: AbortSignal.timeout(5_000),
         });
-        if (!response.ok) return;
+        if (!response.ok) throw new Error(`Session status probe returned HTTP ${response.status}`);
         const payload: unknown = await response.json();
-        if (!isRecord(payload)) return;
+        if (!isRecord(payload)) throw new Error("Session status probe returned a malformed payload");
         for (const [sessionId, status] of Object.entries(payload)) {
-          if (isRecord(status) && status.type !== "idle") sessionIds.add(sessionId);
+          if (!isRecord(status) || (status.type !== "idle" && status.type !== "busy" && status.type !== "retry")) complete = false;
+          else if (status.type !== "idle") sessionIds.add(sessionId);
         }
       } catch {
-        // Unknown activity never keeps a drain open forever; the grace timeout
-        // still bounds it, and an unreachable engine has nothing left to drain.
+        complete = false;
       }
     }));
-    return [...sessionIds];
+    if (!generation.handle.isAlive()) return { sessionIds: [], complete: true };
+    if (!complete) this.hooks.logger?.log("warn", "Engine session activity probe incomplete; preserving known active sessions until confirmed idle or the inactivity deadline.", {
+      "engine.generation_id": generation.id,
+      "engine.drain.activity_complete": false,
+    });
+    return { sessionIds: [...sessionIds], complete };
   }
 
   private engineProbeDirectories(): Array<string | null> {

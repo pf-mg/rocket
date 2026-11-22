@@ -545,7 +545,7 @@ describe("OpenWorkExtensionsPreview session tools", () => {
     expect(output.system).toHaveLength(1);
     expect(output.system[0].startsWith("engine header\n\n")).toBe(true);
     expect(output.system[0]).toContain("verified ready for this exact workspace/model");
-    expect(output.system[0]).toContain("## Built-in Browser (external websites and local previews)");
+    expect(output.system[0]).toContain("## Built-in Browser (external websites)");
     expect(output.system[0]).toContain("Never launch Chrome via Puppeteer");
   });
 
@@ -772,7 +772,7 @@ describe("OpenWorkExtensionsPreview semantic tool surface", () => {
     expect(system).not.toContain("openwork_browser_");
     expect(system).toContain("Use openwork_context");
     expect(system).toContain("session.search");
-    expect(system).toContain("browser.open_url");
+    expect(system).toContain("browser_open");
   });
 
   test("proposes an Automation without creating anything or calling a backend", async () => {

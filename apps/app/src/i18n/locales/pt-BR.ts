@@ -161,7 +161,7 @@ export default {
   "context_panel.adding_button": "Adicionando...",
   "context_panel.always_available": "Workspace root folder can't be removed",
   "context_panel.authorized_folders": "Pastas autorizadas",
-  "context_panel.authorized_folders_desc": "Conceda a este workspace acesso para ler e editar arquivos em diretórios fora da raiz.",
+  "context_panel.authorized_folders_desc": "Autorize pastas fora do workspace na configuração compartilhada da engine. As permissões efetivas também dependem da configuração do workspace e do agente; esta lista não isola os processos do sistema.",
   "context_panel.authorized_folders_no_access": "Conecte a um workspace OpenWork com permissão de escrita para editar as pastas autorizadas.",
   "context_panel.browse_button": "Navegar",
   "context_panel.config_access_unavailable": "O acesso à configuração do servidor OpenWork não está disponível para este workspace.",

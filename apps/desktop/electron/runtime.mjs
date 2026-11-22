@@ -1375,6 +1375,7 @@ export function createRuntimeManager({
   desktopRoot,
   listLocalWorkspacePaths,
   localManagedMcpVaultKey,
+  engineSystemProxyEnv = async (_env) => ({}),
   workspaceMkdir = mkdir,
   workspacePlatform = process.platform,
 }) {
@@ -1974,6 +1975,7 @@ export function createRuntimeManager({
       opencodeBin: managedOpencode?.path ?? undefined,
       opencodeCwd: managedOpencodeWorkdir(),
       localManagedMcpVaultKey,
+      engineProxyEnv: options.manageOpencode && !options.opencodeBaseUrl ? await engineSystemProxyEnv(serverEnv) : {},
     });
     inProcessServer = handle;
     openworkServerState.managedOpencodeExecution = handle.managedOpencodeExecution ?? null;

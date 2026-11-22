@@ -75,6 +75,11 @@ Sandbox advertisement (for capability discovery):
 - `OPENWORK_SANDBOX_ENABLED` (`1` | `0`)
 - `OPENWORK_SANDBOX_BACKEND` (`docker` | `container` | `none`)
 
+These variables are declarations supplied by the deployment. They do not start,
+verify, or enforce a sandbox for the local Rocket agent. The local microsandbox
+from newer OpenWork versions is not integrated in this repository; see
+[`docs/sandbox-local.md`](../../docs/sandbox-local.md).
+
 ## Endpoints
 
 - `GET /health`

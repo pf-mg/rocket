@@ -4450,17 +4450,17 @@ function opencodeDisposeTimeoutMs(): number {
 
 /**
  * True when the managed engine reports any non-idle session (subagent child
- * sessions carry their own ids and statuses, so they count too). Unknown
- * activity reports false: a reload against a dead engine fails loudly on its
- * own, and "unknown" must never park reloads forever.
+ * sessions carry their own ids and statuses, so they count too). Treat an
+ * unavailable or malformed status as busy to avoid interrupting active work.
  */
 async function engineHasActiveSessions(config: ServerConfig, workspace: WorkspaceInfo): Promise<boolean> {
   try {
     const opencode = createWorkspaceOpencodeClient(config, workspace);
-    const statuses = unwrapOpencodeResult(await opencode.session.status(), "/session/status");
-    return Object.values(statuses).some((status) => status.type !== "idle");
+    const statuses: unknown = unwrapOpencodeResult(await opencode.session.status(), "/session/status");
+    if (!isRecord(statuses)) return true;
+    return Object.values(statuses).some((status) => !isRecord(status) || status.type !== "idle");
   } catch {
-    return false;
+    return true;
   }
 }
 

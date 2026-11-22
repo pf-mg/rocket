@@ -1,0 +1,48 @@
+# Avaliação do sandbox local
+
+Avaliação em 2026-11-22 dos recursos do OpenWork [#7517](https://github.com/different-ai/openwork/pull/7517), [#7527](https://github.com/different-ai/openwork/pull/7527) e [#7554](https://github.com/different-ai/openwork/pull/7554). O sandbox local **ainda não está integrado ou ativo no Rocket**.
+
+## O que o OpenWork oferece
+
+O OpenWork usa uma microVM local com o `microsandbox` para ferramentas de shell e arquivos. No modo opcional, as ferramentas da microVM são adicionadas às ferramentas normais; isso não impede que o agente escolha as ferramentas do computador. No modo obrigatório, seis ferramentas nativas são substituídas pelas equivalentes da microVM, e outros caminhos, como MCP e navegador embutido, são bloqueados. Falhas da microVM não podem executar a mesma operação no host como alternativa.
+
+O isolamento é das ferramentas do agente, não da engine confiável inteira. Pastas montadas com escrita permanecem acessíveis e alteráveis no host. A configuração inicial do upstream desativa a rede do guest; a distribuição empacotada mais recente prepara uma imagem fixada e precisa incluir e assinar os componentes nativos. Segundo a documentação upstream, os alvos locais são macOS Apple Silicon e Linux com KVM; Windows não integra essa primeira implementação.
+
+## Adequação ao Rocket
+
+O isolamento faz sentido para execução local em ambiente corporativo, especialmente para limitar acesso do agente a arquivos e rede. O modo obrigatório é o que pode atender a uma exigência de não executar ferramentas diretamente no host. O modo opcional é útil para experimentação, mas não deve ser apresentado como proteção geral.
+
+Uma cópia direta não fornece essa garantia aqui. O Rocket usa OpenCode v1.18.18 por padrão e uma v2 experimental diferente da v2.2.6 usada pela implementação upstream; o mecanismo de substituição do catálogo e os bloqueios de execução dependem daquela engine e de seus pontos de extensão. O código do adaptador de microVM, das ferramentas e do plugin v2 foi incorporado para preparação e testes, mas não está integrado ao fluxo de execução nem empacotado; faltam também a política institucional e os bloqueios completos das superfícies alternativas. A integração anterior do navegador ocorre no host e também precisaria ser bloqueada ou revista quando o modo obrigatório estiver ativo.
+
+O computador usado nesta análise informou `Darwin arm64` e `kern.hv_support=1`. Na integração preparatória posterior, testes com perfil e VM temporários confirmaram em uma microVM real a montagem somente leitura, a execução das ferramentas do Rocket no guest Linux, a escrita em uma pasta montada, a ausência de acesso a um arquivo de teste fora das montagens e o bloqueio de saída de rede na configuração testada. Isso não comprova isolamento da engine, bloqueio de caminhos alternativos ou funcionamento do aplicativo empacotado.
+
+As variáveis `OPENWORK_SANDBOX_ENABLED` e `OPENWORK_SANDBOX_BACKEND` do servidor são apenas declarações de capacidade de uma implantação externa. Elas não criam nem verificam isolamento das ferramentas locais. O sandbox de iframe de MCP Apps é outro mecanismo e não isola a engine.
+
+## Preparação incorporada
+
+O módulo [`sandbox-mounts.ts`](../apps/server/src/sandbox-mounts.ts) adapta isoladamente o planejamento de pastas do upstream, com testes para regras concretas de autorização, subárvores negadas, aliases por links simbólicos e proteção de diretórios internos. Ele **não está ligado à engine, não monta pastas e não oferece isolamento**. Antes de usá-lo, a integração deverá fornecer uma lista completa e confiável de caminhos protegidos e revalidar os riscos de corrida e aliases de arquivos.
+
+Os pacotes `@openwork/sandbox` e `@openwork/sandbox-microsandbox`, o executor de ferramentas e o plugin v2 também estão presentes como componentes experimentais. Nenhuma configuração da interface ou API permite ativar o modo obrigatório no Rocket.
+
+Em uma prova isolada posterior, uma engine OpenCode v2.2.6 real, um modelo simulado em loopback, a ponte autenticada e uma microVM real executaram chamadas de shell e escrita no guest, com apenas as seis ferramentas oferecidas. Uma tentativa posterior com o runtime indisponível não alterou um arquivo do host. Uma segunda prova comparou um plugin hostil no projeto: ele foi carregado no modo comum e não foi carregado com descoberta de projeto desativada e catálogo restrito. O binário usado foi baixado separadamente e teve o SHA-512 conferido; a engine normal do Rocket não foi alterada. Esses ensaios não exercitam o aplicativo Rocket ou suas demais rotas.
+
+Também foram preparados um instalador isolado para a engine fixada, uma verificação de versão, origem do plugin e isolamento de configuração, um classificador de rotas e uma ponte autenticada. **Nenhum desses componentes está conectado ao fluxo de produção do Rocket**; testes unitários dos classificadores não demonstram que todos os caminhos do aplicativo estejam bloqueados.
+
+As provas experimentais são reproduzíveis com um binário OpenCode v2.2.6 cuja integridade já tenha sido verificada. O primeiro comando compara o carregamento de plugin de projeto nos dois modos; o segundo cria e destrói uma microVM real em um `MSB_HOME` temporário informado pelo operador:
+
+```sh
+ROCKET_SANDBOX_TEST_ENGINE=/caminho/para/opencode pnpm --filter openwork-server test:sandbox-v2-native
+MICROSANDBOX_LIVE=1 MSB_HOME=/caminho/temporario ROCKET_SANDBOX_TEST_ENGINE=/caminho/para/opencode pnpm --filter @openwork/sandbox-microsandbox test:rocket-engine-live
+```
+
+Os scripts verificam a versão anunciada, mas não conferem a integridade do binário informado por variável. A instalação preparada pelo Rocket confere o hash do arquivo baixado. A prova com microVM usa um modelo simulado local, baixa a imagem quando necessário e não valida a integração com o Pleiades.
+
+## Condições para uma integração utilizável
+
+1. Definir uma engine suportada e verificá-la com o Rocket e o Pleiades; não anunciar modo obrigatório na v1 atual sem um mecanismo de interceptação e bloqueio comprovado.
+2. Integrar o runtime local, a imagem fixada e o empacotamento nativo por plataforma, com licença e assinatura verificadas e sem dependência obrigatória de nuvem.
+3. Substituir ferramentas e bloquear caminhos alternativos de execução e acesso a arquivos, incluindo shell, PTY, extensões de projeto, MCP, navegador, uploads e APIs diretas. Decidir explicitamente quais recursos estarão indisponíveis no modo obrigatório.
+4. Definir política local e institucional confiável, mudanças de modo apenas em fronteiras seguras e comportamento restritivo quando o sandbox ou a política estiverem indisponíveis. Não restaurar ferramentas do host silenciosamente.
+5. Validar montagens e revogação, rede, persistência, encerramento e limpeza com processos reais; demonstrar isolamento contra arquivos não montados e falhas deliberadas. Testar o aplicativo empacotado, não apenas módulos ou mocks, no macOS e Linux suportados; definir uma alternativa ou declarar indisponibilidade no Windows.
+
+O planejamento de pastas é uma preparação para esse trabalho, não um aceite de segurança. Até a integração e seus testes completos, o Rocket deve ser tratado como executando suas ferramentas locais no host.

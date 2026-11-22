@@ -5,10 +5,10 @@
 // (createRuntimeManager pattern).
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
-import { rm, writeFile } from "node:fs/promises";
+import { chmod, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export function createUiControlServer({ app, appName, appIdentifier, getWindow }) {
+export function createUiControlServer({ app, appName, appIdentifier, getWindow, browserTask = undefined }) {
   let uiControlServer = null;
   let uiControlDiscoveryPath = null;
   const uiControlToken = randomBytes(32).toString("hex");
@@ -152,6 +152,16 @@ export function createUiControlServer({ app, appName, appIdentifier, getWindow }
           sendJsonResponse(response, 200, await runOpenworkControlCommand("execute", await readJsonRequestBody(request)));
           return;
         }
+        if (request.method === "POST" && url.pathname === "/browser/task") {
+          if (typeof browserTask !== "function") {
+            sendJsonResponse(response, 503, { ok: false, code: "browser_unavailable" });
+            return;
+          }
+          const controller = new AbortController();
+          response.once("close", () => { if (!response.writableEnded) controller.abort(); });
+          sendJsonResponse(response, 200, await browserTask(await readJsonRequestBody(request), { signal: controller.signal }));
+          return;
+        }
         sendJsonResponse(response, 404, { ok: false, error: "Not found" });
       } catch (error) {
         console.error("[ui-control] request failed", error);
@@ -169,8 +179,9 @@ export function createUiControlServer({ app, appName, appIdentifier, getWindow }
     await writeFile(
       uiControlDiscoveryPath,
       `${JSON.stringify({ version: 2, app: appName, identifier: appIdentifier, platform: process.platform, baseUrl: `http://127.0.0.1:${port}`, token: uiControlToken }, null, 2)}\n`,
-      "utf8",
+      { encoding: "utf8", mode: 0o600 },
     );
+    await chmod(uiControlDiscoveryPath, 0o600);
     // Make the discovery path available to child processes (server → managed OpenCode → plugin).
     process.env.OPENWORK_UI_CONTROL_DISCOVERY = uiControlDiscoveryPath;
   }

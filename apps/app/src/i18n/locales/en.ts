@@ -451,7 +451,7 @@ export default {
   "context_panel.adding_button": "Adding...",
   "context_panel.always_available": "Workspace root folder can't be removed",
   "context_panel.authorized_folders": "Authorized folders",
-  "context_panel.authorized_folders_desc": "Grant this workspace access to read and edit files in directories outside of its root.",
+  "context_panel.authorized_folders_desc": "Allow folders outside the workspace in the shared engine configuration. Effective permissions also depend on the workspace and agent configuration; this list does not isolate system processes.",
   "context_panel.authorized_folders_no_access": "Connect to a writable OpenWork server workspace to edit authorized folders.",
   "context_panel.effective_permissions": "How agents run here",
   "context_panel.effective_permissions_desc": "What the engine will do in this workspace before asking you, and which config decided it. Read from the engine itself.",

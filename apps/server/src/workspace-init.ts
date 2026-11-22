@@ -3,8 +3,6 @@ import { readFile } from "node:fs/promises";
 
 import { ensureDir, exists } from "./utils.js";
 import { ApiError } from "./errors.js";
-import { opencodeConfigPath } from "./workspace-files.js";
-import { readJsoncFile } from "./jsonc.js";
 import type { ReloadReason, WorkspaceInfo } from "./types.js";
 
 type WorkspaceOpenworkConfig = {
@@ -58,14 +56,6 @@ export function defaultWorkspaceOpenworkConfig(workspaceRoot: string, preset: st
   };
 }
 
-async function ensureOpencodeConfig(workspaceRoot: string): Promise<boolean> {
-  const path = opencodeConfigPath(workspaceRoot);
-  if (await exists(path)) {
-    await readJsoncFile<Record<string, unknown>>(path, {}, { allowInvalid: true });
-  }
-  return false;
-}
-
 export async function ensureWorkspaceFiles(workspaceRoot: string, presetInput: string): Promise<EnsureWorkspaceFilesResult> {
   const preset = normalizePreset(presetInput);
   if (!workspaceRoot.trim()) {
@@ -81,15 +71,10 @@ export async function ensureWorkspaceFiles(workspaceRoot: string, presetInput: s
       fsPath: errorStringField(error, "path"),
     });
   }
-  const reloadReasons = new Set<ReloadReason>();
-  if (await ensureOpencodeConfig(workspaceRoot)) reloadReasons.add("config");
   // openwork config is seeded into the runtime DB by the caller, not written
   // as a file here.
   void preset;
-  return {
-    changed: reloadReasons.size > 0,
-    reloadReasons: Array.from(reloadReasons),
-  };
+  return { changed: false, reloadReasons: [] };
 }
 
 /**

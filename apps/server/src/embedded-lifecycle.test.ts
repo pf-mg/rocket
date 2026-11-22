@@ -204,6 +204,27 @@ async function logLines(path: string): Promise<string[]> {
 }
 
 describe("embedded server lifecycle", () => {
+  test.serial("passes desktop proxy settings to the managed engine without publishing the secret", async () => {
+    const fixture = await createFixture();
+    const proxy = "http://rocket:launch-secret@127.0.0.1:54321";
+    const original = managedOpencodeModule.createManagedOpencodeServer;
+    let spawnedProxy: string | undefined;
+    const spy = spyOn(managedOpencodeModule, "createManagedOpencodeServer").mockImplementation(async (options) => {
+      spawnedProxy = options.env?.HTTPS_PROXY;
+      return original(options);
+    });
+    try {
+      await mkdir(join(fixture.root, "proxy-workspace"), { recursive: true });
+      const handle = await startEmbeddedServer({ ...managedOptions(fixture, "proxy"), engineProxyEnv: { HTTPS_PROXY: proxy } });
+      fixture.handles.push(handle);
+      expect(spawnedProxy).toBe(proxy);
+      expect(JSON.stringify(handle.managedOpencodeExecution)).not.toContain("launch-secret");
+    } finally {
+      spy.mockRestore();
+      await fixture.restore();
+    }
+  });
+
   test.serial("spawns the engine against the actually bound server port and records it in the registry", async () => {
     const fixture = await createFixture();
     // Occupy a port so serve-node's EADDRINUSE fallback rebinds to an

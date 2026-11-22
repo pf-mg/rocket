@@ -26,17 +26,18 @@ export class WebContentsView {
       },
       on(event, handler) { listeners.set(event, handler); },
       once(event, handler) { listeners.set(event, handler); },
-      emit(event, ...args) { listeners.get(event)?.(null, ...args); },
+      emit(event, ...args) { if (event === "render-process-gone") this.crashed = true; if (event === "dom-ready") this.crashed = false; listeners.get(event)?.(null, ...args); },
       setWindowOpenHandler() {},
       isDestroyed() { return false; },
+      isCrashed() { return Boolean(this.crashed); },
       getURL() { return this.url; },
       getTitle() { return ""; },
       isLoading() { return false; },
       canGoBack() { return false; },
       canGoForward() { return false; },
-      loadURL(url) { this.url = url; return Promise.resolve(); },
+      loadURL(url) { this.url = url; return url.includes("slow.example") ? new Promise(() => {}) : Promise.resolve(); },
       focus() {},
-      close() {},
+      close() { this.closed = true; },
     };
   }
   setBounds(bounds) { this.bounds = bounds; }
@@ -65,7 +66,7 @@ const RESET_SEQUENCE = [
   { method: "Emulation.clearDeviceMetricsOverride", params: undefined },
 ];
 
-function createPanel() {
+function createPanel(remoteDebugPort = 0) {
   const children = [];
   const sent = [];
   const mainWindow = {
@@ -82,17 +83,49 @@ function createPanel() {
     handle(channel, handler) { handlers.set(channel, handler); },
     on(channel, handler) { handlers.set(channel, handler); },
   };
-  createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort: 0, onDeepLink: () => {} }).registerIpc(ipcMain);
+  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {} });
+  panel.registerIpc(ipcMain);
   const invoke = (channel, ...args) => handlers.get(channel)(null, ...args);
   // The on-screen tab is the attached view with real panel bounds; background
   // presences are attached too, but only ever one pixel large.
   const onScreen = () => children.find((view) => view.getBounds().width > 1) ?? null;
   const commands = (view) => view.webContents.debugger.commands;
   const messages = (channel) => sent.filter((entry) => entry.channel === channel).map((entry) => entry.payload);
-  return { invoke, onScreen, commands, children, messages };
+  return { invoke, onScreen, commands, children, messages, panel };
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test("agent opens a conversation-owned tab with CDP closed, while manual navigation still works", async () => {
+  const { invoke, panel, children } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  const result = await invoke("openwork:browser:openUrl", "https://agent.example", "builtin", { sessionId: "A" });
+  assert.equal(result.ok, true);
+  assert.equal(children[0].webContents.getURL(), "https://agent.example/");
+  assert.equal(result.browser_url, undefined);
+  assert.equal(invoke("openwork:browser:state").tabs[0].ownerSessionId, "A");
+  const foreign = await panel.browserTask({ sessionId: "B", operation: "observe", args: { tabId: result.tabId } });
+  assert.equal(foreign.code, "wrong_conversation");
+  panel.routeBlockedMainWindowNavigation("https://manual.example");
+  await flush();
+  assert.equal(invoke("openwork:browser:state").tabs.length, 2);
+});
+
+test("canceling an unfinished agent navigation revokes the tab before closing its native view", async () => {
+  const { invoke, panel, children } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  const controller = new AbortController();
+  const pending = panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://slow.example" } }, { signal: controller.signal });
+  await flush();
+  const view = children[0];
+  assert.ok(view);
+  controller.abort();
+  assert.equal(invoke("openwork:browser:state").tabs.length, 0);
+  assert.equal(Boolean(view.webContents.closed), false);
+  await pending;
+  await flush();
+  assert.equal(view.webContents.closed, true);
+});
 
 test("showing the panel sizes the active tab and resets viewport emulation left on it", async () => {
   const { invoke, onScreen, commands } = createPanel();
@@ -107,6 +140,39 @@ test("showing the panel sizes the active tab and resets viewport emulation left 
   assert.deepEqual(view.getBounds(), PANEL_BOUNDS);
   assert.deepEqual(commands(view), RESET_SEQUENCE);
   assert.equal(view.webContents.debugger.isAttached(), false, "the temporary debugger session is released");
+});
+
+test("a crashed browser tab is not emulated until it reloads in the background", async () => {
+  const { invoke, onScreen, commands, children } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  invoke("openwork:browser:createTab", "https://one.example", "A");
+  const view = onScreen();
+  await flush();
+  commands(view).length = 0;
+  view.webContents.emit("render-process-gone");
+  invoke("openwork:browser:setVisibleSession", "B");
+  await flush();
+  assert.deepEqual(commands(view), []);
+  assert.ok(children.includes(view));
+  view.webContents.emit("dom-ready");
+  await flush();
+  assert.deepEqual(commands(view), BACKGROUND_SEQUENCE);
+});
+
+test("a crashed foreground tab resets its viewport after reload", async () => {
+  const { invoke, onScreen, commands } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  invoke("openwork:browser:createTab", "https://one.example", "A");
+  const view = onScreen();
+  await flush();
+  commands(view).length = 0;
+  view.webContents.emit("render-process-gone");
+  view.webContents.emit("focus");
+  await flush();
+  assert.deepEqual(commands(view), []);
+  view.webContents.emit("dom-ready");
+  await flush();
+  assert.deepEqual(commands(view), RESET_SEQUENCE);
 });
 
 test("selecting a tab from the tab strip resets that tab only", async () => {

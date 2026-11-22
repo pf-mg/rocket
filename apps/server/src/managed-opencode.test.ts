@@ -25,6 +25,28 @@ async function writeExecutable(root: string, name: string, lines: string[]): Pro
 }
 
 describe("managed OpenCode startup", () => {
+  test("passes proxy settings to the engine without exposing proxy credentials in diagnostics", async () => {
+    const root = await createRoot();
+    const dump = join(root, "proxy-env.log");
+    const bin = await writeExecutable(root, "dump-proxy-env.mjs", [
+      "import { writeFileSync } from 'node:fs';",
+      "const port = Number(process.argv[process.argv.indexOf('--port') + 1]);",
+      "writeFileSync(process.env.ENV_DUMP_PATH, process.env.HTTPS_PROXY ?? '');",
+      "const server = Bun.serve({ hostname: '127.0.0.1', port, fetch: () => Response.json({ ok: true }) });",
+      "console.log(`opencode server listening on http://127.0.0.1:${server.port}`);",
+      "process.on('SIGTERM', () => { server.stop(true); process.exit(0); });",
+    ]);
+    const proxy = "http://rocket:private-token@127.0.0.1:54321";
+    const managed = await createManagedOpencodeServer({ bin, cwd: root, env: { ENV_DUMP_PATH: dump, HTTPS_PROXY: proxy } });
+    try {
+      expect(await readFile(dump, "utf8")).toBe(proxy);
+      expect(JSON.stringify(managed.execution)).not.toContain("private-token");
+      expect(managed.execution.env.find((item) => item.name === "HTTPS_PROXY")).toMatchObject({ value: "<redacted>", redacted: true });
+    } finally {
+      await managed.close();
+    }
+  });
+
   test("spawns the engine with npm audit disabled so first-run installs never wait on the advisories endpoint", async () => {
     const root = await createRoot();
     const defaultDumpPath = join(root, "default-env.log");

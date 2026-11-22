@@ -49,7 +49,7 @@ async function createWorkspaceRoot() {
   return createTempRoot("openwork-authorized-folders-");
 }
 
-async function startOpenworkServer(workspaceRoot: string, options?: { readOnly?: boolean }) {
+async function startOpenworkServer(workspaceRoot: string, options?: { readOnly?: boolean; secondWorkspace?: string }) {
   const config: ServerConfig = {
     host: "127.0.0.1",
     port: 0,
@@ -58,8 +58,11 @@ async function startOpenworkServer(workspaceRoot: string, options?: { readOnly?:
     hostToken: HOST_TOKEN,
     approval: { mode: "auto", timeoutMs: 1000 },
     corsOrigins: ["*"],
-    workspaces: [{ id: "ws_1", name: "Workspace", path: workspaceRoot, preset: "starter", workspaceType: "local" }],
-    authorizedRoots: [workspaceRoot],
+    workspaces: [
+      { id: "ws_1", name: "Workspace", path: workspaceRoot, preset: "starter", workspaceType: "local" },
+      ...(options?.secondWorkspace ? [{ id: "ws_2", name: "Workspace 2", path: options.secondWorkspace, preset: "starter", workspaceType: "local" as const }] : []),
+    ],
+    authorizedRoots: [workspaceRoot, ...(options?.secondWorkspace ? [options.secondWorkspace] : [])],
     readOnly: options?.readOnly === true,
     startedAt: Date.now(),
     tokenSource: "cli",
@@ -178,6 +181,20 @@ describe("authorized folders routes", () => {
       "/hidden",
       "/shared/*",
     ]);
+  });
+
+  test("folder grants written in one workspace are shared with another on the same engine", async () => {
+    const root = await createWorkspaceRoot();
+    const second = await createWorkspaceRoot();
+    const { base } = await startOpenworkServer(root, { secondWorkspace: second });
+
+    const updated = await fetch(`${base}/workspace/ws_1/authorized-folders`, {
+      method: "PUT", headers: clientAuth(), body: JSON.stringify({ folders: ["/shared"] }),
+    });
+    expect(updated.status).toBe(200);
+    const read = await fetch(`${base}/workspace/ws_2/authorized-folders`, { headers: clientAuth() });
+    expect(read.status).toBe(200);
+    expect((await read.json() as AuthorizedFoldersBody).folders).toEqual(["/shared"]);
   });
 
   test("requires client auth, collaborator scope, and writable server", async () => {

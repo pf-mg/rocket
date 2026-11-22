@@ -45,3 +45,29 @@ test("UI control failures are logged locally without exposing exception details"
     await rm(userData, { recursive: true, force: true });
   }
 });
+
+test("browser task bridge requires the per-launch token and forwards the conversation", async () => {
+  const userData = await mkdtemp(path.join(os.tmpdir(), "rocket-browser-bridge-"));
+  const requests = [];
+  const server = createUiControlServer({
+    app: { getPath: () => userData }, appName: "Rocket", appIdentifier: "rocket",
+    getWindow: async () => null,
+    browserTask: async (request) => { requests.push(request); return { ok: true, tabId: "tab-1" }; },
+  });
+  try {
+    await server.start();
+    const discovery = JSON.parse(await readFile(path.join(userData, "openwork-ui-control.json"), "utf8"));
+    const body = JSON.stringify({ sessionId: "A", operation: "open", args: { url: "https://example.com" } });
+    const denied = await fetch(`${discovery.baseUrl}/browser/task`, { method: "POST", body });
+    assert.equal(denied.status, 401);
+    assert.equal(requests.length, 0);
+    const allowed = await fetch(`${discovery.baseUrl}/browser/task`, {
+      method: "POST", headers: { Authorization: `Bearer ${discovery.token}`, "Content-Type": "application/json" }, body,
+    });
+    assert.deepEqual(await allowed.json(), { ok: true, tabId: "tab-1" });
+    assert.equal(requests[0].sessionId, "A");
+  } finally {
+    await server.stop();
+    await rm(userData, { recursive: true, force: true });
+  }
+});
