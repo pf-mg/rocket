@@ -6,6 +6,83 @@ import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
+async function startWithRecoveryCancellation(start) {
+  const cancellation = new AbortController();
+  let waitWindow;
+  const previousMenu = Menu.getApplicationMenu();
+  const keepAppOpen = () => {};
+  const cancelChannel = "rocket:sandbox-cancel-wait";
+  const page = path.join(root, "sandbox-recovery-wait.html");
+  const cancelFromRenderer = event => {
+    if (waitWindow && event.sender === waitWindow.webContents &&
+        event.senderFrame === waitWindow.webContents.mainFrame &&
+        event.senderFrame.url === pathToFileURL(page).href) {
+      cancellation.abort();
+    }
+  };
+  const cancelQuit = event => {
+    if (!waitWindow) return;
+    event.preventDefault();
+    cancellation.abort();
+  };
+  function closeWait() {
+    if (!waitWindow) return;
+    if (!waitWindow.isDestroyed()) waitWindow.destroy();
+    waitWindow = undefined;
+    Menu.setApplicationMenu(previousMenu);
+  }
+  async function onExtendedWait(waiting) {
+    if (!waiting) {
+      if (waitWindow && !waitWindow.isDestroyed() && !cancellation.signal.aborted) {
+        // Settle any click already handled by the renderer before committing
+        // recovery. The same operation disables the button for later input.
+        const cancelled = await waitWindow.webContents.executeJavaScript("window.rocketRecovery.finishWait()");
+        if (cancelled) cancellation.abort();
+      }
+      closeWait();
+      return;
+    }
+    if (cancellation.signal.aborted || waitWindow) return;
+    waitWindow = new BrowserWindow({
+      width: 460, height: 190, resizable: false, show: false,
+      webPreferences: {
+        sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false,
+        preload: path.join(root, "sandbox-recovery-preload.cjs"),
+      },
+    });
+    waitWindow.on("close", event => {
+      event.preventDefault();
+      cancellation.abort();
+    });
+    if (process.platform === "darwin") {
+      Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: app.name, submenu: [{ role: "quit" }] }]));
+      waitWindow.webContents.on("before-input-event", (event, input) => {
+        if (input.type === "keyDown" && input.meta && !input.control && !input.alt && !input.shift && input.key.toLowerCase() === "q") {
+          event.preventDefault();
+          app.quit();
+        }
+      });
+    }
+    waitWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    waitWindow.webContents.on("will-navigate", event => event.preventDefault());
+    await waitWindow.loadFile(page);
+    if (!cancellation.signal.aborted) waitWindow.show();
+  }
+  app.on("window-all-closed", keepAppOpen);
+  app.on("before-quit", cancelQuit);
+  ipcMain.on(cancelChannel, cancelFromRenderer);
+  try {
+    return await start({ signal: cancellation.signal, onExtendedWait });
+  } catch (error) {
+    if (!cancellation.signal.aborted) throw error;
+    return null;
+  } finally {
+    closeWait();
+    app.removeListener("window-all-closed", keepAppOpen);
+    app.removeListener("before-quit", cancelQuit);
+    ipcMain.removeListener(cancelChannel, cancelFromRenderer);
+  }
+}
 
 export async function launchSandboxDesktop(configPath) {
   app.commandLine.removeSwitch("remote-debugging-port");
@@ -39,11 +116,15 @@ export async function launchSandboxDesktop(configPath) {
   await app.whenReady();
   Menu.setApplicationMenu(null);
   const token = randomBytes(32).toString("base64url");
-  const server = await startEmbeddedServer({
+  const server = await startWithRecoveryCancellation(recoveryWait => startEmbeddedServer({
     host: "127.0.0.1", port: 0, workspaces: [workspace], token,
     hostToken: randomBytes(32).toString("base64url"),
-    mandatorySandbox: { binary, pluginDir, privateRoot, historyDir, image, providers },
-  });
+    mandatorySandbox: { binary, pluginDir, privateRoot, historyDir, image, providers, recoveryWait },
+  }));
+  if (!server) {
+    app.quit();
+    return;
+  }
   const renderer = app.isPackaged ? path.join(process.resourcesPath, "app-dist") : path.resolve(root, "../../app/dist");
   const index = path.join(renderer, "index.html");
   const page = pathToFileURL(index).href;

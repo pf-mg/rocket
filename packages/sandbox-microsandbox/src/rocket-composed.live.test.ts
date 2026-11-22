@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { test } from "node:test";
 import { createMicrosandboxProvider } from "./provider.js";
 import { startSandboxEngine } from "../../../apps/server/src/sandbox-engine.js";
@@ -85,10 +85,11 @@ test("composed engine dispatches a model tool call to a real local microVM", { s
         ? execFileSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { encoding: "utf8" }).trim().toLowerCase()
         : (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim();
       const lock = join(history, `.engine-lock-${boot}`);
-      await mkdir(lock);
+      const state = await mkdtemp(join(history, ".sandbox-run-"));
+      await symlink(basename(state), lock, "dir");
       const exited = spawn("/usr/bin/true");
       await once(exited, "exit");
-      const record = join(lock, "owner.json");
+      const record = join(state, "owner.json");
       await writeFile(record, JSON.stringify({ ownerPid: process.pid, enginePid: exited.pid, guest: orphan.ref }));
       await assert.rejects(startApp(), /locked/);
       assert.equal((await provider.get(orphan.ref))?.state, "running");

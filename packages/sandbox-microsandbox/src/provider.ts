@@ -23,6 +23,7 @@ import type {
 } from "./driver.js"
 import { MICROSANDBOX_PROVIDER_ID, isPortInUse, microsandboxError } from "./errors.js"
 import { createNativeDriver } from "./native-driver.js"
+import { STOP_CONFIRMATION_MS, type StopRecoveryOptions } from "./driver.js"
 
 export type MicrosandboxProviderOptions = {
   /** OCI image new sandboxes boot. Pin a digest where the configuration is trusted to choose one. */
@@ -122,7 +123,11 @@ function validateOptions(options: MicrosandboxProviderOptions) {
  * host constructs the provider with, never by a sandbox spec, so the job
  * asking for a sandbox cannot widen its own access.
  */
-export function createMicrosandboxProvider(options: MicrosandboxProviderOptions, deps: MicrosandboxProviderDeps = {}): SandboxProvider {
+export type MicrosandboxProvider = SandboxProvider & {
+  destroyForRecovery(handle: SandboxHandle, opts: { timeoutMs: number } & StopRecoveryOptions): Promise<void>
+}
+
+export function createMicrosandboxProvider(options: MicrosandboxProviderOptions, deps: MicrosandboxProviderDeps = {}): MicrosandboxProvider {
   options = { ...options, network: options.network.egress === "none" ? { egress: "none" } : { egress: "allow-list", domains: [...options.network.domains] }, mounts: options.mounts?.map(mount => ({ ...mount })), privateVolume: options.privateVolume ? { ...options.privateVolume } : undefined }
   validateOptions(options)
   const id = MICROSANDBOX_PROVIDER_ID
@@ -143,14 +148,16 @@ export function createMicrosandboxProvider(options: MicrosandboxProviderOptions,
   async function mapped<T>(fn: () => Promise<T>): Promise<T> {
     try { return await fn() } catch (error) { throw microsandboxError(error) }
   }
-  async function bounded<T>(fn: () => Promise<T>, timeoutMs: number): Promise<T> {
+  async function bounded<T>(fn: (clearDeadline: () => void) => Promise<T>, timeoutMs: number): Promise<T> {
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) unsupported("non-positive timeouts")
     let timer: ReturnType<typeof setTimeout> | undefined
+    const clearDeadline = () => { if (timer) clearTimeout(timer) }
     try {
-      return await Promise.race([mapped(fn), new Promise<never>((_, reject) => {
+      const deadline = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new SandboxError({ providerId: id, code: "timeout", retryable: false, message: "Operation exceeded its deadline; outcome may be unknown" })), timeoutMs)
-      })])
-    } finally { if (timer) clearTimeout(timer) }
+      })
+      return await Promise.race([mapped(() => fn(clearDeadline)), deadline])
+    } finally { clearDeadline() }
   }
   /** The sandbox this handle was issued for, never a later one that reused its name. */
   async function current(h: SandboxHandle): Promise<GuestInfo> {
@@ -210,7 +217,7 @@ export function createMicrosandboxProvider(options: MicrosandboxProviderOptions,
     return bounded(() => driver.run(target, { command: spec.command, ...(spec.cwd ? { cwd: spec.cwd } : {}), env: spec.env ?? {}, timeoutMs: spec.timeoutMs }), spec.timeoutMs + RUN_GRACE_MS)
   }
 
-  const provider: SandboxProvider = {
+  const provider: MicrosandboxProvider = {
     id,
     describe: () => ({
       stopResume: true,
@@ -282,7 +289,19 @@ export function createMicrosandboxProvider(options: MicrosandboxProviderOptions,
     },
     async destroy(h, opts) {
       const target = guest(h)
-      await bounded(() => driver.destroy(target, opts.timeoutMs), opts.timeoutMs)
+      if (!Number.isFinite(opts.timeoutMs) || opts.timeoutMs <= 0) unsupported("non-positive timeouts")
+      // The native deadline bounds the stop request. Allow the adapter its
+      // separate confirmation period before reporting an uncertain result.
+      await bounded(() => driver.destroy(target, opts.timeoutMs), opts.timeoutMs + STOP_CONFIRMATION_MS)
+    },
+    async destroyForRecovery(h, opts) {
+      if (!Number.isFinite(opts.timeoutMs) || opts.timeoutMs <= 0) unsupported("non-positive timeouts")
+      const target = guest(h)
+      // Only an explicit native stop timeout switches recovery to observation.
+      await bounded(clearDeadline => driver.destroy(target, opts.timeoutMs, {
+        signal: opts.signal, onExtendedWait: opts.onExtendedWait,
+        onStopTimeout: opts.signal ? clearDeadline : () => {},
+      }), opts.timeoutMs + STOP_CONFIRMATION_MS)
     },
     async exec(h, spec) {
       if (spec.detach) unsupported("detached exec; start background work from the command itself")

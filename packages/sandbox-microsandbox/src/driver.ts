@@ -4,6 +4,13 @@
  * onto the `microsandbox` SDK. Tests replace it with an in-memory guest.
  */
 
+export const STOP_CONFIRMATION_MS = 5_000
+
+export type StopRecoveryOptions = {
+  signal?: AbortSignal
+  onExtendedWait?: (waiting: boolean) => void | Promise<void>
+}
+
 export type MicrosandboxMount = {
   /** Absolute host directory. Nothing outside the listed mounts is visible in the guest. */
   hostPath: string
@@ -80,7 +87,7 @@ export interface MicrosandboxDriver {
   resume(guest: GuestIdentity): Promise<void>
   pause(guest: GuestIdentity): Promise<void>
   stop(guest: GuestIdentity, timeoutMs: number): Promise<void>
-  destroy(guest: GuestIdentity, timeoutMs: number): Promise<void>
+  destroy(guest: GuestIdentity, timeoutMs: number, recovery?: StopRecoveryOptions & { onStopTimeout: () => void }): Promise<void>
   run(guest: GuestIdentity, spec: GuestRun): Promise<{ exitCode: number; stdout: string; stderr: string }>
   readFile(guest: GuestIdentity, path: string): Promise<Uint8Array>
   writeFile(guest: GuestIdentity, path: string, bytes: Uint8Array): Promise<void>

@@ -5,7 +5,7 @@ import { assertSandboxEngineRequest } from "./sandbox-engine-gate.js";
 import type { EmbeddedServerHandle } from "./embedded.js";
 import type { ServerConfig } from "./types.js";
 
-export type EmbeddedSandboxOptions = Pick<Parameters<typeof startSandboxEngine>[0], "binary" | "pluginDir" | "privateRoot" | "historyDir" | "image" | "providers">;
+export type EmbeddedSandboxOptions = Pick<Parameters<typeof startSandboxEngine>[0], "binary" | "pluginDir" | "privateRoot" | "historyDir" | "image" | "providers" | "recoveryWait">;
 
 function authorized(request: Request, token: string) {
   const actual = Buffer.from(request.headers.get("authorization") ?? "");

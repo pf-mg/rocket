@@ -18,6 +18,7 @@ test.skipIf(process.platform === "win32")("rejects exposed state and never steal
     await expect(startSandboxEngine({ ...options, externalDirectory: { [`${alias}/*`]: "allow" } })).rejects.toThrow("protected runtime state");
     await mkdir(join(historyDir, ".engine-lock"));
     await expect(startSandboxEngine(options)).rejects.toThrow("locked");
+    await expect(startSandboxEngine({ ...options, storage: "private" })).rejects.toThrow("existing verified private volume");
     expect(await readdir(historyDir)).toEqual([".engine-lock"]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

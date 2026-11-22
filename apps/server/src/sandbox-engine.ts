@@ -6,13 +6,14 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { createMicrosandboxProvider, openPrivateVolume, resolveExclusivePrivateVolumeRuntime } from "@openwork/sandbox-microsandbox";
+import type { StopRecoveryOptions } from "@openwork/sandbox-microsandbox";
 import { assertMandatorySandboxEngine } from "./sandbox-engine-admission.js";
 import { assertSandboxEngineRequest } from "./sandbox-engine-gate.js";
 import { resolveSandboxMounts, sandboxMountGrants } from "./sandbox-mounts.js";
 import type { SandboxHandle } from "@openwork/sandbox";
 import { PRIVATE_GUEST_DIRECTORY } from "./sandbox-transfer.js";
-import { guestCreationFile, readGuestCreation, recordSandboxStartup, recoverSandboxHistoryLock, sandboxRunLabel, supervisorEngineFile, supervisorStoppedFile, type SandboxStartupRecord } from "./sandbox-recovery.js";
-import { acquireSandboxHistoryLock, releaseSandboxHistoryLock } from "./sandbox-history-lock.js";
+import { guestCreationFile, readGuestCreation, recordSandboxStartup, recoverSandboxHistoryLock, sandboxRunLabel, supervisorStoppedFile, type SandboxStartupRecord } from "./sandbox-recovery.js";
+import { acquireSandboxHistoryLock, releaseSandboxHistoryLock, supervisorEngineFile } from "./sandbox-history-lock.js";
 import { startSandboxRuntime } from "./sandbox-runtime.js";
 
 const exec = promisify(execFile);
@@ -26,6 +27,7 @@ export async function startSandboxEngine(options: {
   binary: string; pluginDir: string; directory: string; privateRoot: string; historyDir: string;
   image: string; externalDirectory: Readonly<Record<string, unknown>>; protectedPaths: readonly string[];
   providers: Record<string, unknown>; storage?: "private";
+  recoveryWait?: StopRecoveryOptions;
 }) {
   const { stdout: version } = await exec(options.binary, ["--version"], { timeout: 10_000 });
   if (!/^(?:opencode\s+)?v?2\.2\.6\s*$/.test(version)) throw new Error("Unsupported sandbox engine version");
@@ -68,10 +70,14 @@ export async function startSandboxEngine(options: {
     if (error.code === "ENOENT") return null;
     throw error;
   });
-  const { lock, state } = await acquireSandboxHistoryLock(historyDir, startup ? {
+  const { lock, state, legacy } = await acquireSandboxHistoryLock(historyDir, startup ? {
     prepare: path => recordSandboxStartup(path, startup),
-    recover: path => recoverSandboxHistoryLock(path, provider, async registration => {
+    legacyWaitMs: 5_000,
+    signal: options.recoveryWait?.signal,
+    recover: (path, replace, legacyRecovery) => recoverSandboxHistoryLock(path, replace, provider, async registration => {
       await resolveExclusivePrivateVolumeRuntime();
+      // Legacy recovery always proves exclusive admission on the actual disk.
+      if (legacyRecovery) return;
       const existing = await readReservation();
       if (existing) {
         if (existing.guestName !== registration.guestName || existing.guestToken !== registration.guestToken) {
@@ -82,7 +88,7 @@ export async function startSandboxEngine(options: {
       const temporary = join(historyDir, `guest-reservation-${randomUUID()}.tmp`);
       await writeFile(temporary, JSON.stringify(registration), { mode: 0o600, flag: "wx", flush: true });
       await rename(temporary, reservedGuestPath);
-    }),
+    }, options.recoveryWait),
   } : undefined);
   let root: string;
   try {
@@ -116,7 +122,9 @@ export async function startSandboxEngine(options: {
       const receipt = await readFile(join(state, supervisorStoppedFile), "utf8").catch(() => null);
       if (receipt !== String(startup.supervisorPid)) errors.push(new Error("Sandbox supervisor shutdown receipt is missing"));
     }
-    if (startup?.creatingGuest && !runtime) errors.push(new Error("Sandbox guest creation outcome is unknown"));
+    if (!runtime && (startup?.checkingReservedGuest || startup?.creatingGuest)) {
+      errors.push(new Error("Sandbox guest retirement or creation could not be confirmed"));
+    }
     try { await runtime?.close(); } catch (error) { errors.push(error); }
     try { await rm(root, { recursive: true, force: true }); } catch (error) { errors.push(error); }
     if (!errors.length) try { await releaseSandboxHistoryLock(lock, state); } catch (error) { errors.push(error); }
@@ -140,6 +148,7 @@ export async function startSandboxEngine(options: {
         if (error.code === "ENOENT") return null;
         throw error;
       });
+      if (legacy && identity?.ready !== true) throw new Error("Legacy sandbox recovery requires an existing verified private volume");
       const persist = async () => {
         const temporary = join(historyDir, `volume-${randomBytes(8).toString("hex")}.tmp`);
         await writeFile(temporary, JSON.stringify(identity), { mode: 0o600, flag: "wx", flush: true });
@@ -158,10 +167,13 @@ export async function startSandboxEngine(options: {
       const privateVolume = { name: identity.name as string, guestPath: PRIVATE_GUEST_DIRECTORY };
       provider = createMicrosandboxProvider({ image: options.image, network: { egress: "none" }, privateVolume });
       if (!startup) throw new Error("Sandbox startup record is missing");
-      const reservation = await readReservation();
+      // Without a trusted journal, do not stop a guest based on a reservation.
+      const reservation = legacy ? null : await readReservation();
       const exclusiveRuntime = await resolveExclusivePrivateVolumeRuntime();
       if (reservation) {
         Object.assign(startup, reservation);
+        startup.checkingReservedGuest = true;
+        startup.diskExclusion = "microsandbox-0.7.15";
         await recordSandboxStartup(state, startup);
       }
 
@@ -177,7 +189,14 @@ export async function startSandboxEngine(options: {
             });
             if (!owned?.ref.ref.sandboxId || owned.ref.ref.sandboxId !== late.ref.ref.sandboxId) throw new Error("Reserved guest was replaced");
             if (owned.state === "running" || owned.state === "stopped") {
-              await provider.destroy(owned, { timeoutMs: 120_000 });
+              // If resume or graceful stop fails, recovery must retry this
+              // instance rather than accept another guest with the same name.
+              startup.guest = owned.ref;
+              await recordSandboxStartup(state, startup);
+              await provider.destroyForRecovery(owned, { timeoutMs: 120_000, ...options.recoveryWait });
+              options.recoveryWait?.signal?.throwIfAborted();
+              delete startup.guest;
+              await recordSandboxStartup(state, startup);
               return true;
             }
             if (!["creating", "starting", "stopping"].includes(owned.state)) {
@@ -225,7 +244,11 @@ export async function startSandboxEngine(options: {
       // A previous creator may have registered its guest between our lookup
       // and native admission. Retry only after stopping that exact reservation.
       if (!guest && await retireReservedGuest(5_000)) guest = await createGuest();
-      if (!guest) throw new Error("Sandbox guest creation could not be confirmed");
+      if (!guest) throw new Error(legacy
+        ? "Legacy sandbox recovery could not obtain exclusive access to the private volume"
+        : "Sandbox guest creation could not be confirmed");
+      // The replacement itself holds the native disk lock before OpenCode or
+      // the sandbox bridge can use the volume. The legacy barrier stays intact.
     }
     runtime = await startSandboxRuntime({
       directory: options.directory, provider,
@@ -316,7 +339,10 @@ export async function startSandboxEngine(options: {
       close,
     };
   } catch (error) {
-    try { await close(); } catch (cleanup) { throw new AggregateError([error, cleanup], "Sandbox engine startup and cleanup failed"); }
+    try { await close(); } catch (cleanup) {
+      const message = legacy && error instanceof Error ? error.message : "Sandbox engine startup and cleanup failed";
+      throw new AggregateError([error, cleanup], message);
+    }
     throw error;
   }
 }

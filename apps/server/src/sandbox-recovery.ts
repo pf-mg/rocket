@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, readlink, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SandboxProvider, SandboxRef } from "@openwork/sandbox";
-import { releaseSandboxHistoryLock, sandboxLockState } from "./sandbox-history-lock.js";
+import type { StopRecoveryOptions } from "@openwork/sandbox-microsandbox";
+import { isGone, sandboxLockState, SandboxHistoryBusyError, supervisorEngineFile, validPid } from "./sandbox-history-lock.js";
 
 export const sandboxRunLabel = "rocket.sandbox.run";
 export const supervisorStoppedFile = "supervisor-stopped";
-export const supervisorEngineFile = "supervisor-engine.json";
 export const guestCreationFile = "guest-creation.json";
 
 export type SandboxStartupRecord = {
@@ -14,6 +14,7 @@ export type SandboxStartupRecord = {
   ownerPid: number;
   guestName: string;
   guestToken: string;
+  checkingReservedGuest?: true;
   creatingGuest?: true;
   diskExclusion?: "microsandbox-0.7.15";
   creatorPid?: number;
@@ -26,16 +27,6 @@ export async function recordSandboxStartup(state: string, record: SandboxStartup
   const temporary = join(state, `owner-${randomBytes(8).toString("hex")}.tmp`);
   await writeFile(temporary, JSON.stringify(record), { mode: 0o600, flag: "wx", flush: true });
   await rename(temporary, join(state, "owner.json"));
-}
-
-function isGone(pid: unknown): boolean {
-  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 1 || pid > 2_147_483_647) return false;
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
-  }
 }
 
 async function waitForExit(pid: unknown, timeoutMs: number) {
@@ -63,19 +54,62 @@ export async function readGuestCreation(state: string, pid: number) {
   return null;
 }
 
+async function claimRecovery(state: string) {
+  const visited = new Set<string>();
+  let name = "recovery-owner";
+  while (!visited.has(name)) {
+    visited.add(name);
+    const claim = join(state, name);
+    try {
+      await symlink(String(process.pid), claim);
+      return claim;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    const owner = await readlink(claim);
+    if (!/^[1-9][0-9]*$/.test(owner) || !validPid(Number(owner))) throw new Error("Invalid sandbox history recovery claim");
+    if (!isGone(Number(owner))) throw new SandboxHistoryBusyError("Sandbox history recovery is already claimed");
+    // Keep a dead owner's claim immutable. Contenders must atomically publish
+    // at the same successor path, with no opportunity to remove a live claim.
+    name = `recovery-owner-${owner}`;
+  }
+  throw new Error("Invalid sandbox history recovery claim");
+}
+
 /** PID reuse is a refusal. Recovery never signals a process by a journal PID. */
 export async function recoverSandboxHistoryLock(
   lock: string,
-  provider: SandboxProvider,
+  replace: (previous: string, signal?: AbortSignal) => Promise<void>,
+  provider: SandboxProvider & {
+    destroyForRecovery?(handle: Parameters<SandboxProvider["destroy"]>[0], opts: { timeoutMs: number } & StopRecoveryOptions): Promise<void>
+  },
   reserveMissing?: (registration: Pick<SandboxStartupRecord, "guestName" | "guestToken">) => Promise<void>,
+  recoveryWait?: StopRecoveryOptions,
 ) {
-  const state = await sandboxLockState(lock);
-  const claim = join(state, "recovery");
-  await mkdir(claim, { mode: 0o700 });
-  let cleared = false;
+  // A clean shutdown or another recovery can remove the old journal before
+  // we claim it. The caller must go through acquisition again in that case.
+  const missingLock = (error: NodeJS.ErrnoException): never => {
+    if (error.code === "ENOENT") throw new SandboxHistoryBusyError("Sandbox history lock changed", { cause: error });
+    throw error;
+  };
+  const state = await sandboxLockState(lock).catch(missingLock);
+  if (state === lock) throw new Error("Sandbox history lock does not support atomic recovery");
+  const claim = await claimRecovery(state).catch(missingLock);
+  let replaced = false;
   try {
-    const record = JSON.parse(await readFile(join(state, "owner.json"), "utf8"));
-    if (!isGone(record.ownerPid)) throw new Error("Previous sandbox owner is still present or cannot be verified");
+    // Honor claims published by older versions before the atomic protocol.
+    const claims = await readdir(state).catch(missingLock);
+    const competing = claims.some(name => {
+      if (name === "recovery") return true;
+      if (!name.startsWith("recovery-") || /^recovery-owner(?:-[1-9][0-9]*)?$/.test(name)) return false;
+      const pid = /^recovery-([1-9][0-9]*)$/.exec(name)?.[1];
+      return !isGone(Number(pid));
+    });
+    if (competing) throw new Error("Sandbox history recovery is already claimed");
+    if (await sandboxLockState(lock).catch(missingLock) !== state) throw new SandboxHistoryBusyError("Sandbox history lock changed");
+    const record = JSON.parse(await readFile(join(state, "owner.json"), "utf8").catch(missingLock));
+    if (!validPid(record.ownerPid)) throw new Error("Previous sandbox owner cannot be verified");
+    if (!isGone(record.ownerPid)) throw new SandboxHistoryBusyError("Previous sandbox owner is still present");
 
     let guest: SandboxRef | undefined = record.guest;
     if (record.version === 2) {
@@ -91,16 +125,17 @@ export async function recoverSandboxHistoryLock(
         if (creation?.outcome === "created") guest ??= creation.guest?.ref;
         creationNotStarted = creation?.outcome === "not-started";
       }
-      if (!guest && record.creatingGuest && !creationNotStarted) {
+      if (!guest && (record.checkingReservedGuest || (record.creatingGuest && !creationNotStarted))) {
         const pending = await provider.find({ idempotencyKey: record.guestName, labels: { [sandboxRunLabel]: record.guestToken } });
         if (pending) {
           guest = pending.ref;
+          await recordSandboxStartup(state, { ...record, guest });
         } else {
           if (record.diskExclusion !== "microsandbox-0.7.15" || !reserveMissing || await provider.find({ idempotencyKey: record.guestName })) {
             throw new Error("Previous guest creation outcome is unknown");
           }
-          // Preserve the identity before releasing the old lock. A late
-          // creation must compete for the same guest name and disk lock.
+          // Apply the caller's policy for a late creation before replacing
+          // the journal. Recovery requires native disk exclusion either way.
           await reserveMissing({ guestName: record.guestName, guestToken: record.guestToken });
         }
       }
@@ -114,14 +149,17 @@ export async function recoverSandboxHistoryLock(
       if (guest.providerId !== provider.id || !guest.ref?.sandboxId || !guest.ref.name ||
           (record.version === 2 && guest.ref.name !== record.guestName)) throw new Error("Previous sandbox guest identity is invalid");
       const current = await provider.get(guest);
-      if (current) await provider.destroy(current, { timeoutMs: 120_000 });
+      if (current) {
+        if (provider.destroyForRecovery) await provider.destroyForRecovery(current, { timeoutMs: 120_000, ...recoveryWait });
+        else await provider.destroy(current, { timeoutMs: 120_000 });
+      }
       else if (await provider.find({ idempotencyKey: guest.ref.name })) {
         throw new Error("Previous sandbox guest name now identifies a different instance");
       }
     }
-    await releaseSandboxHistoryLock(lock, state);
-    cleared = true;
+    await replace(state, recoveryWait?.signal);
+    replaced = true;
   } finally {
-    if (!cleared) await rm(claim, { recursive: true, force: true });
+    if (!replaced) await rm(claim, { recursive: true, force: true });
   }
 }

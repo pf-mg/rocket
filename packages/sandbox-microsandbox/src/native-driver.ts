@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
+import { setTimeout as delay } from "node:timers/promises"
 import type { MountBuilder, NetworkBuilder, Sandbox, SandboxHandle } from "microsandbox"
-import { MicrosandboxDriverError, type GuestConfig, type GuestIdentity, type GuestInfo, type MicrosandboxDriver } from "./driver.js"
+import { MicrosandboxDriverError, STOP_CONFIRMATION_MS, type GuestConfig, type GuestIdentity, type GuestInfo, type MicrosandboxDriver } from "./driver.js"
 
 type Microsandbox = typeof import("microsandbox")
 type Mount = InstanceType<typeof MountBuilder>
@@ -190,16 +191,51 @@ export function createNativeDriver(load: () => Promise<Microsandbox> = () => imp
       connections.delete(guest.id)
       await (await lookup(guest)).stopWithTimeout(timeoutMs)
     },
-    async destroy(guest, timeoutMs) {
+    async destroy(guest, timeoutMs, recovery) {
+      const signal = recovery?.signal
+      signal?.throwIfAborted()
       connections.delete(guest.id)
-      const handle = await lookup(guest)
+      let handle = await lookup(guest)
+      if (handle.status === "paused") {
+        await handle.resume()
+        handle = await lookup(guest)
+      }
       // A forced teardown of a running guest can discard pending disk writes.
       // If a clean stop fails, retain the guest for explicit recovery instead
       // of silently escalating to a destructive termination.
-      if (handle.status === "running") await handle.stopWithTimeout(timeoutMs)
-      else if (handle.status !== "stopped") throw new MicrosandboxDriverError("invalidState", `Cannot safely destroy sandbox in state ${handle.status}`)
+      if (handle.status === "running") {
+        try {
+          await handle.stopWithTimeout(timeoutMs)
+        } catch (error) {
+          if (!hasCode(error, "stopTimeout") && !hasCode(error, "sandboxStopTimedOut")) throw error
+          // A delivered graceful stop can finish after the backend's timeout.
+          // Observe the same instance and never send another stop or a kill.
+          recovery?.onStopTimeout()
+          const deadline = performance.now() + STOP_CONFIRMATION_MS
+          let extended = false
+          try {
+            for (;;) {
+              signal?.throwIfAborted()
+              const status = (await lookup(guest)).status
+              signal?.throwIfAborted()
+              if (status === "stopped") break
+              if (status !== "running" && status !== "draining") throw error
+              const beyondWindow = performance.now() >= deadline
+              if (beyondWindow && !signal) throw error
+              if (beyondWindow && !extended) {
+                extended = true
+                await recovery?.onExtendedWait?.(true)
+              }
+              await delay(beyondWindow ? 1000 : 100, undefined, { signal })
+            }
+          } finally {
+            if (extended) await recovery?.onExtendedWait?.(false)
+          }
+        }
+      } else if (handle.status !== "stopped") throw new MicrosandboxDriverError("invalidState", `Cannot safely destroy sandbox in state ${handle.status}`)
       const stopped = await lookup(guest)
       if (stopped.status !== "stopped") throw new MicrosandboxDriverError("invalidState", `Cannot confirm sandbox stopped: ${stopped.status}`)
+      signal?.throwIfAborted()
       await stopped.destroy({ force: false, timeoutMs })
     },
     run(guest, spec) {
