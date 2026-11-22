@@ -163,37 +163,69 @@ export async function startSandboxEngine(options: {
       if (reservation) {
         Object.assign(startup, reservation);
         await recordSandboxStartup(state, startup);
-        const late = await provider.find({ idempotencyKey: startup.guestName });
-        if (late) {
-          const owned = await provider.find({ idempotencyKey: startup.guestName, labels: { [sandboxRunLabel]: startup.guestToken } });
-          if (owned?.ref.ref.sandboxId !== late.ref.ref.sandboxId) throw new Error("Reserved guest was replaced");
-          await provider.destroy(late, { timeoutMs: 120_000 });
-        }
       }
-      const creator = fork(fileURLToPath(new URL(`./sandbox-guest-creator.${extension}`, import.meta.url)), [join(state, guestCreationFile)], {
-        env: { ...process.env, ...exclusiveRuntime, ELECTRON_RUN_AS_NODE: "1" }, execArgv: [], stdio: ["ignore", "ignore", "ignore", "ipc"],
-      });
-      const exited = once(creator, "exit");
-      void exited.catch(() => undefined);
-      try {
-        if (!creator.pid) throw new Error("Sandbox creator identity is missing");
-        startup.creatingGuest = true;
-        startup.diskExclusion = "microsandbox-0.7.15";
-        startup.creatorPid = creator.pid;
-        await recordSandboxStartup(state, startup);
-        await new Promise<void>((resolve, reject) => {
-          creator.send({ image: options.image, privateVolume, name: startup.guestName, labels: { [sandboxRunLabel]: startup.guestToken } },
-            error => error ? reject(error) : resolve());
+
+      const retireReservedGuest = async (waitMs: number) => {
+        if (!reservation) return false;
+        const deadline = Date.now() + waitMs;
+        do {
+          const late = await provider.find({ idempotencyKey: reservation.guestName });
+          if (late) {
+            const owned = await provider.find({
+              idempotencyKey: reservation.guestName,
+              labels: { [sandboxRunLabel]: reservation.guestToken },
+            });
+            if (!owned?.ref.ref.sandboxId || owned.ref.ref.sandboxId !== late.ref.ref.sandboxId) throw new Error("Reserved guest was replaced");
+            if (owned.state === "running" || owned.state === "stopped") {
+              await provider.destroy(owned, { timeoutMs: 120_000 });
+              return true;
+            }
+            if (!["creating", "starting", "stopping"].includes(owned.state)) {
+              throw new Error("Reserved guest cannot be safely stopped");
+            }
+          } else if (!waitMs) {
+            return false;
+          }
+          if (Date.now() >= deadline) break;
+          await delay(100);
+        } while (true);
+        return false;
+      };
+
+      const createGuest = async () => {
+        const creator = fork(fileURLToPath(new URL(`./sandbox-guest-creator.${extension}`, import.meta.url)), [join(state, guestCreationFile)], {
+          env: { ...process.env, ...exclusiveRuntime, ELECTRON_RUN_AS_NODE: "1" }, execArgv: [], stdio: ["ignore", "ignore", "ignore", "ipc"],
         });
-        await exited;
-        const creation = await readGuestCreation(state, creator.pid);
-        if (creation?.outcome !== "created") throw new Error("Sandbox guest creation could not be confirmed");
-        guest = await provider.get(creation.guest.ref) ?? undefined;
-        if (!guest || guest.ref.ref.name !== startup.guestName || guest.state !== "running") throw new Error("Sandbox guest is unavailable");
-      } catch (error) {
-        if (creator.connected) creator.disconnect();
-        throw error;
-      }
+        const exited = once(creator, "exit");
+        void exited.catch(() => undefined);
+        try {
+          if (!creator.pid) throw new Error("Sandbox creator identity is missing");
+          startup.creatingGuest = true;
+          startup.diskExclusion = "microsandbox-0.7.15";
+          startup.creatorPid = creator.pid;
+          await recordSandboxStartup(state, startup);
+          await new Promise<void>((resolve, reject) => {
+            creator.send({ image: options.image, privateVolume, name: startup.guestName, labels: { [sandboxRunLabel]: startup.guestToken } },
+              error => error ? reject(error) : resolve());
+          });
+          await exited;
+          const creation = await readGuestCreation(state, creator.pid);
+          if (creation?.outcome !== "created") return undefined;
+          const current = await provider.get(creation.guest.ref);
+          if (!current || current.ref.ref.name !== startup.guestName || current.state !== "running") throw new Error("Sandbox guest is unavailable");
+          return current;
+        } catch (error) {
+          if (creator.connected) creator.disconnect();
+          throw error;
+        }
+      };
+
+      await retireReservedGuest(0);
+      guest = await createGuest();
+      // A previous creator may have registered its guest between our lookup
+      // and native admission. Retry only after stopping that exact reservation.
+      if (!guest && await retireReservedGuest(5_000)) guest = await createGuest();
+      if (!guest) throw new Error("Sandbox guest creation could not be confirmed");
     }
     runtime = await startSandboxRuntime({
       directory: options.directory, provider,

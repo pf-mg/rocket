@@ -10,6 +10,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Adicionado
 
+- A retomada do sandbox volta a verificar a reserva se o guest anterior aparecer entre a primeira consulta e a criação do substituto. O Rocket só repete a criação depois de confirmar a identidade e encerrar o guest anterior normalmente. No Rocket.app empacotado para macOS Apple Silicon, o substituto recuperou uma gravação do guest tardio e o backend recusou um segundo anexo gravável enquanto o primeiro estava ativo.
+
 - O sandbox pode recuperar o volume quando o auxiliar encerra sem recibo e o backend não encontra o guest. O Rocket persiste e reutiliza a reserva anterior antes de iniciar outra microVM, condicionado ao registro de que ambas as tentativas usam o runtime microsandbox 0.7.15 com exclusão nativa de escrita. O Rocket.app local para macOS Apple Silicon reabriu o mesmo volume e reutilizou a reserva em dois testes de interrupção, antes e depois de enviar a ordem de criação ao auxiliar. Um ensaio com microVMs reais também confirmou a recusa de um segundo guest gravável no mesmo disco.
 
 - A criação da microVM agora usa um processo auxiliar que registra o resultado mesmo se o Rocket cair. Se faltar o recibo de parada do supervisor, a recuperação aceita o registro independente de lançamento apenas após confirmar que a engine e o supervisor terminaram. No Rocket.app local para macOS Apple Silicon, o mesmo volume foi reaberto após uma queda durante a criação e após uma parada abrupta do supervisor. O segundo teste também confirmou que a engine ainda ativa impede a retomada.
