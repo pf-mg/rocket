@@ -410,6 +410,9 @@ importers:
       '@openwork/sandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox
+      '@openwork/sandbox-microsandbox':
+        specifier: workspace:*
+        version: link:../../packages/sandbox-microsandbox
       better-sqlite3:
         specifier: ^13.0.2
         version: 13.0.2

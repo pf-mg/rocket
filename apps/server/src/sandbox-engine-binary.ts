@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, chmod, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import artifacts from "./sandbox-engine-artifacts.json" with { type: "json" };
@@ -25,21 +25,19 @@ export async function installSandboxEngine(cacheRoot: string): Promise<string> {
   const { key, artifact } = sandboxEngineArtifact(process.platform, process.arch, glibc);
   const directory = join(cacheRoot, VERSION, key);
   const binary = join(directory, "opencode-sandbox");
-  try {
-    await access(binary);
-    const { stdout } = await exec(binary, ["--version"], { timeout: 10_000 });
-    if (!/\bv?2\.2\.6\b/.test(stdout)) throw new Error("Unexpected cached sandbox engine version");
-    return binary;
-  } catch { /* Install or replace an invalid cached binary. */ }
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await chmod(directory, 0o700);
   const staging = await mkdtemp(join(directory, ".install-"));
   try {
-    const response = await fetch(artifact.url, { redirect: "error", signal: AbortSignal.timeout(180_000) });
-    if (!response.ok) throw new Error(`Download da engine de sandbox falhou: HTTP ${response.status}.`);
-    const bytes = Buffer.from(await response.arrayBuffer());
-    const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
-    if (integrity !== artifact.integrity) throw new Error("A integridade da engine de sandbox não confere.");
+    const cache = join(directory, "engine.tgz");
+    const matches = (bytes: Buffer) => `sha512-${createHash("sha512").update(bytes).digest("base64")}` === artifact.integrity;
+    let bytes = await readFile(cache).catch(() => undefined);
+    if (!bytes || !matches(bytes)) {
+      const response = await fetch(artifact.url, { redirect: "error", signal: AbortSignal.timeout(180_000) });
+      if (!response.ok) throw new Error(`Download da engine de sandbox falhou: HTTP ${response.status}.`);
+      bytes = Buffer.from(await response.arrayBuffer());
+      if (!matches(bytes)) throw new Error("A integridade da engine de sandbox não confere.");
+    }
     const archive = join(staging, "engine.tgz");
     await writeFile(archive, bytes, { mode: 0o600 });
     await exec("tar", ["-xzf", archive, "-C", staging, "package/bin/opencode"], { timeout: 60_000 });
@@ -48,6 +46,7 @@ export async function installSandboxEngine(cacheRoot: string): Promise<string> {
     const { stdout } = await exec(extracted, ["--version"], { timeout: 10_000 });
     if (!/\bv?2\.2\.6\b/.test(stdout)) throw new Error("A versão da engine de sandbox não confere.");
     await rename(extracted, binary);
+    await rename(archive, cache);
     return binary;
   } finally {
     await rm(staging, { recursive: true, force: true });

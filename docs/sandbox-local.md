@@ -28,11 +28,17 @@ Em uma prova isolada posterior, uma engine OpenCode v2.2.6 real, um modelo simul
 
 Também foram preparados um instalador isolado para a engine fixada, uma verificação de versão, origem do plugin e isolamento de configuração, um classificador de rotas e uma ponte autenticada. **Nenhum desses componentes está conectado ao fluxo de produção do Rocket**; testes unitários dos classificadores não demonstram que todos os caminhos do aplicativo estejam bloqueados.
 
+Um controlador experimental agora compõe a ponte com a criação e destruição de uma microVM por workspace. Ele verifica se a instância ainda está ativa e espera as operações em andamento no encerramento. Um teste com microVM real confirmou a escrita em uma montagem, a inacessibilidade de um arquivo externo e o fechamento da ponte. O chamador ainda deve fornecer um provedor local com montagens validadas e rede desativada; o controlador não constitui uma política de segurança e não está ligado ao aplicativo.
+
+Uma inicialização experimental adicional combina esse controlador com uma engine v2.2.6, configuração privada, descoberta de projeto desativada e verificação do plugin ativo antes de retornar a conexão. A prova com modelo simulado, engine e microVM reais verificou o catálogo restrito e operações no guest. O banco de sessões agora persiste em diretório externo ao workspace e foi recuperado após reiniciar a engine. Uma trava impede duas engines de usar o mesmo banco; após uma queda, ela permanece até recuperação explícita, que ainda não foi implementada. A configuração e as credenciais transitórias são removidas no encerramento normal. A inicialização constrói a microVM local com rede desativada e verifica cada montagem contra o diretório persistente, os arquivos privados, o plugin e o binário; uma prova real confirmou que o banco não estava visível ao guest. A interface experimental restringe as chamadas à engine e não entrega suas credenciais ao chamador. Ela não integra o servidor ou o aplicativo e não bloqueia suas outras superfícies. A integridade do binário e do plugin, a lista de outros diretórios protegidos e a política de montagem continuam sendo responsabilidades do chamador; também restam riscos de alterações de caminhos entre a validação e a montagem.
+
 As provas experimentais são reproduzíveis com um binário OpenCode v2.2.6 cuja integridade já tenha sido verificada. O primeiro comando compara o carregamento de plugin de projeto nos dois modos; o segundo cria e destrói uma microVM real em um `MSB_HOME` temporário informado pelo operador:
 
 ```sh
 ROCKET_SANDBOX_TEST_ENGINE=/caminho/para/opencode pnpm --filter openwork-server test:sandbox-v2-native
 MICROSANDBOX_LIVE=1 MSB_HOME=/caminho/temporario ROCKET_SANDBOX_TEST_ENGINE=/caminho/para/opencode pnpm --filter @openwork/sandbox-microsandbox test:rocket-engine-live
+MICROSANDBOX_LIVE=1 MSB_HOME=/caminho/temporario pnpm --filter @openwork/sandbox-microsandbox test:rocket-runtime-live
+MICROSANDBOX_LIVE=1 MSB_HOME=/caminho/temporario ROCKET_SANDBOX_TEST_ENGINE=/caminho/para/opencode pnpm --filter @openwork/sandbox-microsandbox test:rocket-composed-live
 ```
 
 Os scripts verificam a versão anunciada, mas não conferem a integridade do binário informado por variável. A instalação preparada pelo Rocket confere o hash do arquivo baixado. A prova com microVM usa um modelo simulado local, baixa a imagem quando necessário e não valida a integração com o Pleiades.
