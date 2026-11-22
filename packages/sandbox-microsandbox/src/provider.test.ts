@@ -145,6 +145,17 @@ test("every sandbox gets the provider's mounts and network, and nothing a spec a
   assert.equal(guests.size, 1)
 })
 
+test("private volume is fixed at provider creation and cannot be combined with host mounts", async () => {
+  const options: MicrosandboxProviderOptions = { image: "alpine", network: { egress: "none" }, privateVolume: { name: "rocket-test", guestPath: "/workspace" } }
+  const { provider, guests } = providerWith(options)
+  options.privateVolume!.name = "other-volume"
+  await provider.create(spec("private"), opts)
+  assert.deepEqual(guests.get("private")?.config.privateVolume, { name: "rocket-test", guestPath: "/workspace" })
+  assert.deepEqual(guests.get("private")?.config.mounts, [])
+  await rejectsWith(() => createMicrosandboxProvider({ ...options, mounts: [{ hostPath: "/host", guestPath: "/host", access: "rw" }] }), "invalid_state")
+  await rejectsWith(() => createMicrosandboxProvider({ ...options, privateVolume: { name: "../bad", guestPath: "/workspace" } }), "invalid_state")
+})
+
 test("refuses configuration that would widen access by accident", async () => {
   const build = (options: MicrosandboxProviderOptions) => () => createMicrosandboxProvider(options, { driver: fakeDriver().driver })
   await rejectsWith(build({ image: " ", network: { egress: "none" } }), "invalid_state")

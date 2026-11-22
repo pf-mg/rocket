@@ -21,6 +21,15 @@ import { AppRoot } from "./react-app/shell/app-root";
 import { setWebNotificationHandler } from "./react-app/shell/desktop-notifications";
 import { startDeepLinkBridge } from "./react-app/shell/startup-deep-links";
 import "./app/index.css";
+import { SandboxRoot, type SandboxBridge } from "./react-app/domains/sandbox/sandbox-root";
+
+const sandbox = (window as Window & { rocketSandbox?: SandboxBridge }).rocketSandbox;
+if (sandbox) {
+  const root = document.getElementById("root");
+  if (!root) throw new Error("Root element not found");
+  bootstrapTheme();
+  ReactDOM.createRoot(root).render(<SandboxRoot bridge={sandbox} />);
+} else {
 
 startWebErrorMonitoring();
 bootstrapTheme();
@@ -56,3 +65,5 @@ ReactDOM.createRoot(root).render(
     </QueryClientProvider>
   </React.StrictMode>,
 );
+
+}

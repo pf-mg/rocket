@@ -31,6 +31,8 @@ export type MicrosandboxProviderOptions = {
   network: MicrosandboxNetwork
   /** The only host directories the guest can see. Give real paths: a path through a symlink is refused. */
   mounts?: readonly MicrosandboxMount[]
+  /** Experimental: pre-provisioned named volume, supplied only by trusted host code. */
+  privateVolume?: { name: string; guestPath: string }
 }
 
 export type MicrosandboxProviderDeps = {
@@ -99,6 +101,7 @@ function isPlainHostPath(path: string) {
 /** Reject configuration that could widen access by accident; nothing is repaired or defaulted. */
 function validateOptions(options: MicrosandboxProviderOptions) {
   if (!options.image.trim()) invalid("microsandbox requires an image")
+  if (options.privateVolume && (!/^[a-z0-9][a-z0-9-]{0,100}$/.test(options.privateVolume.name) || !isPlainGuestPath(options.privateVolume.guestPath) || (options.mounts?.length ?? 0) > 0)) invalid("Private volume requires a valid name, guest path and no host binds")
   const guestPaths = new Set<string>()
   for (const mount of options.mounts ?? []) {
     if (!isPlainHostPath(mount.hostPath)) invalid(`Mount host path must be absolute, normalized and not the root: ${mount.hostPath}`)
@@ -120,6 +123,7 @@ function validateOptions(options: MicrosandboxProviderOptions) {
  * asking for a sandbox cannot widen its own access.
  */
 export function createMicrosandboxProvider(options: MicrosandboxProviderOptions, deps: MicrosandboxProviderDeps = {}): SandboxProvider {
+  options = { ...options, network: options.network.egress === "none" ? { egress: "none" } : { egress: "allow-list", domains: [...options.network.domains] }, mounts: options.mounts?.map(mount => ({ ...mount })), privateVolume: options.privateVolume ? { ...options.privateVolume } : undefined }
   validateOptions(options)
   const id = MICROSANDBOX_PROVIDER_ID
   const driver = deps.driver ?? createNativeDriver()
@@ -184,6 +188,7 @@ export function createMicrosandboxProvider(options: MicrosandboxProviderOptions,
         ...(resources ? { cpus: resources.cpu, memoryMib: Math.round(resources.memoryGb * 1024), diskMib: Math.round(resources.diskGb * 1024) } : {}),
         env: spec.env,
         mounts: options.mounts ?? [],
+        ...(options.privateVolume ? { privateVolume: options.privateVolume } : {}),
         network: options.network,
         // Zero means the sandbox is never stopped for being idle, which is what no timer does.
         ...(idleMinutes ? { idleTimeoutSeconds: Math.round(idleMinutes * 60) } : {}),

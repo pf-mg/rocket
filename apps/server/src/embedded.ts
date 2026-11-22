@@ -36,12 +36,15 @@ import { keepOpenworkRuntimeConfigFileFresh, writeOpenworkRuntimeConfigFile } fr
 import { migrateOpenworkCloudMcpRuntimeConfig } from "./cloud-mcp-health.js";
 import { migrateWorkspaceRuntimeConfigToEngineGlobal } from "./runtime-opencode-config-store.js";
 import { resolveOpencodeModelsUrl } from "./opencode-models-url.js";
+import type { EmbeddedSandboxOptions } from "./sandbox-embedded.js";
 import type { ServeResult } from "./serve-node.js";
 import type { LocalManagedMcpVaultKeyProvider, ServerConfig } from "./types.js";
 
 export type EmbeddedServerOptions = CliArgs & {
   /** When true, spawn a managed OpenCode child process. */
   manageOpencode?: boolean;
+  /** Trusted in-process configuration for the restricted, private-volume server. */
+  mandatorySandbox?: EmbeddedSandboxOptions;
   /** Path to the OpenCode binary. Falls back to OPENWORK_OPENCODE_BIN env. */
   opencodeBin?: string;
   /** Working directory for the managed OpenCode process. */
@@ -71,6 +74,10 @@ export type EmbeddedServerHandle = {
 
 export async function startEmbeddedServer(options: EmbeddedServerOptions): Promise<EmbeddedServerHandle> {
   const config = await resolveServerConfig(options);
+  if (options.mandatorySandbox) {
+    const { startEmbeddedSandbox } = await import("./sandbox-embedded.js");
+    return startEmbeddedSandbox(config, options.mandatorySandbox);
+  }
   config.localManagedMcpVaultKey = options.localManagedMcpVaultKey;
   const logger = createServerLogger(config);
 

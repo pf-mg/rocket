@@ -114,6 +114,10 @@ export function createNativeDriver(load: () => Promise<Microsandbox> = () => imp
       for (const mount of config.mounts) {
         builder = builder.volume(mount.guestPath, (volume: Mount) => mount.access === "ro" ? volume.bind(mount.hostPath).readonly() : volume.bind(mount.hostPath))
       }
+      if (config.privateVolume) {
+        const volume = config.privateVolume
+        builder = builder.volume(volume.guestPath, (mount: Mount) => mount.namedWith(volume.name, "existing", "disk"))
+      }
       // No interface at all is the strongest form of "no network"; published ports need one.
       if (config.network.egress === "none" && !config.ports.length) builder = builder.disableNetwork()
       else builder = builder.network(network(m, config))
@@ -188,7 +192,15 @@ export function createNativeDriver(load: () => Promise<Microsandbox> = () => imp
     },
     async destroy(guest, timeoutMs) {
       connections.delete(guest.id)
-      await (await lookup(guest)).destroy({ force: true, timeoutMs })
+      const handle = await lookup(guest)
+      // A forced teardown of a running guest can discard pending disk writes.
+      // If a clean stop fails, retain the guest for explicit recovery instead
+      // of silently escalating to a destructive termination.
+      if (handle.status === "running") await handle.stopWithTimeout(timeoutMs)
+      else if (handle.status !== "stopped") throw new MicrosandboxDriverError("invalidState", `Cannot safely destroy sandbox in state ${handle.status}`)
+      const stopped = await lookup(guest)
+      if (stopped.status !== "stopped") throw new MicrosandboxDriverError("invalidState", `Cannot confirm sandbox stopped: ${stopped.status}`)
+      await stopped.destroy({ force: false, timeoutMs })
     },
     run(guest, spec) {
       return connected(guest, async sandbox => {

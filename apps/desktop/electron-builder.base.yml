@@ -27,6 +27,8 @@ extraResources:
       - "docs.json"
 asar: true
 asarUnpack:
+  - "**/node_modules/microsandbox/**"
+  - "**/node_modules/@superradcompany/microsandbox*/**"
   - node_modules/.pnpm/@lydell+node-pty*/**
   - node_modules/node-pty/**
 npmRebuild: false

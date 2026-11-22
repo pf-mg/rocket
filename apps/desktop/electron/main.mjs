@@ -89,6 +89,13 @@ import {
   runDetachedTask,
 } from "./process-resilience.mjs";
 
+if (process.env.ROCKET_MANDATORY_SANDBOX_CONFIG) {
+  const { launchSandboxDesktop } = await import("./sandbox-desktop.mjs");
+  void launchSandboxDesktop(process.env.ROCKET_MANDATORY_SANDBOX_CONFIG).catch(error => {
+    console.error("Rocket sandbox startup failed:", error instanceof Error ? error.message : error);
+    createRequire(import.meta.url)("electron").app.exit(1);
+  });
+} else {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, "../../..");
 const require = createRequire(import.meta.url);
@@ -2862,4 +2869,6 @@ or use: pnpm dev:worktree`);
       app.quit();
     }
   });
+}
+
 }

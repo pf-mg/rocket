@@ -43,6 +43,7 @@ export type GuestConfig = {
   env: Readonly<Record<string, string>>
   labels: Readonly<Record<string, string>>
   mounts: readonly MicrosandboxMount[]
+  privateVolume?: { name: string; guestPath: string }
   network: MicrosandboxNetwork
   /** Published on the host's loopback interface only. */
   ports: readonly { hostPort: number; guestPort: number }[]

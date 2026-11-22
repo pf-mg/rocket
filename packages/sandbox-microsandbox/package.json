@@ -19,12 +19,13 @@
   "scripts": {
     "build": "tsup && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit --pretty false",
-    "test": "node --conditions=development --import tsx --test src/provider.test.ts",
+    "test": "node --conditions=development --import tsx --test src/provider.test.ts src/native-driver.test.ts",
     "test:live": "node --conditions=development --import tsx --test --test-concurrency=1 src/live.test.ts",
     "test:rocket-live": "node --conditions=development --import tsx --test src/rocket-tool-host.live.test.ts",
     "test:rocket-engine-live": "node --conditions=development --import tsx --test src/rocket-engine.live.test.ts",
     "test:rocket-runtime-live": "node --conditions=development --import tsx --test src/rocket-runtime.live.test.ts",
-    "test:rocket-composed-live": "node --conditions=development --import tsx --test src/rocket-composed.live.test.ts"
+    "test:rocket-composed-live": "node --conditions=development --import tsx --test src/rocket-composed.live.test.ts",
+    "test:private-volume-live": "node --conditions=development --import tsx --test src/private-volume.live.test.ts"
   },
   "dependencies": {
     "@openwork/sandbox": "workspace:*",

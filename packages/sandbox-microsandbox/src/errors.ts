@@ -11,6 +11,7 @@ const MAPPINGS: Readonly<Record<string, Mapping>> = {
   sandboxAlreadyExists: { code: "conflict" },
   sandboxNotRunning: { code: "invalid_state" },
   sandboxStillRunning: { code: "invalid_state" },
+  invalidState: { code: "invalid_state", retryable: false },
   // A command that ran out of time is over; running it again is the caller's decision.
   execTimeout: { code: "timeout", retryable: false },
   stopTimeout: { code: "timeout" },
