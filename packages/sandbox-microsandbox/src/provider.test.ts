@@ -156,6 +156,14 @@ test("private volume is fixed at provider creation and cannot be combined with h
   await rejectsWith(() => createMicrosandboxProvider({ ...options, privateVolume: { name: "../bad", guestPath: "/workspace" } }), "invalid_state")
 })
 
+test("the bundled image reaches the driver with pulls disabled and rejects overrides", async () => {
+  const { provider, guests } = providerWith({ ...offline, offlineImage: true })
+  await provider.create(spec("bundled"), opts)
+  assert.equal(guests.get("bundled")?.config.offlineImage, true)
+  await rejectsWith(() => provider.create(spec("foreign", { image: { id: "foreign", version: "1" } }), opts), "invalid_state")
+  assert.equal(guests.size, 1)
+})
+
 test("refuses configuration that would widen access by accident", async () => {
   const build = (options: MicrosandboxProviderOptions) => () => createMicrosandboxProvider(options, { driver: fakeDriver().driver })
   await rejectsWith(build({ image: " ", network: { egress: "none" } }), "invalid_state")

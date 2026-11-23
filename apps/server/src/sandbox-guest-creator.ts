@@ -19,10 +19,10 @@ process.once("disconnect", () => {
 process.once("message", async message => {
   started = true;
   try {
-    const { image, privateVolume, name, labels } = message as {
-      image: string; privateVolume: { name: string; guestPath: string }; name: string; labels: Record<string, string>;
+    const { image, privateVolume, name, labels, offlineImage } = message as {
+      image: string; privateVolume: { name: string; guestPath: string }; name: string; labels: Record<string, string>; offlineImage?: boolean;
     };
-    const provider = createMicrosandboxProvider({ image, network: { egress: "none" }, privateVolume });
+    const provider = createMicrosandboxProvider({ image, offlineImage, network: { egress: "none" }, privateVolume });
     const guest = await provider.create({ idempotencyKey: name, image: null, labels, env: {}, storage: [], exposePorts: [] }, { timeoutMs: 120_000 });
     await finish({ outcome: "created", guest });
     process.exit(0);

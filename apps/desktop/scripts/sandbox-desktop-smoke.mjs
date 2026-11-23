@@ -61,7 +61,7 @@ try {
   assert.equal(await evaluate('window.open("https://example.invalid") === null'), true);
   assert.equal(await evaluate('fetch("https://example.invalid").then(() => false, () => true)'), true);
   assert.equal(await evaluate('typeof window.require'), "undefined");
-  assert.equal(await evaluate('Object.keys(window.rocketSandbox).sort().join(",")'), "create,messages,models,prompt,sessions");
+  assert.equal(await evaluate('Object.keys(window.rocketSandbox).sort().join(",")'), "create,exportFile,importFile,messages,models,prompt,sessions");
   assert.equal(ipcMain.listenerCount("openwork:desktop"), 0);
   assert.equal(app.commandLine.hasSwitch("remote-debugging-port"), false);
   console.log("Rocket sandbox desktop smoke passed");

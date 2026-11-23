@@ -28,6 +28,7 @@ import { STOP_CONFIRMATION_MS, type StopRecoveryOptions } from "./driver.js"
 export type MicrosandboxProviderOptions = {
   /** OCI image new sandboxes boot. Pin a digest where the configuration is trusted to choose one. */
   image: string
+  offlineImage?: boolean
   /** Required: the adapter never grants network access implicitly. */
   network: MicrosandboxNetwork
   /** The only host directories the guest can see. Give real paths: a path through a symlink is refused. */
@@ -171,6 +172,7 @@ export function createMicrosandboxProvider(options: MicrosandboxProviderOptions,
   }
   /** Everything about a sandbox except the host ports its previews are published on. */
   function guestBase(spec: SandboxSpec): { config: Omit<GuestConfig, "ports" | "labels">; guestPorts: number[] } {
+    if (options.offlineImage && spec.image && spec.image.id !== options.image) unsupported("overriding the bundled image")
     const name = spec.idempotencyKey
     if (!name.trim() || Buffer.byteLength(name) > MAX_NAME_BYTES) unsupported(`names that are empty or longer than ${MAX_NAME_BYTES} bytes`)
     if (spec.storage.length) unsupported("storage attachments; host directories are mounted by the provider's configuration")
@@ -192,6 +194,7 @@ export function createMicrosandboxProvider(options: MicrosandboxProviderOptions,
       config: {
         name,
         image: spec.image?.id ?? options.image,
+        ...(options.offlineImage ? { offlineImage: true } : {}),
         ...(resources ? { cpus: resources.cpu, memoryMib: Math.round(resources.memoryGb * 1024), diskMib: Math.round(resources.diskGb * 1024) } : {}),
         env: spec.env,
         mounts: options.mounts ?? [],

@@ -27,6 +27,7 @@ export async function startSandboxEngine(options: {
   binary: string; pluginDir: string; directory: string; privateRoot: string; historyDir: string;
   image: string; externalDirectory: Readonly<Record<string, unknown>>; protectedPaths: readonly string[];
   providers: Record<string, unknown>; storage?: "private";
+  offlineImage?: boolean;
   recoveryWait?: StopRecoveryOptions;
 }) {
   const { stdout: version } = await exec(options.binary, ["--version"], { timeout: 10_000 });
@@ -54,7 +55,7 @@ export async function startSandboxEngine(options: {
   );
   // Construct the provider here, after validating every bind against sensitive
   // paths. A caller cannot substitute a provider with additional host mounts.
-  let provider = createMicrosandboxProvider({ image: options.image, network: { egress: "none" }, mounts });
+  let provider = createMicrosandboxProvider({ image: options.image, offlineImage: options.offlineImage, network: { egress: "none" }, mounts });
   await chmod(historyDir, 0o700);
   const startup: SandboxStartupRecord | undefined = options.storage === "private" ? {
     version: 2, ownerPid: process.pid, guestName: `rocket-${randomUUID()}`, guestToken: randomBytes(32).toString("hex"),
@@ -165,7 +166,7 @@ export async function startSandboxEngine(options: {
         await persist();
       }
       const privateVolume = { name: identity.name as string, guestPath: PRIVATE_GUEST_DIRECTORY };
-      provider = createMicrosandboxProvider({ image: options.image, network: { egress: "none" }, privateVolume });
+      provider = createMicrosandboxProvider({ image: options.image, offlineImage: options.offlineImage, network: { egress: "none" }, privateVolume });
       if (!startup) throw new Error("Sandbox startup record is missing");
       // Without a trusted journal, do not stop a guest based on a reservation.
       const reservation = legacy ? null : await readReservation();
@@ -224,7 +225,7 @@ export async function startSandboxEngine(options: {
           startup.creatorPid = creator.pid;
           await recordSandboxStartup(state, startup);
           await new Promise<void>((resolve, reject) => {
-            creator.send({ image: options.image, privateVolume, name: startup.guestName, labels: { [sandboxRunLabel]: startup.guestToken } },
+            creator.send({ image: options.image, privateVolume, name: startup.guestName, labels: { [sandboxRunLabel]: startup.guestToken }, offlineImage: options.offlineImage },
               error => error ? reject(error) : resolve());
           });
           await exited;

@@ -49,6 +49,7 @@ function writeSentryBuildConfig() {
 run(nodeCmd, [resolve(__dirname, "prepare-sidecar.mjs"), "--force", "--outdir", electronSidecarDir], desktopRoot);
 run(nodeCmd, [resolve(__dirname, "prepare-computer-use-helper.mjs"), "--force", "--outdir", electronHelperDir], desktopRoot);
 run(nodeCmd, [resolve(__dirname, "prepare-runtime-node-modules.mjs"), "--outdir", packagedRuntimeRoot], desktopRoot);
+if (process.platform === "darwin") run(nodeCmd, [resolve(__dirname, "prepare-sandbox-offline.mjs")], desktopRoot);
 writeSentryBuildConfig();
 run(pnpmCmd, ["--filter", "@openwork/sandbox", "build"], repoRoot);
 run(pnpmCmd, ["--filter", "@openwork/sandbox-microsandbox", "build"], repoRoot);

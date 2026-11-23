@@ -44,6 +44,7 @@ export type GuestInfo = GuestIdentity & {
 export type GuestConfig = {
   name: string
   image: string
+  offlineImage?: boolean
   cpus?: number
   memoryMib?: number
   diskMib?: number

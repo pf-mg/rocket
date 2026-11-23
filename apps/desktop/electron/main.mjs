@@ -89,12 +89,32 @@ import {
   runDetachedTask,
 } from "./process-resilience.mjs";
 
-if (process.env.ROCKET_MANDATORY_SANDBOX_CONFIG) {
-  const { launchSandboxDesktop } = await import("./sandbox-desktop.mjs");
-  void launchSandboxDesktop(process.env.ROCKET_MANDATORY_SANDBOX_CONFIG).catch(error => {
-    console.error("Rocket sandbox startup failed:", error instanceof Error ? error.message : error);
-    createRequire(import.meta.url)("electron").app.exit(1);
-  });
+const sandboxPolicy = process.env.ROCKET_MANDATORY_SANDBOX;
+const sandboxConfig = process.env.ROCKET_MANDATORY_SANDBOX_CONFIG;
+if (sandboxPolicy !== undefined || sandboxConfig) {
+  const { app, dialog } = createRequire(import.meta.url)("electron");
+  app.commandLine.removeSwitch("remote-debugging-port");
+  app.commandLine.removeSwitch("remote-debugging-pipe");
+  void (async () => {
+    try {
+      if (sandboxPolicy !== undefined && (sandboxPolicy !== "1" || sandboxConfig)) {
+        throw new Error("Use ROCKET_MANDATORY_SANDBOX=1 para abrir com o perfil local do Rocket.");
+      }
+      const { launchSandboxDesktop } = await import("./sandbox-desktop.mjs");
+      await launchSandboxDesktop(sandboxConfig);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error("Rocket sandbox startup failed:", detail);
+      try {
+        if (sandboxPolicy !== undefined) {
+          await app.whenReady();
+          await dialog.showMessageBox({ type: "error", title: "Rocket", message: "O sandbox obrigatório não pôde iniciar.", detail });
+        }
+      } finally {
+        app.exit(1);
+      }
+    }
+  })();
 } else {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, "../../..");

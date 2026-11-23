@@ -3,6 +3,11 @@ import { access, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
+import { createRequire } from "node:module";
+import { resolveUserDataPath } from "./dev-profile.mjs";
+import { resolveDesktopDistribution } from "./desktop-distribution.mjs";
+import { loadSandboxProfile } from "./sandbox-profile.mjs";
+import { readSandboxExport, readSandboxImport, sandboxFileName, SandboxFileError, writeSandboxExport } from "./sandbox-files.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
@@ -87,11 +92,30 @@ async function startWithRecoveryCancellation(start) {
 export async function launchSandboxDesktop(configPath) {
   app.commandLine.removeSwitch("remote-debugging-port");
   app.commandLine.removeSwitch("remote-debugging-pipe");
-  const config = JSON.parse(await readFile(configPath, "utf8"));
-  const { workspace, binary, pluginDir, privateRoot, historyDir, image, providers } = config;
-  if (![workspace, binary, pluginDir, privateRoot, historyDir].every(value => typeof value === "string" && path.isAbsolute(value))) {
+  if (!configPath) {
+    const metadata = createRequire(import.meta.url)("../package.json");
+    const distribution = resolveDesktopDistribution({ isPackaged: app.isPackaged, packageFlavor: metadata.openworkDistribution, environmentFlavor: undefined });
+    if (!app.isPackaged || process.platform !== "darwin" || process.arch !== "arm64" || distribution.flavor !== "public") {
+      throw new Error("A abertura pelo perfil local requer o Rocket.app para macOS Apple Silicon.");
+    }
+    app.setPath("userData", resolveUserDataPath({
+      appDataPath: app.getPath("appData"),
+      appIdentifier: process.env.OPENWORK_ELECTRON_APP_IDENTIFIER?.trim() ||
+        (process.env.OPENWORK_DEV_MODE === "1" ? `${distribution.appIdentifier}.dev` : distribution.appIdentifier),
+      userDataOverride: process.env.OPENWORK_ELECTRON_USERDATA,
+    }));
+  }
+  if (!app.requestSingleInstanceLock()) throw new Error("Rocket is already running");
+  const config = configPath ? JSON.parse(await readFile(configPath, "utf8")) : await loadSandboxProfile(app.getPath("userData"));
+  const { workspace, privateRoot, historyDir, providers } = config;
+  let { binary, pluginDir, image } = config;
+  const bundled = app.isPackaged && process.platform === "darwin" && process.arch === "arm64" &&
+    [binary, pluginDir, image].every(value => value === undefined);
+  const absolutePaths = bundled ? [workspace, privateRoot, historyDir] : [workspace, privateRoot, historyDir, binary, pluginDir];
+  if (!absolutePaths.every(value => typeof value === "string" && path.isAbsolute(value))) {
     throw new Error("Sandbox configuration requires absolute paths");
   }
+  if (!bundled && (typeof image !== "string" || !image)) throw new Error("Sandbox configuration requires an image");
   // In-process mode is the sole backend. Never fall back to the regular entry point.
   const embedded = app.isPackaged
     ? path.join(app.getAppPath(), "server", "dist", "embedded.js")
@@ -112,14 +136,26 @@ export async function launchSandboxDesktop(configPath) {
     process.env.MSB_LIBKRUNFW_PATH = path.join(runtime, "lib", firmware[0]);
   }
   const { startEmbeddedServer } = await import(pathToFileURL(embedded).href);
-  if (!app.requestSingleInstanceLock()) throw new Error("Rocket is already running");
   await app.whenReady();
   Menu.setApplicationMenu(null);
+  let offlineImage = false;
+  if (bundled) {
+    const { provisionSandboxBundle } = await import("./sandbox-offline.mjs");
+    const { installSandboxEngine } = await import(pathToFileURL(path.join(path.dirname(embedded), "sandbox-engine-binary.js")).href);
+    ({ binary, pluginDir, image, offlineImage } = await provisionSandboxBundle({
+      assets: path.join(process.resourcesPath, "sandbox-offline"),
+      manifestPath: path.join(app.getAppPath(), "sandbox-offline.json"),
+      profile: path.join(app.getPath("userData"), "rocket-sandbox"),
+      runtime: process.env.MSB_PATH,
+      installEngine: installSandboxEngine,
+    }));
+  }
   const token = randomBytes(32).toString("base64url");
   const server = await startWithRecoveryCancellation(recoveryWait => startEmbeddedServer({
     host: "127.0.0.1", port: 0, workspaces: [workspace], token,
     hostToken: randomBytes(32).toString("base64url"),
-    mandatorySandbox: { binary, pluginDir, privateRoot, historyDir, image, providers, recoveryWait },
+    mandatorySandbox: { binary, pluginDir, privateRoot, historyDir, image, offlineImage, providers, recoveryWait,
+      useProfileProviders: !configPath, useLegacySessions: !configPath },
   }));
   if (!server) {
     app.quit();
@@ -132,7 +168,8 @@ export async function launchSandboxDesktop(configPath) {
   const window = new BrowserWindow({
     width: 900, height: 720, title: "Rocket · Sandbox obrigatório",
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false,
-      devTools: false, partition: "rocket-sandbox", preload: path.join(root, "sandbox-desktop-preload.cjs") },
+      devTools: false, partition: "rocket-sandbox", preload: path.join(root, "sandbox-desktop-preload.cjs"),
+      additionalArguments: configPath ? [] : ["--rocket-legacy-sessions"] },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", event => event.preventDefault());
@@ -159,12 +196,64 @@ export async function launchSandboxDesktop(configPath) {
     return (await response.json()).data;
   }
   const sessionId = /^[A-Za-z0-9_-]{1,128}$/;
-  ipcMain.handle("rocket:sandbox", (event, operation, payload) => {
+  let fileTransferActive = false;
+  async function transferFile(operation, name) {
+    if (fileTransferActive) throw new Error("Já existe uma transferência em andamento.");
+    fileTransferActive = true;
+    try {
+      const headers = { Authorization: `Bearer ${server.config.hostToken}` };
+      const signal = () => AbortSignal.timeout(30_000);
+      const endpoint = server.url + "/sandbox/transfer";
+      if (operation === "importFile") {
+        const selection = await dialog.showOpenDialog(window, {
+          title: "Importar arquivo para o sandbox", properties: ["openFile", "noResolveAliases"],
+        });
+        const [selected] = selection.filePaths;
+        if (selection.canceled || !selected || window.isDestroyed()) return null;
+        const bytes = await readSandboxImport(selected);
+        const response = await fetch(endpoint + "/import", {
+          method: "POST", headers, body: new Uint8Array(bytes), redirect: "error", signal: signal(),
+        });
+        if (!response.ok) throw new SandboxFileError("Não foi possível importar o arquivo para o sandbox.");
+        const { name: imported } = await response.json();
+        if (typeof imported !== "string" || !/^[a-f0-9-]{36}$/.test(imported)) throw new Error("Invalid sandbox import identifier");
+        return { name: imported, fileName: path.basename(selected), bytes: bytes.length };
+      }
+      if (typeof name !== "string" || !sandboxFileName(name)) throw new SandboxFileError("Informe apenas o nome do arquivo em /mnt.");
+      const selection = await dialog.showSaveDialog(window, {
+        title: "Exportar arquivo do sandbox", defaultPath: name.replace(/[<>:"|?*]/g, "_"),
+        message: "Escolha um novo arquivo de destino.",
+      });
+      if (selection.canceled || !selection.filePath || window.isDestroyed()) return null;
+      const response = await fetch(endpoint + "/export/" + encodeURIComponent(name), {
+        headers, redirect: "error", signal: signal(),
+      });
+      if (!response.ok) throw new SandboxFileError("O arquivo em /mnt está indisponível ou excede 64 KiB.");
+      const bytes = await readSandboxExport(response);
+      if (window.isDestroyed()) return null;
+      await writeSandboxExport(selection.filePath, bytes);
+      return { fileName: path.basename(selection.filePath), bytes: bytes.length };
+    } catch (error) {
+      throw new Error(error instanceof SandboxFileError ? error.message : "Não foi possível transferir o arquivo.");
+    } finally {
+      fileTransferActive = false;
+    }
+  }
+  ipcMain.handle("rocket:sandbox", async (event, operation, payload) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame?.url !== page) {
       throw new Error("Sandbox IPC refused");
     }
     if (operation === "models") return call("/api/model");
     if (operation === "sessions") return call("/api/session");
+    if (operation === "importFile" || operation === "exportFile") return transferFile(operation, payload?.name);
+    if (operation === "importLegacy" && !configPath) {
+      const response = await fetch(server.url + "/sandbox/sessions/import-legacy", {
+        method: "POST", headers: { Authorization: `Bearer ${server.config.hostToken}` },
+        redirect: "error", signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) throw new Error("Não foi possível importar as sessões legadas.");
+      return (await response.json()).data;
+    }
     if (operation === "create" && typeof payload?.providerID === "string" && typeof payload?.id === "string") {
       return call("/api/session", { model: { providerID: payload.providerID, id: payload.id }, permissions: [{ action: "*", resource: "*", effect: "allow" }] });
     }

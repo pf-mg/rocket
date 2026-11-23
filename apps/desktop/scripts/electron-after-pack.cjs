@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const asar = require("@electron/asar");
+const { Arch } = require("electron-builder");
 
 const computerUseHelperAppName = "OpenWork Computer Use.app";
 
@@ -139,6 +140,14 @@ function copyExecutableTargetToAlias(sidecarsDir, targetName, aliasName) {
 
 async function afterPack(context) {
   verifyRuntimeDependencies(context);
+  if (context.electronPlatformName === "darwin" && context.arch === Arch.arm64) {
+    const appPath = resolveMacAppPath(context);
+    asar.statFile(resolveAppAsarPath(context), "sandbox-offline.json");
+    for (const asset of ["engine.tgz", "image.oci.tar", "plugin/package.json", "plugin/server.js"]) {
+      const file = path.join(appPath, "Contents", "Resources", "sandbox-offline", asset);
+      if (!fs.statSync(file).isFile()) throw new Error(`Missing bundled sandbox resource: ${asset}`);
+    }
+  }
   const triple = targetTriple(context.electronPlatformName, context.arch);
   if (!triple) return;
 

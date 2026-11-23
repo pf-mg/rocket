@@ -108,6 +108,7 @@ export function createNativeDriver(load: () => Promise<Microsandbox> = () => imp
         .ephemeral(config.ephemeral)
         .envs({ ...config.env })
         .labels({ ...config.labels, [CREATE_OWNER]: owner })
+      if (config.offlineImage) builder = builder.pullPolicy("never")
       if (config.cpus !== undefined) builder = builder.cpus(config.cpus)
       if (config.memoryMib !== undefined) builder = builder.memory(config.memoryMib)
       if (config.diskMib !== undefined) builder = builder.rootDisk(config.diskMib)

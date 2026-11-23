@@ -48,3 +48,23 @@ test.skipIf(process.platform !== "linux" && !(process.platform === "darwin" && p
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test.skipIf(process.platform !== "darwin" || process.arch !== "arm64")("a missing or modified bundled archive never triggers a download", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "rocket-sandbox-offline-"));
+  const archive = join(directory, "bundle.tgz");
+  const original = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = Object.assign(async () => {
+    requests++;
+    return new Response("unexpected download");
+  }, { preconnect: original.preconnect });
+  try {
+    await expect(installSandboxEngine(directory, archive)).rejects.toThrow("ENOENT");
+    await writeFile(archive, "wrong engine");
+    await expect(installSandboxEngine(directory, archive)).rejects.toThrow("integridade");
+    expect(requests).toBe(0);
+  } finally {
+    globalThis.fetch = original;
+    await rm(directory, { recursive: true, force: true });
+  }
+});

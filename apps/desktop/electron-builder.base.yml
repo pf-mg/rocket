@@ -7,6 +7,10 @@ files:
   - server/**/*
   - "!server/dist/opencode-plugins/**"
   - package.json
+  - from: .electron-runtime/sandbox-offline/${arch}/metadata
+    to: .
+    filter:
+      - sandbox-offline.json
   - from: .electron-runtime/node_modules
     to: node_modules
 extraResources:
@@ -50,6 +54,8 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: OpenWork uses the microphone when you start Voice Mode so you can speak commands to your agent.
   extraResources:
+    - from: .electron-runtime/sandbox-offline/${arch}/assets
+      to: sandbox-offline
     - from: resources/sidecars
       to: sidecars
       filter:

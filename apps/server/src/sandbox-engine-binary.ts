@@ -18,8 +18,8 @@ export function sandboxEngineArtifact(platform: string, arch: string, glibc: boo
   return { key, artifact };
 }
 
-/** Installs separately from Rocket's normal engine; no project selects it yet. */
-export async function installSandboxEngine(cacheRoot: string): Promise<string> {
+/** Installs separately from Rocket's normal engine. A bundled archive admits no network fallback. */
+export async function installSandboxEngine(cacheRoot: string, bundledArchive?: string): Promise<string> {
   const report = process.platform === "linux" ? process.report?.getReport() : undefined;
   const glibc = typeof report === "object" && report !== null && "header" in report && typeof report.header === "object" && report.header !== null && "glibcVersionRuntime" in report.header;
   const { key, artifact } = sandboxEngineArtifact(process.platform, process.arch, glibc);
@@ -31,13 +31,13 @@ export async function installSandboxEngine(cacheRoot: string): Promise<string> {
   try {
     const cache = join(directory, "engine.tgz");
     const matches = (bytes: Buffer) => `sha512-${createHash("sha512").update(bytes).digest("base64")}` === artifact.integrity;
-    let bytes = await readFile(cache).catch(() => undefined);
-    if (!bytes || !matches(bytes)) {
+    let bytes = bundledArchive ? await readFile(bundledArchive) : await readFile(cache).catch(() => undefined);
+    if (!bundledArchive && (!bytes || !matches(bytes))) {
       const response = await fetch(artifact.url, { redirect: "error", signal: AbortSignal.timeout(180_000) });
       if (!response.ok) throw new Error(`Download da engine de sandbox falhou: HTTP ${response.status}.`);
       bytes = Buffer.from(await response.arrayBuffer());
-      if (!matches(bytes)) throw new Error("A integridade da engine de sandbox não confere.");
     }
+    if (!bytes || !matches(bytes)) throw new Error("A integridade da engine de sandbox não confere.");
     const archive = join(staging, "engine.tgz");
     await writeFile(archive, bytes, { mode: 0o600 });
     await exec("tar", ["-xzf", archive, "-C", staging, "package/bin/opencode"], { timeout: 60_000 });
@@ -46,7 +46,7 @@ export async function installSandboxEngine(cacheRoot: string): Promise<string> {
     const { stdout } = await exec(extracted, ["--version"], { timeout: 10_000 });
     if (!/\bv?2\.2\.6\b/.test(stdout)) throw new Error("A versão da engine de sandbox não confere.");
     await rename(extracted, binary);
-    await rename(archive, cache);
+    if (!bundledArchive) await rename(archive, cache);
     return binary;
   } finally {
     await rm(staging, { recursive: true, force: true });
