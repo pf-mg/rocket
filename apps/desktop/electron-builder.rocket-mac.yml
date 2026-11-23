@@ -1,0 +1,19 @@
+extends: ./electron-builder.base.yml
+appId: com.github.agnoldo.rocket
+productName: Rocket
+artifactName: Rocket-mac-arm64-${version}.${ext}
+directories:
+  output: dist-rocket-mac
+extraMetadata:
+  rocketMandatorySandbox: true
+publish: null
+mac:
+  target:
+    - target: dmg
+      arch:
+        - arm64
+  signIgnore:
+    - '/@superradcompany/microsandbox-darwin-arm64/bin/msb$'
+dmg:
+  title: Rocket
+  writeUpdateInfo: false

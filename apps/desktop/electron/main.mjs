@@ -89,10 +89,14 @@ import {
   runDetachedTask,
 } from "./process-resilience.mjs";
 
-const sandboxPolicy = process.env.ROCKET_MANDATORY_SANDBOX;
-const sandboxConfig = process.env.ROCKET_MANDATORY_SANDBOX_CONFIG;
+const require = createRequire(import.meta.url);
+const desktopPackageMetadata = require("../package.json");
+const { app } = require("electron");
+const installerRequiresSandbox = app.isPackaged && desktopPackageMetadata.rocketMandatorySandbox === true;
+const sandboxPolicy = installerRequiresSandbox ? "1" : process.env.ROCKET_MANDATORY_SANDBOX;
+const sandboxConfig = installerRequiresSandbox ? undefined : process.env.ROCKET_MANDATORY_SANDBOX_CONFIG;
 if (sandboxPolicy !== undefined || sandboxConfig) {
-  const { app, dialog } = createRequire(import.meta.url)("electron");
+  const { dialog } = require("electron");
   app.commandLine.removeSwitch("remote-debugging-port");
   app.commandLine.removeSwitch("remote-debugging-pipe");
   void (async () => {
@@ -118,13 +122,10 @@ if (sandboxPolicy !== undefined || sandboxConfig) {
 } else {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, "../../..");
-const require = createRequire(import.meta.url);
-const desktopPackageMetadata = require("../package.json");
 // Electron 35 eagerly resolves every export in a named ESM import, including
 // safeStorage. Loading through CommonJS keeps safeStorage lazy so isolated demo
 // profiles do not show macOS's native keychain dialog before our switches run.
 const {
-  app,
   BrowserWindow,
   dialog,
   ipcMain,

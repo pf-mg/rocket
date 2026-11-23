@@ -123,6 +123,23 @@ function signComputerUseHelper(context) {
   }
 }
 
+function signRocketHypervisor(context, appPath) {
+  if (context.packager.config.extraMetadata?.rocketMandatorySandbox !== true) return;
+  const msb = path.join(appPath, "Contents", "Resources", "app.asar.unpacked", "node_modules",
+    "@superradcompany", "microsandbox-darwin-arm64", "bin", "msb");
+  const identity = process.env.CSC_NAME || "-";
+  const args = ["--force", "--options", "runtime", "--sign", identity];
+  if (identity === "-") {
+    args.push("--timestamp=none", "--preserve-metadata=entitlements");
+  } else {
+    args.push("--timestamp", "--entitlements", path.resolve(__dirname, "../build/entitlements.msb.mac.plist"));
+  }
+  args.push(msb);
+  const result = spawnSync("codesign", args, { stdio: "inherit" });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`codesign failed for the Rocket hypervisor with status ${result.status}`);
+}
+
 function copyExecutableTargetToAlias(sidecarsDir, targetName, aliasName) {
   const targetPath = path.join(sidecarsDir, targetName);
   if (!fs.existsSync(targetPath)) {
@@ -147,6 +164,7 @@ async function afterPack(context) {
       const file = path.join(appPath, "Contents", "Resources", "sandbox-offline", asset);
       if (!fs.statSync(file).isFile()) throw new Error(`Missing bundled sandbox resource: ${asset}`);
     }
+    signRocketHypervisor(context, appPath);
   }
   const triple = targetTriple(context.electronPlatformName, context.arch);
   if (!triple) return;
