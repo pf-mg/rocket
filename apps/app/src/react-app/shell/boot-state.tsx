@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { t } from "@/i18n";
 
 export type BootPhaseId =
   | "idle"
@@ -45,14 +46,19 @@ const DEFAULT_STATE: BootStateSnapshot = {
   error: null,
 };
 
-const PHASE_MESSAGES: Record<BootPhaseId, string> = {
-  idle: "",
-  "bootstrapping-workspaces": "Loading your workspaces",
-  "starting-openwork-server": "Starting the OpenWork server",
-  "starting-engine": "Preparing workspace",
-  "activating-workspace": "Activating your workspace",
-  ready: "Ready",
-  error: "Something went wrong",
+const PHASE_MESSAGE_KEYS: Record<BootPhaseId, string | null> = {
+  idle: null,
+  "bootstrapping-workspaces": "boot.loading_workspaces",
+  "starting-openwork-server": "boot.starting_openwork_server",
+  "starting-engine": "boot.preparing_workspace",
+  "activating-workspace": "boot.activating_workspace",
+  ready: "boot.ready",
+  error: "common.something_went_wrong",
+};
+
+const phaseMessage = (phase: BootPhaseId): string => {
+  const key = PHASE_MESSAGE_KEYS[phase];
+  return key ? t(key) : "";
 };
 
 const BootStateContext = createContext<BootStateContextValue | null>(null);
@@ -78,7 +84,7 @@ export function BootStateProvider({ children }: { children: ReactNode }) {
       return {
         ...current,
         phase,
-        message: PHASE_MESSAGES[phase] ?? current.message,
+        message: phaseMessage(phase),
         detail: detail ?? null,
         startedAt: nextStartedAt,
         completedAt: phase === "ready" ? Date.now() : null,
@@ -92,7 +98,7 @@ export function BootStateProvider({ children }: { children: ReactNode }) {
       ...current,
       error: message,
       phase: message ? "error" : current.phase,
-      message: message ? PHASE_MESSAGES.error : current.message,
+      message: message ? t("common.something_went_wrong") : current.message,
     }));
   }, []);
 
@@ -100,7 +106,7 @@ export function BootStateProvider({ children }: { children: ReactNode }) {
     setSnapshot((current) => ({
       ...current,
       phase: "ready",
-      message: PHASE_MESSAGES.ready,
+      message: t("boot.ready"),
       detail: null,
       completedAt: Date.now(),
       error: null,
