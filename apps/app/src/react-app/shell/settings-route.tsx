@@ -1899,6 +1899,10 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
   useEffect(() => {
     if (route.tab !== "cloud-providers" && route.tab !== "ai") return;
     void providerAuthStore.runCloudProviderSync("settings_cloud_opened");
+    // Opening the AI settings is a natural "show me what exists now" moment:
+    // bypass the 5-minute provider-list cache so models removed by a provider
+    // stop looking selectable (and no longer fail later with "Model not found").
+    void providerAuthStore.refreshProviders({ force: true });
   }, [providerAuthStore, route.tab]);
 
   useEffect(() => {
@@ -1973,6 +1977,13 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
           id: provider.id,
           name: provider.name ?? provider.id,
           source: provider.source,
+          models: Object.entries(provider.models ?? {})
+            .map(([id, model]) => ({
+              id,
+              name: model?.name ?? id,
+              status: model?.status,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
         }]
       : [],
   );
@@ -2425,6 +2436,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
             providerDisconnectStatus={configActionStatus}
             providerDisconnectError={null}
             onOpenProviderAuth={handleOpenProviderAuth}
+            onRefreshProviderModels={providerAuthStore.refreshProviderModels}
             onDisconnectProvider={async (providerId) => {
               const message = await providerAuthStore.disconnectProvider(providerId);
               if (typeof message === "string" && message.trim()) {

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { Button } from "@/components/ui/button";
-import type { ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowRight, Folder, FolderOpen, RefreshCw } from "lucide-react";
 
 import { t } from "@/i18n";
 import { isCloudManagedProviderKey } from "@/react-app/domains/connections/provider-auth/cloud-provider-config";
@@ -20,10 +20,18 @@ import {
   LayoutStack,
 } from "../settings-layout";
 
+export type ConnectedProviderModel = {
+  id: string;
+  name: string;
+  status?: string;
+};
+
 type ConnectedProvider = {
   id: string;
   name: string;
   source?: "env" | "api" | "config" | "custom";
+  /** Models the engine currently serves for this provider. */
+  models?: ConnectedProviderModel[];
 };
 
 export type AiSettingsViewProps = {
@@ -39,6 +47,8 @@ export type AiSettingsViewProps = {
   providerDisconnectError: string | null;
   onOpenProviderAuth: () => void | Promise<void>;
   onDisconnectProvider: (providerId: string) => void | Promise<void>;
+  /** Re-reads the provider catalog from the engine so newly added/removed models appear. */
+  onRefreshProviderModels: (providerId: string) => Promise<{ modelCount: number }>;
   canDisconnectProvider: (provider: ConnectedProvider) => boolean;
   canAddProviders: boolean;
   organizationName?: string;
@@ -80,6 +90,46 @@ function providerStatusTone(label: string): "ready" | "warning" | "neutral" {
 
 export function AiSettingsView(props: AiSettingsViewProps) {
   const organizationProviderLabel = props.organizationName?.trim() || t("settings.provider_source_organization");
+  const [expandedProviderIds, setExpandedProviderIds] = useState<Set<string>>(() => new Set());
+  const [refreshingProviderId, setRefreshingProviderId] = useState<string | null>(null);
+  const [refreshNotice, setRefreshNotice] = useState<{ tone: "neutral" | "error"; message: string } | null>(null);
+
+  const toggleProviderModels = (providerId: string) => {
+    setExpandedProviderIds((current) => {
+      const next = new Set(current);
+      if (next.has(providerId)) next.delete(providerId);
+      else next.add(providerId);
+      return next;
+    });
+  };
+
+  const refreshProviderModels = async (provider: ConnectedProvider) => {
+    if (refreshingProviderId !== null) return;
+    setRefreshingProviderId(provider.id);
+    setRefreshNotice(null);
+    try {
+      const { modelCount } = await props.onRefreshProviderModels(provider.id);
+      setRefreshNotice({
+        tone: "neutral",
+        message: t("settings.models_refreshed", { name: provider.name, count: modelCount }),
+      });
+      // Reveal the freshly fetched catalog so the user sees the result.
+      setExpandedProviderIds((current) => {
+        const next = new Set(current);
+        next.add(provider.id);
+        return next;
+      });
+    } catch (error) {
+      setRefreshNotice({
+        tone: "error",
+        message: error instanceof Error && error.message.trim()
+          ? error.message
+          : t("settings.refresh_models_failed"),
+      });
+    } finally {
+      setRefreshingProviderId(null);
+    }
+  };
 
   return (
     <LayoutStack>
@@ -122,42 +172,117 @@ export function AiSettingsView(props: AiSettingsViewProps) {
               const sourceLabel = orgManaged
                 ? organizationProviderLabel
                 : providerSourceLabel(provider.source);
+              const models = provider.models ?? [];
+              const expanded = expandedProviderIds.has(provider.id);
+              const refreshing = refreshingProviderId === provider.id;
+              const modelsPanelId = `provider-models-${provider.id}`;
+              const toggleLabel = expanded
+                ? t("settings.hide_models", { name: provider.name })
+                : t("settings.show_models", { name: provider.name });
               return (
                 <LayoutSectionItem
                   key={provider.id}
-                  className="flex-row flex-wrap items-center justify-between gap-3 rounded-2xl border border-dls-border px-4 py-3"
+                  className="gap-0 overflow-hidden rounded-2xl border border-dls-border"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <ProviderIcon providerId={provider.id} size={20} className="text-dls-text" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-medium text-dls-text">{provider.name}</span>
-                        {sourceLabel ? (
-                          <span className={providerSourceBadgeClassName({ orgManaged, source: provider.source })}>
-                            {sourceLabel}
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleProviderModels(provider.id)}
+                        aria-expanded={expanded}
+                        aria-controls={modelsPanelId}
+                        aria-label={toggleLabel}
+                        title={toggleLabel}
+                        className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-dls-hover hover:text-dls-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {expanded
+                          ? <FolderOpen size={16} aria-hidden="true" />
+                          : <Folder size={16} aria-hidden="true" />}
+                      </button>
+                      <ProviderIcon providerId={provider.id} size={20} className="text-dls-text" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-medium text-dls-text">{provider.name}</span>
+                          {sourceLabel ? (
+                            <span className={providerSourceBadgeClassName({ orgManaged, source: provider.source })}>
+                              {sourceLabel}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                          <span className="truncate font-mono">{provider.id}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="shrink-0">
+                            {models.length > 0
+                              ? t("settings.provider_models_count", { count: models.length })
+                              : t("settings.provider_no_models")}
                           </span>
-                        ) : null}
+                        </div>
                       </div>
-                      <div className="truncate font-mono text-xs text-muted-foreground">{provider.id}</div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => void refreshProviderModels(provider)}
+                        disabled={props.busy || props.providerAuthBusy || refreshingProviderId !== null}
+                      >
+                        <RefreshCw
+                          className={`mr-1.5 size-3.5 ${refreshing ? "animate-spin" : ""}`}
+                          aria-hidden="true"
+                        />
+                        {refreshing ? t("settings.refreshing_models") : t("settings.refresh_models")}
+                      </Button>
+                      {!managedByCloud ? (
+                        <Button
+                          variant="destructive"
+                          onClick={() => void props.onDisconnectProvider(provider.id)}
+                          disabled={
+                            props.busy ||
+                            props.providerAuthBusy ||
+                            props.disconnectingProviderId !== null ||
+                            !props.canDisconnectProvider(provider)
+                          }
+                        >
+                          {props.disconnectingProviderId === provider.id
+                            ? t("settings.disconnecting")
+                            : props.canDisconnectProvider(provider)
+                              ? t("settings.disconnect")
+                              : t("settings.managed_by_env")}
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
-                  {!managedByCloud ? (
-                    <Button
-                      variant="destructive"
-                      onClick={() => void props.onDisconnectProvider(provider.id)}
-                      disabled={
-                        props.busy ||
-                        props.providerAuthBusy ||
-                        props.disconnectingProviderId !== null ||
-                        !props.canDisconnectProvider(provider)
-                      }
+                  {expanded ? (
+                    <div
+                      id={modelsPanelId}
+                      className="border-t border-dls-border bg-dls-sidebar/20 px-4 py-3"
                     >
-                      {props.disconnectingProviderId === provider.id
-                        ? t("settings.disconnecting")
-                        : props.canDisconnectProvider(provider)
-                          ? t("settings.disconnect")
-                          : t("settings.managed_by_env")}
-                    </Button>
+                      {models.length > 0 ? (
+                        <ul
+                          className="max-h-80 space-y-0.5 overflow-y-auto border-l border-dls-border pl-3"
+                          aria-label={t("settings.provider_models_tree", { name: provider.name })}
+                        >
+                          {models.map((model) => (
+                            <li
+                              key={model.id}
+                              className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-dls-hover"
+                            >
+                              <span className="min-w-0 flex-1 truncate text-dls-text">{model.name}</span>
+                              <span className="hidden shrink-0 font-mono text-[10px] text-muted-foreground sm:inline">
+                                {model.id}
+                              </span>
+                              {model.status && model.status !== "active" ? (
+                                <span className="shrink-0 rounded-full border border-dls-border bg-dls-sidebar/40 px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
+                                  {model.status}
+                                </span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">{t("settings.provider_no_models")}</p>
+                      )}
+                    </div>
                   ) : null}
                 </LayoutSectionItem>
               );
@@ -211,6 +336,11 @@ export function AiSettingsView(props: AiSettingsViewProps) {
           </LayoutSectionItem>
         ) : null}
 
+        {refreshNotice ? (
+          <SettingsNotice tone={refreshNotice.tone === "error" ? "error" : "neutral"}>
+            {refreshNotice.message}
+          </SettingsNotice>
+        ) : null}
         {props.providerConnectError ? (
           <SettingsNotice tone="error">{props.providerConnectError}</SettingsNotice>
         ) : null}

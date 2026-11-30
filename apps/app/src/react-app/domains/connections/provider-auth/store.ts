@@ -1538,6 +1538,29 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     }
   }
 
+  /**
+   * Force the engine to re-read its provider catalogs and return how many
+   * models it now serves for `providerId`. Used by the AI Providers settings
+   * screen so stale catalogs (which cause "Model not found" in chats) can be
+   * refreshed on demand.
+   */
+  async function refreshProviderModels(providerId: string) {
+    const c = options.client();
+    if (!c) throw new Error(t("providers.not_connected"));
+    const resolved = providerId.trim();
+    if (!resolved) throw new Error(t("providers.provider_id_required"));
+
+    const updated = await refreshProviders({ dispose: true, force: true });
+    if (!updated) throw new Error(t("settings.refresh_models_failed"));
+
+    const provider = updated.all.find((item) => item.id === resolved);
+    return {
+      providerId: resolved,
+      connected: updated.connected.includes(resolved),
+      modelCount: provider ? Object.keys(provider.models ?? {}).length : 0,
+    };
+  }
+
   async function completeProviderAuthOAuth(
     providerId: string,
     methodIndex: number,
@@ -2529,6 +2552,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     runCloudProviderSync,
     startProviderAuth,
     refreshProviders,
+    refreshProviderModels,
     completeProviderAuthOAuth,
     submitProviderApiKey,
     connectCloudProvider,
