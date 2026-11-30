@@ -2095,6 +2095,8 @@ export default {
   "model.change_tooltip": "Change model · Cycle thinking ({forward} forward, {back} back)",
   "model.select_model": "Select model",
   "model.panel_title": "Model",
+  "model.all_models": "All models",
+  "model.connect_more_providers": "Connect more providers",
   "extensions.search_placeholder": "Search your library",
   "extensions.show_hidden": "Show hidden",
   "extensions.showing_hidden": "Showing hidden",

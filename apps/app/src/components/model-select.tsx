@@ -591,7 +591,7 @@ export function ModelSelect({
                   <ProviderIcon providerId={OPENWORK_MODELS_PROVIDER_ID} providerName={OPENWORK_MODELS_PROVIDER_NAME} className="size-3.5 shrink-0 text-amber-11" size={14} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-medium text-foreground">{OPENWORK_MODELS_PROVIDER_NAME}</span>
-                    <span className="block truncate text-[11px] text-muted-foreground">Included — pending workspace reload…</span>
+                    <span className="block truncate text-[11px] text-muted-foreground">{t("models.plan_pending")}</span>
                   </span>
                 </div>
               ) : null}
@@ -647,7 +647,7 @@ export function ModelSelect({
               {canAddProviders ? (
                 <div className="border-t border-border px-2 py-1">
                   <button type="button" className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground" onClick={handleConnectProvider}>
-                    Connect more providers
+                    {t("model.connect_more_providers")}
                   </button>
                 </div>
               ) : null}
@@ -663,7 +663,7 @@ export function ModelSelect({
                   }}
                 >
                   <Settings2 className="size-3.5" />
-                  All models
+                  {t("model.all_models")}
                 </button>
               </div>
               </div>

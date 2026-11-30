@@ -2095,6 +2095,8 @@ export default {
   "model.change_tooltip": "Trocar de modelo · Alternar thinking ({forward} avança, {back} volta)",
   "model.select_model": "Selecionar modelo",
   "model.panel_title": "Modelo",
+  "model.all_models": "Todos os modelos",
+  "model.connect_more_providers": "Conectar mais provedores",
   "extensions.search_placeholder": "Pesquisar na biblioteca",
   "extensions.show_hidden": "Mostrar ocultos",
   "extensions.showing_hidden": "Exibindo ocultos",
