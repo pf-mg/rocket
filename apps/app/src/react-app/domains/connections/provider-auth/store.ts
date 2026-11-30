@@ -1446,13 +1446,14 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     }
   }
 
-  async function refreshProviders(optionsArg?: { dispose?: boolean; force?: boolean }) {
+  async function refreshProviders(optionsArg?: { dispose?: boolean; force?: boolean; forceDispose?: boolean }) {
     const c = options.client();
     if (!c) return null;
 
     if (optionsArg?.dispose) {
       const now = Date.now();
-      const shouldDispose = now - lastGlobalProviderDisposeRefreshAt >= 10_000;
+      const shouldDispose = optionsArg.forceDispose === true
+        || now - lastGlobalProviderDisposeRefreshAt >= 10_000;
       const shouldUseServerReload = !(
         isDesktopRuntime() && options.selectedWorkspaceDisplay().workspaceType === "local"
       );
@@ -1539,10 +1540,15 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
   }
 
   /**
-   * Force the engine to re-read its provider catalogs and return how many
-   * models it now serves for `providerId`. Used by the AI Providers settings
-   * screen so stale catalogs (which cause "Model not found" in chats) can be
-   * refreshed on demand.
+   * Re-read a provider's live model catalog and write any renamed/removed
+   * aliases back into the runtime config.
+   *
+   * Custom OpenAI-compatible providers may serve a different `/models` catalog
+   * than the one stored at install time. The engine keeps serving the stored
+   * IDs, so chats fail with "Model not found" until the config is refreshed.
+   * The server owns the config write (and reads the credential from the engine
+   * auth store); this store then reloads the engine once and reports the new
+   * model count.
    */
   async function refreshProviderModels(providerId: string) {
     const c = options.client();
@@ -1550,15 +1556,65 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     const resolved = providerId.trim();
     if (!resolved) throw new Error(t("providers.provider_id_required"));
 
-    const updated = await refreshProviders({ dispose: true, force: true });
-    if (!updated) throw new Error(t("settings.refresh_models_failed"));
+    const { openworkClient, openworkWorkspaceId, canUseOpenworkServer } =
+      await resolveOpenworkConfigTarget("write");
 
-    const provider = updated.all.find((item) => item.id === resolved);
-    return {
-      providerId: resolved,
-      connected: updated.connected.includes(resolved),
-      modelCount: provider ? Object.keys(provider.models ?? {}).length : 0,
+    const refreshThroughEngine = async () => {
+      const updated = await refreshProviders({ dispose: true, force: true, forceDispose: true });
+      if (!updated) throw new Error(t("settings.refresh_models_failed"));
+      const provider = updated.all.find((item) => item.id === resolved);
+      return {
+        providerId: resolved,
+        connected: updated.connected.includes(resolved),
+        modelCount: provider ? Object.keys(provider.models ?? {}).length : 0,
+      };
     };
+
+    if (!canUseOpenworkServer || !openworkClient || !openworkWorkspaceId) {
+      // Hostless/remote setups without a config API keep the old engine-only
+      // behavior instead of failing the button outright.
+      return await refreshThroughEngine();
+    }
+
+    try {
+      const result = await openworkClient.refreshProviderModels(openworkWorkspaceId, resolved);
+      // The server reloads the engine when it can. If sessions forced a
+      // deferred reload, dispose here so the catalog the user just asked for is
+      // actually live instead of silently waiting for the next restart.
+      const updated = result.reload === "deferred"
+        ? await refreshProviders({ dispose: true, force: true, forceDispose: true })
+        : await refreshProviders({ force: true });
+      const provider = updated?.all.find((item) => item.id === resolved);
+      return {
+        providerId: resolved,
+        connected: updated?.connected.includes(resolved) ?? false,
+        modelCount: provider ? Object.keys(provider.models ?? {}).length : result.modelCount,
+      };
+    } catch (error) {
+      if (error instanceof OpenworkServerError) {
+        if (error.code === "provider_models_unreachable") {
+          const status = /HTTP (\d{3})/.exec(error.message)?.[1];
+          throw new Error(
+            status
+              ? t("settings.refresh_models_http_error", { status })
+              : t("settings.refresh_models_unreachable"),
+          );
+        }
+        if (error.code === "provider_models_empty") {
+          throw new Error(t("settings.refresh_models_empty"));
+        }
+        // Catalog-backed providers (models.dev, OAuth, etc.) do not expose an
+        // OpenAI-compatible /models list; fall back to the engine refresh.
+        if (
+          error.code === "provider_models_unsupported"
+          || error.code === "provider_base_url_missing"
+          || error.code === "provider_not_found"
+        ) {
+          return await refreshThroughEngine();
+        }
+      }
+      throw new Error(describeProviderError(error, t("settings.refresh_models_failed")));
+    }
   }
 
   async function completeProviderAuthOAuth(

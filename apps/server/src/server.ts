@@ -144,6 +144,11 @@ import {
   writeOpenworkWorkspaceConfig,
 } from "./openwork-workspace-config-store.js";
 import { buildOpenworkRuntimeConfigObject, openworkRuntimeConfigFilePath, writeOpenworkRuntimeConfigFile } from "./openwork-runtime-config.js";
+import {
+  buildProviderModelsConfig,
+  fetchProviderModelCatalog,
+  readEngineProviderApiKey,
+} from "./provider-model-catalog.js";
 import { findManagedEngineWorkspace } from "./workspaces.js";
 import { startThreadApprovalReplayer, type ThreadApprovalReplayer } from "./thread-approvals.js";
 import { CloudProviderSync, parseCloudProviderDenSession } from "./cloud-provider-sync.js";
@@ -3072,6 +3077,90 @@ function createRoutes(
       changed: result.changed,
       provider: runtimeProviderMap(result.config),
       runtimeConfigPath: openworkRuntimeConfigFilePath(config),
+      reload: shouldReload ? (reloadDeferred ? "deferred" : "reloaded") : "skipped",
+    });
+  });
+
+  addRoute(routes, "POST", "/workspace/:id/provider-models/refresh", "client", async (ctx) => {
+    ensureWritable(config);
+    requireClientScope(ctx, "collaborator");
+    const workspace = await resolveWorkspace(config, ctx.params.id);
+    const body = await readJsonBody(ctx.request);
+    const providerId = typeof body.providerId === "string" ? body.providerId.trim() : "";
+    if (!providerId) throw new ApiError(400, "invalid_payload", "providerId is required");
+
+    const runtime = await readGlobalRuntimeOpencodeConfig(config);
+    const runtimeProviders = runtimeProviderMap(runtime);
+    let block = runtimeProviders[providerId];
+    if (!block) {
+      // Providers can also be declared in the workspace's opencode.json. The
+      // refreshed block is written to the engine-global runtime config, which
+      // takes precedence over the persisted file without editing it.
+      const persisted = await readOpencodeConfig(workspace.path);
+      const persistedProviders = isRecord(persisted.provider) ? persisted.provider : {};
+      const persistedBlock = persistedProviders[providerId];
+      if (isRecord(persistedBlock)) block = persistedBlock;
+    }
+    if (!block) throw new ApiError(404, "provider_not_found", "Provider is not defined in the runtime config");
+
+    const options = isRecord(block.options) ? block.options : {};
+    const baseURL = typeof options.baseURL === "string" ? options.baseURL.trim() : "";
+    if (!baseURL) {
+      throw new ApiError(400, "provider_base_url_missing", "Provider has no options.baseURL to query");
+    }
+    const npm = typeof block.npm === "string" ? block.npm : "";
+    if (npm && npm !== "@ai-sdk/openai-compatible" && npm !== "@ai-sdk/openai") {
+      throw new ApiError(400, "provider_models_unsupported", "Provider does not expose an OpenAI-compatible model list");
+    }
+
+    let apiKey = typeof options.apiKey === "string" ? options.apiKey.trim() : "";
+    if (!apiKey) apiKey = await readEngineProviderApiKey(providerId);
+    if (!apiKey && Array.isArray(block.env)) {
+      const envNames = block.env.filter(
+        (name): name is string => typeof name === "string" && name.trim().length > 0,
+      );
+      if (envNames.length > 0) {
+        const entries = await env.list();
+        apiKey = envNames
+          .map((name) => entries.find((entry) => entry.key === name)?.value?.trim() ?? "")
+          .find(Boolean) ?? "";
+      }
+    }
+
+    let remoteModels;
+    try {
+      remoteModels = await fetchProviderModelCatalog({ baseURL, apiKey });
+    } catch (error) {
+      const status = isRecord(error) && typeof error.status === "number" ? error.status : null;
+      throw new ApiError(
+        502,
+        "provider_models_unreachable",
+        status
+          ? `Provider /models returned HTTP ${status}`
+          : "Provider /models is unreachable",
+      );
+    }
+    if (remoteModels.length === 0) {
+      throw new ApiError(502, "provider_models_empty", "Provider returned no models");
+    }
+
+    const models = buildProviderModelsConfig(remoteModels, block.models);
+    const result = await writeGlobalRuntimeOpencodeConfig(config, (current) => ({
+      ...current,
+      provider: mergeRuntimeProviderUpdate(current.provider, {
+        [providerId]: { ...block, models },
+      }),
+    }));
+    const fileResult = await writeOpenworkRuntimeConfigFile(config);
+    const shouldReload = result.changed || fileResult.changed;
+    const reloadDeferred = shouldReload
+      && (await applyManagedProviderReload(resolveEngineRuntimeWorkspace(config))) === "deferred";
+    return jsonResponse({
+      ok: true,
+      providerId,
+      modelCount: Object.keys(models).length,
+      models,
+      changed: shouldReload,
       reload: shouldReload ? (reloadDeferred ? "deferred" : "reloaded") : "skipped",
     });
   });

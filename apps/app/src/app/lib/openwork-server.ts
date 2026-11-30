@@ -1557,6 +1557,7 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
     status: 6_000,
     diagnostics: AGENT_CONTEXT_DIAGNOSTICS_REQUEST_TIMEOUT_MS,
     config: 10_000,
+    providerRefresh: 60_000,
     cloudMcpHealth: 12_000,
     cloudMcpProbeHealth: 30_000,
     cloudMcpReconcile: 60_000,
@@ -1797,6 +1798,18 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         method: "PATCH",
         body: payload,
       }),
+    refreshProviderModels: (workspaceId: string, providerId: string) =>
+      requestJson<{ ok: boolean; providerId: string; modelCount: number; changed: boolean; reload: "reloaded" | "deferred" | "skipped" }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/provider-models/refresh`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          body: { providerId },
+          timeoutMs: timeouts.providerRefresh,
+        },
+      ),
     getDesktopCloudSync: (workspaceId: string) =>
       requestJson<OpenworkDesktopCloudSyncState>(baseUrl, `/workspace/${encodeURIComponent(workspaceId)}/desktop-cloud-sync`, {
         token,
