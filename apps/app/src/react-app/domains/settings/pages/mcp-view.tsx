@@ -1563,6 +1563,7 @@ export function McpView(props: McpViewProps) {
         orgMcpDisconnectingId={props.orgMcpDisconnectingId ?? null}
         disconnectOrgMcp={props.disconnectOrgMcp}
         filtersActive={Boolean(search.trim()) || filter !== "all" || inventoryState !== "all"}
+        suppressEmptyState={visibleMcpServers.length > 0}
       />
 
       {visibleMcpServers.length > 0 ? (
@@ -1870,6 +1871,9 @@ function McpQuickConnectSection(props: {
   orgMcpDisconnectingId: string | null;
   disconnectOrgMcp?: (connectionId: string) => void;
   filtersActive?: boolean;
+  // Configured workspace MCPs render in their own section below the inventory,
+  // so an inventory-only empty state would contradict that section.
+  suppressEmptyState?: boolean;
 }) {
   const orgMeta = props.organizationName?.trim()
     ? t("extensions.from_org", { org: props.organizationName.trim() })
@@ -2109,7 +2113,7 @@ function McpQuickConnectSection(props: {
             />
           ))}
         </div>
-      ) : !hasCards ? (
+      ) : !hasCards && !props.suppressEmptyState ? (
         <div className="rounded-[10px] border border-dashed border-dls-border bg-dls-surface px-6 py-12 text-center">
           <p className="text-[15px] font-medium text-dls-text">
             {props.filtersActive ? t("extensions.empty_filtered_title") : t("extensions.empty_title")}
