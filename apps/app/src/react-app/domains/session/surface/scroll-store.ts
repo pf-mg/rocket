@@ -102,6 +102,14 @@ export function selectSessionTopClippedMessageId(
   return getSessionScrollState(sessions, sessionId).topClippedMessageId;
 }
 
+export function selectSessionHasContentAbove(
+  hasContentAbove: Record<string, boolean>,
+  sessionId: string | null | undefined,
+): boolean {
+  if (!sessionId) return false;
+  return hasContentAbove[sessionId] === true;
+}
+
 function setSessionStickyBottom(
   sessions: SessionScrollStateById,
   sessionId: string | null | undefined,
@@ -162,13 +170,19 @@ function setSessionTopClippedMessageId(
 
 type SessionScrollStore = {
   sessions: SessionScrollStateById;
+  // Whether the transcript can still be scrolled upward. Kept out of the
+  // persisted scroll state because it depends on the current viewport and
+  // content height rather than on the user's intent.
+  hasContentAbove: Record<string, boolean>;
   setStickyBottom: (sessionId: string | null | undefined, topClippedMessageId: string | null) => void;
   setManualScroll: (sessionId: string | null | undefined, scrollTop: number, topClippedMessageId: string | null) => void;
   setTopClippedMessageId: (sessionId: string | null | undefined, topClippedMessageId: string | null) => void;
+  setHasContentAbove: (sessionId: string | null | undefined, hasContentAbove: boolean) => void;
 };
 
 export const useSessionScrollStore = create<SessionScrollStore>((set) => ({
   sessions: readPersistedSessionScrollState(),
+  hasContentAbove: {},
   setStickyBottom: (sessionId, topClippedMessageId) => set((state) => {
     const sessions = setSessionStickyBottom(state.sessions, sessionId, topClippedMessageId);
     return sessions === state.sessions ? state : { sessions };
@@ -180,6 +194,11 @@ export const useSessionScrollStore = create<SessionScrollStore>((set) => ({
   setTopClippedMessageId: (sessionId, topClippedMessageId) => set((state) => {
     const sessions = setSessionTopClippedMessageId(state.sessions, sessionId, topClippedMessageId);
     return sessions === state.sessions ? state : { sessions };
+  }),
+  setHasContentAbove: (sessionId, hasContentAbove) => set((state) => {
+    if (!sessionId) return state;
+    if ((state.hasContentAbove[sessionId] ?? false) === hasContentAbove) return state;
+    return { hasContentAbove: { ...state.hasContentAbove, [sessionId]: hasContentAbove } };
   }),
 }));
 

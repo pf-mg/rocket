@@ -18,6 +18,9 @@ const SCROLL_GESTURE_WINDOW_MS = 600;
 // smaller is treated as anchoring jitter and ignored so we don't trip out of
 // sticky bottom mode for pixel-level content growth.
 const MANUAL_BROWSE_UPWARD_THRESHOLD_PX = 16;
+// Distance from the top (px) below which the transcript is considered to be at
+// the beginning. Above it the "jump to start" control is worth showing.
+const AT_START_THRESHOLD_PX = 8;
 
 type SessionScrollControllerOptions = {
   selectedSessionId: string | null;
@@ -48,15 +51,6 @@ function latestMessageElement(container: HTMLElement) {
   return null;
 }
 
-function messageElementById(container: HTMLElement, messageId: string) {
-  const messageEls = container.querySelectorAll("[data-message-id]");
-  for (const element of messageEls) {
-    if (!(element instanceof HTMLElement)) continue;
-    if (messageIdForElement(element) === messageId) return element;
-  }
-  return null;
-}
-
 function latestMessageTopClippedId(container: HTMLElement) {
   const latestMessage = latestMessageElement(container);
   if (!latestMessage) return null;
@@ -79,6 +73,7 @@ export function useSessionScrollController(
   const setStickyBottom = useSessionScrollStore((state) => state.setStickyBottom);
   const setManualScroll = useSessionScrollStore((state) => state.setManualScroll);
   const setTopClippedMessageId = useSessionScrollStore((state) => state.setTopClippedMessageId);
+  const setHasContentAbove = useSessionScrollStore((state) => state.setHasContentAbove);
 
   const lastKnownScrollTopRef = useRef(0);
   const programmaticScrollRef = useRef(false);
@@ -135,12 +130,13 @@ export function useSessionScrollController(
     });
   }, [clearProgrammaticScrollReset]);
 
-  const refreshTopClippedMessage = useCallback(() => {
+  const refreshScrollMetrics = useCallback(() => {
     const container = options.containerRef.current;
     const nextId = container ? latestMessageTopClippedId(container) : null;
     setTopClippedMessageId(selectedSessionId, nextId);
+    setHasContentAbove(selectedSessionId, container ? container.scrollTop > AT_START_THRESHOLD_PX : false);
     return nextId;
-  }, [options.containerRef, selectedSessionId, setTopClippedMessageId]);
+  }, [options.containerRef, selectedSessionId, setHasContentAbove, setTopClippedMessageId]);
 
   const scrollToBottom = useCallback(
     (behavior: ScrollBehavior = "auto") => {
@@ -166,11 +162,11 @@ export function useSessionScrollController(
         }
         next.scrollTop = next.scrollHeight;
         lastKnownScrollTopRef.current = next.scrollTop;
-        refreshTopClippedMessage();
+        refreshScrollMetrics();
         releaseProgrammaticScrollSoon();
       });
     },
-    [options.containerRef, refreshTopClippedMessage, releaseProgrammaticScrollSoon, selectedSessionId, setStickyBottom],
+    [options.containerRef, refreshScrollMetrics, releaseProgrammaticScrollSoon, selectedSessionId, setStickyBottom],
   );
 
   const saveScrollPosition = useCallback(
@@ -195,6 +191,8 @@ export function useSessionScrollController(
       const scrolledUp = delta <= -MANUAL_BROWSE_UPWARD_THRESHOLD_PX;
       const userGestured = hasScrollGesture();
 
+      setHasContentAbove(selectedSessionId, currentTop > AT_START_THRESHOLD_PX);
+
       // If the user scrolls up meaningfully while a programmatic scroll is
       // in flight, abandon the programmatic state and switch to manual browse
       // immediately. Without this the ResizeObserver's auto-scroll during
@@ -210,7 +208,7 @@ export function useSessionScrollController(
 
       if (programmaticScrollRef.current) {
         lastKnownScrollTopRef.current = currentTop;
-        refreshTopClippedMessage();
+        refreshScrollMetrics();
         return;
       }
 
@@ -218,7 +216,7 @@ export function useSessionScrollController(
         if (isExactlyAtBottom(container)) {
           setStickyBottom(selectedSessionId, latestMessageTopClippedId(container));
         } else {
-          refreshTopClippedMessage();
+          refreshScrollMetrics();
         }
         lastKnownScrollTopRef.current = currentTop;
         return;
@@ -227,7 +225,7 @@ export function useSessionScrollController(
       saveScrollPosition(container);
       lastKnownScrollTopRef.current = currentTop;
     },
-    [clearProgrammaticScrollReset, hasScrollGesture, refreshTopClippedMessage, saveScrollPosition, selectedSessionId, setStickyBottom],
+    [clearProgrammaticScrollReset, hasScrollGesture, refreshScrollMetrics, saveScrollPosition, selectedSessionId, setHasContentAbove, setStickyBottom],
   );
 
   const jumpToLatest = useCallback(
@@ -237,19 +235,27 @@ export function useSessionScrollController(
     [scrollToBottom],
   );
 
-  const jumpToStartOfMessage = useCallback(
+  const jumpToStart = useCallback(
     (behavior: ScrollBehavior = "smooth") => {
-      const messageId = readScrollState(selectedSessionId).topClippedMessageId;
       const container = options.containerRef.current;
-      if (!messageId || !container) return;
+      if (!container) return;
 
-      const target = messageElementById(container, messageId);
-      if (!target) return;
+      // Leave sticky bottom before moving so a content resize during the
+      // animation can't re-anchor the transcript to the tail. Previously this
+      // only aligned the start of the last message, which barely moved the
+      // transcript when that message started just above the viewport.
+      setManualScroll(selectedSessionId, 0, latestMessageTopClippedId(container));
 
-      setManualScroll(selectedSessionId, container.scrollTop, messageId);
-      target.scrollIntoView({ behavior, block: "start" });
+      if (behavior === "smooth") {
+        container.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      container.scrollTop = 0;
+      lastKnownScrollTopRef.current = 0;
+      refreshScrollMetrics();
     },
-    [options.containerRef, selectedSessionId, setManualScroll],
+    [options.containerRef, refreshScrollMetrics, selectedSessionId, setManualScroll],
   );
 
   useEffect(() => {
@@ -281,12 +287,12 @@ export function useSessionScrollController(
         return;
       }
 
-      refreshTopClippedMessage();
+      refreshScrollMetrics();
     });
 
     observer.observe(content);
     return () => observer.disconnect();
-  }, [hasScrollGesture, options.contentRef, refreshTopClippedMessage, scrollToBottom, selectedSessionId]);
+  }, [hasScrollGesture, options.contentRef, refreshScrollMetrics, scrollToBottom, selectedSessionId]);
 
   useEffect(() => {
     if (selectedSessionId === previousSessionIdRef.current) return;
@@ -313,6 +319,7 @@ export function useSessionScrollController(
           next.scrollTop = Math.min(savedState.scrollTop, Math.max(0, next.scrollHeight - next.clientHeight));
           lastKnownScrollTopRef.current = next.scrollTop;
           saveScrollPosition(next);
+          refreshScrollMetrics();
           releaseProgrammaticScrollSoon();
         });
         return;
@@ -320,12 +327,12 @@ export function useSessionScrollController(
 
       scrollToBottom("auto");
     });
-  }, [options.containerRef, releaseProgrammaticScrollSoon, saveScrollPosition, scrollToBottom, selectedSessionId]);
+  }, [options.containerRef, refreshScrollMetrics, releaseProgrammaticScrollSoon, saveScrollPosition, scrollToBottom, selectedSessionId]);
 
   useEffect(() => {
     void options.renderedMessages;
-    queueMicrotask(refreshTopClippedMessage);
-  }, [options.renderedMessages, refreshTopClippedMessage]);
+    queueMicrotask(refreshScrollMetrics);
+  }, [options.renderedMessages, refreshScrollMetrics]);
 
   useEffect(() => {
     return () => {
@@ -338,6 +345,6 @@ export function useSessionScrollController(
     markScrollGesture,
     scrollToBottom,
     jumpToLatest,
-    jumpToStartOfMessage,
+    jumpToStart,
   };
 }

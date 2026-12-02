@@ -2671,10 +2671,10 @@ export function SessionSurface(props: SessionSurfaceProps) {
     execute: () => {
       const container = scrollRef.current;
       if (!container) return { ok: false, error: "Session transcript is not mounted" };
-      container.scrollTo({ top: 0, behavior: "smooth" });
+      sessionScroll.jumpToStart("smooth");
       return { ok: true, position: "top" };
     },
-  }), []);
+  }), [sessionScroll.jumpToStart]);
   useControlAction(props.isControlTarget ? sessionScrollTopControlAction : null);
 
   const sessionScrollBottomControlAction = useMemo<OpenworkControlAction>(() => ({
@@ -2890,7 +2890,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
           sessionId={props.sessionId}
           isStreaming={chatStreaming}
           onJumpToLatest={sessionScroll.jumpToLatest}
-          onJumpToStartOfMessage={sessionScroll.jumpToStartOfMessage}
+          onJumpToStart={sessionScroll.jumpToStart}
         />
         <SessionFindBar
           sessionId={props.sessionId}

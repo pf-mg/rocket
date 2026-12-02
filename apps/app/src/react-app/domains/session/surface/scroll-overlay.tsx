@@ -2,28 +2,28 @@ import { memo, useCallback } from "react";
 
 import { t } from "@/i18n";
 import {
+  selectSessionHasContentAbove,
   selectSessionIsStickyBottom,
-  selectSessionTopClippedMessageId,
   useSessionScrollStore,
 } from "./scroll-store";
 
 function useSessionScrollOverlayState(sessionId: string) {
   const isAtBottom = useSessionScrollStore((state) => selectSessionIsStickyBottom(state.sessions, sessionId));
-  const topClippedMessageId = useSessionScrollStore((state) => selectSessionTopClippedMessageId(state.sessions, sessionId));
+  const hasContentAbove = useSessionScrollStore((state) => selectSessionHasContentAbove(state.hasContentAbove, sessionId));
 
-  return { isAtBottom, topClippedMessageId };
+  return { isAtBottom, hasContentAbove };
 }
 
 type JumpToStartButtonProps = {
-  onJumpToStartOfMessage: (behavior?: ScrollBehavior) => void;
+  onJumpToStart: (behavior?: ScrollBehavior) => void;
 };
 
 const JumpToStartButton = memo(function JumpToStartButton({
-  onJumpToStartOfMessage,
+  onJumpToStart,
 }: JumpToStartButtonProps) {
   const handleClick = useCallback(() => {
-    onJumpToStartOfMessage("smooth");
-  }, [onJumpToStartOfMessage]);
+    onJumpToStart("smooth");
+  }, [onJumpToStart]);
 
   return (
     <button
@@ -62,17 +62,17 @@ type SessionScrollOverlayProps = {
   sessionId: string;
   isStreaming: boolean;
   onJumpToLatest: (behavior?: ScrollBehavior) => void;
-  onJumpToStartOfMessage: (behavior?: ScrollBehavior) => void;
+  onJumpToStart: (behavior?: ScrollBehavior) => void;
 };
 
 export const SessionScrollOverlay = memo(function SessionScrollOverlay({
   sessionId,
   isStreaming,
   onJumpToLatest,
-  onJumpToStartOfMessage,
+  onJumpToStart,
 }: SessionScrollOverlayProps) {
-  const { isAtBottom, topClippedMessageId } = useSessionScrollOverlayState(sessionId);
-  const showJumpToStart = !isStreaming && Boolean(topClippedMessageId);
+  const { isAtBottom, hasContentAbove } = useSessionScrollOverlayState(sessionId);
+  const showJumpToStart = !isStreaming && hasContentAbove;
   const showJumpToLatest = !isAtBottom;
 
   if (!showJumpToStart && !showJumpToLatest) {
@@ -83,7 +83,7 @@ export const SessionScrollOverlay = memo(function SessionScrollOverlay({
     <div className="pointer-events-none absolute bottom-2 left-1/2 z-30 flex -translate-x-1/2 justify-center">
       <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-dls-border bg-dls-surface/95 p-1 shadow-(--dls-card-shadow) backdrop-blur-md">
         {showJumpToStart ? (
-          <JumpToStartButton onJumpToStartOfMessage={onJumpToStartOfMessage} />
+          <JumpToStartButton onJumpToStart={onJumpToStart} />
         ) : null}
         {showJumpToLatest ? (
           <JumpToLatestButton onJumpToLatest={onJumpToLatest} />
