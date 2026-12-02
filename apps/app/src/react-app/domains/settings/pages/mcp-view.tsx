@@ -606,6 +606,8 @@ export function McpView(props: McpViewProps) {
     && denAuth.status === "checking"
     && Boolean(cloudSession.authToken.trim())
     && Boolean(cloudSession.activeOrganization?.id.trim());
+  const showLibraryAddControl = libraryAddKinds.length > 0 || skillAddPending;
+  const moveLibraryAddControl = filter === "mcp" || filter === "all";
   const handleAddKind = (kind: LibraryAddKind) => {
     const action = libraryAddAction(kind, libraryAddOptions);
     if (!action) return;
@@ -620,6 +622,14 @@ export function McpView(props: McpViewProps) {
     }
     setAddAuthorableKind(action.kind);
   };
+  const libraryAddControl = (
+    <LibraryAddControl
+      kinds={skillAddPending ? ["skill"] : libraryAddKinds}
+      connectorCues={connectorCues}
+      pending={skillAddPending}
+      onSelect={handleAddKind}
+    />
+  );
   const handleCreateLibraryItem = async (input: CreateLibraryItemInput) => {
     if (!addAuthorableKind || !props.createLibraryItem) {
       throw new Error(t("common.something_went_wrong"));
@@ -1371,15 +1381,8 @@ export function McpView(props: McpViewProps) {
         </div>
       )}
 
-      {libraryAddKinds.length > 0 || skillAddPending ? (
-        <div className="mb-5 flex justify-end">
-          <LibraryAddControl
-            kinds={skillAddPending ? ["skill"] : libraryAddKinds}
-            connectorCues={connectorCues}
-            pending={skillAddPending}
-            onSelect={handleAddKind}
-          />
-        </div>
+      {!moveLibraryAddControl && showLibraryAddControl ? (
+        <div className="mb-5 flex justify-end">{libraryAddControl}</div>
       ) : null}
 
       <div className="mb-5">
@@ -1626,6 +1629,10 @@ export function McpView(props: McpViewProps) {
           setRemoveTarget(null);
         }}
       />
+
+      {moveLibraryAddControl && showLibraryAddControl ? (
+        <div className="mt-5 mb-4 flex justify-end">{libraryAddControl}</div>
+      ) : null}
 
       <McpAdvancedConfigSection
         open={showAdvanced}
