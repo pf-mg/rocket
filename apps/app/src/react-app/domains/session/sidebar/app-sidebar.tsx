@@ -1483,6 +1483,7 @@ function WorkspaceHeader({
 }: WorkspaceHeaderProps) {
   const ctx = useSidebarContext();
   const label = workspaceLabel(workspace);
+  const isSelected = ctx.selectedWorkspaceId === workspace.id;
   // Same reveal pattern as task rows: the name fades only where text is
   // hidden and scrolls into view on mouse hover or keyboard focus.
   const [isTitleHovered, setIsTitleHovered] = React.useState(false);
@@ -1527,7 +1528,12 @@ function WorkspaceHeader({
         onClick={handleSelectWorkspace}
       >
         <span className="flex min-w-0 items-center">
-          <SessionTitle intent={titleIntent} title={label} tooltip={label} />
+          <SessionTitle
+            intent={titleIntent}
+            title={label}
+            tooltip={label}
+            className={isSelected ? "font-semibold text-sidebar-accent-foreground" : undefined}
+          />
         </span>
         {statusLabel ? (
           <span className={cn("block text-xs", isError ? "text-destructive" : "text-muted-foreground")}>

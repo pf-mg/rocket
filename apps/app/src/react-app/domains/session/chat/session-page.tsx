@@ -43,6 +43,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ConfirmModal } from "../../../design-system/modals/confirm-modal";
+import { WorkspaceAvatar } from "../../../design-system/workspace-avatar";
+import { useWorkspaceAvatarPreference } from "../sidebar/workspace-avatar-store";
 import { usePlatform } from "../../../kernel/platform";
 import { useDenAuth } from "../../cloud/den-auth-provider";
 import ProviderAuthModal, { type ProviderAuthModalProps } from "../../connections/provider-auth/provider-auth-modal";
@@ -1006,6 +1008,7 @@ export function SessionPage(props: SessionPageProps) {
     props.selectedWorkspaceDisplay.displayName?.trim() ||
     props.selectedWorkspaceDisplay.name?.trim() ||
     t("session.workspace_fallback");
+  const workspaceAvatar = useWorkspaceAvatarPreference(props.selectedWorkspaceId);
   useEffect(() => {
     if (pendingConversationHistoryNavigation) {
       if (
@@ -1583,6 +1586,13 @@ export function SessionPage(props: SessionPageProps) {
                   data-session-header-workspace={workspaceName}
                 >
                   <span aria-hidden="true">·</span>
+                  <WorkspaceAvatar
+                    workspaceId={props.selectedWorkspaceId}
+                    label={workspaceName}
+                    color={workspaceAvatar?.color}
+                    imageUrl={workspaceAvatar?.imageUrl}
+                    sizeClass="size-3.5"
+                  />
                   <span className="max-w-40 truncate">{workspaceName}</span>
                 </span>
               ) : null}

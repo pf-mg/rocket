@@ -12,6 +12,7 @@ type SessionTitleProps = {
   intent: SessionTitleIntent;
   title: string;
   tooltip: string;
+  className?: string;
 };
 
 export type SessionTitleHiddenEdges = "none" | "start" | "both" | "end";
@@ -63,7 +64,7 @@ function usePrefersReducedMotion() {
   return reducedMotion;
 }
 
-export function SessionTitle({ intent, title, tooltip }: SessionTitleProps) {
+export function SessionTitle({ intent, title, tooltip, className }: SessionTitleProps) {
   const viewportRef = React.useRef<HTMLSpanElement>(null);
   const textRef = React.useRef<HTMLSpanElement>(null);
   const reducedMotion = usePrefersReducedMotion();
@@ -124,6 +125,7 @@ export function SessionTitle({ intent, title, tooltip }: SessionTitleProps) {
       ref={viewportRef}
       className={cn(
         "min-w-0 flex-1 overflow-hidden whitespace-nowrap",
+        className,
         state.moving && "ow-session-title-moving",
         hiddenEdges === "start" && "ow-session-title-hidden-start",
         hiddenEdges === "both" && "ow-session-title-hidden-both",
