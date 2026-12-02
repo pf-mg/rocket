@@ -15,6 +15,7 @@ import {
   openworkServerConfigPath,
   resolveWorkspaceOpencodeConfigPath,
 } from "@openwork/paths";
+import { exposeMacLoginKeychain } from "./dev-profile-keychain.mjs";
 import {
   dedupeCertificates,
   resolveSystemCaBundle,
@@ -1541,6 +1542,11 @@ export function createRuntimeManager({
       await mkdir(dir, { recursive: true });
     }
     await mkdir(path.join(paths.xdgDataHome, "opencode"), { recursive: true });
+    // Without this, Chrome/Chromium started by an agent under the isolated HOME
+    // cannot find the login keychain and macOS shows a "Keys Not Found" dialog.
+    await exposeMacLoginKeychain({ homeDir: paths.homeDir }).catch((error) => {
+      console.warn("[runtime] could not expose the macOS keychain in the dev profile:", error?.message ?? error);
+    });
     return paths;
   }
 
