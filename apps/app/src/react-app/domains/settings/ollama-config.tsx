@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, CheckCircle2, Download, Loader2, RefreshCw, XCircle } from "lucide-react";
 
@@ -54,6 +54,7 @@ const ollamaConfigFactory = (ctx: ExtensionConfigContext) => (
     busy={ctx.localProvider.busy}
     status={ctx.localProvider.status}
     error={ctx.localProvider.error}
+    installedModels={ctx.localProvider.installedModels}
     onInstall={ctx.localProvider.onInstall}
   />
 );
@@ -213,16 +214,19 @@ export type OllamaConfigProps = {
   busy: boolean;
   status: string | null;
   error: string | null;
+  /** Model IDs already present in this workspace's Ollama provider block. */
+  installedModels?: string[];
   onInstall: (input: LocalProviderInstallInput) => void | Promise<void>;
 };
 
 export function OllamaConfig(props: OllamaConfigProps) {
-  const [selectedModels, setSelectedModels] = useState<string[]>([]);
+  const [selectedModels, setSelectedModels] = useState<string[]>(() => props.installedModels ?? []);
   const [customModel, setCustomModel] = useState(OLLAMA_PROVIDER_CONFIG.defaultModelId);
   const [pullDialogOpen, setPullDialogOpen] = useState(false);
   const [setDefault, setSetDefault] = useState(true);
   const [checkingCapabilities, setCheckingCapabilities] = useState(false);
-
+  const autoSelectedRef = useRef(false);
+  const installedModelsKey = (props.installedModels ?? []).join("\n");
 
   const { data, isFetching, refetch, status } = useOllamaModels();
   const { isPulling, pullModel, progress } = usePullOllamaModel({
@@ -237,10 +241,26 @@ export function OllamaConfig(props: OllamaConfigProps) {
   };
 
   useEffect(() => {
-    if (selectedModels.length === 0 && data?.models?.[0]) {
+    // Pre-check models already installed in the workspace. The provider list
+    // is the source of truth: the Ollama tags endpoint also lists models that
+    // were never added here.
+    if (props.installedModels === undefined) return;
+    setSelectedModels(props.installedModels);
+  }, [installedModelsKey]);
+
+  useEffect(() => {
+    // Fall back to the first available model only once, and only when the
+    // workspace has no Ollama models installed yet.
+    if (autoSelectedRef.current) return;
+    if ((props.installedModels?.length ?? 0) > 0) {
+      autoSelectedRef.current = true;
+      return;
+    }
+    if (data?.models?.[0]) {
+      autoSelectedRef.current = true;
       setSelectedModels([data.models[0].name]);
     }
-  }, [data, selectedModels.length]);
+  }, [data, installedModelsKey, props.installedModels?.length]);
 
   const handlePull = async () => {
     const model = customModel.trim();

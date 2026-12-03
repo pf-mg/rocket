@@ -31,6 +31,20 @@ export const OLLAMA_PROVIDER_CONFIG = {
 export const OPENAI_IMAGE_EXTENSION_ID = "openai-image-generation";
 export const OPENAI_IMAGE_MODEL = "gpt-image-2";
 
+/**
+ * Model IDs already added to the workspace's Ollama provider block. The
+ * Ollama tags endpoint is not the source of truth here: it also lists models
+ * that were pulled locally but never added to Rocket.
+ */
+export function installedOllamaModelIds(
+  providers: Array<{ id: string; models?: Record<string, unknown> | null }>,
+): string[] {
+  const ollama = providers.find((provider) => provider.id === OLLAMA_PROVIDER_CONFIG.providerId);
+  return ollama
+    ? Object.keys(ollama.models ?? {}).sort((a, b) => a.localeCompare(b))
+    : [];
+}
+
 function readProperty(value: unknown, key: string) {
   if (typeof value !== "object" || value === null) return undefined;
   return Object.getOwnPropertyDescriptor(value, key)?.value;

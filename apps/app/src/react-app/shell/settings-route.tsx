@@ -204,6 +204,7 @@ import {
 } from "@/react-app/infra/workspace-server-client";
 import {
   buildLocalProviderBatchConfig,
+  installedOllamaModelIds,
   mergeLocalProviderBlock,
   OPENAI_IMAGE_EXTENSION_ID,
   OPENAI_IMAGE_MODEL,
@@ -1376,6 +1377,13 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
         // The reload toast still lets the user retry if the immediate reload fails.
       }
       await refreshProviderListQueries(getReactQueryClient());
+      // Keep the settings provider state in sync so the Ollama screen can
+      // pre-check the models that were just added.
+      try {
+        await providerAuthStore.refreshProviders({ force: true });
+      } catch {
+        // Best-effort refresh; the provider install itself already succeeded.
+      }
       try {
         window.dispatchEvent(new CustomEvent("openwork-server-settings-changed"));
       } catch {
@@ -1966,6 +1974,12 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
   const providerSummary = providerConnectedIds.length > 0
     ? t("status.providers_connected", { count: providerConnectedIds.length })
     : t("settings.no_providers_connected");
+  // Model IDs already added to the workspace provider block, so extension
+  // config screens can pre-check them instead of looking unconfigured.
+  const installedOllamaModels = useMemo(
+    () => installedOllamaModelIds(providers),
+    [providers],
+  );
   const providerConnectedIdSet = new Set(providerConnectedIds);
   const disabledProviderIdSet = new Set(
     disabledProviders.map((id) => id.trim().toLowerCase()).filter(Boolean),
@@ -2069,6 +2083,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
       busy: localProviderBusy,
       status: localProviderStatus,
       error: localProviderError,
+      installedModels: installedOllamaModels,
       onInstall: installLocalProvider,
     },
   });

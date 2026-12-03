@@ -44,6 +44,8 @@ type SettingsExtensionControllerInput = {
     busy: boolean;
     status: string | null;
     error: string | null;
+    /** Model IDs already present in this workspace's local provider block. */
+    installedModels?: string[];
     onInstall: (input: LocalProviderInstallInput) => void | Promise<void>;
   };
 };

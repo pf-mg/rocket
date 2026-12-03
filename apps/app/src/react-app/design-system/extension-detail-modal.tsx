@@ -166,6 +166,18 @@ const LOCALIZED_EXTENSION_COPY: Record<string, LocalizedExtensionCopy> = {
       "composer-prompt": "extensions.computer_use_contribution_composer",
     },
   },
+  "openwork-browser": {
+    description: "extensions.openwork_browser_desc",
+    setup: "extensions.openwork_browser_setup",
+    resources: {
+      "opencode-chrome-devtools": "extensions.openwork_browser_resource_devtools",
+    },
+    contributions: {
+      "openwork.browser.settings": "extensions.openwork_browser_contribution_settings",
+      "openwork.browser.panel": "extensions.openwork_browser_contribution_panel",
+      "composer-prompt": "extensions.openwork_browser_contribution_composer",
+    },
+  },
 };
 
 function localizedCopyKeys(entry: ManifestCopyEntry): LocalizedExtensionCopy | null {

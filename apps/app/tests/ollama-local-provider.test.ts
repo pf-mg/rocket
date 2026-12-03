@@ -4,6 +4,7 @@ import {
   buildLocalProviderBatchConfig,
   buildLocalProviderConfig,
   fetchOllamaModelSupportsVision,
+  installedOllamaModelIds,
   mergeLocalProviderBlock,
   parseOllamaVisionCapability,
   type LocalProviderInstallInput,
@@ -57,6 +58,22 @@ describe("Ollama local provider config", () => {
     expect(model?.attachment).toBe(false);
     expect(inputModalities).toEqual(["text"]);
     expect(inputModalities).not.toContain("pdf");
+  });
+
+  test("reads installed models from the Ollama provider block only", () => {
+    expect(installedOllamaModelIds([
+      {
+        id: "ollama",
+        models: {
+          "qwen35_4b:latest": {},
+          "gemma4:e4b-mlx": {},
+          "lfm3-omni:latest": {},
+        },
+      },
+      { id: "openai", models: { "gpt-5": {} } },
+    ])).toEqual(["gemma4:e4b-mlx", "lfm3-omni:latest", "qwen35_4b:latest"]);
+
+    expect(installedOllamaModelIds([{ id: "openai", models: { "gpt-5": {} } }])).toEqual([]);
   });
 });
 
