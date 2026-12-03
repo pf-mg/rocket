@@ -21,6 +21,7 @@ import {
   stripPluginVersion,
 } from "../../../../app/utils/plugins";
 import {
+  deleteGlobalConfigPath,
   importSkill,
   installSkillTemplate,
   joinDesktopPath,
@@ -33,10 +34,12 @@ import {
   uninstallSkill as uninstallSkillCommand,
   workspaceOpenworkRead,
   workspaceOpenworkWrite,
+  writeGlobalConfigFile,
   writeLocalSkill,
   writeOpencodeConfig,
   type OpencodeConfigFile,
 } from "../../../../app/lib/desktop";
+import { removeMcpFromConfig, upsertMcpInConfig } from "../../../../app/mcp";
 import type {
   OpenworkClaudePluginPreview,
   OpenworkServerCapabilities,
@@ -52,8 +55,10 @@ import {
   type DenOrgPluginResolved,
 } from "../../../../app/lib/den";
 import {
+  readGlobalCloudImports,
   readWorkspaceCloudImports,
   withWorkspaceCloudImports,
+  writeGlobalCloudImports,
   type CloudImportedMarketplace,
   type CloudImportedPlugin,
   type CloudImportedPluginFile,
@@ -69,9 +74,12 @@ import type { OpenworkServerStore } from "../../connections/openwork-server-stor
 import { clearCloudInventoryCache } from "../../connections/cloud-inventory-cache";
 import {
   denLibraryPluginCreateRequest,
+  readStoredLibraryScope,
   waitForListedLibraryPlugin,
+  writeStoredLibraryScope,
   type CreateLibraryItemInput,
   type LibraryAuthorableKind,
+  type LibraryScope,
 } from "../library";
 
 const OPENCODE_SKILL_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -95,6 +103,8 @@ export type ExtensionsStoreSnapshot = {
   importedCloudMarketplaces: Record<string, CloudImportedMarketplace>;
   importedCloudPlugins: Record<string, CloudImportedPlugin>;
   pendingCloudPluginChanges: Record<string, PendingCloudPluginChange>;
+  /** Scope for Library installs/edits (skills, MCP, plugins, apps). */
+  libraryScope: LibraryScope;
   pluginScope: PluginScope;
   pluginConfig: OpencodeConfigFile | null;
   pluginConfigPath: string | null;
@@ -118,6 +128,8 @@ type MutableState = {
   importedCloudMarketplaces: Record<string, CloudImportedMarketplace>;
   importedCloudPlugins: Record<string, CloudImportedPlugin>;
   pendingCloudPluginChanges: Record<string, PendingCloudPluginChange>;
+  /** Scope for Library installs/edits (skills, MCP, plugins, apps). */
+  libraryScope: LibraryScope;
   pluginScope: PluginScope;
   pluginConfig: OpencodeConfigFile | null;
   pluginConfigPath: string | null;
@@ -366,6 +378,13 @@ export function createExtensionsStore(options: {
   };
   runtimeWorkspaceId: () => string | null;
   ensureRuntimeWorkspaceId?: () => Promise<string | null | undefined>;
+  /**
+   * Scope used when the person has never chosen one. The left-rail Library
+   * passes "global"; the workspace settings Library uses "workspace".
+   */
+  defaultLibraryScope?: LibraryScope;
+  /** Separate persisted scope for the left-rail Library (defaults to the shared key). */
+  libraryScopeStorageKey?: string;
   setBusy: (value: boolean) => void;
   setBusyLabel: (value: string | null) => void;
   setBusyStartedAt: (value: number | null) => void;
@@ -397,6 +416,11 @@ export function createExtensionsStore(options: {
    *  "new extension available" notifications across sync cycles. */
   const seenMarketplacePluginIds = new Set<string>();
 
+  const initialLibraryScope =
+    readStoredLibraryScope(options.libraryScopeStorageKey) ??
+    options.defaultLibraryScope ??
+    "workspace";
+
   let state: MutableState = {
     skillsContextKey: "",
     pluginsContextKey: "",
@@ -407,7 +431,8 @@ export function createExtensionsStore(options: {
     importedCloudMarketplaces: {},
     importedCloudPlugins: {},
     pendingCloudPluginChanges: {},
-    pluginScope: "project",
+    libraryScope: initialLibraryScope,
+    pluginScope: initialLibraryScope === "global" ? "global" : "project",
     pluginConfig: null,
     pluginConfigPath: null,
     pluginList: [],
@@ -471,6 +496,7 @@ export function createExtensionsStore(options: {
       importedCloudMarketplaces: state.importedCloudMarketplaces,
       importedCloudPlugins: state.importedCloudPlugins,
       pendingCloudPluginChanges: state.pendingCloudPluginChanges,
+      libraryScope: state.libraryScope,
       pluginScope: state.pluginScope,
       pluginConfig: state.pluginConfig,
       pluginConfigPath: state.pluginConfigPath,
@@ -559,6 +585,10 @@ export function createExtensionsStore(options: {
   };
 
   const refreshPendingCloudPluginChanges = async (installedPlugins?: Record<string, CloudImportedPlugin>) => {
+    if (state.libraryScope === "global") {
+      setStateField("pendingCloudPluginChanges", {});
+      return;
+    }
     try {
       const target = await resolveWorkspaceServerTarget();
       if (!target.openworkClient || !target.openworkWorkspaceId) {
@@ -611,6 +641,19 @@ export function createExtensionsStore(options: {
   };
 
   const refreshImportedCloudPlugins = async () => {
+    if (state.libraryScope === "global") {
+      if (options.workspaceType() !== "local") {
+        setStateField("importedCloudMarketplaces", {});
+        setStateField("importedCloudPlugins", {});
+        setStateField("pendingCloudPluginChanges", {});
+        return {};
+      }
+      const globalImports = readGlobalCloudImports();
+      setStateField("importedCloudMarketplaces", globalImports.marketplaces);
+      setStateField("importedCloudPlugins", globalImports.plugins);
+      setStateField("pendingCloudPluginChanges", {});
+      return globalImports.plugins;
+    }
     try {
       const target = await resolveWorkspaceServerTarget();
       if (target.openworkClient && target.openworkWorkspaceId) {
@@ -634,6 +677,12 @@ export function createExtensionsStore(options: {
   };
 
   const persistImportedCloudMarketplaces = async (nextMarketplaces: Record<string, CloudImportedMarketplace>) => {
+    if (state.libraryScope === "global") {
+      const current = readGlobalCloudImports();
+      writeGlobalCloudImports({ ...current, marketplaces: nextMarketplaces });
+      setStateField("importedCloudMarketplaces", nextMarketplaces);
+      return;
+    }
     const config = await readWorkspaceOpenworkConfigRecord();
     const cloudImports = readWorkspaceCloudImports(config);
     const nextCloudImports = {
@@ -650,6 +699,12 @@ export function createExtensionsStore(options: {
   };
 
   const persistImportedCloudPlugins = async (nextPlugins: Record<string, CloudImportedPlugin>) => {
+    if (state.libraryScope === "global") {
+      const current = readGlobalCloudImports();
+      writeGlobalCloudImports({ ...current, plugins: nextPlugins });
+      setStateField("importedCloudPlugins", nextPlugins);
+      return;
+    }
     const config = await readWorkspaceOpenworkConfigRecord();
     const cloudImports = readWorkspaceCloudImports(config);
     const nextCloudImports = {
@@ -682,6 +737,7 @@ export function createExtensionsStore(options: {
   };
 
   const deleteWorkspaceSkill = async (name: string) => {
+    const scope = state.libraryScope;
     const isRemoteWorkspace = options.workspaceType() === "remote";
     const isLocalWorkspace = options.workspaceType() === "local";
     const root = options.selectedWorkspaceRoot().trim();
@@ -690,6 +746,16 @@ export function createExtensionsStore(options: {
     const canUseOpenworkServer =
       hasOpenworkTarget &&
       openworkSnapshot.openworkServerCapabilities?.skills?.write !== false;
+
+    if (scope === "global") {
+      if (!isDesktopRuntime()) throw new Error(t("skills.desktop_required"));
+      if (!isLocalWorkspace) throw new Error(t("library.global_requires_local"));
+      const result = (await uninstallSkillCommand("", name, { scope: "global" })) as { ok: boolean; stderr?: string; stdout?: string };
+      if (!result.ok) {
+        throw new Error(result.stderr || result.stdout || t("skills.uninstall_failed"));
+      }
+      return;
+    }
 
     if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
       await openworkClient.deleteSkill(openworkWorkspaceId, name);
@@ -712,7 +778,7 @@ export function createExtensionsStore(options: {
       throw new Error(t("skills.pick_workspace_first"));
     }
 
-    const result = (await uninstallSkillCommand(root, name)) as { ok: boolean; stderr?: string; stdout?: string };
+    const result = (await uninstallSkillCommand(root, name, { scope })) as { ok: boolean; stderr?: string; stdout?: string };
     if (!result.ok) {
       throw new Error(result.stderr || result.stdout || t("skills.uninstall_failed"));
     }
@@ -903,6 +969,13 @@ export function createExtensionsStore(options: {
   };
 
   const upsertPluginMcpConfig = async (name: string, config: Record<string, unknown>) => {
+    if (state.libraryScope === "global") {
+      if (!isDesktopRuntime() || options.workspaceType() !== "local") {
+        throw new Error(t("library.global_requires_local"));
+      }
+      await upsertMcpInConfig("global", "", name, config);
+      return;
+    }
     const openworkSnapshot = getOpenworkServerSnapshot();
     const openworkClient = openworkSnapshot.openworkServerClient;
     const openworkWorkspaceId = options.runtimeWorkspaceId();
@@ -919,6 +992,13 @@ export function createExtensionsStore(options: {
   };
 
   const deletePluginMcpConfig = async (name: string) => {
+    if (state.libraryScope === "global") {
+      if (!isDesktopRuntime() || options.workspaceType() !== "local") {
+        throw new Error(t("library.global_requires_local"));
+      }
+      await removeMcpFromConfig("", name, "global");
+      return;
+    }
     const openworkSnapshot = getOpenworkServerSnapshot();
     const openworkClient = openworkSnapshot.openworkServerClient;
     const openworkWorkspaceId = options.runtimeWorkspaceId();
@@ -949,7 +1029,22 @@ export function createExtensionsStore(options: {
     }
   };
 
+  const globalConfigRelativePath = (path: string) => {
+    const normalized = path.trim().replace(/^\/+/, "");
+    if (!normalized.startsWith(".opencode/")) {
+      throw new Error(`Cannot install ${path} outside .opencode/.`);
+    }
+    return normalized.slice(".opencode/".length);
+  };
+
   const writePluginWorkspaceFile = async (path: string, content: string) => {
+    if (state.libraryScope === "global") {
+      if (!isDesktopRuntime() || options.workspaceType() !== "local") {
+        throw new Error(t("library.global_requires_local"));
+      }
+      await writeGlobalConfigFile(globalConfigRelativePath(path), content);
+      return;
+    }
     const { openworkSnapshot, openworkClient, openworkWorkspaceId, hasOpenworkTarget } =
       await resolveWorkspaceServerTarget();
     if (
@@ -967,6 +1062,17 @@ export function createExtensionsStore(options: {
 
   const deletePluginWorkspaceFiles = async (files: Array<{ path: string; recursive?: boolean }>) => {
     if (files.length === 0) return;
+    if (state.libraryScope === "global") {
+      if (!isDesktopRuntime() || options.workspaceType() !== "local") {
+        throw new Error(t("library.global_requires_local"));
+      }
+      for (const file of files) {
+        await deleteGlobalConfigPath(globalConfigRelativePath(file.path), {
+          recursive: file.recursive === true,
+        });
+      }
+      return;
+    }
     const { openworkSnapshot, openworkClient, openworkWorkspaceId, hasOpenworkTarget } =
       await resolveWorkspaceServerTarget();
     if (
@@ -1262,7 +1368,7 @@ export function createExtensionsStore(options: {
       const client = createDenClient({ baseUrl: settings.baseUrl, token });
       const resolved = await client.getOrgPluginResolved(orgId, plugin);
       const target = await resolveWorkspaceServerTarget();
-      if (target.openworkClient && target.openworkWorkspaceId) {
+      if (state.libraryScope !== "global" && target.openworkClient && target.openworkWorkspaceId) {
         const marketplace = marketplaceId ? findCloudMarketplace(marketplaceId) : null;
         const result = await target.openworkClient.installCloudPlugin(target.openworkWorkspaceId, {
           marketplaceId,
@@ -1312,6 +1418,9 @@ export function createExtensionsStore(options: {
 
   async function installClaudePlugin(url: string): Promise<{ ok: boolean; message: string }> {
     if (extensionMutationDenied()) return { ok: false, message: desktopRestrictionNotice("allowManageExtensions") };
+    if (state.libraryScope === "global") {
+      return { ok: false, message: t("library.global_github_requires_workspace") };
+    }
     options.setBusy(true);
     options.setError(null);
     try {
@@ -1365,7 +1474,7 @@ export function createExtensionsStore(options: {
 
     try {
       const target = await resolveWorkspaceServerTarget();
-      if (target.openworkClient && target.openworkWorkspaceId) {
+      if (state.libraryScope !== "global" && target.openworkClient && target.openworkWorkspaceId) {
         const result = await target.openworkClient.removeCloudPlugin(target.openworkWorkspaceId, pluginId);
         await refreshSkills({ force: true });
         await refreshCloudOrgMarketplaces({ force: true });
@@ -1461,13 +1570,23 @@ export function createExtensionsStore(options: {
   async function refreshSkills(optionsOverride?: { force?: boolean }) {
     const root = options.selectedWorkspaceRoot().trim();
     const isLocalWorkspace = options.workspaceType() === "local";
+    const scope = state.libraryScope;
     const { openworkSnapshot, openworkClient, openworkWorkspaceId, hasOpenworkTarget } =
       await resolveWorkspaceServerTarget();
     const canUseOpenworkServer =
       hasOpenworkTarget &&
       openworkSnapshot.openworkServerCapabilities?.skills?.read !== false;
 
-    if (!root && !hasOpenworkTarget) {
+    if (scope === "global" && !(isLocalWorkspace && isDesktopRuntime())) {
+      mutateState((current) => ({
+        ...current,
+        skills: [],
+        skillsStatus: t("library.global_requires_local"),
+      }));
+      return;
+    }
+
+    if (scope !== "global" && !root && !hasOpenworkTarget) {
       mutateState((current) => ({
         ...current,
         skills: [],
@@ -1476,8 +1595,49 @@ export function createExtensionsStore(options: {
       return;
     }
 
+    if (scope === "global" && isLocalWorkspace && isDesktopRuntime()) {
+      const skillCacheKey = `global:${root}`;
+      if (skillCacheKey !== skillsRoot) skillsLoaded = false;
+      if (!optionsOverride?.force && skillsLoaded) return;
+      if (queueSkillsRefreshIfForced(optionsOverride)) return;
+
+      refreshSkillsInFlight = true;
+      refreshSkillsAborted = false;
+      try {
+        setStateField("skillsStatus", null);
+        const local = await listLocalSkills(root, { scope: "global" });
+        if (refreshSkillsAborted) return;
+        const next: SkillCard[] = Array.isArray(local)
+          ? local.map((entry) => ({
+              name: entry.name,
+              description: entry.description,
+              path: entry.path,
+              trigger: entry.trigger,
+            }))
+          : [];
+        mutateState((current) => ({
+          ...current,
+          skills: next,
+          skillsStatus: next.length ? null : t("skills.no_skills_found"),
+          skillsContextKey: getWorkspaceContextKey(),
+        }));
+        skillsLoaded = true;
+        skillsRoot = skillCacheKey;
+      } catch (error) {
+        if (refreshSkillsAborted) return;
+        mutateState((current) => ({
+          ...current,
+          skills: [],
+          skillsStatus: error instanceof Error ? error.message : t("skills.failed_to_load"),
+        }));
+      } finally {
+        drainQueuedSkillsRefresh();
+      }
+      return;
+    }
+
     if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
-      const skillCacheKey = root || openworkWorkspaceId;
+      const skillCacheKey = `${scope}:${root || openworkWorkspaceId}`;
       if (skillCacheKey !== skillsRoot) skillsLoaded = false;
       if (!optionsOverride?.force && skillsLoaded) return;
       if (queueSkillsRefreshIfForced(optionsOverride)) return;
@@ -1527,7 +1687,8 @@ export function createExtensionsStore(options: {
     }
 
     if (isLocalWorkspace && isDesktopRuntime()) {
-      if (root !== skillsRoot) skillsLoaded = false;
+      const skillCacheKey = `${scope}:${root}`;
+      if (skillCacheKey !== skillsRoot) skillsLoaded = false;
       if (!optionsOverride?.force && skillsLoaded) return;
       if (queueSkillsRefreshIfForced(optionsOverride)) return;
 
@@ -1535,7 +1696,7 @@ export function createExtensionsStore(options: {
       refreshSkillsAborted = false;
       try {
         setStateField("skillsStatus", null);
-        const local = await listLocalSkills(root);
+        const local = await listLocalSkills(root, { scope: "workspace" });
         if (refreshSkillsAborted) return;
         const next: SkillCard[] = Array.isArray(local)
           ? local.map((entry) => ({
@@ -1552,7 +1713,7 @@ export function createExtensionsStore(options: {
           skillsContextKey: getWorkspaceContextKey(),
         }));
         skillsLoaded = true;
-        skillsRoot = root;
+        skillsRoot = skillCacheKey;
       } catch (error) {
         if (refreshSkillsAborted) return;
         mutateState((current) => ({
@@ -1986,8 +2147,9 @@ export function createExtensionsStore(options: {
       options.setError("Local workers are required to import skills.");
       return;
     }
-    const targetDir = options.projectDir().trim();
-    if (!targetDir) {
+    const scope = state.libraryScope;
+    const targetDir = scope === "global" ? "" : options.projectDir().trim();
+    if (scope !== "global" && !targetDir) {
       options.setError(t("skills.pick_project_first"));
       return;
     }
@@ -2000,7 +2162,7 @@ export function createExtensionsStore(options: {
       const sourceDir = typeof selection === "string" ? selection : Array.isArray(selection) ? selection[0] : null;
       if (!sourceDir) return;
       const inferredName = sourceDir.split(/[\\/]/).filter(Boolean).pop();
-      const result = (await importSkill(targetDir, sourceDir, { overwrite: false })) as { ok: boolean; stderr?: string; stdout?: string; status?: number };
+      const result = (await importSkill(targetDir, sourceDir, { overwrite: false, scope })) as { ok: boolean; stderr?: string; stdout?: string; status?: number };
       if (!result.ok) {
         setStateField("skillsStatus", result.stderr || result.stdout || t("skills.import_failed").replace("{status}", String(result.status)));
       } else {
@@ -2018,6 +2180,7 @@ export function createExtensionsStore(options: {
 
   async function installSkillCreator(): Promise<{ ok: boolean; message: string }> {
     if (extensionMutationDenied()) return { ok: false, message: desktopRestrictionNotice("allowManageExtensions") };
+    const scope = state.libraryScope;
     const isRemoteWorkspace = options.workspaceType() === "remote";
     const isLocalWorkspace = options.workspaceType() === "local";
     const { openworkSnapshot, openworkClient, openworkWorkspaceId, hasOpenworkTarget } =
@@ -2026,7 +2189,7 @@ export function createExtensionsStore(options: {
       hasOpenworkTarget &&
       openworkSnapshot.openworkServerCapabilities?.skills?.write !== false;
 
-    if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
+    if (scope !== "global" && canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
       options.setBusy(true);
       options.setError(null);
       setStateField("skillsStatus", t("skills.installing_skill_creator"));
@@ -2048,13 +2211,13 @@ export function createExtensionsStore(options: {
       }
     }
 
-    if (hasOpenworkTarget) {
+    if (scope !== "global" && hasOpenworkTarget) {
       const message = "OpenWork server cannot write skills for this workspace.";
       setStateField("skillsStatus", message);
       return { ok: false, message };
     }
 
-    if (isRemoteWorkspace) {
+    if (scope !== "global" && isRemoteWorkspace) {
       const message = "OpenWork server unavailable. Connect to install skills.";
       setStateField("skillsStatus", message);
       return { ok: false, message };
@@ -2071,8 +2234,8 @@ export function createExtensionsStore(options: {
       return { ok: false, message };
     }
 
-    const targetDir = options.selectedWorkspaceRoot().trim();
-    if (!targetDir) {
+    const targetDir = scope === "global" ? "" : options.selectedWorkspaceRoot().trim();
+    if (scope !== "global" && !targetDir) {
       const message = t("skills.pick_workspace_first");
       setStateField("skillsStatus", message);
       return { ok: false, message };
@@ -2082,7 +2245,7 @@ export function createExtensionsStore(options: {
     options.setError(null);
     setStateField("skillsStatus", t("skills.installing_skill_creator"));
     try {
-      const result = (await installSkillTemplate(targetDir, "skill-creator", skillCreatorTemplate, { overwrite: false })) as { ok: boolean; stderr: string; stdout: string };
+      const result = (await installSkillTemplate(targetDir, "skill-creator", skillCreatorTemplate, { overwrite: false, scope })) as { ok: boolean; stderr: string; stdout: string };
       if (!result.ok && /already exists/i.test(result.stderr)) {
         const message = t("skills.skill_creator_already_installed");
         setStateField("skillsStatus", message);
@@ -2170,6 +2333,7 @@ export function createExtensionsStore(options: {
   async function readSkill(name: string): Promise<{ name: string; path: string; content: string } | null> {
     const trimmed = name.trim();
     if (!trimmed) return null;
+    const scope = state.libraryScope;
     const root = options.selectedWorkspaceRoot().trim();
     const isRemoteWorkspace = options.workspaceType() === "remote";
     const isLocalWorkspace = options.workspaceType() === "local";
@@ -2178,6 +2342,25 @@ export function createExtensionsStore(options: {
     const canUseOpenworkServer =
       hasOpenworkTarget &&
       openworkSnapshot.openworkServerCapabilities?.skills?.read !== false;
+
+    if (scope === "global") {
+      if (!isDesktopRuntime()) {
+        setStateField("skillsStatus", t("skills.desktop_required"));
+        return null;
+      }
+      if (!isLocalWorkspace) {
+        setStateField("skillsStatus", t("library.global_requires_local"));
+        return null;
+      }
+      try {
+        setStateField("skillsStatus", null);
+        const result = (await readLocalSkill(root, trimmed, { scope: "global" })) as { path: string; content: string };
+        return { name: trimmed, path: result.path, content: result.content };
+      } catch (error) {
+        setStateField("skillsStatus", error instanceof Error ? error.message : t("skills.failed_to_load"));
+        return null;
+      }
+    }
 
     if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
       try {
@@ -2227,6 +2410,7 @@ export function createExtensionsStore(options: {
     if (extensionMutationDenied()) return;
     const trimmed = input.name.trim();
     if (!trimmed) return;
+    const scope = state.libraryScope;
     const root = options.selectedWorkspaceRoot().trim();
     const isRemoteWorkspace = options.workspaceType() === "remote";
     const isLocalWorkspace = options.workspaceType() === "local";
@@ -2235,6 +2419,36 @@ export function createExtensionsStore(options: {
     const canUseOpenworkServer =
       hasOpenworkTarget &&
       openworkSnapshot.openworkServerCapabilities?.skills?.write !== false;
+
+    if (scope === "global") {
+      if (!isDesktopRuntime()) {
+        setStateField("skillsStatus", t("skills.desktop_required"));
+        return;
+      }
+      if (!isLocalWorkspace) {
+        setStateField("skillsStatus", t("library.global_requires_local"));
+        return;
+      }
+      options.setBusy(true);
+      options.setError(null);
+      setStateField("skillsStatus", null);
+      try {
+        const result = (await writeLocalSkill(root, trimmed, input.content, { scope: "global" })) as { ok: boolean; stderr?: string; stdout?: string };
+        if (!result.ok) {
+          setStateField("skillsStatus", result.stderr || result.stdout || t("skills.unknown_error"));
+        } else {
+          setStateField("skillsStatus", result.stdout || "Saved.");
+          options.markReloadRequired?.("skills", { type: "skill", name: trimmed, action: "updated" });
+        }
+        await refreshSkills({ force: true });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : t("skills.unknown_error");
+        options.setError(addOpencodeCacheHint(message));
+      } finally {
+        options.setBusy(false);
+      }
+      return;
+    }
 
     if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
       options.setBusy(true);
@@ -2285,7 +2499,7 @@ export function createExtensionsStore(options: {
     options.setError(null);
     setStateField("skillsStatus", null);
     try {
-      const result = (await writeLocalSkill(root, trimmed, input.content)) as { ok: boolean; stderr?: string; stdout?: string };
+      const result = (await writeLocalSkill(root, trimmed, input.content, { scope })) as { ok: boolean; stderr?: string; stdout?: string };
       if (!result.ok) {
         setStateField("skillsStatus", result.stderr || result.stdout || t("skills.unknown_error"));
       } else {
@@ -2446,12 +2660,42 @@ export function createExtensionsStore(options: {
     importedCloudMarketplaces: () => snapshot.importedCloudMarketplaces,
     importedCloudPlugins: () => snapshot.importedCloudPlugins,
     pendingCloudPluginChanges: () => snapshot.pendingCloudPluginChanges,
+    get libraryScope(): LibraryScope {
+      return snapshot.libraryScope;
+    },
+    /** Config-file spelling of the Library scope (OpenCode calls it project/global). */
+    get configScope(): PluginScope {
+      return snapshot.libraryScope === "global" ? "global" : "project";
+    },
+    setLibraryScope(value: SetStateAction<LibraryScope>) {
+      const resolved = applyStateAction(state.libraryScope, value);
+      if (resolved === state.libraryScope) return;
+      setStateField("libraryScope", resolved);
+      writeStoredLibraryScope(resolved, options.libraryScopeStorageKey);
+      // Keep the plugins section's historical project/global toggle aligned
+      // with the Library scope so both surfaces agree.
+      const nextPluginScope: PluginScope = resolved === "global" ? "global" : "project";
+      if (state.pluginScope !== nextPluginScope) {
+        setStateField("pluginScope", nextPluginScope);
+      }
+      void refreshSkills({ force: true });
+      void refreshPlugins(nextPluginScope);
+      void refreshImportedCloudPlugins();
+    },
     get pluginScope() {
       return snapshot.pluginScope;
     },
     setPluginScope(value: SetStateAction<PluginScope>) {
       const resolved = applyStateAction(state.pluginScope, value);
+      if (resolved === state.pluginScope) return;
       setStateField("pluginScope", resolved);
+      const nextLibraryScope: LibraryScope = resolved === "global" ? "global" : "workspace";
+      if (state.libraryScope !== nextLibraryScope) {
+        setStateField("libraryScope", nextLibraryScope);
+        writeStoredLibraryScope(nextLibraryScope, options.libraryScopeStorageKey);
+        void refreshSkills({ force: true });
+        void refreshImportedCloudPlugins();
+      }
     },
     pluginConfig: () => snapshot.pluginConfig,
     pluginConfigPath: () => snapshot.pluginConfigPath,

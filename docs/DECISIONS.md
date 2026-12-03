@@ -15,6 +15,7 @@ Este registro contém apenas decisões que afetam o **harness Rocket**. O projet
 | 2026-09-06 | [DEC-003 — Cliente Rocket usa o contrato Pleiades](#dec-003) | Importada; integração externa pendente |
 | 2026-09-24 | [DEC-004 — Separar Rocket e Pleiades](#dec-004) | Adotada |
 | 2026-09-24 | [DEC-005 — Documentar somente o Rocket aqui](#dec-005) | Adotada |
+| 2026-12-03 | [DEC-006 — Escopo global opcional na Biblioteca](#dec-006) | Adotada |
 
 ---
 
@@ -148,3 +149,32 @@ Evitar que documentos internos do Pleiades pareçam parte do escopo ou das entre
 
 - Registrar e revalidar o código e as provas históricas após importar o harness.
 - Atualizar este registro quando o contrato entre os projetos e as versões forem definidos.
+
+## DEC-006
+
+**Escopo global opcional na Biblioteca**
+
+- **Data:** 2026-12-03
+- **Status:** adotada
+- **Responsáveis:** desenvolvimento do harness
+
+### Contexto
+
+O botão Biblioteca da navegação lateral fica acima dos workspaces, mas abria o mesmo painel do workspace selecionado. Instalações de skills, MCPs, plugins e aplicativos ficavam sempre em `.opencode/` daquele workspace, mesmo quando o usuário esperava uma configuração do host.
+
+### Decisão
+
+Oferecer um seletor **Este workspace | Todos os workspaces** no topo da Biblioteca, persistido por dispositivo. A Biblioteca da barra lateral esquerda inicia em **Todos os workspaces**, porque fica acima dos workspaces e representa o inventário do host; a Biblioteca dentro das configurações do workspace inicia em **Este workspace**. Cada superfície guarda sua própria preferência. O escopo global grava em `~/.config/opencode` e usa `readOpencodeConfig`/`writeOpencodeConfig` do processo principal, além dos novos IPCs `writeGlobalConfigFile` e `deleteGlobalConfigPath` para arquivos de skills, agentes e comandos.
+
+O escopo global vale apenas para workspaces locais no desktop. Workspaces remotos continuam usando a configuração do workspace. A importação de plugins do GitHub permanece vinculada ao workspace porque o servidor materializa os arquivos por workspace.
+
+### Motivo
+
+O OpenCode já mescla configuração global e de projeto; faltava expor essa separação na interface. A Biblioteca da barra lateral representa o host, então começa no escopo global; a Biblioteca do workspace mantém o padrão em “Este workspace”, preservando o comportamento existente e evitando que MCPs globais entrem em todos os contextos sem escolha explícita.
+
+### Impactos
+
+- Skills, MCPs, plugins e provedores locais respeitam o escopo selecionado.
+- A Biblioteca da esquerda abre em “Todos os workspaces” por padrão; a do workspace abre em “Este workspace”.
+- O seletor Project/Global da seção de plugins acompanha o escopo da Biblioteca.
+- Serviços de nuvem e importações server-side continuam escopados por workspace.

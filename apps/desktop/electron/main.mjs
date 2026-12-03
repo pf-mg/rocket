@@ -1221,6 +1221,19 @@ function globalOpencodeRoot() {
   return globalOpencodeConfigDir();
 }
 
+function resolveGlobalConfigPath(relativePath) {
+  const root = path.resolve(globalOpencodeRoot());
+  const raw = String(relativePath ?? "").trim().replace(/^[/\\]+/, "");
+  if (!raw) {
+    throw new Error("relativePath is required");
+  }
+  const target = path.resolve(root, raw);
+  if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
+    throw new Error("path escapes the global OpenCode config directory");
+  }
+  return target;
+}
+
 function execResult(ok, stdout = "", stderr = "", status = ok ? 0 : 1) {
   return { ok, status, stdout, stderr };
 }
@@ -1682,14 +1695,19 @@ function extractDescription(raw) {
   return null;
 }
 
-async function listLocalSkills(projectDir) {
-  if (!String(projectDir ?? "").trim()) {
+async function listLocalSkills(projectDir, options = {}) {
+  const scope = options?.scope === "global" ? "global" : "workspace";
+  if (scope !== "global" && !String(projectDir ?? "").trim()) {
     throw new Error("projectDir is required");
   }
 
   const seen = new Set();
   const out = [];
-  for (const root of await collectSkillRoots(projectDir)) {
+  const globalRoots = new Set(await collectGlobalSkillRoots());
+  const roots = scope === "global"
+    ? [...globalRoots]
+    : await collectSkillRoots(projectDir);
+  for (const root of roots) {
     for (const skillDir of await findSkillDirsInRoot(root)) {
       const name = path.basename(skillDir);
       if (seen.has(name)) continue;
@@ -1705,15 +1723,20 @@ async function listLocalSkills(projectDir) {
         path: skillDir,
         description: extractDescription(raw) ?? undefined,
         trigger: extractTrigger(raw) ?? undefined,
+        scope: globalRoots.has(root) ? "global" : "workspace",
       });
     }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function findSkillFile(projectDir, name) {
+async function findSkillFile(projectDir, name, options = {}) {
   const safeName = validateSkillName(name);
-  for (const root of await collectSkillRoots(projectDir)) {
+  const globalRoots = await collectGlobalSkillRoots();
+  const roots = options?.scope === "global"
+    ? globalRoots
+    : [...(await collectProjectSkillRoots(projectDir)), ...globalRoots];
+  for (const root of roots) {
     const direct = path.join(root, safeName, "SKILL.md");
     if (await pathExists(direct)) return direct;
 
@@ -1739,6 +1762,18 @@ async function ensureProjectSkillRoot(projectDir) {
   }
   await mkdir(modern, { recursive: true });
   return modern;
+}
+
+async function ensureGlobalSkillRoot() {
+  const root = path.join(globalOpencodeRoot(), "skills");
+  await mkdir(root, { recursive: true });
+  return root;
+}
+
+async function resolveSkillTargetRoot(projectDir, options = {}) {
+  return options?.scope === "global"
+    ? ensureGlobalSkillRoot()
+    : ensureProjectSkillRoot(projectDir);
 }
 
 function engineDoctor(options = {}) {
@@ -2081,10 +2116,11 @@ const desktopCommandHandlers = {
       const projectDir = String(args[0] ?? "").trim();
       const sourceDir = String(args[1] ?? "").trim();
       const overwrite = args[2]?.overwrite === true;
-      if (!projectDir || !sourceDir) {
+      const scope = args[2]?.scope === "global" ? "global" : "workspace";
+      if ((!projectDir && scope !== "global") || !sourceDir) {
         throw new Error("projectDir and sourceDir are required");
       }
-      const skillRoot = await ensureProjectSkillRoot(projectDir);
+      const skillRoot = await resolveSkillTargetRoot(projectDir, { scope });
       const name = validateSkillName(path.basename(sourceDir));
       const destination = path.join(skillRoot, name);
       if (await pathExists(destination)) {
@@ -2101,7 +2137,11 @@ const desktopCommandHandlers = {
       const name = validateSkillName(args[1]);
       const content = String(args[2] ?? "");
       const overwrite = args[3]?.overwrite === true;
-      const skillRoot = await ensureProjectSkillRoot(projectDir);
+      const scope = args[3]?.scope === "global" ? "global" : "workspace";
+      if (!projectDir && scope !== "global") {
+        throw new Error("projectDir is required");
+      }
+      const skillRoot = await resolveSkillTargetRoot(projectDir, { scope });
       const destination = path.join(skillRoot, name);
       if (await pathExists(destination)) {
         if (!overwrite) {
@@ -2114,11 +2154,11 @@ const desktopCommandHandlers = {
       return execResult(true, `Installed skill to ${destination}`);
   },
   "listLocalSkills": async (event, ...args) => {
-      return listLocalSkills(String(args[0] ?? "").trim());
+      return listLocalSkills(String(args[0] ?? "").trim(), args[1] ?? {});
   },
   "readLocalSkill": async (event, ...args) => {
       const projectDir = String(args[0] ?? "").trim();
-      const skillPath = await findSkillFile(projectDir, args[1]);
+      const skillPath = await findSkillFile(projectDir, args[1], args[2] ?? {});
       if (!skillPath) {
         throw new Error("Skill not found");
       }
@@ -2126,7 +2166,7 @@ const desktopCommandHandlers = {
   },
   "writeLocalSkill": async (event, ...args) => {
       const projectDir = String(args[0] ?? "").trim();
-      const skillPath = await findSkillFile(projectDir, args[1]);
+      const skillPath = await findSkillFile(projectDir, args[1], args[3] ?? {});
       if (!skillPath) {
         return execResult(false, "", "Skill not found");
       }
@@ -2137,7 +2177,7 @@ const desktopCommandHandlers = {
   },
   "uninstallSkill": async (event, ...args) => {
       const projectDir = String(args[0] ?? "").trim();
-      const skillPath = await findSkillFile(projectDir, args[1]);
+      const skillPath = await findSkillFile(projectDir, args[1], args[2] ?? {});
       if (!skillPath) {
         return execResult(false, "", "Skill not found in .opencode/skills or .claude/skills");
       }
@@ -2165,6 +2205,19 @@ const desktopCommandHandlers = {
         String(args[1] ?? "").trim(),
         String(args[2] ?? ""),
       );
+  },
+  "writeGlobalConfigFile": async (event, ...args) => {
+      const target = resolveGlobalConfigPath(args[0]);
+      const content = String(args[1] ?? "");
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, content, "utf8");
+      return execResult(true, `Wrote ${target}`);
+  },
+  "deleteGlobalConfigPath": async (event, ...args) => {
+      const target = resolveGlobalConfigPath(args[0]);
+      const recursive = args[1]?.recursive === true;
+      await rm(target, { recursive, force: true });
+      return execResult(true, `Removed ${target}`);
   },
   "resetOpenworkState": async (event, ...args) => {
       return workspaceStore.resetOpenworkState();

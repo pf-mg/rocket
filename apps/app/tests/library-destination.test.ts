@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { setLocale } from "../src/i18n";
 import {
   COMPOSER_CONFIGURE_SECTION,
   LIBRARY_ROUTE_PATH,
@@ -28,6 +29,8 @@ import {
   slugifyLibraryItemName,
 } from "../src/react-app/domains/settings/library";
 import { libraryAddKindLabel } from "../src/react-app/domains/settings/pages/library-add-control";
+
+setLocale("en");
 
 describe("library destination", () => {
   test("composer Configure opens the matching Library filter except for providers", () => {

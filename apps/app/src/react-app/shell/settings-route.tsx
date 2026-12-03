@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
+import { applyEdits, modify, parse } from "jsonc-parser";
 import { toast } from "@/components/ui/sonner";
+import { readOpencodeConfig, writeOpencodeConfig } from "@/app/lib/desktop";
 
 import {
   SUGGESTED_PLUGINS,
@@ -211,6 +213,7 @@ import {
   type LocalProviderInstallInput,
 } from "@/react-app/domains/settings/openai-image-extension";
 import {
+  GLOBAL_NAV_LIBRARY_SCOPE_STORAGE_KEY,
   libraryAgentsFromOpencode,
   libraryCommandsFromSlashOptions,
   type LibraryAgentItem,
@@ -815,6 +818,13 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
           openworkServerCapabilities: routeStateRef.current.openworkServerCapabilities,
         }),
         runtimeWorkspaceId: () => routeStateRef.current.runtimeWorkspaceId,
+        // The left-rail Library is the cross-workspace inventory; the settings
+        // tab stays scoped to the workspace unless the person changed it.
+        // Web builds have no host config directory, so they stay workspace-scoped.
+        defaultLibraryScope: props.standaloneExtensions && isDesktopRuntime() ? "global" : "workspace",
+        libraryScopeStorageKey: props.standaloneExtensions && isDesktopRuntime()
+          ? GLOBAL_NAV_LIBRARY_SCOPE_STORAGE_KEY
+          : undefined,
         ensureRuntimeWorkspaceId: async () =>
           routeStateRef.current.runtimeWorkspaceId?.trim() ||
           routeStateRef.current.selectedWorkspaceId.trim() ||
@@ -829,7 +839,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
         },
         markReloadRequired: reloadCoordinator.markReloadRequired,
       }),
-    [openworkServerStore, reloadCoordinator.markReloadRequired],
+    [openworkServerStore, props.standaloneExtensions, reloadCoordinator.markReloadRequired],
   );
   const openworkServerSnapshot = useOpenworkServerStoreSnapshot(openworkServerStore);
   const connectionsSnapshot = useConnectionsStoreSnapshot(connectionsStore);
@@ -1318,12 +1328,50 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     }
   }, [openworkClient]);
 
+  const writeGlobalProviderBlock = useCallback(async (providerId: string, providerBlock: Record<string, unknown>) => {
+    const config = await readOpencodeConfig("global", "") as { path: string; exists: boolean; content: string | null };
+    const raw = config.exists && config.content?.trim()
+      ? config.content
+      : '{\n  "$schema": "https://opencode.ai/config.json"\n}\n';
+    const formattingOptions = { insertSpaces: true, tabSize: 2, eol: "\n" };
+    let updated = applyEdits(
+      raw,
+      modify(raw, ["$schema"], "https://opencode.ai/config.json", { formattingOptions }),
+    );
+    updated = applyEdits(
+      updated,
+      modify(updated, ["provider", providerId], providerBlock, { formattingOptions }),
+    );
+    const parsed = parse(updated) as Record<string, unknown> | undefined;
+    const disabled = Array.isArray(parsed?.disabled_providers) ? parsed.disabled_providers : [];
+    const disabledIndex = disabled.findIndex((entry) => entry === providerId);
+    if (disabledIndex >= 0) {
+      updated = applyEdits(
+        updated,
+        modify(updated, ["disabled_providers", disabledIndex], undefined, { formattingOptions }),
+      );
+    }
+    const result = await writeOpencodeConfig(
+      "global",
+      "",
+      updated.endsWith("\n") ? updated : `${updated}\n`,
+    ) as { ok: boolean; stderr?: string; stdout?: string };
+    if (!result.ok) {
+      throw new Error(result.stderr || result.stdout || "Failed to write the global opencode.json");
+    }
+  }, []);
+
   const installLocalProvider = useCallback(async (input: LocalProviderInstallInput) => {
     const client = selectedWorkspaceEndpoint?.client ?? openworkClient;
     const workspaceId = runtimeWorkspaceId?.trim() ?? "";
     const modelId = input.modelId.trim();
-    if (!client || !workspaceId) {
+    const globalScope = extensionsStore.libraryScope === "global";
+    if (!globalScope && (!client || !workspaceId)) {
       setLocalProviderError("OpenWork server is not connected for this workspace.");
+      return;
+    }
+    if (globalScope && (!isDesktopRuntime() || selectedWorkspace?.workspaceType === "remote")) {
+      setLocalProviderError(t("library.global_requires_local"));
       return;
     }
     if (!modelId) {
@@ -1341,27 +1389,38 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
       const fresh = buildLocalProviderBatchConfig({ ...input, modelId });
       let providerBlock: Record<string, unknown> = fresh;
       try {
-        const opencode = (await client.getConfig(workspaceId))?.opencode;
-        const existing: unknown = opencode?.[input.providerId] ?? null;
-        providerBlock = mergeLocalProviderBlock(existing, fresh);
+        if (globalScope) {
+          const config = await readOpencodeConfig("global", "") as { content: string | null };
+          const parsed = config.content?.trim() ? parse(config.content) as Record<string, unknown> : null;
+          const providerSection = parsed?.["provider"] as Record<string, unknown> | undefined;
+          providerBlock = mergeLocalProviderBlock(providerSection?.[input.providerId] ?? null, fresh);
+        } else if (client) {
+          const opencode = (await client.getConfig(workspaceId))?.opencode;
+          const existing: unknown = opencode?.[input.providerId] ?? null;
+          providerBlock = mergeLocalProviderBlock(existing, fresh);
+        }
       } catch {
         // Best-effort read; fall through with the fresh single-model config.
       }
-      await client.patchConfig(workspaceId, {
-        opencode: {
-          provider: {
-            [input.providerId]: providerBlock,
+      if (globalScope) {
+        await writeGlobalProviderBlock(input.providerId, providerBlock);
+      } else if (client) {
+        await client.patchConfig(workspaceId, {
+          opencode: {
+            provider: {
+              [input.providerId]: providerBlock,
+            },
           },
-        },
-      });
-      // Reinstalling must undo a previous Disconnect: config-file providers
-      // are disconnected by adding them to disabled_providers (the block
-      // stays in opencode.json), so without this the provider installs
-      // successfully but never appears in the connected list.
-      try {
-        await providerAuthStore.ensureProjectProviderDisabledState(input.providerId, false);
-      } catch {
-        // Best-effort re-enable; the install itself already succeeded.
+        });
+        // Reinstalling must undo a previous Disconnect: config-file providers
+        // are disconnected by adding them to disabled_providers (the block
+        // stays in opencode.json), so without this the provider installs
+        // successfully but never appears in the connected list.
+        try {
+          await providerAuthStore.ensureProjectProviderDisabledState(input.providerId, false);
+        } catch {
+          // Best-effort re-enable; the install itself already succeeded.
+        }
       }
       if (input.setDefault) {
         local.setPrefs((previous) => ({
@@ -1372,7 +1431,9 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
       }
       reloadCoordinator.markReloadRequired("config", { type: "config", name: "opencode.json", action: "updated" });
       try {
-        await reloadEngineOrRestartDesktop(client, workspaceId);
+        if (client && workspaceId) {
+          await reloadEngineOrRestartDesktop(client, workspaceId);
+        }
       } catch {
         // The reload toast still lets the user retry if the immediate reload fails.
       }
@@ -1400,7 +1461,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     } finally {
       setLocalProviderBusy(false);
     }
-  }, [local, openworkClient, providerAuthStore, reloadCoordinator, runtimeWorkspaceId, selectedWorkspaceEndpoint]);
+  }, [extensionsStore, local, openworkClient, providerAuthStore, reloadCoordinator, runtimeWorkspaceId, selectedWorkspace?.workspaceType, selectedWorkspaceEndpoint, writeGlobalProviderBlock]);
 
   useEffect(() => {
     local.setUi((previous) => ({ ...previous, view: "settings", tab: route.tab }));
@@ -2059,7 +2120,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     onComputerUsePermissionsChange: setComputerUsePermissions,
     restartLocalServer: restartExtensionLocalServer,
     connectMcp: async (entry) => {
-      await connectionsStore.connectMcp(entry);
+      await connectionsStore.connectMcp(entry, extensionsStore.configScope);
     },
     refreshMcpServers: () => connectionsStore.refreshMcpServers(),
     providers,
@@ -2538,7 +2599,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
             selectedWorkspaceRoot={selectedWorkspaceRoot}
             isRemoteWorkspace={isRemoteWorkspace}
             canEditPlugins={canWriteWorkspacePlugins && allowManageExtensions}
-            canUseGlobalScope={!isRemoteWorkspace}
+            canUseGlobalScope={!isRemoteWorkspace && isDesktopRuntime()}
             accessHint={allowManageExtensions ? pluginsAccessHint : desktopRestrictionNotice("allowManageExtensions")}
             suggestedPlugins={SUGGESTED_PLUGINS}
             extensions={extensionsStore}
@@ -2582,7 +2643,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 enablementContext={enablementContext}
                 builtInExtensionsDisabled={builtInExtensionsDisabled}
                 connectMcp={(entry) => {
-                  return connectionsStore.connectMcp(entry);
+                  return connectionsStore.connectMcp(entry, extensionsStore.configScope);
                 }}
                 configSlotForEntry={extensionController.configSlotForEntry}
                 isExtensionConnected={extensionController.isConnected}
@@ -2591,11 +2652,11 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 }}
                 logoutMcpAuth={(name) => connectionsStore.logoutMcpAuth(name)}
                 removeMcp={(name) => {
-                  void connectionsStore.removeMcp(name);
+                  void connectionsStore.removeMcp(name, extensionsStore.configScope);
                 }}
                 setMcpEnabled={
                   routeOpenworkStatus === "connected" && routeOpenworkCapabilities?.mcp?.write
-                    ? (name, enabled) => connectionsStore.setMcpEnabled(name, enabled)
+                    ? (name, enabled) => connectionsStore.setMcpEnabled(name, enabled, extensionsStore.configScope)
                     : undefined
                 }
                 readConfigFile={readMcpConfigFile}

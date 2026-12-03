@@ -2,8 +2,6 @@ import { useSyncExternalStore } from "react";
 
 import { desktopRestrictionNotice, type DesktopAppRestrictionChecker } from "../../../app/cloud/desktop-app-restrictions";
 
-import { applyEdits, modify, parse, printParseErrorCode } from "jsonc-parser";
-
 import { t } from "../../../i18n";
 import {
   getMcpServerName,
@@ -22,7 +20,6 @@ import {
   assertDesktopWebUrl,
   openDesktopUrl,
   readOpencodeConfig,
-  writeOpencodeConfig,
   type OpencodeConfigFile,
 } from "../../../app/lib/desktop";
 import { toSessionTransportDirectory } from "../../../app/lib/session-scope";
@@ -30,6 +27,8 @@ import {
   normalizeMcpSlug,
   parseMcpServersFromContent,
   removeMcpFromConfig,
+  setMcpEnabledInConfig,
+  upsertMcpInConfig,
   validateMcpServerName,
 } from "../../../app/mcp";
 import {
@@ -677,7 +676,10 @@ export function createConnectionsStore(options: {
     );
   }
 
-  async function connectMcp(entry: McpDirectoryInfo): Promise<McpConnectResult> {
+  async function connectMcp(
+    entry: McpDirectoryInfo,
+    scope: "project" | "global" = "project",
+  ): Promise<McpConnectResult> {
     const builtIn = builtInMcp(getMcpServerName(entry));
     // Use catalog configuration for built-ins; caller-supplied metadata must
     // not turn an arbitrary URL or command into an allowed built-in.
@@ -696,6 +698,15 @@ export function createConnectionsStore(options: {
     const projectDir = options.projectDir().trim();
     const entryType = entry.type ?? "remote";
 
+    if (scope === "global" && (isRemoteWorkspace || !isDesktopRuntime())) {
+      const error = t("library.global_requires_local");
+      setStateField("mcpStatus", error);
+      finishPerf(options.developerMode(), "mcp.connect", "blocked", startedAt, {
+        reason: "global-requires-local",
+      });
+      return { ok: false, error };
+    }
+
     recordPerfLog(options.developerMode(), "mcp.connect", "start", {
       name: entry.name,
       type: entryType,
@@ -704,9 +715,11 @@ export function createConnectionsStore(options: {
     });
 
     const { openworkClient, openworkWorkspaceId, hasOpenworkTarget, canUseOpenworkServer } =
-      await resolveWritableOpenworkTarget();
+      scope === "global"
+        ? { openworkClient: null, openworkWorkspaceId: null, hasOpenworkTarget: false, canUseOpenworkServer: false }
+        : await resolveWritableOpenworkTarget();
 
-    if (isRemoteWorkspace && !canUseOpenworkServer) {
+    if (scope !== "global" && isRemoteWorkspace && !canUseOpenworkServer) {
       const error = "OpenWork server unavailable. MCP config is read-only.";
       setStateField("mcpStatus", error);
       finishPerf(options.developerMode(), "mcp.connect", "blocked", startedAt, {
@@ -733,7 +746,7 @@ export function createConnectionsStore(options: {
       return { ok: false, error };
     }
 
-    if (!isRemoteWorkspace && !projectDir && !canUseOpenworkServer) {
+    if (scope !== "global" && !isRemoteWorkspace && !projectDir && !canUseOpenworkServer) {
       const error = t("mcp.pick_workspace_first");
       setStateField("mcpStatus", error);
       finishPerf(options.developerMode(), "mcp.connect", "blocked", startedAt, {
@@ -742,8 +755,12 @@ export function createConnectionsStore(options: {
       return { ok: false, error };
     }
 
-    const activeClient = canUseOpenworkServer ? options.client() ?? await ensureActiveClient().catch(() => null) : await ensureActiveClient();
-    if (!activeClient && !canUseOpenworkServer) {
+    const activeClient = scope === "global"
+      ? null
+      : canUseOpenworkServer
+        ? options.client() ?? await ensureActiveClient().catch(() => null)
+        : await ensureActiveClient();
+    if (!activeClient && !canUseOpenworkServer && scope !== "global") {
       const error = t("mcp.connect_server_first");
       setStateField("mcpStatus", error);
       finishPerf(options.developerMode(), "mcp.connect", "blocked", startedAt, {
@@ -753,7 +770,7 @@ export function createConnectionsStore(options: {
     }
 
     const resolvedProjectDir = activeClient ? await resolveProjectDir(activeClient, projectDir) : projectDir;
-    if (!resolvedProjectDir && !canUseOpenworkServer) {
+    if (scope !== "global" && !resolvedProjectDir && !canUseOpenworkServer) {
       const error = t("mcp.pick_workspace_first");
       setStateField("mcpStatus", error);
       finishPerf(options.developerMode(), "mcp.connect", "blocked", startedAt, {
@@ -917,7 +934,9 @@ export function createConnectionsStore(options: {
         }
       }
 
-      if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
+      if (scope === "global") {
+        await upsertMcpInConfig("global", "", slug, mcpEntryConfig);
+      } else if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
         await openworkClient.addMcp(openworkWorkspaceId, {
           name: slug,
           config: mcpEntryConfig,
@@ -926,43 +945,10 @@ export function createConnectionsStore(options: {
         if (!activeClient || !resolvedProjectDir) {
           throw new Error(t("mcp.connect_server_first"));
         }
-        const configFile = await readOpencodeConfig("project", resolvedProjectDir) as OpencodeConfigFile;
-
-        const raw = configFile.exists && configFile.content?.trim()
-          ? configFile.content
-          : '{\n  "$schema": "https://opencode.ai/config.json"\n}\n';
-
-        const parseErrors: Array<{ error: number; offset: number; length: number }> = [];
-        parse(raw, parseErrors, { allowTrailingComma: true });
-        if (parseErrors.length > 0) {
-          const details = parseErrors
-            .map((entry) => printParseErrorCode(entry.error))
-            .join(", ");
-          throw new Error(`Failed to parse opencode config: ${details}`);
-        }
-
-        let updated = raw;
-        const formattingOptions = { insertSpaces: true, tabSize: 2, eol: "\n" };
-        updated = applyEdits(
-          updated,
-          modify(updated, ["$schema"], "https://opencode.ai/config.json", { formattingOptions }),
-        );
-        updated = applyEdits(
-          updated,
-          modify(updated, ["mcp", slug], mcpEntryConfig, { formattingOptions }),
-        );
-
-        const writeResult = await writeOpencodeConfig(
-          "project",
-          resolvedProjectDir,
-          updated.endsWith("\n") ? updated : `${updated}\n`,
-        ) as { ok: boolean; stderr?: string; stdout?: string };
-        if (!writeResult.ok) {
-          throw new Error(writeResult.stderr || writeResult.stdout || "Failed to write opencode.json");
-        }
+        await upsertMcpInConfig("project", resolvedProjectDir, slug, mcpEntryConfig);
       }
 
-      if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
+      if (scope === "global" || (canUseOpenworkServer && openworkClient && openworkWorkspaceId)) {
         // The OpenWork server is the source of truth for workspace-scoped MCP
         // config in the React port. Avoid also calling the OpenCode SDK's MCP
         // hot-add endpoint here: when the SDK client is rooted at the aggregate
@@ -1233,27 +1219,41 @@ export function createConnectionsStore(options: {
     }
   }
 
-  async function removeMcp(name: string) {
+  async function removeMcp(name: string, scope: "project" | "global" = "project") {
     if (mcpMutationDenied(Boolean(builtInMcp(name)))) return;
     try {
       setStateField("mcpStatus", null);
 
-      const { openworkClient, openworkWorkspaceId, hasOpenworkTarget, canUseOpenworkServer } =
-        await resolveWritableOpenworkTarget();
-
-      if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
-        await openworkClient.removeMcp(openworkWorkspaceId, name);
+      if (scope === "global") {
+        if (!isDesktopRuntime() || options.workspaceType() !== "local") {
+          setStateField("mcpStatus", t("library.global_requires_local"));
+          return;
+        }
+        const config = await readOpencodeConfig("global", "") as { content: string | null };
+        const globalServers = parseMcpServersFromContent(config.content ?? "");
+        if (!globalServers.some((server) => server.name === name)) {
+          setStateField("mcpStatus", t("library.mcp_not_in_scope"));
+          return;
+        }
+        await removeMcpFromConfig("", name, "global");
       } else {
-        if (hasOpenworkTarget) {
-          setStateField("mcpStatus", "OpenWork server MCP config is read-only.");
-          return;
+        const { openworkClient, openworkWorkspaceId, hasOpenworkTarget, canUseOpenworkServer } =
+          await resolveWritableOpenworkTarget();
+
+        if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
+          await openworkClient.removeMcp(openworkWorkspaceId, name);
+        } else {
+          if (hasOpenworkTarget) {
+            setStateField("mcpStatus", "OpenWork server MCP config is read-only.");
+            return;
+          }
+          const projectDir = options.projectDir().trim();
+          if (!projectDir) {
+            setStateField("mcpStatus", t("mcp.pick_workspace_first"));
+            return;
+          }
+          await removeMcpFromConfig(projectDir, name);
         }
-        const projectDir = options.projectDir().trim();
-        if (!projectDir) {
-          setStateField("mcpStatus", t("mcp.pick_workspace_first"));
-          return;
-        }
-        await removeMcpFromConfig(projectDir, name);
       }
 
       if (name === CLOUD_MCP_SERVER_NAME) {
@@ -1316,9 +1316,29 @@ export function createConnectionsStore(options: {
   // clobber inline comments — settings-route.tsx already gates the prop so
   // this never gets called when the server is unavailable. Reload UX comes
   // from the existing reload-required popup; no extra banner here.
-  async function setMcpEnabled(name: string, enabled: boolean) {
+  async function setMcpEnabled(
+    name: string,
+    enabled: boolean,
+    scope: "project" | "global" = "project",
+  ) {
     if (mcpMutationDenied(Boolean(builtInMcp(name)))) return;
     try {
+      if (scope === "global") {
+        if (!isDesktopRuntime() || options.workspaceType() !== "local") {
+          setStateField("mcpStatus", t("library.global_requires_local"));
+          return;
+        }
+        const config = await readOpencodeConfig("global", "") as { content: string | null };
+        if (!parseMcpServersFromContent(config.content ?? "").some((server) => server.name === name)) {
+          setStateField("mcpStatus", t("library.mcp_not_in_scope"));
+          return;
+        }
+        await setMcpEnabledInConfig("global", "", name, enabled);
+        options.markReloadRequired?.("mcp", { type: "mcp", name, action: "updated" });
+        await refreshMcpServers();
+        return;
+      }
+
       const { openworkClient, openworkWorkspaceId, canUseOpenworkServer } =
         await resolveWritableOpenworkTarget();
 

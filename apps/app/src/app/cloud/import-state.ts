@@ -160,6 +160,42 @@ export function readWorkspaceCloudImports(value: unknown): WorkspaceCloudImports
   return { providers, marketplaces, plugins };
 }
 
+export const GLOBAL_CLOUD_IMPORTS_STORAGE_KEY = "openwork.globalCloudImports.v1";
+
+const emptyCloudImports = (): WorkspaceCloudImports => ({
+  providers: {},
+  marketplaces: {},
+  plugins: {},
+});
+
+/**
+ * Global Library imports live on the device, not in a workspace config file.
+ * The payload mirrors `openwork.cloudImports` so the same validators apply.
+ */
+export function readGlobalCloudImports(): WorkspaceCloudImports {
+  if (typeof window === "undefined") return emptyCloudImports();
+  try {
+    const raw = window.localStorage.getItem(GLOBAL_CLOUD_IMPORTS_STORAGE_KEY);
+    if (!raw) return emptyCloudImports();
+    const parsed: unknown = JSON.parse(raw);
+    return readWorkspaceCloudImports({ cloudImports: parsed });
+  } catch {
+    return emptyCloudImports();
+  }
+}
+
+export function writeGlobalCloudImports(cloudImports: WorkspaceCloudImports) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(
+    GLOBAL_CLOUD_IMPORTS_STORAGE_KEY,
+    JSON.stringify({
+      providers: cloudImports.providers,
+      marketplaces: cloudImports.marketplaces,
+      plugins: cloudImports.plugins,
+    }),
+  );
+}
+
 export function withWorkspaceCloudImports(
   config: Record<string, unknown>,
   cloudImports: WorkspaceCloudImports,

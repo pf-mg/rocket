@@ -241,11 +241,15 @@ export type ExecResult = {
   stderr: string;
 };
 
+/** Where a local library item is read from or written to. */
+export type SkillsScope = "workspace" | "global";
+
 export type LocalSkillCard = {
   name: string;
   path: string;
   description?: string;
   trigger?: string;
+  scope?: SkillsScope;
 };
 
 export type LocalSkillContent = {
@@ -540,26 +544,42 @@ export type DesktopCommandMap = {
 
   // Skills
   importSkill: {
-    args: [projectDir: string, sourceDir: string, options?: { overwrite?: boolean }];
+    args: [projectDir: string, sourceDir: string, options?: { overwrite?: boolean; scope?: SkillsScope }];
     result: ExecResult;
   };
   installSkillTemplate: {
-    args: [projectDir: string, name: string, content: string, options?: { overwrite?: boolean }];
+    args: [projectDir: string, name: string, content: string, options?: { overwrite?: boolean; scope?: SkillsScope }];
     result: ExecResult;
   };
-  listLocalSkills: { args: [projectDir: string]; result: LocalSkillCard[] };
-  readLocalSkill: { args: [projectDir: string, skillName: string]; result: LocalSkillContent };
+  listLocalSkills: {
+    args: [projectDir: string, options?: { scope?: SkillsScope }];
+    result: LocalSkillCard[];
+  };
+  readLocalSkill: {
+    args: [projectDir: string, skillName: string, options?: { scope?: SkillsScope }];
+    result: LocalSkillContent;
+  };
   writeLocalSkill: {
-    args: [projectDir: string, skillName: string, content: string];
+    args: [projectDir: string, skillName: string, content: string, options?: { scope?: SkillsScope }];
     result: ExecResult;
   };
-  uninstallSkill: { args: [projectDir: string, skillName: string]; result: ExecResult };
+  uninstallSkill: {
+    args: [projectDir: string, skillName: string, options?: { scope?: SkillsScope }];
+    result: ExecResult;
+  };
 
   // Updater / config / resets
   updaterEnvironment: { args: []; result: UpdaterEnvironment };
   readOpencodeConfig: { args: [scope: string, projectDir?: string]; result: OpencodeConfigFile };
   writeOpencodeConfig: {
     args: [scope: string, projectDir: string, content: string];
+    result: ExecResult;
+  };
+  /** Write a file under the global OpenCode config directory (`~/.config/opencode`). */
+  writeGlobalConfigFile: { args: [relativePath: string, content: string]; result: ExecResult };
+  /** Remove a file or directory under the global OpenCode config directory. */
+  deleteGlobalConfigPath: {
+    args: [relativePath: string, options?: { recursive?: boolean }];
     result: ExecResult;
   };
   /**

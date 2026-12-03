@@ -4,12 +4,16 @@ import { Cpu } from "lucide-react";
 import { t } from "../../../../i18n";
 import { Button } from "@/components/ui/button";
 import { TextInput } from "../../../design-system/text-input";
+import type { LibraryScope } from "../library";
 
 // Explicit, prop-driven shape of the extensions store. The Solid
 // PluginsView pulled this from useExtensions(); in React we pass it
 // in so the page stays stateless and the extensions provider can be
 // ported separately.
 export type PluginsExtensionsStore = {
+  /** Library-wide scope used by the shared scope switch. */
+  libraryScope: LibraryScope;
+  setLibraryScope: (value: LibraryScope) => void;
   pluginScope: "project" | "global";
   setPluginScope: (value: "project" | "global") => void;
   refreshPlugins: (scope?: "project" | "global") => void | Promise<void>;

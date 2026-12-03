@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { setLocale } from "../src/i18n";
 import { ExtensionsView } from "../src/react-app/domains/settings/pages/extensions-view";
 import type { PluginsExtensionsStore } from "../src/react-app/domains/settings/pages/plugins-view";
 import type { ExtensionInventoryGroup } from "../src/react-app/domains/settings/extension-items";
@@ -11,6 +12,8 @@ import {
 } from "../src/react-app/domains/settings/pages/mcp-view";
 
 const extensions: PluginsExtensionsStore = {
+  libraryScope: "workspace",
+  setLibraryScope: () => {},
   pluginScope: "project",
   setPluginScope: () => {},
   refreshPlugins: () => {},
@@ -29,6 +32,7 @@ const extensions: PluginsExtensionsStore = {
 
 describe("Library state tabs", () => {
   test("renders the Ready to use count without a connected-app chip", () => {
+    setLocale("en");
     const counts = countInventoryCardGroups([
       "ready",
       "needs_signin",

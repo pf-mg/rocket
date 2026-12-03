@@ -5,6 +5,7 @@ import { Cpu } from "lucide-react";
 import { t } from "../../../../i18n";
 
 import type { ExtensionInventoryFilter, ExtensionInventoryState } from "../extension-taxonomy";
+import type { LibraryScope } from "../library";
 import { PluginsView, type PluginsExtensionsStore } from "./plugins-view";
 
 export type ExtensionsSection =
@@ -122,6 +123,26 @@ export type ExtensionsViewProps = {
   onDetailIdChange?: (id: string | null) => void;
 };
 
+function LibraryScopeButton(props: {
+  scope: LibraryScope;
+  activeScope: LibraryScope;
+  onScopeChange: (scope: LibraryScope) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+        props.activeScope === props.scope
+          ? "bg-dls-active text-dls-text"
+          : "text-dls-secondary hover:bg-dls-hover hover:text-dls-text"
+      }`}
+      onClick={() => props.onScopeChange(props.scope)}
+    >
+      {props.scope === "global" ? t("library.scope_global") : t("library.scope_workspace")}
+    </button>
+  );
+}
+
 export function ExtensionsView(props: ExtensionsViewProps) {
   const pluginCount = useMemo(
     () => props.extensions.pluginList().length,
@@ -149,6 +170,26 @@ export function ExtensionsView(props: ExtensionsViewProps) {
 
   return (
     <section className="space-y-6 max-w-3xl w-full animate-in fade-in duration-300">
+      {props.canUseGlobalScope && !detailId ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dls-border bg-dls-surface px-4 py-3">
+          <div className="min-w-0">
+            <div className="text-xs font-medium text-dls-text">{t("library.scope_label")}</div>
+            <div className="text-[11px] text-dls-secondary">{t("library.scope_hint")}</div>
+          </div>
+          <div className="flex items-center gap-0.5 rounded-lg border border-dls-border p-0.5">
+            <LibraryScopeButton
+              scope="workspace"
+              activeScope={props.extensions.libraryScope}
+              onScopeChange={(scope) => props.extensions.setLibraryScope(scope)}
+            />
+            <LibraryScopeButton
+              scope="global"
+              activeScope={props.extensions.libraryScope}
+              onScopeChange={(scope) => props.extensions.setLibraryScope(scope)}
+            />
+          </div>
+        </div>
+      ) : null}
       {detailId || props.hideDescription === true ? null : (
         <p className="text-sm text-dls-secondary">
           {t("extensions.inventory_description")}

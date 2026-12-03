@@ -6,6 +6,41 @@
 /** Unfiltered Library inventory. */
 export const LIBRARY_ROUTE_PATH = "";
 
+/**
+ * Scope applied to Library installs and edits.
+ *
+ * - `workspace` writes into the selected workspace (`.opencode/...`), the
+ *   historical behavior.
+ * - `global` writes into the host OpenCode config (`~/.config/opencode`) so
+ *   the item is available to every workspace.
+ */
+export type LibraryScope = "workspace" | "global";
+
+export const LIBRARY_SCOPE_STORAGE_KEY = "openwork.library.scope";
+/** The left-rail Library keeps its own preference so it can default to global. */
+export const GLOBAL_NAV_LIBRARY_SCOPE_STORAGE_KEY = "openwork.library.globalNav.scope";
+
+/**
+ * The persisted preference, or `null` when the person has never chosen.
+ * Surfaces decide their own default: the workspace Library starts scoped to
+ * the workspace, the global Library (left rail) starts in "all workspaces".
+ */
+export function readStoredLibraryScope(
+  storageKey: string = LIBRARY_SCOPE_STORAGE_KEY,
+): LibraryScope | null {
+  if (typeof window === "undefined") return null;
+  const value = window.localStorage.getItem(storageKey);
+  return value === "global" || value === "workspace" ? value : null;
+}
+
+export function writeStoredLibraryScope(
+  scope: LibraryScope,
+  storageKey: string = LIBRARY_SCOPE_STORAGE_KEY,
+) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(storageKey, scope);
+}
+
 export const LIBRARY_COMPOSER_KINDS = ["agents", "commands", "skills"] as const;
 
 export type LibraryComposerKind = (typeof LIBRARY_COMPOSER_KINDS)[number];
