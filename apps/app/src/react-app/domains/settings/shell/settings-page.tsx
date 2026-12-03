@@ -2,6 +2,7 @@
 import type * as React from "react";
 import {
   ArrowLeft,
+  Bookmark,
   Bug,
   Cable,
   ChevronDown,
@@ -65,6 +66,8 @@ export function getSettingsTabIcon(tab: SettingsTab) {
   switch (tab) {
     case "ai":
       return Zap;
+    case "prompts":
+      return Bookmark;
     case "preferences":
       return SlidersHorizontal;
     case "permissions":
@@ -102,6 +105,8 @@ export function getSettingsTabLabel(tab: SettingsTab) {
   switch (tab) {
     case "ai":
       return t("settings.overview_ai_title");
+    case "prompts":
+      return t("settings.tab_prompts");
     case "preferences":
       return t("settings.overview_preferences_title");
     case "permissions":
@@ -141,6 +146,8 @@ export function getSettingsTabDescription(tab: SettingsTab) {
   switch (tab) {
     case "ai":
       return t("settings.overview_ai_desc");
+    case "prompts":
+      return t("settings.tab_description_prompts");
     case "preferences":
       return t("settings.overview_preferences_desc");
     case "permissions":
@@ -184,7 +191,7 @@ export function getGlobalSettingsTabs(
   developerMode: boolean,
   capabilities: Pick<PlatformCapabilities, "autoUpdate">,
 ): SettingsTab[] {
-  const tabs: SettingsTab[] = ["ai", "appearance", "environment"];
+  const tabs: SettingsTab[] = ["ai", "prompts", "appearance", "environment"];
   if (capabilities.autoUpdate) tabs.push("updates");
   if (developerMode) tabs.push("debug");
   return tabs;

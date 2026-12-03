@@ -146,6 +146,8 @@ import {
 import { connectPluginsForComposer, EMPTY_CONNECT_CAPABILITY_INVENTORY } from "@/react-app/domains/session/surface/connect-capability-inventory";
 import { consumeComposerAutoSend, markComposerAutoSend } from "./composer-auto-send";
 import { getMessagesText } from "@/components/chat/utils";
+import { PromptEditorDialog } from "@/react-app/domains/prompts/prompt-editor-dialog";
+import { usePromptLibraryStore } from "@/react-app/domains/prompts/prompt-library-store";
 import { useOrgMcpConnections } from "@/react-app/domains/connections/use-org-mcp-connections";
 import { buildConnectorToolIdentities } from "@/react-app/domains/connections/connector-tool-identity";
 
@@ -1097,6 +1099,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
     : Boolean(props.modelUnavailable);
   const [error, setError] = useState<SessionError | null>(null);
   const [restoringRevertedMessages, setRestoringRevertedMessages] = useState(false);
+  const [promptDraft, setPromptDraft] = useState<string | null>(null);
   const [showDelayedLoading, setShowDelayedLoading] = useState(false);
   const [awaitingAssistantBaseline, setAwaitingAssistantBaseline] = useState<number | null>(null);
   // Terminal invariant: an accepted admission that reached idle with no
@@ -2657,6 +2660,12 @@ export function SessionSurface(props: SessionSurfaceProps) {
     void typeComposerText(text, messageId);
   }, [typeComposerText]);
 
+  const handleSaveAsPrompt = useCallback((text: string) => {
+    setPromptDraft(text);
+  }, []);
+
+  const createSavedPrompt = usePromptLibraryStore((state) => state.createPrompt);
+
   const handleRegenerateMessage = useCallback((assistantMessageId: string) => {
     const messages = renderedMessagesRef.current;
     const assistantIndex = messages.findIndex((message) => message.id === assistantMessageId);
@@ -2894,6 +2903,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                       onRevertToUserMessage={handleRevertToUserMessage}
                       onForkAtMessage={handleForkAtMessage}
                       onEditUserMessage={handleEditUserMessage}
+                      onSaveAsPrompt={handleSaveAsPrompt}
                       onRegenerateMessage={handleRegenerateMessage}
                       onOpenSubagentSession={props.onOpenSubagentSession}
                       onResumeInterrupted={handleResumeInterrupted}
@@ -3074,6 +3084,16 @@ export function SessionSurface(props: SessionSurfaceProps) {
       {/* Error display moved inline into the session conversation area */}
       {props.developerMode ? <SessionDebugPanel model={model} snapshot={snapshot} /> : null}
     </div>
+    <PromptEditorDialog
+      open={promptDraft !== null}
+      initial={{ content: promptDraft ?? "" }}
+      onOpenChange={(open) => {
+        if (!open) setPromptDraft(null);
+      }}
+      onSave={(input) => {
+        if (createSavedPrompt(input)) toast.success(t("prompts.saved"));
+      }}
+    />
     </DevProfiler>
   );
 }

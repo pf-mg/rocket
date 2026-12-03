@@ -3,6 +3,7 @@
 import * as React from "react"
 import {
   AlertTriangle,
+  BookmarkPlus,
   Check,
   ChevronRight,
   CirclePause,
@@ -779,7 +780,7 @@ function renderUserTextWithSkillChips(text: string, highlightQuery: string | und
 
 const UserMessage = React.memo(
   ({ message, isStreaming }: UserMessageProps) => {
-    const { onRevertToUserMessage, onForkAtMessage, onEditUserMessage, highlightQuery } = useMessageList()
+    const { onRevertToUserMessage, onForkAtMessage, onEditUserMessage, onSaveAsPrompt, highlightQuery } = useMessageList()
     const messageText = React.useMemo(() => getMessagesText([message]), [message])
     const inlineParts = React.useMemo(
       () => message.parts.filter((part) => (part.type === "text" && Boolean(part.text)) || isFileUIPart(part)),
@@ -885,6 +886,12 @@ const UserMessage = React.memo(
               <ContextMenuItem onClick={() => void navigator.clipboard.writeText(messageText)}>
                 <Copy className="size-4" />
                 {t("chat.copy")}
+              </ContextMenuItem>
+            ) : null}
+            {messageText && onSaveAsPrompt ? (
+              <ContextMenuItem onClick={() => onSaveAsPrompt(messageText)}>
+                <BookmarkPlus className="size-4" />
+                {t("prompts.save_as_prompt")}
               </ContextMenuItem>
             ) : null}
             <ContextMenuItem onClick={() => onForkAtMessage(message.id)}>

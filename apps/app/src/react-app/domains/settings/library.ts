@@ -47,6 +47,7 @@ export type LibraryComposerKind = (typeof LIBRARY_COMPOSER_KINDS)[number];
 
 export type ComposerSettingsSection =
   | LibraryComposerKind
+  | "prompts"
   | "mcps"
   | "plugins"
   | "connections"
@@ -63,6 +64,7 @@ export function isLibraryComposerKind(section: string): section is LibraryCompos
 /** Map a composer + menu pane onto the Library settings section. */
 export function composerConfigureSectionForMenu(section: string): ComposerSettingsSection {
   if (section === "mcps") return "connections";
+  if (section === "prompts") return "prompts";
   if (
     section === "providers"
     || section === "extensions"
@@ -188,13 +190,14 @@ export function libraryAgentsFromOpencode(
 
 export type ComposerConfigureDestination =
   | { kind: "library"; path: string }
-  | { kind: "settings"; route: "/settings/ai" };
+  | { kind: "settings"; route: "/settings/ai" | "/settings/prompts" };
 
 /** Configure from the composer opens the matching Library filter, except providers. */
 export function composerConfigureDestination(
   section: ComposerSettingsSection,
 ): ComposerConfigureDestination {
   if (section === "providers") return { kind: "settings", route: "/settings/ai" };
+  if (section === "prompts") return { kind: "settings", route: "/settings/prompts" };
   return { kind: "library", path: libraryPathForSection(section) };
 }
 

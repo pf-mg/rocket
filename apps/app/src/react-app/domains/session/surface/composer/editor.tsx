@@ -68,6 +68,7 @@ type EditorProps = {
 
 export type LexicalPromptEditorHandle = {
   insertSkillAtSelection: (skillName: string, skillToken?: string) => void;
+  insertTextAtSelection: (text: string) => void;
 };
 
 type SerializedComposerMentionNode = Spread<
@@ -800,6 +801,17 @@ function insertSkillAtSelection(skillName: string, skillToken?: string) {
   setSelectionAfterNode(spaceNode);
 }
 
+function insertTextAtSelection(text: string) {
+  let selection = $getSelection();
+  if (!$isRangeSelection(selection)) {
+    $getRoot().selectEnd();
+    selection = $getSelection();
+  }
+  if ($isRangeSelection(selection)) {
+    selection.insertRawText(text);
+  }
+}
+
 // Serialize the current editor state to the external draft string. Lexical's
 // root.getTextContent() joins element children with "\n\n" (its "text content
 // mode" for the root node), which causes single newlines typed/pasted by the
@@ -1164,6 +1176,10 @@ function ImperativeHandlePlugin(props: { editorRef: ForwardedRef<LexicalPromptEd
   useImperativeHandle(props.editorRef, () => ({
     insertSkillAtSelection(skillName: string, skillToken?: string) {
       editor.update(() => insertSkillAtSelection(skillName, skillToken));
+      editor.focus();
+    },
+    insertTextAtSelection(text: string) {
+      editor.update(() => insertTextAtSelection(text));
       editor.focus();
     },
   }), [editor]);

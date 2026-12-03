@@ -37,6 +37,15 @@ import {
   mergeComposerConnectionInventory,
 } from "./composer-connections";
 import { DevProfiler } from "@/react-app/shell/dev-profiler";
+import { PromptEditorDialog } from "@/react-app/domains/prompts/prompt-editor-dialog";
+import { PromptPicker } from "@/react-app/domains/prompts/prompt-picker";
+import { PromptVariablesDialog } from "@/react-app/domains/prompts/prompt-variables-dialog";
+import {
+  applyPromptVariables,
+  extractPromptVariables,
+  type SavedPrompt,
+} from "@/react-app/domains/prompts/prompt-library";
+import { usePromptLibraryStore } from "@/react-app/domains/prompts/prompt-library-store";
 
 type MentionItem = {
   id: string;
@@ -46,7 +55,7 @@ type MentionItem = {
   description?: string;
 };
 
-type ToolMenuSection = "agents" | "commands" | "skills" | "connections" | "plugins" | `plugin:${string}`;
+type ToolMenuSection = "agents" | "commands" | "prompts" | "skills" | "connections" | "plugins" | `plugin:${string}`;
 
 type ComposerProps = {
   draft: string;
@@ -247,6 +256,17 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
   const [toolMenuOpen, setToolMenuOpen] = useState(false);
   const [toolMenuLayout, setToolMenuLayout] = useState<ToolMenuLayout | null>(null);
   const [toolMenuSection, setToolMenuSection] = useState<ToolMenuSection>("commands");
+  const [promptQuery, setPromptQuery] = useState("");
+  const [promptEditorOpen, setPromptEditorOpen] = useState(false);
+  const [promptEditorInitial, setPromptEditorInitial] = useState<Partial<SavedPrompt> | null>(null);
+  const [pendingPrompt, setPendingPrompt] = useState<SavedPrompt | null>(null);
+  useEffect(() => {
+    if (!toolMenuOpen) setPromptQuery("");
+  }, [toolMenuOpen]);
+  const prompts = usePromptLibraryStore((state) => state.prompts);
+  const createPrompt = usePromptLibraryStore((state) => state.createPrompt);
+  const togglePromptFavorite = usePromptLibraryStore((state) => state.toggleFavorite);
+  const markPromptUsed = usePromptLibraryStore((state) => state.markUsed);
   const [mentionItems, setMentionItems] = useState<MentionItem[]>([]);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [menuIndex, setMenuIndex] = useState(0);
@@ -901,6 +921,46 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     setToolMenuOpen(false);
   };
 
+  const insertPromptContent = (content: string) => {
+    const editor = editorRef.current;
+    if (editor) {
+      editor.insertTextAtSelection(content);
+    } else {
+      const separator = props.draft.length > 0 && !/\s$/.test(props.draft) ? " " : "";
+      props.onDraftChange(`${props.draft}${separator}${content}`);
+    }
+    setPromptQuery("");
+    setToolMenuOpen(false);
+  };
+
+  const applyPromptSelection = (prompt: SavedPrompt) => {
+    const variables = extractPromptVariables(prompt.content);
+    if (variables.length > 0) {
+      setPendingPrompt(prompt);
+      setToolMenuOpen(false);
+      return;
+    }
+
+    insertPromptContent(prompt.content);
+    markPromptUsed(prompt.id);
+  };
+
+  const openPromptEditor = (initial: Partial<SavedPrompt> | null = null) => {
+    setPromptEditorInitial(initial);
+    setPromptEditorOpen(true);
+    setToolMenuOpen(false);
+  };
+
+  const savePrompt = (input: Parameters<typeof createPrompt>[0]) => {
+    const created = createPrompt(input);
+    if (created) toast.success(t("prompts.saved"));
+  };
+
+  const openPromptsSettings = () => {
+    setToolMenuOpen(false);
+    props.onOpenSettingsSection?.("prompts");
+  };
+
   const applyPluginFileSelection = (file: CloudImportedPluginFile) => {
     if (file.skillOrigin === "openwork-connect") {
       applySkillSelection({
@@ -1462,6 +1522,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                           {([
                             ["agents", t("composer.agents_label")],
                             ["commands", t("dashboard.commands")],
+                            ["prompts", t("composer.prompts_label")],
                             ["skills", t("dashboard.skills")],
                             ["connections", t("composer.connections_mcps_label")],
                             ["plugins", t("extensions.filter_plugins")],
@@ -1496,7 +1557,20 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                               {t("composer.configure")}
                             </button>
                           </div>
-                          <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                          <div className={`min-h-0 flex-1 p-2 ${toolMenuSection === "prompts" ? "flex flex-col overflow-hidden" : "overflow-y-auto"}`}>
+                          {toolMenuSection === "prompts" ? (
+                            <PromptPicker
+                              prompts={prompts}
+                              query={promptQuery}
+                              onQueryChange={setPromptQuery}
+                              onInsert={applyPromptSelection}
+                              onToggleFavorite={togglePromptFavorite}
+                              onNew={() => openPromptEditor({})}
+                              onSaveDraft={() => openPromptEditor({ content: props.draft })}
+                              onManage={openPromptsSettings}
+                              hasDraft={props.draft.trim().length > 0}
+                            />
+                          ) : null}
                           {toolMenuSection === "agents" ? (
                             <div className="grid gap-1">
                               <button
@@ -1867,6 +1941,20 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
 
       </div>
     </div>
+    <PromptEditorDialog
+      open={promptEditorOpen}
+      initial={promptEditorInitial}
+      onOpenChange={setPromptEditorOpen}
+      onSave={savePrompt}
+    />
+    <PromptVariablesDialog
+      prompt={pendingPrompt}
+      onClose={() => setPendingPrompt(null)}
+      onInsert={(content) => {
+        insertPromptContent(content);
+        if (pendingPrompt) markPromptUsed(pendingPrompt.id);
+      }}
+    />
     </DevProfiler>
   );
 });
