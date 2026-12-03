@@ -2240,6 +2240,8 @@ export default {
   "panel.workspace_files_error": "Não foi possível carregar os arquivos do workspace.",
   "panel.workspace_files_truncated": "Mostrando os primeiros 10.000 itens",
   "settings.overview_preferences_title": "Preferências",
+  "settings.overview_prompts_desc": "Prompts globais disponíveis em todos os workspaces.",
+  "settings.overview_prompts_title": "Biblioteca de Prompts",
   "settings.overview_preferences_desc": "Modelo padrão, raciocínio e compactação.",
   "settings.overview_permissions_title": "Permissões",
   "settings.overview_permissions_desc": "Pastas autorizadas e acesso a arquivos.",

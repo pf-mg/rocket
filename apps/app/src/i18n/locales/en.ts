@@ -2240,6 +2240,8 @@ export default {
   "panel.workspace_files_error": "Could not load workspace files.",
   "panel.workspace_files_truncated": "Showing the first 10,000 entries",
   "settings.overview_preferences_title": "Preferences",
+  "settings.overview_prompts_desc": "Global prompts available in every workspace.",
+  "settings.overview_prompts_title": "Prompt Library",
   "settings.overview_preferences_desc": "Default model, reasoning, and compaction.",
   "settings.overview_permissions_title": "Permissions",
   "settings.overview_permissions_desc": "Authorized folders and file access.",

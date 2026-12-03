@@ -2,6 +2,7 @@
 import {
   ArrowRight,
   ArrowUpRight,
+  Bookmark,
   Cloud,
   Cog,
   FolderLock,
@@ -42,6 +43,7 @@ const workspaceCards: SettingsCardDefinition[] = [
 
 const globalCards: SettingsCardDefinition[] = [
   { tab: "ai", icon: Sparkles, titleKey: "settings.overview_ai_title", descKey: "settings.overview_ai_desc" },
+  { tab: "prompts", icon: Bookmark, titleKey: "settings.overview_prompts_title", descKey: "settings.overview_prompts_desc" },
   { tab: "cloud-account", icon: Cloud, titleKey: "settings.overview_cloud_title", descKey: "settings.overview_cloud_desc" },
   { tab: "appearance", icon: Paintbrush, titleKey: "settings.overview_appearance_title", descKey: "settings.overview_appearance_desc" },
   { tab: "environment", icon: Terminal, titleKey: "settings.overview_environment_title", descKey: "settings.overview_environment_desc" },
