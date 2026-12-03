@@ -14,8 +14,11 @@ import { MODEL_PREF_KEY, THINKING_PREF_KEY } from "../../app/constants";
 import { coerceReleaseChannel } from "../../app/lib/release-channels";
 import type { ModelRef, ReleaseChannel, SettingsTab, View } from "../../app/types";
 import {
+  DEFAULT_DESKTOP_NOTIFICATION_KINDS,
   DEFAULT_DESKTOP_NOTIFICATION_PREFERENCE,
   isDesktopNotificationPreference,
+  normalizeDesktopNotificationKinds,
+  type DesktopNotificationKindPreferences,
   type DesktopNotificationPreference,
 } from "./desktop-notification-preferences";
 import { LOCAL_PREFERENCES_KEY } from "./local-preferences-storage";
@@ -65,6 +68,11 @@ export type LocalPreferences = {
    * users are not surprised by system popups.
    */
   desktopNotifications: DesktopNotificationPreference;
+  /**
+   * Per-event opt-out inside the selected notification mode. Defaults keep
+   * every event enabled so existing users see no behavior change.
+   */
+  desktopNotificationKinds: DesktopNotificationKindPreferences;
 };
 
 type LocalContextValue = {
@@ -91,6 +99,7 @@ const INITIAL_PREFS: LocalPreferences = {
   hasCompletedOnboarding: false,
   analyticsEnabled: true,
   desktopNotifications: DEFAULT_DESKTOP_NOTIFICATION_PREFERENCE,
+  desktopNotificationKinds: { ...DEFAULT_DESKTOP_NOTIFICATION_KINDS },
 };
 
 function readPersisted<T>(key: string, fallback: T): T {
@@ -130,6 +139,9 @@ export function LocalProvider({ children }: LocalProviderProps) {
     persisted.desktopNotifications = isDesktopNotificationPreference(persisted.desktopNotifications)
       ? persisted.desktopNotifications
       : DEFAULT_DESKTOP_NOTIFICATION_PREFERENCE;
+    persisted.desktopNotificationKinds = normalizeDesktopNotificationKinds(
+      persisted.desktopNotificationKinds,
+    );
     try {
       if (window.localStorage.getItem(MODEL_PREF_KEY) !== null) {
         return { ...persisted, defaultModel: readStoredDefaultModel() };

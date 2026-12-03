@@ -2589,6 +2589,16 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
             onDesktopNotificationsChange={(desktopNotifications) => {
               local.setPrefs((previous) => ({ ...previous, desktopNotifications }));
             }}
+            desktopNotificationKinds={local.prefs.desktopNotificationKinds}
+            onDesktopNotificationKindChange={(kind, enabled) => {
+              local.setPrefs((previous) => ({
+                ...previous,
+                desktopNotificationKinds: {
+                  ...previous.desktopNotificationKinds,
+                  [kind]: enabled,
+                },
+              }));
+            }}
           />
         );
       case "extensions":

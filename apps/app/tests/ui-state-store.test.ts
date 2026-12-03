@@ -68,7 +68,7 @@ Object.defineProperty(globalThis, "localStorage", {
   value: storage,
 });
 
-const { expandWorkspace, persistUiState, toggleSidePanelState, toggleWorkspaceExpanded, useUiStateStore } = await import(
+const { expandWorkspace, persistUiState, toggleFocusMode, toggleSidePanelState, toggleWorkspaceExpanded, useUiStateStore } = await import(
   "../src/react-app/shell/ui-state-store"
 );
 const { usePanelTabStore } = await import("../src/react-app/domains/session/panel/panel-tab-store");
@@ -92,6 +92,8 @@ describe("ui state store", () => {
     const state: UiState = {
       sidebarOpen: true,
       sidePanelState: { ses_1: "extensions" },
+      focusMode: false,
+      focusModeRestore: null,
       expandedWorkspaceIds: ["ws_1"],
       applicationMenuVisible: false,
       workspaceLeftSidebarWidth: 260,
@@ -118,6 +120,8 @@ describe("ui state store", () => {
     const state: UiState = {
       sidebarOpen: true,
       sidePanelState: {},
+      focusMode: false,
+      focusModeRestore: null,
       expandedWorkspaceIds: [],
       applicationMenuVisible: false,
       workspaceLeftSidebarWidth: 260,
@@ -133,12 +137,59 @@ describe("ui state store", () => {
     expect(closed.sidePanelState).toEqual({ ses_1: null });
   });
 
+  test("focus mode hides chrome and restores the previous sidebar and panels", () => {
+    const state: UiState = {
+      sidebarOpen: true,
+      sidePanelState: { ses_1: "extensions" },
+      focusMode: false,
+      focusModeRestore: null,
+      expandedWorkspaceIds: [],
+      applicationMenuVisible: false,
+      workspaceLeftSidebarWidth: 260,
+      workspaceLeftSidebarResizing: false,
+      workspaceRightSidebarExpanded: false,
+      workspaceRightSidebarExpandedWidth: 520,
+    };
+
+    const focused = toggleFocusMode(state);
+    expect(focused.focusMode).toBe(true);
+    expect(focused.sidebarOpen).toBe(false);
+    expect(focused.sidePanelState).toEqual({});
+
+    const restored = toggleFocusMode(focused);
+    expect(restored.focusMode).toBe(false);
+    expect(restored.sidebarOpen).toBe(true);
+    expect(restored.sidePanelState).toEqual({ ses_1: "extensions" });
+  });
+
+  test("opening chrome exits focus mode", () => {
+    const state: UiState = {
+      sidebarOpen: false,
+      sidePanelState: {},
+      focusMode: true,
+      focusModeRestore: { sidebarOpen: true, sidePanelState: { ses_1: "panel" } },
+      expandedWorkspaceIds: [],
+      applicationMenuVisible: false,
+      workspaceLeftSidebarWidth: 260,
+      workspaceLeftSidebarResizing: false,
+      workspaceRightSidebarExpanded: false,
+      workspaceRightSidebarExpandedWidth: 520,
+    };
+
+    const opened = toggleSidePanelState(state, "ses_1", "extensions");
+    expect(opened.focusMode).toBe(false);
+    expect(opened.sidebarOpen).toBe(true);
+    expect(opened.sidePanelState).toEqual({ ses_1: "extensions" });
+  });
+
   test("keeps sidebar workspace expansion in the store so it survives the sidebar unmounting", () => {
     // Opening Settings unmounts the session sidebar. Expansion state must
     // outlive that, so it lives in the store rather than component state.
     const base: UiState = {
       sidebarOpen: true,
       sidePanelState: {},
+      focusMode: false,
+      focusModeRestore: null,
       expandedWorkspaceIds: [],
       applicationMenuVisible: false,
       workspaceLeftSidebarWidth: 260,

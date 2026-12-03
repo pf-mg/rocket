@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import { t } from "../src/i18n";
 import { LOCAL_PREFERENCES_KEY } from "../src/react-app/kernel/local-preferences-storage";
 import { notifyDesktopEvent } from "../src/react-app/shell/desktop-notifications";
 
@@ -23,8 +24,14 @@ const localStorageStub = {
   },
 };
 
-function setPreference(value: "off" | "important" | "all") {
-  localStorageStub.setItem(LOCAL_PREFERENCES_KEY, JSON.stringify({ desktopNotifications: value }));
+function setPreference(
+  value: "off" | "important" | "all",
+  kinds?: Record<string, boolean>,
+) {
+  localStorageStub.setItem(
+    LOCAL_PREFERENCES_KEY,
+    JSON.stringify({ desktopNotifications: value, desktopNotificationKinds: kinds }),
+  );
 }
 
 function installRuntime({ focused }: { focused: boolean }) {
@@ -75,7 +82,7 @@ describe("desktop notifications", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       command: "desktopNotificationShow",
-      args: [{ title: "Question needs your answer", body: "Question: Continue?" }],
+      args: [{ title: t("notifications.question.title"), body: "Question: Continue?" }],
     });
   });
 
@@ -88,7 +95,24 @@ describe("desktop notifications", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       command: "desktopNotificationShow",
-      args: [{ title: "Task completed", body: "The session finished running." }],
+      args: [{
+        title: t("notifications.task_completed.title"),
+        body: t("notifications.task_completed.body"),
+      }],
+    });
+  });
+
+  test("per-event preferences suppress only the disabled kind", async () => {
+    setPreference("all", { "task.completed": false });
+
+    notifyDesktopEvent({ type: "task.completed", sessionId: "session-a" });
+    notifyDesktopEvent({ type: "task.failed", sessionId: "session-a", errorText: "Boom" });
+    await Promise.resolve();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      command: "desktopNotificationShow",
+      args: [{ title: t("notifications.task_failed.title"), body: "Boom" }],
     });
   });
 

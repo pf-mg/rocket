@@ -11,8 +11,11 @@ import { Switch } from "@/components/ui/switch";
 
 import { t } from "@/i18n";
 import {
+  DESKTOP_NOTIFICATION_KINDS,
   DESKTOP_NOTIFICATION_PREFERENCE_VALUES,
   isDesktopNotificationPreference,
+  type DesktopNotificationKind,
+  type DesktopNotificationKindPreferences,
   type DesktopNotificationPreference,
 } from "@/react-app/kernel/desktop-notification-preferences";
 import {
@@ -40,6 +43,8 @@ export type PreferencesViewProps = {
   onToggleAnalytics: () => void;
   desktopNotifications: DesktopNotificationPreference;
   onDesktopNotificationsChange: (value: DesktopNotificationPreference) => void;
+  desktopNotificationKinds: DesktopNotificationKindPreferences;
+  onDesktopNotificationKindChange: (kind: DesktopNotificationKind, enabled: boolean) => void;
 };
 
 function desktopNotificationPreferenceLabel(value: DesktopNotificationPreference) {
@@ -50,6 +55,19 @@ function desktopNotificationPreferenceLabel(value: DesktopNotificationPreference
       return t("settings.desktop_notifications.all");
     case "off":
       return t("settings.desktop_notifications.off");
+  }
+}
+
+function desktopNotificationKindLabel(kind: DesktopNotificationKind) {
+  switch (kind) {
+    case "task.completed":
+      return t("settings.desktop_notifications.task_completed");
+    case "task.failed":
+      return t("settings.desktop_notifications.task_failed");
+    case "permission.asked":
+      return t("settings.desktop_notifications.permission_asked");
+    case "question.asked":
+      return t("settings.desktop_notifications.question_asked");
   }
 }
 
@@ -139,6 +157,29 @@ export function PreferencesView(props: PreferencesViewProps) {
             </LayoutSectionItemHeaderActions>
           </LayoutSectionItemHeader>
         </LayoutSectionItem>
+
+        <LayoutSectionItem>
+          <LayoutSectionItemHeader>
+            <LayoutSectionItemTitle>{t("settings.desktop_notifications.events")}</LayoutSectionItemTitle>
+            <LayoutSectionItemDescription>{t("settings.desktop_notifications.events_desc")}</LayoutSectionItemDescription>
+          </LayoutSectionItemHeader>
+        </LayoutSectionItem>
+
+        {DESKTOP_NOTIFICATION_KINDS.map((kind) => (
+          <LayoutSectionItem key={kind}>
+            <LayoutSectionItemHeader>
+              <LayoutSectionItemTitle>{desktopNotificationKindLabel(kind)}</LayoutSectionItemTitle>
+              <LayoutSectionItemHeaderActions>
+                <Switch
+                  aria-label={desktopNotificationKindLabel(kind)}
+                  checked={props.desktopNotificationKinds[kind]}
+                  disabled={props.busy || props.desktopNotifications === "off"}
+                  onCheckedChange={(enabled) => props.onDesktopNotificationKindChange(kind, enabled)}
+                />
+              </LayoutSectionItemHeaderActions>
+            </LayoutSectionItemHeader>
+          </LayoutSectionItem>
+        ))}
       </LayoutSection>
 
       <DesktopIntegrationSection />

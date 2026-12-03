@@ -144,7 +144,8 @@ import {
   readCloudInventoryScope,
 } from "@/react-app/domains/connections/cloud-inventory-cache";
 import { connectPluginsForComposer, EMPTY_CONNECT_CAPABILITY_INVENTORY } from "@/react-app/domains/session/surface/connect-capability-inventory";
-import { consumeComposerAutoSend } from "./composer-auto-send";
+import { consumeComposerAutoSend, markComposerAutoSend } from "./composer-auto-send";
+import { getMessagesText } from "@/components/chat/utils";
 import { useOrgMcpConnections } from "@/react-app/domains/connections/use-org-mcp-connections";
 import { buildConnectorToolIdentities } from "@/react-app/domains/connections/connector-tool-identity";
 
@@ -2656,6 +2657,31 @@ export function SessionSurface(props: SessionSurfaceProps) {
     void typeComposerText(text, messageId);
   }, [typeComposerText]);
 
+  const handleRegenerateMessage = useCallback((assistantMessageId: string) => {
+    const messages = renderedMessagesRef.current;
+    const assistantIndex = messages.findIndex((message) => message.id === assistantMessageId);
+    if (assistantIndex < 0) return;
+
+    let userIndex = assistantIndex - 1;
+    while (userIndex >= 0 && messages[userIndex]?.role !== "user") {
+      userIndex -= 1;
+    }
+
+    const userMessage = messages[userIndex];
+    if (!userMessage || userMessage.role !== "user") return;
+    // Re-sending a prompt with attachments would silently drop the files.
+    if (userMessage.parts.some((part) => part.type === "file")) return;
+
+    const text = getMessagesText([userMessage]).trim();
+    if (!text) return;
+
+    // Mark before writing the draft so the auto-send effect sees both the
+    // replacement prompt and the revert boundary in the same render.
+    markComposerAutoSend(props.sessionId);
+    replaceComposerDraft(props.sessionId, text, userMessage.id);
+    window.dispatchEvent(new Event("openwork:focusPrompt"));
+  }, [props.sessionId, replaceComposerDraft]);
+
   const handleRestoreRevertedSession = useCallback(() => {
     if (!props.onRestoreRevertedSession || restoringRevertedMessages) return;
     setRestoringRevertedMessages(true);
@@ -2868,6 +2894,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                       onRevertToUserMessage={handleRevertToUserMessage}
                       onForkAtMessage={handleForkAtMessage}
                       onEditUserMessage={handleEditUserMessage}
+                      onRegenerateMessage={handleRegenerateMessage}
                       onOpenSubagentSession={props.onOpenSubagentSession}
                       onResumeInterrupted={handleResumeInterrupted}
                       onMcpReconnect={handleMcpReconnect}

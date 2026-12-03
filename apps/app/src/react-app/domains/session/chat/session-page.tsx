@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePanelRef } from "react-resizable-panels";
 import { DesktopUpdateButton } from "../../settings/state/desktop-updater-provider";
-import { ArrowLeft, Cloud, FileText, Globe, LayoutGrid, Mic2, MoreHorizontal, PanelRight, TextSearch, X, Zap } from "lucide-react";
+import { ArrowLeft, Cloud, FileText, Globe, LayoutGrid, Maximize2, Mic2, Minimize2, MoreHorizontal, PanelRight, TextSearch, X, Zap } from "lucide-react";
 
 import { resolveExtensionIconSrc } from "@/react-app/design-system/extension-icon-src";
 import { t } from "../../../../i18n";
@@ -437,6 +437,9 @@ export function SessionPage(props: SessionPageProps) {
   const bootOverlayVisible = useBootOverlayVisible();
   const sidebarOpen = useUiStateStore((state) => state.sidebarOpen);
   const setSidebarOpen = useUiStateStore((state) => state.setSidebarOpen);
+  const focusMode = useUiStateStore((state) => state.focusMode);
+  const toggleFocusMode = useUiStateStore((state) => state.toggleFocusMode);
+  const effectiveSidebarOpen = sidebarOpen && !focusMode;
   const sidePanelSessionKey = getSidePanelSessionKey(props.selectedSessionId);
   const sessionSidePanel = useUiStateStore((state) => (
     state.sidePanelState[sidePanelSessionKey] ?? null
@@ -466,7 +469,7 @@ export function SessionPage(props: SessionPageProps) {
   const artifactTargetCount = artifactFileTargets.length;
   const hasArtifactTargets = artifactTargetCount > 0;
   const activeSidePanel = voiceSidePanelOpen ? "voice" : sessionSidePanel;
-  const sidePanelOpen = activeSidePanel !== null;
+  const sidePanelOpen = !focusMode && activeSidePanel !== null;
   const panelRailActive = activeSidePanel === "panel";
   const voiceRailActive = activeSidePanel === "voice";
   const extensionsRailActive = activeSidePanel === "extensions";
@@ -1445,7 +1448,7 @@ export function SessionPage(props: SessionPageProps) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-[radial-gradient(circle_at_top,rgba(74,111,255,0.12),transparent_42%),var(--app-bg,#0b1020)] text-dls-text max-lg:pt-[env(safe-area-inset-top)] mac:bg-transparent">
       <SidebarProvider
-        open={sidebarOpen}
+        open={effectiveSidebarOpen}
         onOpenChange={setSidebarOpen}
         className={cn(
           "relative min-h-0 flex-1 mac:bg-transparent",
@@ -1530,7 +1533,7 @@ export function SessionPage(props: SessionPageProps) {
         >
           <div className={cn(
             "flex min-h-0 flex-1 max-lg:p-0 lg:py-2 lg:pl-2",
-            !sidebarOpen && "mac:lg:pt-0 mac:lg:pl-0",
+            !effectiveSidebarOpen && "mac:lg:pt-0 mac:lg:pl-0",
           )}>
           <ResizablePanelGroup
             orientation="horizontal"
@@ -1628,6 +1631,26 @@ export function SessionPage(props: SessionPageProps) {
                   <TooltipContent>{t("session.find_tooltip")}</TooltipContent>
                 </Tooltip>
               ) : null}
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className={cn(
+                        "rounded-xl text-gray-10 transition-colors hover:bg-muted hover:text-foreground",
+                        focusMode && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
+                      )}
+                      aria-label={focusMode ? t("session.exit_focus_mode") : t("session.focus_mode")}
+                      aria-pressed={focusMode}
+                      onClick={toggleFocusMode}
+                    >
+                      {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                    </Button>
+                  }
+                />
+                <TooltipContent>{focusMode ? t("session.exit_focus_mode") : t("session.focus_mode")}</TooltipContent>
+              </Tooltip>
               <Tooltip>
                 <TooltipTrigger
                   render={

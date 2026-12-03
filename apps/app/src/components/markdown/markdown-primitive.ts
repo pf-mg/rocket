@@ -35,7 +35,7 @@ type MarkdownProfile = {
   imagePresentation: "chat" | "simple";
   tableHeaderClassName: string;
   tableCellClassName: string;
-  shikiContainer: string;
+  shikiContainer: (html: string) => string;
   shikiTheme: ShikiThemeConfig;
 };
 
@@ -44,6 +44,7 @@ const MARKDOWN_IMAGE_PREVIEW_MAX_WIDTH = 280;
 const CODE_COPY_ICON = `<svg data-openwork-code-copy-icon="" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
 const CODE_COPIED_ICON = `<svg data-openwork-code-copy-check-icon="" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5" aria-hidden="true" hidden><path d="M20 6 9 17l-5-5"/></svg>`;
 const CODE_WRAP_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5" aria-hidden="true"><path d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-3"/><path d="m12 18-3 3 3 3"/></svg>`;
+const CODE_SAVE_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>`;
 const INLINE_CODE_FILE_EXTENSIONS = new Set([
   "astro", "bash", "c", "cc", "cpp", "cs", "css", "dart", "docx", "ex", "exs", "gif", "go", "graphql",
   "h", "hpp", "htm", "html", "java", "jpeg", "jpg", "js", "json", "jsonc", "jsx", "key", "kt", "kts",
@@ -150,16 +151,25 @@ function codeWrapButton() {
   return `<button type="button" data-openwork-code-wrap="" class="absolute right-11 top-2 z-10 inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-background/95 text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Enable word wrap" aria-pressed="false" title="Enable word wrap">${CODE_WRAP_ICON}</button>`;
 }
 
-function chatCodeBlockContainer(html: string, shiki: boolean) {
-  const shikiAttribute = shiki ? ` data-openwork-shiki="true"` : "";
+function codeSaveButton() {
+  const label = t("chat.save_code");
+  return `<button type="button" data-openwork-code-save="" class="absolute right-20 top-2 z-10 inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-background/95 text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="${escapeAttribute(label)}" title="${escapeAttribute(label)}">${CODE_SAVE_ICON}</button>`;
+}
 
-  return `<div data-openwork-code-block=""${shikiAttribute} class="relative my-4 overflow-hidden rounded-[18px] border border-border/70 bg-gray-2/60 font-mono text-xs leading-6 text-foreground">${codeWrapButton()}${codeCopyButton()}${html}</div>`;
+function chatCodeBlockContainer(html: string, shiki: boolean, lang?: string) {
+  const shikiAttribute = shiki ? ` data-openwork-shiki="true"` : "";
+  const languageAttribute = lang?.trim()
+    ? ` data-openwork-code-language="${escapeAttribute(lang.trim().split(/\s+/)[0] ?? lang.trim())}"`
+    : "";
+
+  return `<div data-openwork-code-block=""${shikiAttribute}${languageAttribute} class="relative my-4 overflow-hidden rounded-[18px] border border-border/70 bg-gray-2/60 font-mono text-xs leading-6 text-foreground">${codeWrapButton()}${codeCopyButton()}${codeSaveButton()}${html}</div>`;
 }
 
 function chatCodeBlockHtml(text: string, lang: string | undefined) {
   return chatCodeBlockContainer(
     `<pre data-openwork-code-scroll="" class="overflow-x-auto px-4 pb-3 pt-11"><code${codeLanguageClass(lang)}>${escapeHtml(text)}</code></pre>`,
     false,
+    lang,
   );
 }
 
@@ -327,7 +337,7 @@ function markdownProfileForPresentation(presentation: MarkdownPresentation): Mar
       imagePresentation: "simple",
       tableHeaderClassName: "border border-dls-border bg-dls-hover p-2 text-left",
       tableCellClassName: "border border-dls-border p-2 align-top",
-      shikiContainer: `<div data-openwork-shiki="true" class="my-4 overflow-x-auto rounded-[18px] border border-dls-border/70 bg-gray-1/80 p-4 text-xs leading-6">%s</div>`,
+      shikiContainer: (html) => `<div data-openwork-shiki="true" class="my-4 overflow-x-auto rounded-[18px] border border-dls-border/70 bg-gray-1/80 p-4 text-xs leading-6">${html}</div>`,
       shikiTheme: { kind: "single", theme: "github-light" },
     };
   }
@@ -347,7 +357,7 @@ function markdownProfileForPresentation(presentation: MarkdownPresentation): Mar
     imagePresentation: "chat",
     tableHeaderClassName: "border border-border p-2 bg-muted text-left",
     tableCellClassName: "border border-border p-2 align-top",
-    shikiContainer: chatCodeBlockContainer(`<div data-openwork-code-scroll="" class="overflow-x-auto px-4 pb-3 pt-11">%s</div>`, true),
+    shikiContainer: (html) => chatCodeBlockContainer(`<div data-openwork-code-scroll="" class="overflow-x-auto px-4 pb-3 pt-11">${html}</div>`, true),
     shikiTheme: { kind: "dual", light: "github-light", dark: "github-dark" },
   };
 }
@@ -451,8 +461,17 @@ function createMarkedOptions(profile: MarkdownProfile, presentation: MarkdownPre
       table(token) {
         const header = token.header.map((cell) => this.tablecell({ ...cell, header: true })).join("");
         const body = token.rows.map((row) => this.tablerow({ text: row.map((cell) => this.tablecell(cell)).join("") })).join("");
+        const tableHtml = `<table class="w-full border-collapse"><thead>${this.tablerow({ text: header })}</thead><tbody>${body}</tbody></table>`;
 
-        return `<table class="my-4 w-full border-collapse"><thead>${this.tablerow({ text: header })}</thead><tbody>${body}</tbody></table>`;
+        if (presentation !== "chat") {
+          return `<table class="my-4 w-full border-collapse"><thead>${this.tablerow({ text: header })}</thead><tbody>${body}</tbody></table>`;
+        }
+
+        const buttonClass = "inline-flex items-center gap-1 rounded-md border border-border/70 bg-background/95 px-1.5 py-1 text-[11px] font-medium text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+        const copyIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+        const downloadIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>`;
+
+        return `<div data-openwork-table-wrap="" class="group/table my-4"><div data-openwork-table-toolbar="" class="mb-1 flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover/table:opacity-100 max-lg:opacity-100 pointer-coarse:opacity-100"><button type="button" data-openwork-table-copy="" class="${buttonClass}" aria-label="${escapeAttribute(t("table.copy_csv"))}" title="${escapeAttribute(t("table.copy_csv"))}">${copyIcon}<span data-openwork-table-copy-label="">${escapeHtml(t("table.copy_csv"))}</span></button><button type="button" data-openwork-table-download="" class="${buttonClass}" aria-label="${escapeAttribute(t("table.download_csv"))}" title="${escapeAttribute(t("table.download_csv"))}">${downloadIcon}<span>${escapeHtml(t("table.download_csv"))}</span></button></div><div class="overflow-x-auto">${tableHtml}</div></div>`;
       },
       tablerow({ text }) {
         return `<tr>${text}</tr>`;
@@ -509,7 +528,14 @@ async function highlightedCodeHtml(
       transformers: markdownTransformers(),
     });
 
-  return profile.shikiContainer.replace("%s", html);
+  const container = profile.shikiContainer(html);
+  if (!container.includes("data-openwork-code-block")) return container;
+
+  const languageAttribute = escapeAttribute(rawLanguage.trim() || "text");
+  return container.replace(
+    'data-openwork-code-block=""',
+    `data-openwork-code-block="" data-openwork-code-language="${languageAttribute}"`,
+  );
 }
 
 function highlightedCodeExtension(profile: MarkdownProfile): MarkedExtension<string, string> {

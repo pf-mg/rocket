@@ -21,6 +21,8 @@ describe("markdown code blocks", () => {
     expect(html).toContain("data-openwork-code-copy-icon");
     expect(html).toContain("data-openwork-code-copy-check-icon");
     expect(html).toContain("data-openwork-code-wrap");
+    expect(html).toContain("data-openwork-code-save");
+    expect(html).toContain("data-openwork-code-language=\"ts\"");
     expect(html).toContain("data-openwork-code-scroll");
     expect(html).toContain("h-7 w-7");
     expect(html).toContain('aria-label="Copy code block"');
@@ -62,6 +64,8 @@ describe("markdown code blocks", () => {
     expect(html).toContain("data-openwork-code-copy-icon");
     expect(html).toContain("data-openwork-code-copy-check-icon");
     expect(html).toContain("data-openwork-code-wrap");
+    expect(html).toContain("data-openwork-code-save");
+    expect(html).toContain("data-openwork-code-language=\"ts\"");
     expect(html).toContain("data-openwork-code-scroll");
     expect(html).toContain("--shiki-dark");
     expect(html).toContain("github-light");
@@ -122,6 +126,21 @@ describe("markdown safety and links", () => {
   test("does not mark unsafe or parent-relative inline paths", () => {
     const html = renderMarkdownHtml("Skip `../secrets/config.ts`, `https://example.com/file.ts`, and `a | b.ts`.");
     expect(html).not.toContain("data-openwork-inline-code-path");
+  });
+});
+
+describe("markdown table export", () => {
+  test("wraps chat tables with CSV controls", () => {
+    const html = renderMarkdownHtml("| A | B |\n| - | - |\n| 1 | 2 |");
+    expect(html).toContain("data-openwork-table-wrap");
+    expect(html).toContain("data-openwork-table-copy");
+    expect(html).toContain("data-openwork-table-download");
+  });
+
+  test("keeps surface tables free of chat-only controls", () => {
+    const html = renderPrimitiveMarkdownHtml("| A | B |\n| - | - |\n| 1 | 2 |", "surface");
+    expect(html).not.toContain("data-openwork-table-copy");
+    expect(html).not.toContain("data-openwork-table-wrap");
   });
 });
 

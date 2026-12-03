@@ -541,6 +541,10 @@ export type DesktopCommandMap = {
     args: [options?: { title?: string; defaultPath?: string; filters?: { name: string; extensions: string[] }[] }];
     result: string | null;
   };
+  writeTextFile: {
+    args: [input: { path: string; content: string }];
+    result: ExecResult;
+  };
 
   // Skills
   importSkill: {

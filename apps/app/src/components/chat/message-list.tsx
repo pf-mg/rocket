@@ -9,10 +9,12 @@ import {
   Copy,
   Download,
   FileIcon,
+  FileText,
   FolderOpen,
   LoaderCircle,
   MoreHorizontal,
   Pencil,
+  RefreshCw,
   Split,
   Undo2,
   WifiOff,
@@ -57,6 +59,7 @@ import {
   DescriptiveButtonTitle,
 } from "@/components/descriptive-button"
 import { Button } from "@/components/ui/button"
+import { toast } from "@/components/ui/sonner"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -119,6 +122,7 @@ import { useOpenArtifactPath } from "@/lib/artifacts"
 import { cn } from "@/lib/utils"
 import { DevProfiler } from "@/react-app/shell/dev-profiler"
 import { groupMessages, isMessageGroup, getLastTextPart, getAggregateOnlyParts, getAssistantRenderGroups, getFileTitle, getMediaBadge, getMessageCompleted, getMessageCreated, formatMessageTimestamp, splitTurnAtAnswer, type UIMessageWithIndex, getMessagesText, getSafeFileDownloadUrl, getSafeFileRevealPath } from "./utils"
+import { messageMarkdown, printMessageHtml, saveMessageHtml, saveMessageMarkdown } from "./message-export"
 import type { AnyToolPart } from "@/lib/tool-aggregate"
 import { resolveConnectorToolIdentity } from "@/react-app/domains/connections/connector-tool-identity"
 
@@ -466,6 +470,113 @@ function CopyMessageButton({ messages }: CopyMessageButtonProps) {
         {copied ? <Check /> : <Copy />}
       </Button>
     </MessageAction>
+  )
+}
+
+function CopyMarkdownButton({ messages }: { messages: UIMessage[] }) {
+  const [copied, setCopied] = React.useState(false)
+  const markdown = React.useMemo(() => messageMarkdown(messages), [messages])
+
+  const onCopy = React.useCallback(async () => {
+    if (!markdown) return
+
+    try {
+      await navigator.clipboard.writeText(markdown)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // ignore clipboard failures
+    }
+  }, [markdown])
+
+  if (!markdown) return null
+
+  return (
+    <MessageAction tooltip={copied ? t("chat.copied_markdown") : t("chat.copy_as_markdown")}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t("chat.copy_as_markdown")}
+        onClick={() => void onCopy()}
+      >
+        {copied ? <Check /> : <FileText />}
+      </Button>
+    </MessageAction>
+  )
+}
+
+function RegenerateMessageButton({ messageId }: { messageId: string }) {
+  const { onRegenerateMessage } = useMessageList()
+  if (!onRegenerateMessage) return null
+
+  return (
+    <MessageAction tooltip={t("chat.regenerate")}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t("chat.regenerate")}
+        onClick={() => onRegenerateMessage(messageId)}
+      >
+        <RefreshCw />
+      </Button>
+    </MessageAction>
+  )
+}
+
+function ExportMessageButton({
+  messages,
+  containerRef,
+}: {
+  messages: UIMessage[]
+  containerRef: React.RefObject<HTMLDivElement | null>
+}) {
+  const markdown = React.useMemo(() => messageMarkdown(messages), [messages])
+
+  const save = React.useCallback(async (format: "markdown" | "html") => {
+    try {
+      const saved = format === "markdown"
+        ? await saveMessageMarkdown(messages)
+        : await saveMessageHtml({ messages, container: containerRef.current })
+      if (saved) toast.success(t("chat.export_saved"))
+    } catch {
+      toast.error(t("chat.export_failed"))
+    }
+  }, [containerRef, messages])
+
+  const print = React.useCallback(() => {
+    void printMessageHtml({ messages, container: containerRef.current }).catch(() => {
+      toast.error(t("chat.export_failed"))
+    })
+  }, [containerRef, messages])
+
+  if (!markdown) return null
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("chat.export")}
+            title={t("chat.export")}
+          >
+            <Download />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuItem onClick={() => void save("markdown")}>
+          {t("chat.export_markdown")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => void save("html")}>
+          {t("chat.export_html")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={print}>
+          {t("chat.export_pdf")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -1181,7 +1292,8 @@ function MessageGroup({
   isLastGroup,
   isStreaming,
 }: AssistantMessageGroupProps) {
-  const { onRevertToUserMessage, onForkAtMessage, showThinking } = useMessageList()
+  const { onRevertToUserMessage, onForkAtMessage, onRegenerateMessage, showThinking } = useMessageList()
+  const groupRef = React.useRef<HTMLDivElement>(null)
   const lastItem = items[items.length - 1]
   // Branch/revert must target a real server-side message id. Synthetic
   // client-side messages (e.g. session errors) don't exist on the server and
@@ -1320,7 +1432,7 @@ function MessageGroup({
 
   return (
     <DevProfiler id={`MessageGroup:${lastItem.message.id}`}>
-      <div className="flex flex-col gap-2 group/message-group">
+      <div ref={groupRef} className="flex flex-col gap-2 group/message-group">
       {/* The scroll area keeps the same 8px rhythm the parts inside a single
           message use, so a step row is spaced identically whether or not a
           message boundary happens to fall between it and the previous row. */}
@@ -1351,6 +1463,10 @@ function MessageGroup({
         <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2 px-2 opacity-0 transition-opacity duration-150 group-hover/message-group:opacity-100 max-lg:opacity-100 pointer-coarse:opacity-100 md:px-8">
           <MessageActions className="flex gap-0">
             <CopyMessageButton messages={renderableItems.map((item) => item.message)} />
+            <CopyMarkdownButton messages={renderableItems.map((item) => item.message)} />
+            {onRegenerateMessage && lastRealItem ? (
+              <RegenerateMessageButton messageId={lastRealItem.message.id} />
+            ) : null}
             {lastRealItem ? (
               <>
                 <MessageAction tooltip="Branch in new chat">
@@ -1375,6 +1491,10 @@ function MessageGroup({
                 </MessageAction>
               </>
             ) : null}
+            <ExportMessageButton
+              messages={renderableItems.map((item) => item.message)}
+              containerRef={groupRef}
+            />
           </MessageActions>
           <MessageTimestamp message={lastItem.message} />
           {/* <MessageSources messages={items.map((item) => item.message)} /> */}

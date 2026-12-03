@@ -366,6 +366,8 @@ export function SessionRoute() {
     && (dashboardAvailabilityLoading || mcpAppsDashboardEnabled);
   const platform = usePlatform();
   const toggleSidebar = useUiStateStore((state) => state.toggleSidebar);
+  const focusMode = useUiStateStore((state) => state.focusMode);
+  const toggleFocusMode = useUiStateStore((state) => state.toggleFocusMode);
   const denAuth = useDenAuth();
   const { config: shellConfig } = useShellConfig();
   const local = useLocal();
@@ -2341,6 +2343,7 @@ export function SessionRoute() {
     onPrevSessionTab: goToPrevSessionTab,
     onCycleThinkingMode: cycleThinkingMode,
     onCycleFavoriteModel: cycleFavoriteModel,
+    onToggleFocusMode: toggleFocusMode,
   });
   useReactRenderWatchdog("SessionRoute", {
     selectedSessionId,
@@ -2713,6 +2716,19 @@ export function SessionRoute() {
     if (!selectedWorkspaceId || !selectedSessionId) return;
     assignSessionToGroup(selectedWorkspaceId, selectedSessionId, groupId);
   }, [assignSessionToGroup, selectedSessionId, selectedWorkspaceId]);
+
+  const focusModePaletteItem = useMemo<PaletteItem>(() => ({
+    id: "session.focus_mode.toggle",
+    title: focusMode ? t("session.exit_focus_mode") : t("session.focus_mode"),
+    detail: t("session.focus_mode_detail"),
+    meta: "View",
+    keywords: ["focus", "reading", "zen", "sidebar", "hide", "clean"],
+    group: "actions",
+    action: () => {
+      setCommandPaletteOpen(false);
+      toggleFocusMode();
+    },
+  }), [focusMode, setCommandPaletteOpen, toggleFocusMode]);
 
   const sessionSearchFetcher = useMemo<SessionMessageFetcher | null>(() => {
     if (!client) return null;
@@ -3647,7 +3663,7 @@ export function SessionRoute() {
       currentSessionForGroupMove={currentSessionForGroupMove}
       currentSessionGroupId={currentSessionGroupId}
       onMoveCurrentSessionToGroup={handleMoveCurrentSessionToGroup}
-      extraItems={[...currentSessionActionPaletteItems, ...(sessionFindPaletteItem ? [sessionFindPaletteItem] : []), sessionSearchPaletteItem, ...terminalPaletteItems, ...(checkDesktopRestriction({ restriction: "allowControlSettings" }) ? [] : [developerModePaletteItem]), diagnosticsCopyPaletteItem, diagnosticsExportPaletteItem, nextSessionTabPaletteItem, prevSessionTabPaletteItem, reloadConfigPaletteItem]}
+      extraItems={[focusModePaletteItem, ...currentSessionActionPaletteItems, ...(sessionFindPaletteItem ? [sessionFindPaletteItem] : []), sessionSearchPaletteItem, ...terminalPaletteItems, ...(checkDesktopRestriction({ restriction: "allowControlSettings" }) ? [] : [developerModePaletteItem]), diagnosticsCopyPaletteItem, diagnosticsExportPaletteItem, nextSessionTabPaletteItem, prevSessionTabPaletteItem, reloadConfigPaletteItem]}
       listAgents={listAgents}
       selectedAgent={selectedAgent}
       onSelectAgent={setSelectedAgent}

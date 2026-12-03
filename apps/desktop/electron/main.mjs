@@ -2112,6 +2112,16 @@ const desktopCommandHandlers = {
       });
       return result.canceled ? null : (result.filePath ?? null);
   },
+  "writeTextFile": async (event, ...args) => {
+      const targetPath = String(args[0]?.path ?? "").trim();
+      const content = String(args[0]?.content ?? "");
+      if (!targetPath) {
+        throw new Error("path is required");
+      }
+      await mkdir(path.dirname(targetPath), { recursive: true });
+      await writeFile(targetPath, content, "utf8");
+      return execResult(true, `Wrote ${targetPath}`);
+  },
   "importSkill": async (event, ...args) => {
       const projectDir = String(args[0] ?? "").trim();
       const sourceDir = String(args[1] ?? "").trim();

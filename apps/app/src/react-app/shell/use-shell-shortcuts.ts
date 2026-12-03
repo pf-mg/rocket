@@ -31,6 +31,7 @@ export type UseShellShortcutsInput = {
   onPrevSessionTab?: () => void;
   onCycleThinkingMode?: (direction: ThinkingModeShortcutDirection) => void;
   onCycleFavoriteModel?: () => void;
+  onToggleFocusMode?: () => void;
 };
 
 export function useCommandPaletteShortcut(enabled = true) {
@@ -63,6 +64,7 @@ export function useShellShortcuts(input: UseShellShortcutsInput) {
     onPrevSessionTab,
     onCycleThinkingMode,
     onCycleFavoriteModel,
+    onToggleFocusMode,
   } = input;
   const { commandPaletteOpen, setCommandPaletteOpen } = useCommandPaletteShortcut();
   const [sessionSearchOpen, setSessionSearchOpen] = useState(false);
@@ -110,6 +112,7 @@ export function useShellShortcuts(input: UseShellShortcutsInput) {
   //   Cmd/Ctrl+K        -> toggle command palette
   //   Cmd/Ctrl+J        -> toggle terminal panel (matches VS Code)
   //   Cmd/Ctrl+F        -> find in current conversation (handled by session surface)
+  //   Cmd/Ctrl+Shift+.  -> toggle focus mode
   //   Cmd/Ctrl+Shift+F  -> search every session (titles + messages)
   //   Cmd/Ctrl+T        -> next session tab
   //   Cmd/Ctrl+Shift+T  -> previous session tab
@@ -132,6 +135,11 @@ export function useShellShortcuts(input: UseShellShortcutsInput) {
     const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
     const mod = isMac ? event.metaKey : event.ctrlKey;
     if (!mod) return;
+    if (event.shiftKey && !event.altKey && event.code === "Period") {
+      event.preventDefault();
+      if (!event.repeat) onToggleFocusMode?.();
+      return;
+    }
     if (event.shiftKey && !event.altKey && event.key?.toLowerCase() === "f") {
       event.preventDefault();
       setSessionSearchOpen((value) => !value);

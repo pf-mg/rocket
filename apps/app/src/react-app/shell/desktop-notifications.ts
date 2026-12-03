@@ -1,8 +1,11 @@
 import { desktopNotificationShow } from "@/app/lib/desktop";
 import { isDesktopRuntime } from "@/app/utils";
+import { t } from "@/i18n";
 import {
   DEFAULT_DESKTOP_NOTIFICATION_PREFERENCE,
   isDesktopNotificationPreference,
+  normalizeDesktopNotificationKinds,
+  type DesktopNotificationKindPreferences,
   type DesktopNotificationPreference,
 } from "@/react-app/kernel/desktop-notification-preferences";
 import { LOCAL_PREFERENCES_KEY } from "@/react-app/kernel/local-preferences-storage";
@@ -45,6 +48,21 @@ function readDesktopNotificationPreference(): DesktopNotificationPreference {
   }
 }
 
+function readDesktopNotificationKinds(): DesktopNotificationKindPreferences {
+  if (typeof window === "undefined") return normalizeDesktopNotificationKinds(undefined);
+  try {
+    const raw = window.localStorage.getItem(LOCAL_PREFERENCES_KEY);
+    if (!raw) return normalizeDesktopNotificationKinds(undefined);
+    const parsed: unknown = JSON.parse(raw);
+    const value = parsed && typeof parsed === "object"
+      ? Reflect.get(parsed, "desktopNotificationKinds")
+      : undefined;
+    return normalizeDesktopNotificationKinds(value);
+  } catch {
+    return normalizeDesktopNotificationKinds(undefined);
+  }
+}
+
 function shouldNotify(
   preference: DesktopNotificationPreference,
   importance: DesktopNotificationImportance,
@@ -63,32 +81,34 @@ function copyForEvent(event: DesktopNotificationEvent): NotificationCopy {
   switch (event.type) {
     case "task.completed":
       return {
-        title: "Task completed",
-        body: "The session finished running.",
+        title: t("notifications.task_completed.title"),
+        body: t("notifications.task_completed.body"),
         importance: "routine",
       };
     case "task.failed":
       return {
-        title: "Task failed",
-        body: event.errorText?.trim() || "The session stopped with an error.",
+        title: t("notifications.task_failed.title"),
+        body: event.errorText?.trim() || t("notifications.task_failed.body"),
         importance: "important",
       };
     case "permission.asked":
       return {
-        title: "Permission needed",
-        body: event.detail?.trim() || "A session is waiting for permission before it can continue.",
+        title: t("notifications.permission.title"),
+        body: event.detail?.trim() || t("notifications.permission.body"),
         importance: "important",
       };
     case "question.asked":
       return {
-        title: "Question needs your answer",
-        body: event.question?.trim() || "A session is waiting for your answer.",
+        title: t("notifications.question.title"),
+        body: event.question?.trim() || t("notifications.question.body"),
         importance: "important",
       };
   }
 }
 
 export function notifyDesktopEvent(event: DesktopNotificationEvent): void {
+  if (!readDesktopNotificationKinds()[event.type]) return;
+
   const copy = copyForEvent(event);
   if (!shouldNotify(readDesktopNotificationPreference(), copy.importance)) return;
   if (isAppInView()) return;

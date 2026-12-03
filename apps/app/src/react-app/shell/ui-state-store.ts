@@ -29,6 +29,13 @@ export type UiState = {
   sidebarOpen: boolean;
   // Deliberately not persisted so each app load starts with only chat visible.
   sidePanelState: SidePanelState;
+  // Reading mode: hides the sidebar and side panel without changing the
+  // conversation. The previous chrome is restored when focus mode exits.
+  focusMode: boolean;
+  focusModeRestore: {
+    sidebarOpen: boolean;
+    sidePanelState: SidePanelState;
+  } | null;
   // Which workspace groups are open in the session sidebar. Kept in memory
   // (not persisted) so leaving for Settings and coming back does not collapse
   // them: the session route unmounts while Settings is open.
@@ -43,6 +50,8 @@ export type UiState = {
 const initialState: UiState = {
   sidebarOpen: true,
   sidePanelState: {},
+  focusMode: false,
+  focusModeRestore: null,
   expandedWorkspaceIds: [],
   applicationMenuVisible: false,
   workspaceLeftSidebarWidth: DEFAULT_WORKSPACE_LEFT_SIDEBAR_WIDTH,
@@ -185,6 +194,16 @@ export function persistUiState(state: UiState): void {
 }
 
 export function setSidebarOpen(state: UiState, open: boolean): UiState {
+  if (open && state.focusMode) {
+    return {
+      ...state,
+      sidebarOpen: true,
+      focusMode: false,
+      focusModeRestore: null,
+      sidePanelState: state.focusModeRestore?.sidePanelState ?? state.sidePanelState,
+    };
+  }
+
   if (state.sidebarOpen === open) {
     return state;
   }
@@ -216,6 +235,19 @@ export function setSidePanelState(
     return state;
   }
 
+  if (panel && state.focusMode) {
+    return {
+      ...state,
+      focusMode: false,
+      focusModeRestore: null,
+      sidebarOpen: state.focusModeRestore?.sidebarOpen ?? state.sidebarOpen,
+      sidePanelState: {
+        ...state.sidePanelState,
+        [sessionId]: panel,
+      },
+    };
+  }
+
   return {
     ...state,
     sidePanelState: {
@@ -231,6 +263,29 @@ export function toggleSidePanelState(
   panel: SidePanelItem,
 ): UiState {
   return setSidePanelState(state, sessionId, getSidePanelState(state, sessionId) === panel ? null : panel);
+}
+
+export function toggleFocusMode(state: UiState): UiState {
+  if (state.focusMode) {
+    return {
+      ...state,
+      focusMode: false,
+      focusModeRestore: null,
+      sidebarOpen: state.focusModeRestore?.sidebarOpen ?? state.sidebarOpen,
+      sidePanelState: state.focusModeRestore?.sidePanelState ?? state.sidePanelState,
+    };
+  }
+
+  return {
+    ...state,
+    focusMode: true,
+    focusModeRestore: {
+      sidebarOpen: state.sidebarOpen,
+      sidePanelState: state.sidePanelState,
+    },
+    sidebarOpen: false,
+    sidePanelState: {},
+  };
 }
 
 export function expandWorkspace(state: UiState, workspaceId: string): UiState {
@@ -330,6 +385,7 @@ type UiStateStore = UiState & {
   toggleSidebar: () => void;
   setSidePanelState: (sessionId: string | null | undefined, panel: SidePanelItem | null) => void;
   toggleSidePanelState: (sessionId: string | null | undefined, panel: SidePanelItem) => void;
+  toggleFocusMode: () => void;
   expandWorkspace: (workspaceId: string) => void;
   toggleWorkspaceExpanded: (workspaceId: string) => void;
   setApplicationMenuVisible: (visible: boolean) => void;
@@ -346,6 +402,7 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   toggleSidebar: () => set((state) => toggleSidebar(state)),
   setSidePanelState: (sessionId, panel) => set((state) => setSidePanelState(state, sessionId, panel)),
   toggleSidePanelState: (sessionId, panel) => set((state) => toggleSidePanelState(state, sessionId, panel)),
+  toggleFocusMode: () => set((state) => toggleFocusMode(state)),
   expandWorkspace: (workspaceId) => set((state) => expandWorkspace(state, workspaceId)),
   toggleWorkspaceExpanded: (workspaceId) => set((state) => toggleWorkspaceExpanded(state, workspaceId)),
   setApplicationMenuVisible: (visible) => {

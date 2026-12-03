@@ -12,6 +12,8 @@ function uiState(overrides: Partial<UiState> = {}): UiState {
   return {
     sidebarOpen: true,
     sidePanelState: {},
+    focusMode: false,
+    focusModeRestore: null,
     expandedWorkspaceIds: [],
     applicationMenuVisible: false,
     workspaceLeftSidebarWidth: DEFAULT_WORKSPACE_LEFT_SIDEBAR_WIDTH,

@@ -28,6 +28,8 @@ interface MessageListContextValue {
   onRevertToUserMessage: (messageId: string) => void
   onForkAtMessage: (messageId: string) => void
   onEditUserMessage: (messageId: string, text: string) => void
+  /** Re-run the prompt that produced an assistant response. */
+  onRegenerateMessage?: (messageId: string) => void
   /** Open a sub-agent (child) session in the main chat surface. */
   onOpenSubagentSession?: (sessionId: string) => void
   /** Re-submit an interrupted run by sending its recovery prompt. */
@@ -52,6 +54,7 @@ interface MessageListProviderProps {
   onRevertToUserMessage: (messageId: string) => void
   onForkAtMessage: (messageId: string) => void
   onEditUserMessage: (messageId: string, text: string) => void
+  onRegenerateMessage?: (messageId: string) => void
   onOpenSubagentSession?: (sessionId: string) => void
   onResumeInterrupted?: (recoveryPrompt: string) => void
   onMcpReconnect: (
@@ -90,6 +93,7 @@ export function MessageListProvider({
   onRevertToUserMessage,
   onForkAtMessage,
   onEditUserMessage,
+  onRegenerateMessage,
   onOpenSubagentSession,
   onResumeInterrupted,
   onMcpReconnect,
@@ -102,6 +106,7 @@ export function MessageListProvider({
     onRevertToUserMessage,
     onForkAtMessage,
     onEditUserMessage,
+    onRegenerateMessage,
     onOpenSubagentSession,
     onResumeInterrupted,
     onMcpReconnect,
@@ -115,6 +120,7 @@ export function MessageListProvider({
       onRevertToUserMessage,
       onForkAtMessage,
       onEditUserMessage,
+      onRegenerateMessage,
       onOpenSubagentSession,
       onResumeInterrupted,
       onMcpReconnect,
@@ -127,6 +133,7 @@ export function MessageListProvider({
     onRevertToUserMessage,
     onForkAtMessage,
     onEditUserMessage,
+    onRegenerateMessage,
     onOpenSubagentSession,
     onResumeInterrupted,
     onMcpReconnect,
@@ -139,6 +146,7 @@ export function MessageListProvider({
     onRevertToUserMessage: (messageId: string) => handlersRef.current.onRevertToUserMessage(messageId),
     onForkAtMessage: (messageId: string) => handlersRef.current.onForkAtMessage(messageId),
     onEditUserMessage: (messageId: string, text: string) => handlersRef.current.onEditUserMessage(messageId, text),
+    onRegenerateMessage: (messageId: string) => handlersRef.current.onRegenerateMessage?.(messageId),
     onOpenSubagentSession: (sessionId: string) => handlersRef.current.onOpenSubagentSession?.(sessionId),
     onResumeInterrupted: (recoveryPrompt: string) => handlersRef.current.onResumeInterrupted?.(recoveryPrompt),
     onMcpReconnect: (
@@ -152,6 +160,7 @@ export function MessageListProvider({
   }), [])
   const canOpenSubagentSession = Boolean(onOpenSubagentSession)
   const canResumeInterrupted = Boolean(onResumeInterrupted)
+  const canRegenerateMessage = Boolean(onRegenerateMessage)
   const value = React.useMemo(
     () => ({
       workspaceId,
@@ -164,6 +173,9 @@ export function MessageListProvider({
       connectorIdentities,
       syncDegraded,
       ...stableHandlers,
+      onRegenerateMessage: canRegenerateMessage
+        ? stableHandlers.onRegenerateMessage
+        : undefined,
       onOpenSubagentSession: canOpenSubagentSession
         ? stableHandlers.onOpenSubagentSession
         : undefined,
@@ -182,6 +194,7 @@ export function MessageListProvider({
       connectorIdentities,
       syncDegraded,
       stableHandlers,
+      canRegenerateMessage,
       canOpenSubagentSession,
       canResumeInterrupted,
     ],

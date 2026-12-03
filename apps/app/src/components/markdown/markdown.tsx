@@ -6,12 +6,17 @@ import {
   DialogContent,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/sonner";
+import { saveTextFile } from "@/app/lib/save-text-file";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useOpenTargets } from "@/lib/target-provider";
 import { useOpenArtifactPath } from "@/lib/artifacts";
 import type { OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
 
+import { codeExportFileName, extensionForLanguage } from "./code-block-save";
 import { applyTextHighlights } from "./text-highlights";
+import { csvExportFileName, tableToCsv } from "./table-export";
 import {
   createStreamingMarkdownRenderer,
   hasFencedCodeBlock,
@@ -157,6 +162,67 @@ function MarkdownBlockInner({
     codeCopyResetTimers.current.set(button, resetTimer);
   }, []);
 
+  const handleCodeBlockSave = useCallback(async (codeBlock: Element | null) => {
+    const code = codeBlock?.querySelector("code")?.textContent ?? "";
+    if (!code.trim()) return;
+
+    const language = codeBlock?.getAttribute("data-openwork-code-language")
+      ?? codeBlock?.querySelector("code[class*='language-']")?.className.match(/language-([\w-]+)/)?.[1]
+      ?? "text";
+    const extension = extensionForLanguage(language);
+
+    try {
+      const saved = await saveTextFile({
+        filename: codeExportFileName(language),
+        content: code,
+        mimeType: "text/plain;charset=utf-8",
+        title: t("chat.save_code"),
+        filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+      });
+      if (saved) toast.success(t("chat.saved_code"));
+    } catch {
+      toast.error(t("chat.export_failed"));
+    }
+  }, []);
+
+  const handleTableCsv = useCallback(async (button: HTMLButtonElement) => {
+    const table = button.closest("[data-openwork-table-wrap]")?.querySelector("table");
+    if (!(table instanceof HTMLTableElement)) return;
+
+    const csv = tableToCsv(table);
+    if (!csv.trim()) return;
+
+    if (button.hasAttribute("data-openwork-table-copy")) {
+      try {
+        await navigator.clipboard.writeText(csv);
+        const label = button.querySelector("[data-openwork-table-copy-label]");
+        if (label) {
+          const previous = label.textContent;
+          label.textContent = t("table.copied_csv");
+          window.setTimeout(() => {
+            if (label.isConnected) label.textContent = previous;
+          }, 2000);
+        }
+      } catch {
+        // Ignore clipboard failures.
+      }
+      return;
+    }
+
+    try {
+      const saved = await saveTextFile({
+        filename: csvExportFileName(),
+        content: `\ufeff${csv}\r\n`,
+        mimeType: "text/csv;charset=utf-8",
+        title: t("table.download_csv"),
+        filters: [{ name: "CSV", extensions: ["csv"] }],
+      });
+      if (saved) toast.success(t("chat.export_saved"));
+    } catch {
+      toast.error(t("chat.export_failed"));
+    }
+  }, []);
+
   const syncCodeWrapStates = useCallback(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -254,6 +320,24 @@ function MarkdownBlockInner({
 
     const handleClick = (event: MouseEvent) => {
       if (!(event.target instanceof Element)) return;
+
+      const tableButton = event.target.closest("[data-openwork-table-copy], [data-openwork-table-download]");
+      if (tableButton instanceof HTMLButtonElement) {
+        event.preventDefault();
+        event.stopPropagation();
+        void handleTableCsv(tableButton);
+        return;
+      }
+
+      const saveButton = event.target.closest("[data-openwork-code-save]");
+      if (saveButton instanceof HTMLButtonElement) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const codeBlock = saveButton.closest("[data-openwork-code-block]");
+        void handleCodeBlockSave(codeBlock);
+        return;
+      }
 
       const copyButton = event.target.closest("[data-openwork-code-copy]");
       if (copyButton instanceof HTMLButtonElement) {
@@ -354,7 +438,7 @@ function MarkdownBlockInner({
       root.removeEventListener("click", handleClick);
       root.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleCodeBlockCopy, onOpenTarget, openArtifactPath, openTargets, rendered]);
+  }, [handleCodeBlockCopy, handleCodeBlockSave, handleTableCsv, onOpenTarget, openArtifactPath, openTargets, rendered]);
 
   if (isEmpty) {
     return null;
