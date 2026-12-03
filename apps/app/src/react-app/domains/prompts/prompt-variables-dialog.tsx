@@ -17,7 +17,7 @@ import { t } from "@/i18n";
 
 import {
   applyPromptVariables,
-  parsePromptVariables,
+  resolvePromptVariables,
   type SavedPrompt,
 } from "./prompt-library";
 
@@ -33,20 +33,22 @@ export function PromptVariablesDialog({
   onInsert,
 }: PromptVariablesDialogProps) {
   const variables = useMemo(
-    () => (prompt ? parsePromptVariables(prompt.content) : []),
+    () => (prompt ? resolvePromptVariables(prompt) : []),
     [prompt],
   );
   const [values, setValues] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    setValues({});
-  }, [prompt?.id]);
+    setValues(Object.fromEntries(variables.map((variable) => [variable.name, variable.defaultValue])));
+  }, [prompt?.id, variables]);
 
-  const canInsert = Boolean(prompt) && variables.every((variable) => values[variable.name]?.trim());
+  const canInsert = Boolean(prompt) && variables.every(
+    (variable) => !variable.required || values[variable.name]?.trim(),
+  );
 
   return (
     <Dialog open={Boolean(prompt)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent>
+      <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{prompt?.name ?? t("prompts.variables_title")}</DialogTitle>
           <DialogDescription>{t("prompts.variables_desc")}</DialogDescription>
@@ -73,7 +75,10 @@ export function PromptVariablesDialog({
 
             return (
               <div key={variable.name} className="grid gap-1.5">
-                <Label htmlFor={id}>{variable.name}</Label>
+                <Label htmlFor={id}>
+                  {variable.label || variable.name}
+                  {variable.required ? <span className="text-destructive">*</span> : null}
+                </Label>
                 {variable.type === "textarea" ? (
                   <Textarea
                     id={id}

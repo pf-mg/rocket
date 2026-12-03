@@ -8,6 +8,7 @@ import {
   MAX_PROMPT_NAME_LENGTH,
   MAX_SAVED_PROMPTS,
   normalizePromptTags,
+  normalizePromptVariables,
   normalizeSavedPrompt,
   parsePromptImport,
   sortPrompts,
@@ -46,6 +47,7 @@ function cleanInput(input: SavedPromptInput, fallbackName = "") {
     content,
     description: (input.description ?? "").trim().slice(0, MAX_PROMPT_DESCRIPTION_LENGTH),
     tags: normalizePromptTags(input.tags),
+    variables: normalizePromptVariables(input.variables),
     favorite: input.favorite === true,
   };
 }
@@ -84,6 +86,7 @@ export const usePromptLibraryStore = create<PromptLibraryStore>()(
           description: input.description ?? target.description,
           tags: input.tags ?? target.tags,
           content: input.content ?? target.content,
+          variables: input.variables ?? target.variables,
           favorite: input.favorite ?? target.favorite,
         });
         if (!clean) return;

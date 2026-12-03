@@ -18,6 +18,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Adicionado
 
+- **Editor visual de variáveis nos prompts.** O editor detecta `{{variavel}}` e permite configurar tipo (texto, texto longo, número, seleção ou sim/não), rótulo, opções, obrigatoriedade e valor padrão sem decorar a sintaxe. A sintaxe avançada continua aceita.
+
 - **Biblioteca global de prompts.** O menu `+` do composer ganhou a seção **Prompts**, com busca fuzzy, favoritos, recentes e inserção no cursor. Prompts ficam disponíveis em todos os workspaces, aceitam variáveis `{{nome}}` simples e podem ser salvos a partir do texto atual do composer ou de uma mensagem do usuário. A gestão fica em **Configurações → Biblioteca de Prompts**, com edição, duplicação, exclusão, favoritos e importação/exportação JSON.
 
 - **Ações de qualidade de vida na conversa e nos artefatos.** As respostas podem ser copiadas como Markdown ou exportadas em Markdown, HTML e PDF pela impressão do sistema. A barra da resposta ganhou regeneração, o bloco de código pode ser salvo com a extensão da linguagem, as tabelas renderizadas ganharam exportação CSV e o modo foco oculta a barra lateral e o painel lateral. As notificações nativas passaram a respeitar pt-BR e podem ser filtradas por tipo de evento. O app compilou, o typecheck passou e os testes novos e os principais testes de sessão e Markdown passaram.

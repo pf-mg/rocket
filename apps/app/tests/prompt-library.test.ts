@@ -8,6 +8,8 @@ import {
   normalizeSavedPrompt,
   parsePromptImport,
   parsePromptVariables,
+  resolvePromptVariables,
+  syncPromptVariables,
   sortPrompts,
   type SavedPrompt,
 } from "../src/react-app/domains/prompts/prompt-library";
@@ -19,6 +21,7 @@ function prompt(overrides: Partial<SavedPrompt> = {}): SavedPrompt {
     description: "",
     tags: [],
     content: "Resuma o texto abaixo.",
+    variables: [],
     favorite: false,
     createdAt: 1,
     updatedAt: 1,
@@ -71,6 +74,57 @@ describe("prompt library", () => {
       setor: "B",
       quantidade: "3",
     })).toBe("Olá ACME, use B com 3 itens.");
+  });
+
+  test("resolves stored variable metadata over parsed syntax", () => {
+    const resolved = resolvePromptVariables({
+      content: "Olá {{cliente}}, páginas: {{Número de páginas}}",
+      variables: [
+        {
+          name: "cliente",
+          label: "Cliente principal",
+          type: "textarea",
+          options: [],
+          required: false,
+          defaultValue: "ACME",
+        },
+        {
+          name: "Número de páginas",
+          label: "Páginas",
+          type: "number",
+          options: [],
+          required: true,
+          defaultValue: "10",
+        },
+      ],
+    });
+
+    expect(resolved).toMatchObject([
+      { name: "cliente", label: "Cliente principal", type: "textarea", required: false, defaultValue: "ACME" },
+      { name: "Número de páginas", label: "Páginas", type: "number", required: true, defaultValue: "10" },
+    ]);
+  });
+
+  test("syncs detected variables while preserving edited metadata", () => {
+    const synced = syncPromptVariables([
+      {
+        name: "setor",
+        label: "Setor",
+        type: "select",
+        options: ["Comercial", "TI"],
+        required: true,
+        defaultValue: "TI",
+      },
+    ], parsePromptVariables("Setor: {{setor}}, cliente: {{cliente}}"));
+
+    expect(synced.map((variable) => variable.name)).toEqual(["setor", "cliente"]);
+    expect(synced[0]).toMatchObject({
+      label: "Setor",
+      type: "select",
+      options: ["Comercial", "TI"],
+      defaultValue: "TI",
+    });
+    expect(synced[1]).toMatchObject({ name: "cliente", type: "text" });
   });
 
   test("normalizes imported prompts and drops invalid entries", () => {

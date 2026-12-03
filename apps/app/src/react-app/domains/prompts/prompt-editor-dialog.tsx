@@ -12,11 +12,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 
 import {
   parsePromptVariables,
+  resolvePromptVariables,
+  syncPromptVariables,
+  type PromptVariable,
   type PromptVariableType,
   type SavedPrompt,
   type SavedPromptInput,
@@ -54,28 +58,48 @@ export function PromptEditorDialog({
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");
   const [content, setContent] = useState("");
+  const [variables, setVariables] = useState<PromptVariable[]>([]);
 
   useEffect(() => {
     if (!open) return;
+    const initialContent = initial?.content ?? "";
     setName(initial?.name ?? "");
     setDescription(initial?.description ?? "");
     setTags(initial?.tags?.join(", ") ?? "");
-    setContent(initial?.content ?? "");
+    setContent(initialContent);
+    setVariables(resolvePromptVariables({
+      content: initialContent,
+      variables: initial?.variables,
+    }));
   }, [initial?.id, open]);
 
-  const variables = parsePromptVariables(content);
   const variableSummary = variables
     .map((variable) => `${variable.name} (${promptVariableTypeLabel(variable.type)})`)
     .join(", ");
   const canSave = name.trim().length > 0 && content.trim().length > 0;
 
+  const updateVariable = (variableName: string, patch: Partial<PromptVariable>) => {
+    setVariables((current) => current.map((variable) => {
+      if (variable.name !== variableName) return variable;
+      const next = { ...variable, ...patch };
+      if (next.type !== "select") next.options = [];
+      return next;
+    }));
+  };
+
+  const syncVariablesFromContent = (nextContent = content) => {
+    setVariables((current) => syncPromptVariables(current, parsePromptVariables(nextContent)));
+  };
+
   const submit = () => {
     if (!canSave) return;
+    const nextVariables = syncPromptVariables(variables, parsePromptVariables(content));
     onSave({
       name: name.trim(),
       description: description.trim(),
       tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
       content,
+      variables: nextVariables,
       favorite: initial?.favorite,
     });
     onOpenChange(false);
@@ -83,7 +107,7 @@ export function PromptEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="lg:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto lg:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{initial?.id ? t("prompts.edit_title") : t("prompts.create_title")}</DialogTitle>
           <DialogDescription>{t("prompts.editor_desc")}</DialogDescription>
@@ -134,7 +158,16 @@ export function PromptEditorDialog({
             <Textarea
               id="prompt-content"
               value={content}
-              onChange={(event) => setContent(event.target.value)}
+              onChange={(event) => {
+                const nextContent = event.target.value;
+                setContent(nextContent);
+                setVariables((current) => syncPromptVariables(
+                  current,
+                  parsePromptVariables(nextContent),
+                  false,
+                ));
+              }}
+              onBlur={() => syncVariablesFromContent()}
               placeholder={t("prompts.content_placeholder")}
               className="max-h-72 min-h-52 overflow-y-auto font-mono text-xs"
             />
@@ -144,6 +177,85 @@ export function PromptEditorDialog({
                 : t("prompts.variables_hint")}
             </p>
           </div>
+
+          {variables.length > 0 ? (
+            <div className="grid gap-2 rounded-xl border border-border bg-muted/20 p-3">
+              <div className="text-xs font-semibold text-foreground">
+                {t("prompts.variables_editor_title")}
+              </div>
+              {variables.map((variable) => (
+                <div key={variable.name} className="grid gap-2 rounded-lg border border-border bg-background p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-foreground">
+                      {`{{${variable.name}}}`}
+                    </code>
+                    <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                      {t("prompts.variable_required")}
+                      <Switch
+                        size="sm"
+                        checked={variable.required}
+                        onCheckedChange={(checked) => updateVariable(variable.name, { required: checked })}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid gap-1">
+                      <Label className="text-[11px] text-muted-foreground">{t("prompts.variable_type")}</Label>
+                      <select
+                        value={variable.type}
+                        onChange={(event) => updateVariable(variable.name, {
+                          type: event.target.value as PromptVariableType,
+                        })}
+                        className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+                      >
+                        <option value="text">{t("prompts.variable_type_text")}</option>
+                        <option value="textarea">{t("prompts.variable_type_textarea")}</option>
+                        <option value="number">{t("prompts.variable_type_number")}</option>
+                        <option value="select">{t("prompts.variable_type_select")}</option>
+                        <option value="boolean">{t("prompts.variable_type_boolean")}</option>
+                      </select>
+                    </div>
+                    <div className="grid gap-1">
+                      <Label className="text-[11px] text-muted-foreground">{t("prompts.variable_label")}</Label>
+                      <Input
+                        value={variable.label}
+                        onChange={(event) => updateVariable(variable.name, { label: event.target.value })}
+                        placeholder={variable.name}
+                        className="h-9"
+                      />
+                    </div>
+                  </div>
+
+                  {variable.type === "select" ? (
+                    <div className="grid gap-1">
+                      <Label className="text-[11px] text-muted-foreground">{t("prompts.variable_options")}</Label>
+                      <Input
+                        value={variable.options.join(" / ")}
+                        onChange={(event) => updateVariable(variable.name, {
+                          options: event.target.value.split("/").map((option) => option.trim()).filter(Boolean),
+                        })}
+                        placeholder={t("prompts.variable_options_placeholder")}
+                        className="h-9"
+                      />
+                    </div>
+                  ) : null}
+
+                  {variable.type !== "boolean" ? (
+                    <div className="grid gap-1">
+                      <Label className="text-[11px] text-muted-foreground">{t("prompts.variable_default")}</Label>
+                      <Input
+                        value={variable.defaultValue}
+                        onChange={(event) => updateVariable(variable.name, { defaultValue: event.target.value })}
+                        placeholder={t("prompts.variable_default_placeholder")}
+                        className="h-9"
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

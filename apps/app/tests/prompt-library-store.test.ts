@@ -52,7 +52,18 @@ describe("prompt library store", () => {
 
   test("exports and imports a prompt library document", () => {
     const store = usePromptLibraryStore.getState();
-    store.createPrompt({ name: "Análise", content: "Analise {{tema}}." });
+    store.createPrompt({
+      name: "Análise",
+      content: "Analise {{tema}}.",
+      variables: [{
+        name: "tema",
+        label: "Tema",
+        type: "select",
+        options: ["Financeiro", "Operacional"],
+        required: true,
+        defaultValue: "Financeiro",
+      }],
+    });
 
     const serialized = store.exportPrompts();
     expect(JSON.parse(serialized).version).toBe(1);
@@ -61,6 +72,16 @@ describe("prompt library store", () => {
     const result = usePromptLibraryStore.getState().importPrompts(serialized);
 
     expect(result.imported).toBe(1);
-    expect(usePromptLibraryStore.getState().prompts[0]?.name).toBe("Análise");
+    expect(usePromptLibraryStore.getState().prompts[0]).toMatchObject({
+      name: "Análise",
+      variables: [{
+        name: "tema",
+        label: "Tema",
+        type: "select",
+        options: ["Financeiro", "Operacional"],
+        required: true,
+        defaultValue: "Financeiro",
+      }],
+    });
   });
 });

@@ -11,6 +11,7 @@ export type SavedPrompt = {
   description: string;
   tags: string[];
   content: string;
+  variables: PromptVariable[];
   favorite: boolean;
   createdAt: number;
   updatedAt: number;
@@ -22,6 +23,7 @@ export type SavedPromptInput = {
   description?: string;
   tags?: string[];
   content: string;
+  variables?: PromptVariable[];
   favorite?: boolean;
 };
 
@@ -67,8 +69,11 @@ export type PromptVariableType = "text" | "textarea" | "number" | "select" | "bo
 
 export type PromptVariable = {
   name: string;
+  label: string;
   type: PromptVariableType;
   options: string[];
+  required: boolean;
+  defaultValue: string;
 };
 
 const VARIABLE_EXPRESSION_SOURCE = "{{\\s*([^{}]+?)\\s*}}";
@@ -163,7 +168,14 @@ function parsePromptVariableExpression(expression: string): PromptVariable | nul
   if (options.length > 0) explicitType = "select";
 
   const type = explicitType ?? inferPromptVariableType(name, options);
-  return { name, type, options: type === "select" ? options : [] };
+  return {
+    name,
+    label: name,
+    type,
+    options: type === "select" ? options : [],
+    required: true,
+    defaultValue: "",
+  };
 }
 
 export function parsePromptVariables(content: string): PromptVariable[] {
@@ -185,6 +197,115 @@ export function parsePromptVariables(content: string): PromptVariable[] {
 
 export function extractPromptVariables(content: string): string[] {
   return parsePromptVariables(content).map((variable) => variable.name);
+}
+
+const PROMPT_VARIABLE_TYPES = new Set<PromptVariableType>([
+  "text",
+  "textarea",
+  "number",
+  "select",
+  "boolean",
+]);
+
+export function normalizePromptVariables(value: unknown): PromptVariable[] {
+  if (!Array.isArray(value)) return [];
+
+  const seen = new Set<string>();
+  const variables: PromptVariable[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+
+    const record = entry as Record<string, unknown>;
+    const name = typeof record.name === "string" ? record.name.trim() : "";
+    const key = normalizeVariableText(name);
+    if (!name || seen.has(key)) continue;
+
+    const rawType = typeof record.type === "string" ? record.type : "text";
+    const type = PROMPT_VARIABLE_TYPES.has(rawType as PromptVariableType)
+      ? rawType as PromptVariableType
+      : "text";
+    const options = type === "select" ? splitPromptOptions(
+      Array.isArray(record.options)
+        ? record.options.filter((option): option is string => typeof option === "string").join("/")
+        : typeof record.options === "string"
+          ? record.options
+          : "",
+    ) : [];
+
+    seen.add(key);
+    variables.push({
+      name,
+      label: typeof record.label === "string" && record.label.trim() ? record.label.trim() : name,
+      type,
+      options,
+      required: record.required !== false,
+      defaultValue: typeof record.defaultValue === "string" ? record.defaultValue : "",
+    });
+  }
+  return variables;
+}
+
+export function syncPromptVariables(
+  existing: PromptVariable[],
+  detected: PromptVariable[],
+  removeMissing = true,
+): PromptVariable[] {
+  const byKey = new Map(existing.map((variable) => [normalizeVariableText(variable.name), variable]));
+  const matched = new Set<string>();
+
+  const resolved = detected.map((fallback) => {
+    const key = normalizeVariableText(fallback.name);
+    const current = byKey.get(key);
+    if (!current) return fallback;
+
+    matched.add(key);
+    const type = current.type === "select" && current.options.length === 0
+      ? fallback.type
+      : current.type;
+    return {
+      ...current,
+      name: fallback.name,
+      label: current.label || fallback.name,
+      type,
+      options: type === "select" ? current.options : [],
+    };
+  });
+
+  if (removeMissing) return resolved;
+  return [
+    ...resolved,
+    ...existing.filter((variable) => !matched.has(normalizeVariableText(variable.name))),
+  ];
+}
+
+export function resolvePromptVariables(prompt: {
+  content: string;
+  variables?: PromptVariable[];
+}): PromptVariable[] {
+  const detected = parsePromptVariables(prompt.content);
+  const stored = normalizePromptVariables(prompt.variables);
+  const byKey = new Map(detected.map((variable) => [normalizeVariableText(variable.name), variable]));
+  const resolved: PromptVariable[] = [];
+
+  for (const variable of stored) {
+    const key = normalizeVariableText(variable.name);
+    const fallback = byKey.get(key);
+    if (!fallback) continue;
+
+    resolved.push({
+      ...fallback,
+      ...variable,
+      name: fallback.name,
+      type: variable.type === "select" && variable.options.length === 0 ? fallback.type : variable.type,
+      options: variable.type === "select" && variable.options.length > 0
+        ? variable.options
+        : fallback.options,
+    });
+    byKey.delete(key);
+  }
+
+  resolved.push(...byKey.values());
+  return resolved;
 }
 
 export function applyPromptVariables(content: string, values: Record<string, string>): string {
@@ -233,6 +354,7 @@ export function normalizeSavedPrompt(value: unknown, fallbackNow = nowValue()): 
       : "",
     tags: normalizePromptTags(record.tags),
     content,
+    variables: normalizePromptVariables(record.variables),
     favorite: record.favorite === true,
     createdAt,
     updatedAt,

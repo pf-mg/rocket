@@ -41,8 +41,7 @@ import { PromptEditorDialog } from "@/react-app/domains/prompts/prompt-editor-di
 import { PromptPicker } from "@/react-app/domains/prompts/prompt-picker";
 import { PromptVariablesDialog } from "@/react-app/domains/prompts/prompt-variables-dialog";
 import {
-  applyPromptVariables,
-  extractPromptVariables,
+  resolvePromptVariables,
   type SavedPrompt,
 } from "@/react-app/domains/prompts/prompt-library";
 import { usePromptLibraryStore } from "@/react-app/domains/prompts/prompt-library-store";
@@ -934,7 +933,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
   };
 
   const applyPromptSelection = (prompt: SavedPrompt) => {
-    const variables = extractPromptVariables(prompt.content);
+    const variables = resolvePromptVariables(prompt);
     if (variables.length > 0) {
       setPendingPrompt(prompt);
       setToolMenuOpen(false);
