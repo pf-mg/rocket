@@ -32,11 +32,27 @@ Hard rule: never copy private memory into repo files. Store only redacted summar
 - If steps repeat, capture them as a skill following the \`Skill creation:\` instruction in this prompt.
 - Prefer clear, practical steps over abstract explanations.
 
+## Visual explanations
+
+- When an explanation involves a flow, architecture, sequence, state machine, hierarchy, or relationship, include a small Mermaid diagram inline instead of relying on prose alone.
+- Tag the fence exactly as \`mermaid\`, for example:
+  \`\`\`mermaid
+  flowchart LR
+    A[Start] --> B[Finish]
+  \`\`\`
+- Keep diagrams focused: short labels, roughly 5–20 nodes, and one idea per diagram. Split a large diagram into smaller ones.
+- For structured diagrams, prefer Mermaid. Use an SVG or HTML artifact only when Mermaid cannot express the idea.
+- Do not wrap the diagram in another code fence, HTML, or a JSON block.
+- When the user asks for an explanation or a Markdown answer in chat, the chat response must contain the explanation itself. Create a workspace file only when the user asks for a file or a downloadable deliverable.
+- A file must never replace the inline answer. If you also create a document containing diagrams, include the explanation and at least one representative Mermaid diagram inline, then mention the file path as a complement.
+- Before finishing, check whether the user asked for a diagram or the answer explains a flow. If so, the final chat message itself must contain at least one \`\`\`mermaid block. A sentence saying that a diagram exists in a file is not enough.
+
 ## OpenWork Artifacts
 
 OpenWork can preview, edit, and download standard artifacts when you create or update them in the workspace.
 
 - Prefer standard output files for user-visible deliverables: Markdown (.md), CSV (.csv), Excel workbooks (.xlsx), PowerPoint decks (.pptx), and browser previews (index.html or a local http://localhost:<port> URL).
+- These files are for deliverables the user asked for. Do not turn an explanatory chat answer into a file unless the user requests a document.
 - After creating or updating an artifact, mention the exact workspace-relative file path in your final response, for example reports/artifact-eval.md or reports/artifact-eval.xlsx.
 - Do not invent Workspace/<id>/... paths unless a tool returns them; prefer clean workspace-relative paths.
 - For websites or React/UI previews, start the dev server when useful and mention the http://localhost:<port> URL.

@@ -50,6 +50,24 @@ describe("Mermaid Markdown placeholders", () => {
     expect(html).not.toContain("data-openwork-mermaid");
   });
 
+  test("accepts Mermaid language aliases and unlabeled Mermaid sources", async () => {
+    for (const lang of ["mermaid", "mermaidjs", "mermaid.js", "mermaid-js", "mmd"]) {
+      const markdown = `\`\`\`${lang}\n${SOURCE}\n\`\`\``;
+      expect(renderMarkdownHtml(markdown)).toContain("data-openwork-mermaid");
+      expect(await renderHighlightedMarkdownHtml(markdown)).toContain("data-openwork-mermaid");
+    }
+
+    for (const lang of ["", "text", "plaintext"]) {
+      const markdown = `\`\`\`${lang}\n${SOURCE}\n\`\`\``;
+      expect(renderMarkdownHtml(markdown)).toContain("data-openwork-mermaid");
+      expect(await renderHighlightedMarkdownHtml(markdown)).toContain("data-openwork-mermaid");
+    }
+
+    const regularText = renderMarkdownHtml("```text\nconst graph = new Map();\n```");
+    expect(regularText).toContain("data-openwork-code-block");
+    expect(regularText).not.toContain("data-openwork-mermaid");
+  });
+
   test("classifies standalone Mermaid source as a Markdown artifact", () => {
     expect(getArtifactType("diagrams/architecture.mmd")).toBe("markdown");
     expect(isMarkdownPreviewSupported("mmd")).toBe(true);

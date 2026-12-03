@@ -63,6 +63,9 @@ test("the composed OpenWork prompt is single, deduplicated, ordered, and current
   expect(occurrences(prompt, "as the first source of truth")).toBe(1);
   expect(prompt).not.toContain("Important docs to know");
   expect(prompt).not.toContain("from an actual capability call");
+  expect(prompt).toContain("## Visual explanations");
+  expect(prompt).toContain("A file must never replace the inline answer");
+  expect(prompt).toContain("final chat message itself must contain at least one");
 
   const knowledgeAt = prompt.indexOf("You are running inside OpenWork.");
   const appContextAt = prompt.indexOf("## OpenWork app context");

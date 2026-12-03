@@ -167,8 +167,27 @@ function surfaceCodeBlockHtml(text: string, lang: string | undefined) {
   return `<pre class="my-4 overflow-x-auto rounded-[18px] border border-dls-border/70 bg-gray-1/80 px-4 py-3 text-xs leading-6 text-muted-foreground"><code${codeLanguageClass(lang)}>${escapeHtml(text)}</code></pre>`;
 }
 
+const MERMAID_LANGUAGE_ALIASES = new Set([
+  "mermaid",
+  "mermaidjs",
+  "mermaid.js",
+  "mermaid-js",
+  "mmd",
+]);
+const MERMAID_SOURCE_PATTERN = /^\s*(?:flowchart|graph\s+(?:TD|TB|BT|LR|RL)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4(?:Context|Container|Component|Dynamic|Deployment)|sankey-beta|xychart-beta|block-beta|packet-beta|architecture-beta|kanban|radar-beta|treemap)\b/m;
+
 function isMermaidLanguage(lang: string | undefined) {
-  return lang?.trim().split(/\s+/)[0]?.toLowerCase() === "mermaid";
+  const normalized = lang?.trim().split(/\s+/)[0]?.toLowerCase().replace(/^language-/, "");
+  return normalized ? MERMAID_LANGUAGE_ALIASES.has(normalized) : false;
+}
+
+function isMermaidCodeBlock(lang: string | undefined, text: string) {
+  if (isMermaidLanguage(lang)) return true;
+
+  const normalized = lang?.trim().split(/\s+/)[0]?.toLowerCase().replace(/^language-/, "");
+  if (normalized && !["text", "txt", "plaintext", "plain"].includes(normalized)) return false;
+
+  return MERMAID_SOURCE_PATTERN.test(text);
 }
 
 function mermaidBlockHtml(text: string, presentation: MarkdownPresentation) {
@@ -405,7 +424,7 @@ function createMarkedOptions(profile: MarkdownProfile, presentation: MarkdownPre
         return `<blockquote class="${profile.blockquoteClassName}">${this.parser.parse(tokens)}</blockquote>`;
       },
       code({ text, lang }) {
-        if (isMermaidLanguage(lang)) return mermaidBlockHtml(text, presentation);
+        if (isMermaidCodeBlock(lang, text)) return mermaidBlockHtml(text, presentation);
         return profile.codeBlockHtml(text, lang);
       },
       codespan({ text }) {
@@ -497,7 +516,7 @@ function highlightedCodeExtension(profile: MarkdownProfile): MarkedExtension<str
   return {
     async: true,
     async walkTokens(token) {
-      if (!isCodeToken(token) || isMermaidLanguage(token.lang)) return;
+      if (!isCodeToken(token) || isMermaidCodeBlock(token.lang, token.text)) return;
       const html = await highlightedCodeHtml(token, profile);
       Object.assign(token, { type: "html", block: true, text: `${html}\n` });
     },
