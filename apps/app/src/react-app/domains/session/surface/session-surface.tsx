@@ -130,6 +130,7 @@ import {
   type ChatMcpReconnectScope,
 } from "./mcp-chat-reconnect";
 import { OpenTargetProvider, type OpenTargetOptions } from "@/lib/target-provider";
+import { WorkspaceProvider } from "@/react-app/shell/workspace-provider";
 import type { ThreadStatus } from "@/lib/messages";
 import {
   EnvironmentVariableProvider,
@@ -2836,6 +2837,13 @@ export function SessionSurface(props: SessionSurfaceProps) {
               />
             ) : (
               <DevProfiler id="MessageList">
+                <WorkspaceProvider
+                  client={null}
+                  opencodeBaseUrl={props.opencodeBaseUrl}
+                  openworkServerClient={props.client}
+                  workspaceId={props.workspaceId}
+                  selectedWorkspaceRoot={props.workspaceRoot}
+                >
                 <OpenTargetProvider
                   openTargets={verifiedOpenTargets}
                   onOpenTarget={handleOpenTarget}
@@ -2876,6 +2884,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                     </MessageListProvider>
                   </EnvironmentVariableProvider>
                 </OpenTargetProvider>
+                </WorkspaceProvider>
               </DevProfiler>
             )}
             {admissionOutcomeUnresolved && renderedMessages.length > 0 ? (

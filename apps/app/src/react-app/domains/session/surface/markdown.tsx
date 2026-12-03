@@ -9,6 +9,7 @@ import {
 } from "@/components/markdown/markdown-primitive";
 import { useSelectionStableValue } from "@/components/markdown/selection-stability";
 import { useMermaidEnhancer } from "@/components/markdown/mermaid";
+import { useMermaidArtifactSaver } from "@/components/markdown/use-mermaid-artifact-saver";
 
 function MarkdownBlockInner(props: {
   text: string;
@@ -16,6 +17,7 @@ function MarkdownBlockInner(props: {
   highlightQuery?: string;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const saveMermaidArtifact = useMermaidArtifactSaver();
   const syncHtml = useMemo(() => {
     return renderMarkdownHtml(props.text, "surface");
   }, [props.text]);
@@ -41,7 +43,7 @@ function MarkdownBlockInner(props: {
   const candidateHtml = !props.streaming && highlightedHtml?.text === props.text ? highlightedHtml.html : syncHtml;
   const html = useSelectionStableValue(rootRef, candidateHtml);
   const stableInnerHtml = useMemo(() => ({ __html: html }), [html]);
-  useMermaidEnhancer(rootRef, html, !props.streaming);
+  useMermaidEnhancer(rootRef, html, !props.streaming, saveMermaidArtifact);
 
   useEffect(() => {
     const root = rootRef.current;

@@ -13,6 +13,7 @@ import {
 } from "@shikijs/transformers";
 import { bundledLanguages, codeToHtml } from "shiki";
 
+import { t } from "@/i18n";
 import { faviconUrlForHref } from "@/lib/favicon";
 
 import { markdownMath } from "./markdown-math";
@@ -174,8 +175,19 @@ function mermaidBlockHtml(text: string, presentation: MarkdownPresentation) {
   const borderClass = presentation === "surface" ? "border-dls-border/70" : "border-border/70";
   const backgroundClass = presentation === "surface" ? "bg-gray-1/80" : "bg-gray-2/60";
   const buttonClass = "rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
+  const title = t("mermaid.title");
+  const diagramView = t("mermaid.diagram_view");
+  const renderedLabel = t("mermaid.rendered");
+  const sourceLabel = t("mermaid.source");
+  const saveLabel = t("mermaid.save");
+  const copyLabel = t("mermaid.copy_image");
+  const saveTitle = t("mermaid.save_title");
+  const copyTitle = t("mermaid.copy_image_title");
+  const pngTitle = t("mermaid.download_png_title");
+  const svgTitle = t("mermaid.download_svg_title");
+  const sourceStatusLabel = t("mermaid.source_status");
 
-  return `<div data-openwork-mermaid="" data-openwork-mermaid-state="source" aria-busy="false" class="my-4 overflow-hidden rounded-[18px] border ${borderClass} ${backgroundClass}"><div class="flex min-h-10 items-center gap-2 border-b ${borderClass} px-3 py-2"><span class="me-auto text-xs font-medium text-muted-foreground">Mermaid diagram</span><div role="group" aria-label="Diagram view" class="flex items-center gap-1"><button type="button" data-openwork-mermaid-view="rendered" class="${buttonClass}" aria-pressed="false" disabled>Rendered</button><button type="button" data-openwork-mermaid-view="source" class="${buttonClass}" aria-pressed="true">Source</button><button type="button" data-openwork-mermaid-download="" class="${buttonClass}" aria-label="Download diagram as SVG" hidden>Download SVG</button></div></div><div data-openwork-mermaid-rendered="" class="overflow-auto p-4 [&amp;&gt;svg]:mx-auto [&amp;&gt;svg]:h-auto [&amp;&gt;svg]:max-w-full" hidden></div><pre data-openwork-mermaid-source="" class="overflow-x-auto p-4 text-xs leading-6 text-foreground"><code class="language-mermaid">${escapeHtml(text)}</code></pre><p data-openwork-mermaid-status="" class="border-t ${borderClass} px-3 py-2 text-xs text-muted-foreground" aria-live="polite">Diagram source</p></div>`;
+  return `<div data-openwork-mermaid="" data-openwork-mermaid-state="source" aria-busy="false" class="my-4 overflow-hidden rounded-[18px] border ${borderClass} ${backgroundClass}"><div class="flex min-h-10 flex-wrap items-center gap-2 border-b ${borderClass} px-3 py-2"><span class="me-auto text-xs font-medium text-muted-foreground">${escapeHtml(title)}</span><div role="group" aria-label="${escapeAttribute(diagramView)}" class="flex items-center gap-1"><button type="button" data-openwork-mermaid-view="rendered" class="${buttonClass}" aria-pressed="false" disabled>${escapeHtml(renderedLabel)}</button><button type="button" data-openwork-mermaid-view="source" class="${buttonClass}" aria-pressed="true">${escapeHtml(sourceLabel)}</button></div><div data-openwork-mermaid-export="" class="hidden items-center gap-1"><button type="button" data-openwork-mermaid-save="" data-openwork-mermaid-label="${escapeAttribute(saveLabel)}" class="${buttonClass}" aria-label="${escapeAttribute(saveTitle)}" title="${escapeAttribute(saveTitle)}">${escapeHtml(saveLabel)}</button><button type="button" data-openwork-mermaid-copy="" data-openwork-mermaid-label="${escapeAttribute(copyLabel)}" class="${buttonClass}" aria-label="${escapeAttribute(copyTitle)}" title="${escapeAttribute(copyTitle)}">${escapeHtml(copyLabel)}</button><button type="button" data-openwork-mermaid-download="png" data-openwork-mermaid-label="PNG" class="${buttonClass}" aria-label="${escapeAttribute(pngTitle)}" title="${escapeAttribute(pngTitle)}">PNG</button><button type="button" data-openwork-mermaid-download="svg" data-openwork-mermaid-label="SVG" class="${buttonClass}" aria-label="${escapeAttribute(svgTitle)}" title="${escapeAttribute(svgTitle)}">SVG</button></div></div><div data-openwork-mermaid-rendered="" class="overflow-auto p-4 [&amp;&gt;svg]:mx-auto [&amp;&gt;svg]:h-auto [&amp;&gt;svg]:max-w-full" hidden></div><pre data-openwork-mermaid-source="" class="overflow-x-auto p-4 text-xs leading-6 text-foreground"><code class="language-mermaid">${escapeHtml(text)}</code></pre><p data-openwork-mermaid-status="" class="border-t ${borderClass} px-3 py-2 text-xs text-muted-foreground" aria-live="polite">${escapeHtml(sourceStatusLabel)}</p></div>`;
 }
 
 function parseShikiLanguage(lang: string) {

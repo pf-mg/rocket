@@ -10,7 +10,10 @@ import {
   guardMermaidSource,
   isSafeMermaidSvgReference,
   MERMAID_LIMITS,
+  mermaidArtifactPaths,
   mermaidConfigForTheme,
+  mermaidExportFileName,
+  mermaidSvgIntrinsicSize,
   normalizeCssEscapes,
   renderMermaidSource,
   type MermaidRuntime,
@@ -30,7 +33,11 @@ describe("Mermaid Markdown placeholders", () => {
         expect(html).toContain("data-openwork-mermaid");
         expect(html).toContain("data-openwork-mermaid-source");
         expect(html).toContain("data-openwork-mermaid-view=\"rendered\"");
-        expect(html).toContain("data-openwork-mermaid-download");
+        expect(html).toContain("data-openwork-mermaid-export");
+        expect(html).toContain("data-openwork-mermaid-save");
+        expect(html).toContain("data-openwork-mermaid-copy");
+        expect(html).toContain("data-openwork-mermaid-download=\"png\"");
+        expect(html).toContain("data-openwork-mermaid-download=\"svg\"");
         expect(html).toContain("Start[Start] --&gt; Finish[Finish]");
         expect(html).not.toContain("<svg");
       }
@@ -46,6 +53,32 @@ describe("Mermaid Markdown placeholders", () => {
   test("classifies standalone Mermaid source as a Markdown artifact", () => {
     expect(getArtifactType("diagrams/architecture.mmd")).toBe("markdown");
     expect(isMarkdownPreviewSupported("mmd")).toBe(true);
+  });
+});
+
+describe("Mermaid image export metadata", () => {
+  test("reads intrinsic SVG dimensions from width/height or the viewBox", () => {
+    expect(mermaidSvgIntrinsicSize('<svg width="640" height="360"></svg>')).toEqual({ width: 640, height: 360 });
+    expect(mermaidSvgIntrinsicSize('<svg width="640px" height="360px"></svg>')).toEqual({ width: 640, height: 360 });
+    expect(mermaidSvgIntrinsicSize('<svg width="100%" height="100%" viewBox="0 0 1200 800"></svg>')).toEqual({ width: 1200, height: 800 });
+    expect(mermaidSvgIntrinsicSize('<svg viewBox="0,0,320,240"></svg>')).toEqual({ width: 320, height: 240 });
+    expect(mermaidSvgIntrinsicSize("<svg></svg>")).toBeNull();
+    expect(mermaidSvgIntrinsicSize('<svg width="0" height="0" viewBox="0 0 0 0"></svg>')).toBeNull();
+  });
+
+  test("uses stable PNG and SVG file names per diagram position", () => {
+    expect(mermaidExportFileName(1, "png")).toBe("diagram-1.png");
+    expect(mermaidExportFileName(3, "svg")).toBe("diagram-3.svg");
+    expect(mermaidExportFileName(0, "png")).toBe("diagram-1.png");
+  });
+
+  test("groups saved source and rendered files in a unique diagram folder", () => {
+    expect(mermaidArtifactPaths(2, new Date("2026-12-03T15:30:45.123Z"), "abc12345")).toEqual({
+      directory: "diagrams/mermaid-20261203-153045-2-abc12345",
+      source: "diagrams/mermaid-20261203-153045-2-abc12345/diagram.mmd",
+      png: "diagrams/mermaid-20261203-153045-2-abc12345/diagram.png",
+      svg: "diagrams/mermaid-20261203-153045-2-abc12345/diagram.svg",
+    });
   });
 });
 
