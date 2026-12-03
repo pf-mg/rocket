@@ -141,7 +141,7 @@ export default {
   "prompts.results": "Resultados",
   "prompts.save": "Salvar",
   "prompts.save_as_prompt": "Salvar como prompt",
-  "prompts.save_current": "Salvar texto atual",
+  "prompts.save_current": "Salvar como prompt",
   "prompts.saved": "Prompt salvo.",
   "prompts.search_placeholder": "Buscar prompts…",
   "prompts.tags": "Tags",

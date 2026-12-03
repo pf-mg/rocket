@@ -838,6 +838,18 @@ const UserMessage = React.memo(
                   >
                     <MessageTimestamp message={message} className="mr-1.5" />
                     <CopyMessageButton messages={[message]} />
+                    {messageText && onSaveAsPrompt ? (
+                      <MessageAction tooltip={t("prompts.save_as_prompt")}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t("prompts.save_as_prompt")}
+                          onClick={() => onSaveAsPrompt(messageText)}
+                        >
+                          <BookmarkPlus />
+                        </Button>
+                      </MessageAction>
+                    ) : null}
                     {messageText ? (
                       <MessageAction tooltip={t("chat.edit_message")}>
                         <Button
