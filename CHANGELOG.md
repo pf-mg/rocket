@@ -121,6 +121,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Corrigido
 
+- A impressão de uma resposta para PDF deixa de imprimir a interface do aplicativo. O conteúdo é montado em uma camada temporária de impressão, inclui as imagens e mídias do assistente e remove os controles da conversa.
+
 - O bloco Mermaid reconhece variantes da cerca (`mermaidjs`, `mermaid.js`, `mermaid-js` e `mmd`) e fontes Mermaid sem linguagem explícita. O prompt do agente também orienta o uso de diagramas inline com a cerca `mermaid` e impede que um arquivo criado no workspace substitua a resposta ilustrada no chat.
 - Adaptação de correções de estabilidade do OpenWork: a inicialização deixa de ler a configuração do workspace quando não precisa dela ([#7129](https://github.com/different-ai/openwork/pull/7129)); uma aba do navegador cujo processo caiu não recebe comandos de emulação até ser recarregada ([#6963](https://github.com/different-ai/openwork/pull/6963)); e a interrupção de navegações nativas e o fechamento de abas canceladas são adiados até o retorno do callback do Electron ([#7123](https://github.com/different-ai/openwork/pull/7123)).
 - A substituição da engine preserva sessões conhecidas quando uma consulta de atividade falha ou retorna dados inválidos, em vez de interpretar a falha como engine ociosa; o prazo de inatividade continua limitando a espera ([#5156](https://github.com/different-ai/openwork/pull/5156)).

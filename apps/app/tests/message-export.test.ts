@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { UIMessage } from "ai";
 
 import {
+  buildMessageExportBody,
   exportTitleForMessages,
   messageMarkdown,
 } from "../src/components/chat/message-export";
@@ -34,5 +36,31 @@ describe("message export", () => {
 
   test("falls back to the localized title when there is no prose", () => {
     expect(exportTitleForMessages([])).not.toBe("");
+  });
+
+  test("includes assistant file images in the exported body", async () => {
+    GlobalRegistrator.register({ url: "http://localhost/" });
+    try {
+      const container = document.createElement("div");
+      container.innerHTML = `
+        <div class="markdown-content"><p>Resumo</p></div>
+        <div data-openwork-export-media="">
+          <button type="button">
+            <img src="data:image/png;base64,AAAA" alt="03-fallback.png" loading="lazy" style="max-height:160px;max-width:280px">
+          </button>
+        </div>
+      `;
+
+      const { body } = await buildMessageExportBody({
+        messages: [assistant("a1", [{ type: "text", text: "Resumo" }])],
+        container,
+      });
+
+      expect(body).toContain('alt="03-fallback.png"');
+      expect(body).toContain("max-height: none");
+      expect(body).not.toContain("<button");
+    } finally {
+      await GlobalRegistrator.unregister();
+    }
   });
 });

@@ -634,7 +634,7 @@ const AssistantMessage = React.memo(
 
             if (group.kind === "file") {
               return (
-                <div key={`file-${index}`} className="w-fit max-w-full">
+                <div key={`file-${index}`} data-openwork-export-media="" className="w-fit max-w-full">
                   <FileMessage part={group.part} tone="assistant" />
                 </div>
               )
