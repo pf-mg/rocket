@@ -1,10 +1,14 @@
 /** @jsxImportSource react */
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DynamicToolUIPart, UIMessage } from "ai";
 
+import { setLocale } from "../src/i18n";
 import { MessageList } from "../src/components/chat/message-list";
 import { MessageListProvider } from "../src/components/chat/message-list-provider";
+
+beforeEach(() => setLocale("en"));
+afterAll(() => setLocale("pt-BR"));
 
 function bashPart(id: string): DynamicToolUIPart {
   return {

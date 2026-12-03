@@ -392,7 +392,7 @@ function FileMessage({ part, tone }: FileMessageProps) {
           type="button"
           className="flex min-w-0 items-center gap-2 pe-2 text-left transition-opacity hover:opacity-80"
           onClick={() => openArtifactPath(revealPath)}
-          title={`Open ${title} in Artifacts`}
+          title={t("chat.open_in_artifacts", { title })}
         >
           {fileContent}
         </button>
@@ -407,7 +407,7 @@ function FileMessage({ part, tone }: FileMessageProps) {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                aria-label={`More actions for ${title}`}
+                aria-label={t("chat.more_actions_for", { title })}
               >
                 <MoreHorizontal />
               </Button>
@@ -417,13 +417,13 @@ function FileMessage({ part, tone }: FileMessageProps) {
             {downloadUrl ? (
               <DropdownMenuItem onClick={handleDownload}>
                 <Download />
-                Download
+                {t("chat.download")}
               </DropdownMenuItem>
             ) : null}
             {canReveal ? (
               <DropdownMenuItem onClick={handleReveal}>
                 <FolderOpen />
-                Reveal in Finder
+                {t("chat.reveal_in_finder")}
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuContent>
@@ -460,11 +460,11 @@ function CopyMessageButton({ messages }: CopyMessageButtonProps) {
   }
 
   return (
-    <MessageAction tooltip={copied ? "Copied!" : "Copy"}>
+    <MessageAction tooltip={copied ? t("chat.copied") : t("chat.copy")}>
       <Button
         variant="ghost"
         size="icon"
-        aria-label="Copy message"
+        aria-label={t("chat.copy_message")}
         onClick={() => void onCopy()}
       >
         {copied ? <Check /> : <Copy />}
@@ -837,32 +837,32 @@ const UserMessage = React.memo(
                     <MessageTimestamp message={message} className="mr-1.5" />
                     <CopyMessageButton messages={[message]} />
                     {messageText ? (
-                      <MessageAction tooltip="Edit message">
+                      <MessageAction tooltip={t("chat.edit_message")}>
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label="Edit message"
+                          aria-label={t("chat.edit_message")}
                           onClick={() => onEditUserMessage(message.id, messageText)}
                         >
                           <Pencil />
                         </Button>
                       </MessageAction>
                     ) : null}
-                    <MessageAction tooltip="Branch in new chat">
+                    <MessageAction tooltip={t("chat.branch_in_new_chat")}>
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label="Branch in new chat"
+                        aria-label={t("chat.branch_in_new_chat")}
                         onClick={() => onForkAtMessage(message.id)}
                       >
                         <Split className="rotate-90" />
                       </Button>
                     </MessageAction>
-                    <MessageAction tooltip="Revert">
+                    <MessageAction tooltip={t("chat.revert")}>
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label="Revert"
+                        aria-label={t("chat.revert")}
                         onClick={() => onRevertToUserMessage(message.id)}
                       >
                         <Undo2 />
@@ -877,22 +877,22 @@ const UserMessage = React.memo(
             {messageText ? (
               <ContextMenuItem onClick={() => onEditUserMessage(message.id, messageText)}>
                 <Pencil className="size-4" />
-                Edit message
+                {t("chat.edit_message")}
               </ContextMenuItem>
             ) : null}
             {messageText ? (
               <ContextMenuItem onClick={() => void navigator.clipboard.writeText(messageText)}>
                 <Copy className="size-4" />
-                Copy
+                {t("chat.copy")}
               </ContextMenuItem>
             ) : null}
             <ContextMenuItem onClick={() => onForkAtMessage(message.id)}>
               <Split className="size-4 rotate-90" />
-              Branch in new chat
+              {t("chat.branch_in_new_chat")}
             </ContextMenuItem>
             <ContextMenuItem onClick={() => onRevertToUserMessage(message.id)}>
               <Undo2 className="size-4" />
-              Revert
+              {t("chat.revert")}
             </ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>
@@ -1469,21 +1469,21 @@ function MessageGroup({
             ) : null}
             {lastRealItem ? (
               <>
-                <MessageAction tooltip="Branch in new chat">
+                <MessageAction tooltip={t("chat.branch_in_new_chat")}>
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Branch in new chat"
+                    aria-label={t("chat.branch_in_new_chat")}
                     onClick={() => onForkAtMessage(lastRealItem.message.id)}
                   >
                     <Split className="rotate-90" />
                   </Button>
                 </MessageAction>
-                <MessageAction tooltip="Revert">
+                <MessageAction tooltip={t("chat.revert")}>
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Revert"
+                    aria-label={t("chat.revert")}
                     onClick={() => onRevertToUserMessage(lastRealItem.message.id)}
                   >
                     <Undo2 />

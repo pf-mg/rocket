@@ -1,10 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { setLocale } from "../src/i18n";
 import { MessageListProvider } from "../src/components/chat/message-list-provider";
 import { SubagentRunLine, subagentRunActivity } from "../src/components/chat/subagent-run-line";
 import type { TaskToolPart } from "../src/lib/build-in-tools";
+
+beforeEach(() => setLocale("en"));
+afterAll(() => setLocale("pt-BR"));
 
 const noop = () => {};
 

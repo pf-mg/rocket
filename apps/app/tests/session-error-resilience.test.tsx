@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test"
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test"
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import type { SessionStatus } from "@opencode-ai/sdk/v2/client"
 import type { UIMessage } from "ai"
@@ -6,6 +6,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 
+import { setLocale } from "../src/i18n"
 import { MessageList } from "../src/components/chat/message-list"
 import { MessageListProvider } from "../src/components/chat/message-list-provider"
 import { getReactQueryClient } from "../src/react-app/infra/query-client"
@@ -20,6 +21,9 @@ import {
   trackWorkspaceSessionSync,
   transcriptKey,
 } from "../src/react-app/domains/session/sync/session-sync"
+
+beforeEach(() => setLocale("en"));
+afterAll(() => setLocale("pt-BR"));
 
 afterEach(() => {
   getReactQueryClient().clear()
