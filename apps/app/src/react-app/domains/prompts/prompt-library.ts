@@ -63,21 +63,135 @@ export function normalizePromptTags(value: unknown): string[] {
   return tags;
 }
 
-export function extractPromptVariables(content: string): string[] {
-  const variables: string[] = [];
+export type PromptVariableType = "text" | "textarea" | "number" | "select" | "boolean";
+
+export type PromptVariable = {
+  name: string;
+  type: PromptVariableType;
+  options: string[];
+};
+
+const VARIABLE_EXPRESSION_SOURCE = "{{\\s*([^{}]+?)\\s*}}";
+
+function normalizeVariableText(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function splitPromptOptions(value: string): string[] {
   const seen = new Set<string>();
-  for (const match of content.matchAll(/{{\s*([A-Za-z0-9_.-]+)\s*}}/g)) {
-    const name = match[1]?.trim();
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    variables.push(name);
+  const options: string[] = [];
+  for (const part of value.split("/")) {
+    const option = part.trim();
+    const key = normalizeVariableText(option);
+    if (!option || seen.has(key)) continue;
+    seen.add(key);
+    options.push(option);
   }
+  return options;
+}
+
+function inferPromptVariableType(name: string, options: string[]): PromptVariableType {
+  if (options.length > 0) return "select";
+
+  const normalized = normalizeVariableText(name);
+  if (/^(numero|numero de|qtd|quantidade|quantos|quantas|total)\b/.test(normalized)) {
+    return "number";
+  }
+  if (/^(texto|descricao|detalhes|observacoes|justificativa|comentario|resumo|contexto)\b/.test(normalized)) {
+    return "textarea";
+  }
+  if (
+    /(sim\/nao|sim ou nao)/.test(normalized)
+    || (
+      /\?\s*$/.test(name.trim())
+      && /^(fazer|confirmar|deseja|incluir|usar|ativar|aplicar|gerar|enviar)\b/.test(normalized)
+    )
+  ) {
+    return "boolean";
+  }
+  return "text";
+}
+
+function parsePromptVariableExpression(expression: string): PromptVariable | null {
+  const raw = expression.trim();
+  if (!raw) return null;
+
+  let name = raw;
+  let options: string[] = [];
+  let explicitType: PromptVariableType | null = null;
+
+  const pipeIndex = raw.indexOf("|");
+  if (pipeIndex >= 0) {
+    name = raw.slice(0, pipeIndex).trim();
+    options = splitPromptOptions(raw.slice(pipeIndex + 1));
+  } else {
+    const colonIndex = raw.indexOf(":");
+    if (colonIndex >= 0) {
+      const left = raw.slice(0, colonIndex).trim();
+      const right = raw.slice(colonIndex + 1).trim();
+      const normalizedRight = normalizeVariableText(right);
+
+      if (normalizedRight.startsWith("select=")) {
+        name = left;
+        explicitType = "select";
+        options = splitPromptOptions(right.slice("select=".length));
+      } else if (["number", "numero", "num"].includes(normalizedRight)) {
+        name = left;
+        explicitType = "number";
+      } else if (["textarea", "texto", "long"].includes(normalizedRight)) {
+        name = left;
+        explicitType = "textarea";
+      } else if (["boolean", "bool", "sim-nao", "sim/nao"].includes(normalizedRight)) {
+        name = left;
+        explicitType = "boolean";
+      } else if (right.includes("/")) {
+        name = left;
+        explicitType = "select";
+        options = splitPromptOptions(right);
+      } else {
+        name = left;
+      }
+    }
+  }
+
+  name = name.trim();
+  if (!name) return null;
+  if (options.length > 0) explicitType = "select";
+
+  const type = explicitType ?? inferPromptVariableType(name, options);
+  return { name, type, options: type === "select" ? options : [] };
+}
+
+export function parsePromptVariables(content: string): PromptVariable[] {
+  const variables: PromptVariable[] = [];
+  const seen = new Set<string>();
+
+  for (const match of content.matchAll(new RegExp(VARIABLE_EXPRESSION_SOURCE, "g"))) {
+    const parsed = parsePromptVariableExpression(match[1] ?? "");
+    if (!parsed) continue;
+
+    const key = normalizeVariableText(parsed.name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    variables.push(parsed);
+  }
+
   return variables;
 }
 
+export function extractPromptVariables(content: string): string[] {
+  return parsePromptVariables(content).map((variable) => variable.name);
+}
+
 export function applyPromptVariables(content: string, values: Record<string, string>): string {
-  return content.replace(/{{\s*([A-Za-z0-9_.-]+)\s*}}/g, (match, name: string) => {
-    const value = values[name];
+  return content.replace(new RegExp(VARIABLE_EXPRESSION_SOURCE, "g"), (match, expression: string) => {
+    const parsed = parsePromptVariableExpression(expression);
+    if (!parsed) return match;
+    const value = values[parsed.name];
     return value === undefined ? match : value;
   });
 }

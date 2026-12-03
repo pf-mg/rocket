@@ -12,11 +12,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 
 import {
   applyPromptVariables,
-  extractPromptVariables,
+  parsePromptVariables,
   type SavedPrompt,
 } from "./prompt-library";
 
@@ -32,7 +33,7 @@ export function PromptVariablesDialog({
   onInsert,
 }: PromptVariablesDialogProps) {
   const variables = useMemo(
-    () => (prompt ? extractPromptVariables(prompt.content) : []),
+    () => (prompt ? parsePromptVariables(prompt.content) : []),
     [prompt],
   );
   const [values, setValues] = useState<Record<string, string>>({});
@@ -41,7 +42,7 @@ export function PromptVariablesDialog({
     setValues({});
   }, [prompt?.id]);
 
-  const canInsert = Boolean(prompt) && variables.every((variable) => values[variable]?.trim());
+  const canInsert = Boolean(prompt) && variables.every((variable) => values[variable.name]?.trim());
 
   return (
     <Dialog open={Boolean(prompt)} onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -60,20 +61,53 @@ export function PromptVariablesDialog({
             onClose();
           }}
         >
-          {variables.map((variable) => (
-            <div key={variable} className="grid gap-1.5">
-              <Label htmlFor={`prompt-variable-${variable}`}>{variable}</Label>
-              <Input
-                id={`prompt-variable-${variable}`}
-                value={values[variable] ?? ""}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setValues((current) => ({ ...current, [variable]: value }));
-                }}
-                autoFocus={variable === variables[0]}
-              />
-            </div>
-          ))}
+          {variables.map((variable, index) => {
+            const id = `prompt-variable-${index}`;
+            const value = values[variable.name] ?? "";
+            const update = (next: string) => {
+              setValues((current) => ({ ...current, [variable.name]: next }));
+            };
+            const options = variable.type === "boolean"
+              ? [t("prompts.boolean_yes"), t("prompts.boolean_no")]
+              : variable.options;
+
+            return (
+              <div key={variable.name} className="grid gap-1.5">
+                <Label htmlFor={id}>{variable.name}</Label>
+                {variable.type === "textarea" ? (
+                  <Textarea
+                    id={id}
+                    value={value}
+                    onChange={(event) => update(event.target.value)}
+                    className="min-h-24"
+                    autoFocus={index === 0}
+                  />
+                ) : variable.type === "select" || variable.type === "boolean" ? (
+                  <select
+                    id={id}
+                    value={value}
+                    onChange={(event) => update(event.target.value)}
+                    className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+                    autoFocus={index === 0}
+                  >
+                    <option value="">{t("prompts.select_placeholder")}</option>
+                    {options.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    id={id}
+                    type={variable.type === "number" ? "number" : "text"}
+                    inputMode={variable.type === "number" ? "numeric" : undefined}
+                    value={value}
+                    onChange={(event) => update(event.target.value)}
+                    autoFocus={index === 0}
+                  />
+                )}
+              </div>
+            );
+          })}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>

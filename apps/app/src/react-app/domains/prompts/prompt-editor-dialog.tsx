@@ -15,7 +15,27 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 
-import { extractPromptVariables, type SavedPrompt, type SavedPromptInput } from "./prompt-library";
+import {
+  parsePromptVariables,
+  type PromptVariableType,
+  type SavedPrompt,
+  type SavedPromptInput,
+} from "./prompt-library";
+
+function promptVariableTypeLabel(type: PromptVariableType) {
+  switch (type) {
+    case "textarea":
+      return t("prompts.variable_type_textarea");
+    case "number":
+      return t("prompts.variable_type_number");
+    case "select":
+      return t("prompts.variable_type_select");
+    case "boolean":
+      return t("prompts.variable_type_boolean");
+    case "text":
+      return t("prompts.variable_type_text");
+  }
+}
 
 type PromptEditorDialogProps = {
   open: boolean;
@@ -43,7 +63,10 @@ export function PromptEditorDialog({
     setContent(initial?.content ?? "");
   }, [initial?.id, open]);
 
-  const variables = extractPromptVariables(content);
+  const variables = parsePromptVariables(content);
+  const variableSummary = variables
+    .map((variable) => `${variable.name} (${promptVariableTypeLabel(variable.type)})`)
+    .join(", ");
   const canSave = name.trim().length > 0 && content.trim().length > 0;
 
   const submit = () => {
@@ -117,7 +140,7 @@ export function PromptEditorDialog({
             />
             <p className="text-[11px] text-muted-foreground">
               {variables.length > 0
-                ? t("prompts.variables_detected", { count: variables.length, names: variables.join(", ") })
+                ? t("prompts.variables_detected", { count: variables.length, names: variableSummary })
                 : t("prompts.variables_hint")}
             </p>
           </div>

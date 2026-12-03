@@ -123,6 +123,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Corrigido
 
+- Prompts salvos com variáveis agora reconhecem nomes com espaços e acentos e geram campos conforme o tipo: texto, texto longo, número, seleção e sim/não. As variáveis aceitam `:number`, `:textarea`, `:boolean` e opções no formato `|opção1/opção2`.
+
 - A impressão de uma resposta para PDF deixa de imprimir a interface do aplicativo. O conteúdo é montado em uma camada temporária de impressão, inclui as imagens e mídias do assistente e remove os controles da conversa.
 
 - O bloco Mermaid reconhece variantes da cerca (`mermaidjs`, `mermaid.js`, `mermaid-js` e `mmd`) e fontes Mermaid sem linguagem explícita. O prompt do agente também orienta o uso de diagramas inline com a cerca `mermaid` e impede que um arquivo criado no workspace substitua a resposta ilustrada no chat.

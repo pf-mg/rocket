@@ -7,6 +7,7 @@ import {
   normalizePromptTags,
   normalizeSavedPrompt,
   parsePromptImport,
+  parsePromptVariables,
   sortPrompts,
   type SavedPrompt,
 } from "../src/react-app/domains/prompts/prompt-library";
@@ -33,6 +34,43 @@ describe("prompt library", () => {
     expect(extractPromptVariables(content)).toEqual(["cliente", "periodo"]);
     expect(applyPromptVariables(content, { cliente: "ACME", periodo: "Q4" }))
       .toBe("Olá ACME, resuma Q4 para ACME.");
+  });
+
+  test("supports accented names, spaces, and inferred field types", () => {
+    const content = [
+      "Cliente: {{cliente}}",
+      "Páginas: {{Número de páginas}}",
+      "Descrição: {{Descrição do projeto}}",
+      "Setor: {{setor|Comercial/Operações/TI}}",
+      "Setor dois: {{setorDois:Comercial/Operações/TI}}",
+      "Backup: {{Fazer backup? (sim/não)}}",
+      "Qtd: {{quantidade:number}}",
+      "Obs: {{observacoes:textarea}}",
+      "Confirma: {{confirmar:boolean}}",
+    ].join("\n");
+
+    expect(parsePromptVariables(content).map((variable) => [variable.name, variable.type])).toEqual([
+      ["cliente", "text"],
+      ["Número de páginas", "number"],
+      ["Descrição do projeto", "textarea"],
+      ["setor", "select"],
+      ["setorDois", "select"],
+      ["Fazer backup? (sim/não)", "boolean"],
+      ["quantidade", "number"],
+      ["observacoes", "textarea"],
+      ["confirmar", "boolean"],
+    ]);
+    expect(parsePromptVariables(content)[3]?.options).toEqual(["Comercial", "Operações", "TI"]);
+  });
+
+  test("applies values to annotated tokens and accented names", () => {
+    const content = "Olá {{Cliente principal}}, use {{setor|A/B}} com {{quantidade:number}} itens.";
+
+    expect(applyPromptVariables(content, {
+      "Cliente principal": "ACME",
+      setor: "B",
+      quantidade: "3",
+    })).toBe("Olá ACME, use B com 3 itens.");
   });
 
   test("normalizes imported prompts and drops invalid entries", () => {
