@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/card";
 import { ScrollArea, ScrollAreaViewport } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 import { registerExtensionConfig } from "./extension-registry";
 
 // ---------------------------------------------------------------------------
@@ -62,7 +63,7 @@ function hasDesktopBridge() {
 
 function parsePermissionResult(value: unknown): PermissionResult {
   if (typeof value !== "object" || value === null) {
-    throw new Error("Unreadable response.");
+    throw new Error(t("extensions.computer_use_error_unreadable"));
   }
   return {
     ok: "ok" in value && value.ok === true,
@@ -110,7 +111,7 @@ export function ComputerUseConfig({
   } = useMutation({
     mutationFn: async () => {
       if (!hasDesktopBridge()) {
-        throw new Error("Computer Use is Mac only and requires the OpenWork desktop app on macOS.");
+        throw new Error(t("extensions.computer_use_error_desktop_only"));
       }
 
       return parsePermissionResult(await desktopBridge.openComputerUsePermissionSetup());
@@ -145,9 +146,9 @@ export function ComputerUseConfig({
   return (
     <Card variant="outline" size="sm">
       <CardHeader>
-        <CardTitle>Computer Use setup (Mac only)</CardTitle>
+        <CardTitle>{t("extensions.computer_use_config_title")}</CardTitle>
         <CardDescription>
-          Computer Use only works on Mac. Connect the local MCP server and grant the macOS permissions it needs to control apps.
+          {t("extensions.computer_use_config_description")}
         </CardDescription>
         <CardAction>
           <Button variant="ghost" size="icon-sm" onClick={() => void verify()} disabled={isBusy}>
@@ -166,8 +167,8 @@ export function ComputerUseConfig({
 
         {/* Step 1 — MCP */}
         <SetupRow
-          title="1. Connect Computer Use MCP"
-          description="Adds the local Computer Use server to this workspace so Composer can use the computer-control tools."
+          title={t("extensions.computer_use_step1_title")}
+          description={t("extensions.computer_use_step1_description")}
           complete={connected}
         >
           <Button
@@ -177,21 +178,33 @@ export function ComputerUseConfig({
           >
             {connecting ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
             <span className="min-w-0 break-words">
-              {connected ? "Configured" : connecting ? "Connecting…" : "Connect MCP"}
+              {connected
+                ? t("extensions.computer_use_action_configured")
+                : connecting
+                  ? t("extensions.computer_use_action_connecting")
+                  : t("extensions.computer_use_action_connect_mcp")}
             </span>
           </Button>
         </SetupRow>
 
         {/* Step 2 — Permissions */}
         <SetupRow
-          title="2. Grant macOS permissions"
-          description="Opens the OpenWork Computer Use helper. Grant both permissions there, then click Verify below."
+          title={t("extensions.computer_use_step2_title")}
+          description={t("extensions.computer_use_step2_description")}
           complete={allGranted}
         >
           <div className="flex w-full min-w-0 flex-col gap-3">
             <div className="grid gap-2">
-              <Pill label="Accessibility" granted={result?.accessibility === true} checked={result !== null} />
-              <Pill label="Screen Recording" granted={result?.screenRecording === true} checked={result !== null} />
+              <Pill
+                label={t("extensions.computer_use_permission_accessibility")}
+                granted={result?.accessibility === true}
+                checked={result !== null}
+              />
+              <Pill
+                label={t("extensions.computer_use_permission_screen_recording")}
+                granted={result?.screenRecording === true}
+                checked={result !== null}
+              />
             </div>
 
             <Button
@@ -205,7 +218,11 @@ export function ComputerUseConfig({
                 <Settings2 className="size-4 shrink-0" />
               )}
               <span className="min-w-0 wrap-break-word">
-                {isBusy ? "Opening…" : allGranted ? "Reopen helper" : "Grant permissions"}
+                {isBusy
+                  ? t("extensions.computer_use_action_opening")
+                  : allGranted
+                    ? t("extensions.computer_use_action_reopen_helper")
+                    : t("extensions.computer_use_action_grant_permissions")}
               </span>
             </Button>
           </div>
@@ -216,8 +233,8 @@ export function ComputerUseConfig({
         <div className="flex w-full flex-col gap-3">
           <p className="text-xs text-muted-foreground">
             {allGranted
-              ? "Permissions verified. Try a Composer prompt that uses Computer Use."
-              : "After granting permissions in the helper, click Verify."}
+              ? t("extensions.computer_use_footer_verified")
+              : t("extensions.computer_use_footer_after_grant")}
           </p>
           <div className="flex w-full justify-end gap-2">
             {onRefresh ? (
@@ -225,7 +242,7 @@ export function ComputerUseConfig({
                 variant="outline"
                 onClick={() => void onRefresh?.()}
               >
-                Refresh
+                {t("extensions.computer_use_action_refresh")}
               </Button>
             ) : null}
             <Button
@@ -233,7 +250,7 @@ export function ComputerUseConfig({
               disabled={isBusy}
             >
               {isBusy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
-              Verify permissions
+              {t("extensions.computer_use_action_verify")}
             </Button>
           </div>
         </div>
@@ -291,7 +308,11 @@ function Pill({ label, granted, checked }: PillProps) {
           checked && !granted && "text-amber-11",
         )}
       >
-        {!checked ? "…" : granted ? "Granted" : "Needed"}
+        {!checked
+          ? "…"
+          : granted
+            ? t("extensions.computer_use_permission_granted")
+            : t("extensions.computer_use_permission_needed")}
       </span>
     </div>
   );

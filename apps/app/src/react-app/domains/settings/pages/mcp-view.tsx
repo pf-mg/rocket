@@ -32,7 +32,7 @@ import { evaluateEnablement } from "../../../../app/enablement";
 import type { EnablementResult } from "../../../../app/extensions";
 import type { CloudImportedPlugin, CloudImportedPluginFile } from "../../../../app/cloud/import-state";
 import { ExtensionCard, type ExtensionLayout } from "../../../design-system/extension-card";
-import { ExtensionDetailModal, localizedExtensionDescription, localizedExtensionSetup } from "../../../design-system/extension-detail-modal";
+import { ExtensionDetailModal, localizedExtensionContributionLabels, localizedExtensionDescription, localizedExtensionResourceLabels, localizedExtensionSetup } from "../../../design-system/extension-detail-modal";
 import {
   isOrgMcpConnectionReady,
   isOrgMcpConnectionItem,
@@ -1047,8 +1047,8 @@ export function McpView(props: McpViewProps) {
             preview={detailEntry.preview}
             disabledReason={disabledReason}
             setupInstructions={localizedExtensionSetup(detailEntry, detailEntry.extensionManifest?.setup?.instructions)}
-            resourceLabels={extensionResourceLabels(detailEntry)}
-            contributionLabels={extensionContributionLabels(detailEntry)}
+            resourceLabels={localizedExtensionResourceLabels(detailEntry, extensionResourceLabels(detailEntry))}
+            contributionLabels={localizedExtensionContributionLabels(detailEntry, extensionContributionLabels(detailEntry))}
             launchCommand={launchCommandForEntry(detailEntry)}
             environment={detailEntry.serverName === "openwork-ui" ? openworkUiMcpEnvironment ?? undefined : undefined}
             url={typeof detailEntry.url === "string" ? detailEntry.url : undefined}

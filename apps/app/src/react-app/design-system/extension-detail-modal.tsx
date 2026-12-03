@@ -129,19 +129,46 @@ function taxonomyDescription(taxonomy: ExtensionTaxonomy): string {
   return t(taxonomyDesc[taxonomy]);
 }
 
-type ManifestCopyEntry = { extensionManifest?: { id?: string } | undefined };
+type ManifestCopyEntry = {
+  extensionManifest?: {
+    id?: string;
+    resources?: Array<{ id: string; label?: string }>;
+    contributions?: Array<{ type: string; ref?: string; label?: string }>;
+  } | undefined;
+};
+
+type LocalizedExtensionCopy = {
+  description: string;
+  setup: string;
+  resources?: Record<string, string>;
+  contributions?: Record<string, string>;
+};
 
 /**
  * Per-extension localized copy overlay for builtin catalog entries whose
- * manifest strings are single-locale data (ollama, pleiades). Everything
- * else falls back to the manifest value untouched.
+ * manifest strings are single-locale data (ollama, pleiades, computer-use).
+ * Everything else falls back to the manifest value untouched.
  */
-const LOCALIZED_EXTENSION_COPY: Record<string, { description: string; setup: string }> = {
+const LOCALIZED_EXTENSION_COPY: Record<string, LocalizedExtensionCopy> = {
   ollama: { description: "extensions.ollama_desc", setup: "extensions.ollama_setup" },
   pleiades: { description: "extensions.pleiades_desc", setup: "extensions.pleiades_setup" },
+  "computer-use": {
+    description: "extensions.computer_use_desc",
+    setup: "extensions.computer_use_setup",
+    resources: {
+      "computer-use-mcp": "extensions.computer_use_resource_mcp",
+      "computer-use-native": "extensions.computer_use_resource_native",
+    },
+    contributions: {
+      "openwork.computerUse.setup": "extensions.computer_use_contribution_setup",
+      "openwork.computerUse.axPermissions": "extensions.computer_use_contribution_permissions",
+      "openwork.computerUse.healthCheck": "extensions.computer_use_contribution_health_check",
+      "composer-prompt": "extensions.computer_use_contribution_composer",
+    },
+  },
 };
 
-function localizedCopyKeys(entry: ManifestCopyEntry): { description: string; setup: string } | null {
+function localizedCopyKeys(entry: ManifestCopyEntry): LocalizedExtensionCopy | null {
   const id = entry.extensionManifest?.id;
   return id ? (LOCALIZED_EXTENSION_COPY[id] ?? null) : null;
 }
@@ -157,6 +184,26 @@ export function localizedExtensionSetup(
 ): string | undefined {
   const keys = localizedCopyKeys(entry);
   return keys ? t(keys.setup) : fallback;
+}
+
+export function localizedExtensionResourceLabels(entry: ManifestCopyEntry, fallback: string[]): string[] {
+  const copy = localizedCopyKeys(entry)?.resources;
+  const resources = entry.extensionManifest?.resources;
+  if (!copy || !resources) return fallback;
+  return resources.map((resource) => {
+    const key = copy[resource.id];
+    return key ? t(key) : resource.label ?? resource.id;
+  });
+}
+
+export function localizedExtensionContributionLabels(entry: ManifestCopyEntry, fallback: string[]): string[] {
+  const copy = localizedCopyKeys(entry)?.contributions;
+  const contributions = entry.extensionManifest?.contributions;
+  if (!copy || !contributions) return fallback;
+  return contributions.map((contribution) => {
+    const key = copy[contribution.ref ?? contribution.type];
+    return key ? t(key) : contribution.label ?? contribution.ref ?? contribution.type;
+  });
 }
 
 const uiControlClientConfig = `{
