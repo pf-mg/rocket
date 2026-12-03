@@ -553,18 +553,19 @@ function ExportMessageButton({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("chat.export")}
-            title={t("chat.export")}
-          >
-            <Download />
-          </Button>
-        }
-      />
+      <MessageAction tooltip={t("chat.export")}>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("chat.export")}
+            >
+              <Download />
+            </Button>
+          }
+        />
+      </MessageAction>
       <DropdownMenuContent align="end" className="min-w-48">
         <DropdownMenuItem onClick={() => void save("markdown")}>
           {t("chat.export_markdown")}
