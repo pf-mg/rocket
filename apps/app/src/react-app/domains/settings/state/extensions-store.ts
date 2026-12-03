@@ -39,7 +39,11 @@ import {
   writeOpencodeConfig,
   type OpencodeConfigFile,
 } from "../../../../app/lib/desktop";
-import { removeMcpFromConfig, upsertMcpInConfig } from "../../../../app/mcp";
+import {
+  parseMcpServersFromContent,
+  removeMcpFromConfig,
+  upsertMcpInConfig,
+} from "../../../../app/mcp";
 import type {
   OpenworkClaudePluginPreview,
   OpenworkServerCapabilities,
@@ -1416,10 +1420,52 @@ export function createExtensionsStore(options: {
     throw new Error(t("plugin.error_server_unavailable"));
   }
 
+  /**
+   * GitHub/Claude bundles are materialized by the workspace server, which has
+   * no host-wide target. For a global install we let it stage the bundle in the
+   * selected local workspace, copy every staged file (including companion
+   * references) into `~/.config/opencode`, then remove the staging copy.
+   */
+  const stageClaudePluginGlobally = async (input: {
+    client: OpenworkServerClient;
+    workspaceId: string;
+    item: CloudImportedPlugin;
+  }) => {
+    const { client, workspaceId, item } = input;
+
+    for (const file of item.files) {
+      if (file.objectType === "mcp" || !file.path.startsWith(".opencode/")) continue;
+      const staged = await client.readWorkspaceFile(workspaceId, file.path);
+      await writeGlobalConfigFile(file.path.slice(".opencode/".length), staged.content);
+    }
+
+    const mcpFiles = item.files.filter((file) => file.objectType === "mcp");
+    if (mcpFiles.length > 0) {
+      const projectConfig = await client.readOpencodeConfigFile(workspaceId, "project");
+      const entries = parseMcpServersFromContent(projectConfig.content ?? "");
+      for (const file of mcpFiles) {
+        const name = cloudPluginMcpNameFromPath(file.path);
+        if (!name) continue;
+        const entry = entries.find((candidate) => candidate.name === name);
+        if (!entry) continue;
+        await upsertMcpInConfig("global", "", name, entry.config as unknown as Record<string, unknown>);
+      }
+    }
+
+    // Drop the staging install; the plugin now lives once, in the host config.
+    await client.removeCloudPlugin(workspaceId, item.pluginId);
+
+    const current = readGlobalCloudImports();
+    const nextPlugins = { ...current.plugins, [item.pluginId]: item };
+    writeGlobalCloudImports({ ...current, plugins: nextPlugins });
+    setStateField("importedCloudPlugins", nextPlugins);
+  };
+
   async function installClaudePlugin(url: string): Promise<{ ok: boolean; message: string }> {
     if (extensionMutationDenied()) return { ok: false, message: desktopRestrictionNotice("allowManageExtensions") };
-    if (state.libraryScope === "global") {
-      return { ok: false, message: t("library.global_github_requires_workspace") };
+    const isGlobal = state.libraryScope === "global";
+    if (isGlobal && (!isDesktopRuntime() || options.workspaceType() !== "local")) {
+      return { ok: false, message: t("library.global_requires_local") };
     }
     options.setBusy(true);
     options.setError(null);
@@ -1429,9 +1475,19 @@ export function createExtensionsStore(options: {
         throw new Error(t("plugin.error_server_unavailable"));
       }
       if (!target.openworkWorkspaceId) {
-        throw new Error(t("plugin.error_workspace_required"));
+        throw new Error(isGlobal
+          ? t("library.global_github_staging_requires_workspace")
+          : t("plugin.error_workspace_required"));
       }
       const result = await target.openworkClient.installClaudePlugin(target.openworkWorkspaceId, { url });
+      if (isGlobal) {
+        await stageClaudePluginGlobally({
+          client: target.openworkClient,
+          workspaceId: target.openworkWorkspaceId,
+          item: result.item,
+        });
+        await refreshPlugins("global");
+      }
       await refreshSkills({ force: true });
       await refreshImportedCloudPlugins();
       for (const file of result.item.files) {

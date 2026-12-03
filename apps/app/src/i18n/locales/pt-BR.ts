@@ -1750,7 +1750,7 @@ export default {
   "library.scope_global": "Todos os workspaces",
   "library.scope_hint": "Novas instalações e edições vão para o escopo selecionado.",
   "library.global_requires_local": "Itens globais da biblioteca estão disponíveis apenas para workspaces locais.",
-  "library.global_github_requires_workspace": "Importações de plugins do GitHub são instaladas em um workspace. Mude o escopo da Biblioteca para este workspace para continuar.",
+  "library.global_github_staging_requires_workspace": "Para instalar um plugin do GitHub globalmente, abra ou crie um workspace local uma vez para o OpenWork preparar o pacote.",
   "library.mcp_not_in_scope": "Esta conexão está configurada no workspace. Mude o escopo da Biblioteca para este workspace para alterá-la.",
   "extensions.empty_title": "Sua biblioteca está vazia.",
   "extensions.empty_hint": "Tudo que você pode usar no chat vai aparecer aqui.",

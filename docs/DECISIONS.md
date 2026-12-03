@@ -166,7 +166,7 @@ O botão Biblioteca da navegação lateral fica acima dos workspaces, mas abria 
 
 Oferecer um seletor **Este workspace | Todos os workspaces** no topo da Biblioteca, persistido por dispositivo. A Biblioteca da barra lateral esquerda inicia em **Todos os workspaces**, porque fica acima dos workspaces e representa o inventário do host; a Biblioteca dentro das configurações do workspace inicia em **Este workspace**. Cada superfície guarda sua própria preferência. O escopo global grava em `~/.config/opencode` e usa `readOpencodeConfig`/`writeOpencodeConfig` do processo principal, além dos novos IPCs `writeGlobalConfigFile` e `deleteGlobalConfigPath` para arquivos de skills, agentes e comandos.
 
-O escopo global vale apenas para workspaces locais no desktop. Workspaces remotos continuam usando a configuração do workspace. A importação de plugins do GitHub permanece vinculada ao workspace porque o servidor materializa os arquivos por workspace.
+O escopo global vale apenas para workspaces locais no desktop. Workspaces remotos continuam usando a configuração do workspace. A importação de plugins do GitHub usa um workspace local como área de preparo: o servidor materializa o pacote, o cliente copia os arquivos (incluindo referências e scripts) para o diretório global e remove a cópia de preparo.
 
 ### Motivo
 
@@ -177,4 +177,5 @@ O OpenCode já mescla configuração global e de projeto; faltava expor essa sep
 - Skills, MCPs, plugins e provedores locais respeitam o escopo selecionado.
 - A Biblioteca da esquerda abre em “Todos os workspaces” por padrão; a do workspace abre em “Este workspace”.
 - O seletor Project/Global da seção de plugins acompanha o escopo da Biblioteca.
-- Serviços de nuvem e importações server-side continuam escopados por workspace.
+- Plugins do GitHub podem ser instalados globalmente via preparo em um workspace local.
+- Serviços de nuvem e o marketplace sincronizado pelo servidor continuam escopados por workspace.
