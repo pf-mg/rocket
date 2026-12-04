@@ -142,7 +142,6 @@ export function WelcomeRoute() {
   const { config: shellConfig } = useShellConfig();
   const denAuth = useDenAuth();
   const [state, dispatch] = useReducer(welcomeReducer, initialWelcomeState);
-  const [manualFolder, setManualFolder] = useState("");
   const [joinOrganizationOpen, setJoinOrganizationOpen] = useState(false);
   const showOpenWorkModelsPromo = useOpenWorkModelsPromoEligibility();
   const denAuthTokenSnapshot = useSyncExternalStore(
@@ -359,12 +358,6 @@ export function WelcomeRoute() {
     await handleCreateWorkspace("starter", folder);
   }, [handleCreateWorkspace]);
 
-  const handleUseManualFolder = useCallback(async () => {
-    const folder = manualFolder.trim();
-    if (!folder) return;
-    await handleCreateWorkspace("starter", folder);
-  }, [handleCreateWorkspace, manualFolder]);
-
   const handleTeamSignIn = useCallback(() => {
     markOnboardingComplete();
     const settings = readDenSettings();
@@ -407,10 +400,6 @@ export function WelcomeRoute() {
         onGetStarted={handleGetStarted}
         busy={state.createBusy}
         error={state.createError}
-        manualFolder={manualFolder}
-        onManualFolderChange={setManualFolder}
-        onUseManualFolder={handleUseManualFolder}
-        showManualFolder={import.meta.env.DEV && isDesktopRuntime()}
         onTeamSignIn={shellConfig.cloudSignin ? handleTeamSignIn : undefined}
         onJoinOrganization={() => setJoinOrganizationOpen(true)}
         showJoinOrganization={shellConfig.cloudSignin}

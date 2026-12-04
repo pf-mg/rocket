@@ -18,10 +18,6 @@ type WelcomePageProps = {
   getStartedLabel?: string;
   busy?: boolean;
   error?: string | null;
-  manualFolder?: string;
-  onManualFolderChange?: (value: string) => void;
-  onUseManualFolder?: () => void;
-  showManualFolder?: boolean;
   onTeamSignIn?: () => void;
   onJoinOrganization: () => void;
   showJoinOrganization?: boolean;
@@ -32,10 +28,6 @@ export function WelcomePage({
   getStartedLabel,
   busy,
   error,
-  manualFolder,
-  onManualFolderChange,
-  onUseManualFolder,
-  showManualFolder,
   onTeamSignIn,
   onJoinOrganization,
   showJoinOrganization = true,
@@ -149,27 +141,6 @@ export function WelcomePage({
                   <p className="text-center text-xs text-destructive">{error}</p>
                 ) : null}
 
-                {showManualFolder ? (
-                  <div className="rounded-xl border border-dashed border-border p-3">
-                    <label className="grid gap-2 text-xs font-medium text-muted-foreground">
-                      Daytona folder path
-                      <input
-                        className="h-9 rounded-md border border-input bg-background px-3 text-sm font-normal text-foreground outline-none focus:border-ring"
-                        value={manualFolder ?? ""}
-                        onChange={(event) => onManualFolderChange?.(event.target.value)}
-                        placeholder="/workspace/my-project"
-                      />
-                    </label>
-                    <Button
-                      className="mt-2 w-full"
-                      variant="outline"
-                      onClick={onUseManualFolder}
-                      disabled={busy || !manualFolder?.trim()}
-                    >
-                      Use this folder
-                    </Button>
-                  </div>
-                ) : null}
               </div>
             </div>
           </div>
