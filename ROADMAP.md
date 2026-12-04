@@ -61,6 +61,20 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Critério de conclusão:** aceite institucional e operacional registrado, com versão publicada e procedimento de suporte.
 
+## ○ Backlog — evolução da Biblioteca de Prompts
+
+**Objetivo:** evoluir a biblioteca global de prompts depois do MVP, sem alterar o modelo de execução de tarefas nem bloquear a validação do Pleiades.
+
+**Situação:** o MVP está concluído: prompts globais por usuário, seção no menu `+`, busca fuzzy, favoritos, recentes, variáveis com formulário dinâmico, editor visual e importação/exportação JSON. As melhorias abaixo ainda não foram iniciadas, exceto a recência, que já existe de forma básica. Consulte [Biblioteca de prompts e variáveis](docs/biblioteca-de-prompts.md).
+
+- ○ **Filtro por tags no topo do menu `+`.** Exibir as tags usadas nos prompts e permitir combinar uma ou mais tags com a busca textual.
+- ○ **Detecção de prompt duplicado ao salvar.** Avisar quando nome ou conteúdo já existirem, com opções de abrir o existente, salvar mesmo assim ou cancelar.
+- ○ **Pré-visualização do prompt final antes de inserir.** Mostrar o conteúdo com as variáveis já substituídas e permitir revisar antes de enviar ao composer.
+- ○ **Opcional — “Inserir e enviar” como ação secundária.** Inserir o prompt preenchido e disparar o envio em uma única ação, mantendo “Inserir” como padrão.
+- ◐ **Opcional — indicação de “usado recentemente” e contagem de uso.** A ordenação por `lastUsedAt` e o grupo **Recentes** já existem; falta expor a contagem de usos e, se necessário, um indicador visual mais explícito.
+
+**Critério de conclusão:** os filtros e a pré-visualização utilizáveis em pt-BR, sem regressão no fluxo atual de inserção; duplicatas e contagem cobertas por testes; comportamento opcional documentado.
+
 ## Fora do escopo atual
 
 - Implementar, testar internamente ou operar o servidor e os nodes de inferência distribuída do projeto `pleiades` neste repositório.
