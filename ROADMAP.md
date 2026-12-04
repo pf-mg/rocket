@@ -32,9 +32,11 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Critério de conclusão:** código presente, build reproduzível, recorte aprovado e diferenças conhecidas em relação ao backup documentadas.
 
-## ○ v0.2 — Integração validada
+## ○ v0.2 — Integração validada (caminho crítico)
 
 **Objetivo:** comprovar que o cliente Rocket usa corretamente o contrato do projeto externo `pleiades`.
+
+**Caminho crítico:** validar o cliente Rocket contra uma instância do Pleiades — contrato, `/models`, `/v1/chat/completions`, painel Pleiades e aceite visual. Este é o marco que destrava o piloto.
 
 **Previsão:** a definir.  
 **Milestone:** ainda não criado.
