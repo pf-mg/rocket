@@ -87,6 +87,7 @@ Esses comandos passaram em 2026-09-24 no macOS. O build também compila o helper
 - [Direção e macroentregas](ROADMAP.md)
 - [Entregas deste repositório](CHANGELOG.md)
 - [Decisões do projeto](docs/DECISIONS.md)
+- [Biblioteca de prompts e variáveis](docs/biblioteca-de-prompts.md)
 - [Histórico do Rocket no repositório antigo](docs/historico/README.md)
 
 Issues, board e milestones serão vinculados aqui quando estiverem definidos no novo projeto.
