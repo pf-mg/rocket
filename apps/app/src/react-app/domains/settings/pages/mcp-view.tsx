@@ -12,6 +12,8 @@ import {
   CreditCard,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderOpen,
   Globe,
   LayoutGrid,
@@ -52,6 +54,7 @@ import {
 } from "../extension-taxonomy";
 import { SettingsGroupHeader, RefreshButton } from "../settings-section";
 import { SettingsListSearchInput } from "../settings-list";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   openDesktopUrl,
   openDesktopPath,
@@ -1422,19 +1425,33 @@ export function McpView(props: McpViewProps) {
             </button>
           );
         })}
-        <button
-          type="button"
-          aria-pressed={showHidden}
-          onClick={() => setShowHidden((current) => !current)}
-          className={`inline-flex h-[26px] items-center rounded-full border px-3 text-[12px] font-medium transition-colors ${
-            showHidden
-              ? "border-foreground bg-foreground text-background"
-              : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground"
-          }`}
-        >
-          {showHidden ? t("extensions.showing_hidden") : hiddenOrPolicyCount > 0 ? t("extensions.show_hidden_count", { count: hiddenOrPolicyCount }) : t("extensions.show_hidden")}
-        </button>
         <div className="ml-auto flex items-center gap-1">
+          <Tooltip>
+            <TooltipTrigger
+              render={(
+                <Button
+                  variant={showHidden ? "secondary" : "outline"}
+                  size="xs"
+                  aria-label={showHidden
+                    ? t("extensions.showing_hidden")
+                    : hiddenOrPolicyCount > 0
+                      ? t("extensions.show_hidden_count", { count: hiddenOrPolicyCount })
+                      : t("extensions.show_hidden")}
+                  aria-pressed={showHidden}
+                  onClick={() => setShowHidden((current) => !current)}
+                >
+                  {showHidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                </Button>
+              )}
+            />
+            <TooltipContent>
+              {showHidden
+                ? t("extensions.showing_hidden")
+                : hiddenOrPolicyCount > 0
+                  ? t("extensions.show_hidden_count", { count: hiddenOrPolicyCount })
+                  : t("extensions.show_hidden")}
+            </TooltipContent>
+          </Tooltip>
           <ExtensionLayoutToggle
             layout={layout}
             onChange={(next) => {

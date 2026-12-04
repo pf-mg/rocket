@@ -129,6 +129,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Corrigido
 
+- O controle **Mostrar ocultos** da Biblioteca foi movido para a direita, ao lado dos botões de visualização em cartões e lista, e passou a ser um botão somente com ícone e tooltip.
+
 - Prompts salvos com variáveis agora reconhecem nomes com espaços e acentos e geram campos conforme o tipo: texto, texto longo, número, seleção e sim/não. As variáveis aceitam `:number`, `:textarea`, `:boolean` e opções no formato `|opção1/opção2`.
 
 - A impressão de uma resposta para PDF deixa de imprimir a interface do aplicativo. O conteúdo é montado em uma camada temporária de impressão, inclui as imagens e mídias do assistente e remove os controles da conversa.
