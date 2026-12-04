@@ -46,7 +46,7 @@ O cliente Rocket identifica o serviço por `/v1/app-version`, consulta os modelo
 
 ## Desenvolvimento local
 
-Use Node.js 24 e pnpm 11.4.0, conforme `.nvmrc` e `package.json`.
+Use Node.js 24, pnpm 11.4.0 e Bun, conforme `.nvmrc` e `package.json`. O Bun é necessário porque o build do `apps/server` usa `bun build` para empacotar os plugins do OpenCode.
 
 ```sh
 pnpm install --frozen-lockfile
