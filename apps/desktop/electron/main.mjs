@@ -2223,6 +2223,13 @@ const desktopCommandHandlers = {
       await writeFile(target, content, "utf8");
       return execResult(true, `Wrote ${target}`);
   },
+  "writeGlobalConfigFileBase64": async (event, ...args) => {
+      const target = resolveGlobalConfigPath(args[0]);
+      const data = Buffer.from(String(args[1] ?? ""), "base64");
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, data);
+      return execResult(true, `Wrote ${target}`);
+  },
   "deleteGlobalConfigPath": async (event, ...args) => {
       const target = resolveGlobalConfigPath(args[0]);
       const recursive = args[1]?.recursive === true;

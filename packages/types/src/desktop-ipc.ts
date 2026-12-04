@@ -581,6 +581,8 @@ export type DesktopCommandMap = {
   };
   /** Write a file under the global OpenCode config directory (`~/.config/opencode`). */
   writeGlobalConfigFile: { args: [relativePath: string, content: string]; result: ExecResult };
+  /** Write binary content under the global OpenCode config directory (`~/.config/opencode`). */
+  writeGlobalConfigFileBase64: { args: [relativePath: string, dataBase64: string]; result: ExecResult };
   /** Remove a file or directory under the global OpenCode config directory. */
   deleteGlobalConfigPath: {
     args: [relativePath: string, options?: { recursive?: boolean }];

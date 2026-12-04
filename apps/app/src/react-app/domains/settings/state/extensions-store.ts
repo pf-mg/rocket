@@ -35,6 +35,7 @@ import {
   workspaceOpenworkRead,
   workspaceOpenworkWrite,
   writeGlobalConfigFile,
+  writeGlobalConfigFileBase64,
   writeLocalSkill,
   writeOpencodeConfig,
   type OpencodeConfigFile,
@@ -50,6 +51,7 @@ import type {
   OpenworkServerClient,
   OpenworkServerStatus,
 } from "../../../../app/lib/openwork-server";
+import { arrayBufferToBase64 } from "../../../../app/lib/openwork-server";
 import {
   DenApiError,
   createDenClient,
@@ -1435,8 +1437,11 @@ export function createExtensionsStore(options: {
 
     for (const file of item.files) {
       if (file.objectType === "mcp" || !file.path.startsWith(".opencode/")) continue;
-      const staged = await client.readWorkspaceFile(workspaceId, file.path);
-      await writeGlobalConfigFile(file.path.slice(".opencode/".length), staged.content);
+      const downloaded = await client.downloadWorkspaceFile(workspaceId, file.path);
+      await writeGlobalConfigFileBase64(
+        file.path.slice(".opencode/".length),
+        arrayBufferToBase64(downloaded.data),
+      );
     }
 
     const mcpFiles = item.files.filter((file) => file.objectType === "mcp");
