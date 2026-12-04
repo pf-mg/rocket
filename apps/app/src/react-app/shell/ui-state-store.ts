@@ -10,8 +10,9 @@ export const DEFAULT_WORKSPACE_LEFT_SIDEBAR_WIDTH = 260;
 export const MIN_WORKSPACE_LEFT_SIDEBAR_WIDTH = 220;
 export const MAX_WORKSPACE_LEFT_SIDEBAR_WIDTH = 600;
 export const DEFAULT_WORKSPACE_RIGHT_SIDEBAR_COLLAPSED_WIDTH = 72;
-export const DEFAULT_WORKSPACE_RIGHT_SIDEBAR_EXPANDED_WIDTH = 520;
-export const MIN_WORKSPACE_RIGHT_SIDEBAR_WIDTH = 320;
+export const DEFAULT_WORKSPACE_RIGHT_SIDEBAR_EXPANDED_WIDTH = 480;
+export const MIN_WORKSPACE_RIGHT_SIDEBAR_WIDTH = 420;
+const LEGACY_DEFAULT_WORKSPACE_RIGHT_SIDEBAR_EXPANDED_WIDTH = 520;
 export const MAX_WORKSPACE_RIGHT_SIDEBAR_WIDTH = 960;
 
 export const SIDE_PANEL_ITEMS = ["panel", "extensions", "voice"] as const;
@@ -70,6 +71,14 @@ function normalizeNumber(value: unknown, min: number, max: number) {
   }
 
   return clampNumber(value, min, max);
+}
+
+function normalizeRightSidebarWidth(value: unknown) {
+  const width = normalizeNumber(value, MIN_WORKSPACE_RIGHT_SIDEBAR_WIDTH, MAX_WORKSPACE_RIGHT_SIDEBAR_WIDTH);
+  if (width === LEGACY_DEFAULT_WORKSPACE_RIGHT_SIDEBAR_EXPANDED_WIDTH) {
+    return DEFAULT_WORKSPACE_RIGHT_SIDEBAR_EXPANDED_WIDTH;
+  }
+  return width;
 }
 
 function readLegacyNumber(key: string, min: number, max: number) {
@@ -143,7 +152,8 @@ function readPersistedUiState(): UiState {
         workspaceRightSidebarExpanded:
           legacyLayoutState.workspaceRightSidebarExpanded ?? initialState.workspaceRightSidebarExpanded,
         workspaceRightSidebarExpandedWidth:
-          legacyLayoutState.workspaceRightSidebarExpandedWidth ?? initialState.workspaceRightSidebarExpandedWidth,
+          normalizeRightSidebarWidth(legacyLayoutState.workspaceRightSidebarExpandedWidth)
+          ?? initialState.workspaceRightSidebarExpandedWidth,
       };
     }
 
@@ -162,11 +172,10 @@ function readPersistedUiState(): UiState {
         parsed.workspaceRightSidebarExpanded ??
         legacyLayoutState.workspaceRightSidebarExpanded ??
         initialState.workspaceRightSidebarExpanded,
-      workspaceRightSidebarExpandedWidth: normalizeNumber(
-        parsed.workspaceRightSidebarExpandedWidth,
-        MIN_WORKSPACE_RIGHT_SIDEBAR_WIDTH,
-        MAX_WORKSPACE_RIGHT_SIDEBAR_WIDTH,
-      ) ?? legacyLayoutState.workspaceRightSidebarExpandedWidth ?? initialState.workspaceRightSidebarExpandedWidth,
+      workspaceRightSidebarExpandedWidth:
+        normalizeRightSidebarWidth(parsed.workspaceRightSidebarExpandedWidth)
+        ?? normalizeRightSidebarWidth(legacyLayoutState.workspaceRightSidebarExpandedWidth)
+        ?? initialState.workspaceRightSidebarExpandedWidth,
     };
   } catch {
     return initialState;

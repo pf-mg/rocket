@@ -662,8 +662,8 @@ export function SessionPage(props: SessionPageProps) {
     setRightSidebarExpandedWidth: setBrowserPanelWidth,
     startLeftSidebarResize,
   } = useWorkspaceShellLayout({
-    expandedRightWidth: 520,
-    minRightWidth: 320,
+    expandedRightWidth: 480,
+    minRightWidth: 420,
   });
   const [browserPanelDefaultWidth, setBrowserPanelDefaultWidth] = useState(browserPanelWidth);
   const sidebarProviderStyle: CSSProperties & Record<"--sidebar-width", string> = {
@@ -2082,8 +2082,8 @@ export function SessionPage(props: SessionPageProps) {
                 <ResizableHandle className="hidden bg-transparent lg:flex" />
                 <ResizablePanel
                   panelRef={browserPanelRef}
-                  defaultSize={`${activeSidePanel === "extensions" ? Math.max(browserPanelDefaultWidth, 480) : browserPanelDefaultWidth}px`}
-                  minSize={activeSidePanel === "extensions" ? "420px" : "320px"}
+                  defaultSize={`${browserPanelDefaultWidth}px`}
+                  minSize="420px"
                   maxSize="70%"
                   className="min-h-0 overflow-hidden pl-2 lg:flex lg:flex-col"
                 >

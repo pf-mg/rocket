@@ -19,6 +19,8 @@ import { usePlatform } from "@/react-app/kernel/platform";
 import { type ArtifactPanelTab, usePanelTabStore } from "../panel/panel-tab-store";
 import { isCollectibleArtifactTarget, openTargetFromWorkspaceFile, type BinaryData, type Data, type OpenTarget, type TextData } from "./open-target";
 import { HTMLPreview, ImagePreview, MarkdownPreview, PdfPreview, PlainText, PreviewError, PreviewLoading, PreviewUnavailable } from "./preview";
+import { structuredDataKindForPath } from "./structured-data";
+import { StructuredDataTree } from "./structured-data-tree";
 
 const ArtifactTextEditor = lazy(() =>
   import("./artifact-text-editor").then((module) => ({ default: module.ArtifactTextEditor })),
@@ -99,6 +101,8 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
   const [editing, setEditing] = useState(false);
   const [treeOpen, setTreeOpen] = useState(true);
   const [draft, setDraft] = useState("");
+  const structuredKind = target.preview === "code" ? structuredDataKindForPath(target.value) : null;
+  const [structuredView, setStructuredView] = useState<"tree" | "code">(structuredKind ? "tree" : "code");
   const lastSyncedRef = useRef<string | null>(null);
   const failedDraftRef = useRef<string | null>(null);
   const isMermaidArtifact = target.kind === "file" && /\.mmd$/i.test(target.value);
@@ -168,9 +172,10 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
   useEffect(() => {
     setEditing(false);
     setDraft("");
+    setStructuredView(structuredKind ? "tree" : "code");
     lastSyncedRef.current = null;
     failedDraftRef.current = null;
-  }, [target.id, workspaceId]);
+  }, [structuredKind, target.id, workspaceId]);
 
   useEffect(() => {
     if (data?.kind === "text" && data.data !== lastSyncedRef.current) {
@@ -328,6 +333,34 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {structuredKind && data?.kind === "text" ? (
+              <div
+                role="group"
+                aria-label={t("tree.view_tree")}
+                className="flex items-center rounded-full border border-border bg-background p-0.5"
+              >
+                <Button
+                  type="button"
+                  variant={structuredView === "tree" ? "secondary" : "ghost"}
+                  size="sm"
+                  className="h-7 rounded-full px-2 text-[11px]"
+                  aria-pressed={structuredView === "tree"}
+                  onClick={() => setStructuredView("tree")}
+                >
+                  {t("tree.view_tree")}
+                </Button>
+                <Button
+                  type="button"
+                  variant={structuredView === "code" ? "secondary" : "ghost"}
+                  size="sm"
+                  className="h-7 rounded-full px-2 text-[11px]"
+                  aria-pressed={structuredView === "code"}
+                  onClick={() => setStructuredView("code")}
+                >
+                  {t("tree.view_code")}
+                </Button>
+              </div>
+            ) : null}
             {isTextContent(target) && data?.kind === "text" && !isDirectTextEdit && !isDirectCodeEdit ? (
               <Tooltip>
                 <TooltipTrigger
@@ -411,6 +444,12 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
           <TextEditor value={draft} language={target.preview === "markdown" ? "markdown" : "text"} onChange={setDraft} />
         ) : target.preview === "markdown" && data?.kind === "text" ? (
           <MarkdownPreview content={data.data} mermaidSource={isMermaidArtifact} />
+        ) : target.preview === "code" && data?.kind === "text" && structuredKind && structuredView === "tree" ? (
+          <StructuredDataTree
+            content={lastSyncedRef.current !== null ? draft : data.data}
+            kind={structuredKind}
+            onShowCode={() => setStructuredView("code")}
+          />
         ) : target.preview === "code" && data?.kind === "text" ? (
           <Suspense fallback={<PreviewLoading />}>
             <ArtifactCodeView

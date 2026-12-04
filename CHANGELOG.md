@@ -18,6 +18,10 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Adicionado
 
+- **Visualizador de JSON e XML em árvore nos artefatos.** Arquivos `.json`, `.jsonc` e `.xml` podem alternar entre **Árvore** e **Código**. A árvore expande e recolhe nós, busca chaves/valores, copia caminhos JSONPath/XML e valores, e cai para o modo Código quando o arquivo é inválido ou grande demais.
+
+- **Painéis laterais mais largos.** Biblioteca, artefatos e navegador passam a abrir com 480 px por padrão e largura mínima de 420 px, alinhados à largura mínima já usada pela Biblioteca.
+
 - **Editor visual de variáveis nos prompts.** O editor detecta `{{variavel}}` e permite configurar tipo (texto, texto longo, número, seleção ou sim/não), rótulo, opções, obrigatoriedade e valor padrão sem decorar a sintaxe. A sintaxe avançada continua aceita.
 
 - **Biblioteca global de prompts.** O menu `+` do composer ganhou a seção **Prompts**, com busca fuzzy, favoritos, recentes e inserção no cursor. Prompts ficam disponíveis em todos os workspaces, aceitam variáveis `{{nome}}` simples e podem ser salvos a partir do texto atual do composer ou de uma mensagem do usuário. A gestão fica em **Configurações → Biblioteca de Prompts**, com edição, duplicação, exclusão, favoritos e importação/exportação JSON.
