@@ -1843,17 +1843,22 @@ function ExtensionLayoutToggle(props: {
   return (
     <div className="flex items-center gap-1">
       {options.map((option) => (
-        <Button
-          key={option.layout}
-          variant={props.layout === option.layout ? "secondary" : "outline"}
-          size="xs"
-          aria-pressed={props.layout === option.layout}
-          aria-label={option.label}
-          title={option.label}
-          onClick={() => props.onChange(option.layout)}
-        >
-          {option.icon}
-        </Button>
+        <Tooltip key={option.layout}>
+          <TooltipTrigger
+            render={(
+              <Button
+                variant={props.layout === option.layout ? "secondary" : "outline"}
+                size="xs"
+                aria-pressed={props.layout === option.layout}
+                aria-label={option.label}
+                onClick={() => props.onChange(option.layout)}
+              >
+                {option.icon}
+              </Button>
+            )}
+          />
+          <TooltipContent>{option.label}</TooltipContent>
+        </Tooltip>
       ))}
     </div>
   );
