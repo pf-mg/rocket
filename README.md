@@ -53,6 +53,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+Os scripts de desenvolvimento funcionam em macOS, Linux e Windows (PowerShell ou cmd).
+
 Para validar a base importada:
 
 ```sh

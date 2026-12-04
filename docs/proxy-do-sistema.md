@@ -8,6 +8,13 @@ O recurso está **desativado por padrão** enquanto é validado no ambiente inst
 ROCKET_USE_SYSTEM_PROXY=1 pnpm dev
 ```
 
+No Windows (PowerShell):
+
+```powershell
+$env:ROCKET_USE_SYSTEM_PROXY = "1"
+pnpm dev
+```
+
 Reinicie a engine após mudar essa variável. Se já houver `HTTP_PROXY`, `HTTPS_PROXY` ou `ALL_PROXY` (inclusive em minúsculas) no ambiente da engine, essa configuração explícita prevalece e o encaminhador do Rocket não é usado. Quando usado, o encaminhador preserva `NO_PROXY` e acrescenta os endereços de loopback; isso mantém as conexões internas locais fora do proxy. A configuração de proxy por aba do navegador embutido é independente.
 
 O encaminhador local escuta apenas em `127.0.0.1`, exige uma credencial aleatória por execução e a omite dos diagnósticos da engine. Consulta o Chromium para decidir o destino a cada requisição. Uma resposta `DIRECT` do sistema permite conexão direta; se a consulta falhar ou retornar apenas tipos não suportados, a requisição falha. Uma recusa do proxy upstream é devolvida ao cliente. No caso de conexões HTTPS via CONNECT, o PAC é consultado com a origem, pois o caminho está criptografado.
