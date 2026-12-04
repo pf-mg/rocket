@@ -103,7 +103,7 @@ import {
 } from "@/react-app/domains/connections/cloud-inventory-cache";
 import { createOpaqueDiagnosticsScopeKey } from "@/react-app/domains/settings/pages/agent-context-diagnostics-section";
 import { CloudProvidersView } from "@/react-app/domains/settings/pages/cloud-providers-view";
-import { CustomProviderConfig } from "@/react-app/domains/settings/custom-provider-config";
+import { CustomProviderConfig, type CustomProviderDraft } from "@/react-app/domains/settings/custom-provider-config";
 import { DebugView } from "@/react-app/domains/settings/pages/debug-view";
 import { EnvironmentView } from "@/react-app/domains/settings/pages/environment-view";
 import { ExtensionsView, type ExtensionsSection } from "@/react-app/domains/settings/pages/extensions-view";
@@ -211,6 +211,7 @@ import {
   mergeLocalProviderBlock,
   OPENAI_IMAGE_EXTENSION_ID,
   OPENAI_IMAGE_MODEL,
+  replaceLocalProviderBlock,
   type LocalProviderInstallInput,
 } from "@/react-app/domains/settings/openai-image-extension";
 import {
@@ -564,6 +565,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
   const [localProviderBusy, setLocalProviderBusy] = useState(false);
   const [localProviderStatus, setLocalProviderStatus] = useState<string | null>(null);
   const [localProviderError, setLocalProviderError] = useState<string | null>(null);
+  const [editingCustomProvider, setEditingCustomProvider] = useState<CustomProviderDraft | null>(null);
   const [imageExtensionBusy, setImageExtensionBusy] = useState(false);
   const [imageExtensionStatus, setImageExtensionStatus] = useState<string | null>(null);
   const [imageExtensionError, setImageExtensionError] = useState<string | null>(null);
@@ -1389,17 +1391,23 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
       // provider block, so installing a second model must carry the first
       // one along (read fails → fresh single-model install, as before).
       const fresh = buildLocalProviderBatchConfig({ ...input, modelId });
+      const mergeBlock = (existing: unknown) => input.replaceModels
+        ? replaceLocalProviderBlock(existing, fresh, [
+            modelId,
+            ...(input.extraModels ?? []).map((model) => model.modelId),
+          ])
+        : mergeLocalProviderBlock(existing, fresh);
       let providerBlock: Record<string, unknown> = fresh;
       try {
         if (globalScope) {
           const config = await readOpencodeConfig("global", "") as { content: string | null };
           const parsed = config.content?.trim() ? parse(config.content) as Record<string, unknown> : null;
           const providerSection = parsed?.["provider"] as Record<string, unknown> | undefined;
-          providerBlock = mergeLocalProviderBlock(providerSection?.[input.providerId] ?? null, fresh);
+          providerBlock = mergeBlock(providerSection?.[input.providerId] ?? null);
         } else if (client) {
           const opencode = (await client.getConfig(workspaceId))?.opencode;
           const existing: unknown = opencode?.[input.providerId] ?? null;
-          providerBlock = mergeLocalProviderBlock(existing, fresh);
+          providerBlock = mergeBlock(existing);
         }
       } catch {
         // Best-effort read; fall through with the fresh single-model config.
@@ -1454,9 +1462,11 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
       }
       const installedCount = 1 + (input.extraModels?.length ?? 0);
       setLocalProviderStatus(
-        installedCount > 1
-          ? t("local_provider.added_batch", { count: installedCount, name: input.name })
-          : t("local_provider.added_single", { name: input.name, modelId }),
+        input.replaceModels
+          ? t("local_provider.updated", { name: input.name })
+          : installedCount > 1
+            ? t("local_provider.added_batch", { count: installedCount, name: input.name })
+            : t("local_provider.added_single", { name: input.name, modelId }),
       );
     } catch (error) {
       setLocalProviderError(describeRouteError(error));
@@ -2054,11 +2064,18 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
           id: provider.id,
           name: provider.name ?? provider.id,
           source: provider.source,
+          baseURL: (() => {
+            const options = provider.options as Record<string, unknown> | undefined;
+            const value = options?.["baseURL"] ?? options?.["baseUrl"];
+            return typeof value === "string" && value.trim() ? value.trim() : undefined;
+          })(),
           models: Object.entries(provider.models ?? {})
             .map(([id, model]) => ({
               id,
               name: model?.name ?? id,
               status: model?.status,
+              supportsVision: model?.capabilities?.attachment === true,
+              supportsAudio: model?.capabilities?.input?.audio === true,
             }))
             .sort((a, b) => a.name.localeCompare(b.name)),
         }]
@@ -2525,6 +2542,19 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
               provider.id.trim().toLowerCase() === "opencode" || provider.source !== "env"
             }
             canAddProviders={!providerAuthStore.isProviderAddRestricted()}
+            onEditProvider={(provider) => {
+              setEditingCustomProvider({
+                id: provider.id,
+                name: provider.name,
+                baseURL: provider.baseURL ?? "",
+                modelIds: (provider.models ?? []).map((model) => model.id),
+                apiFlavor: (provider.models ?? []).some((model) => model.supportsAudio)
+                  ? "whisper"
+                  : "chat",
+              });
+              setLocalProviderStatus(null);
+              setLocalProviderError(null);
+            }}
             organizationName={cloudSession.activeOrgName}
             cloudProviderIds={new Set([
               ...Object.values(providerAuthSnapshot.importedCloudProviders ?? {}).map((p) => p.providerId),
@@ -2535,9 +2565,12 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
             onSubscribeOpenWorkModels={subscribeToOpenWorkModels}
             customProviderView={
               <CustomProviderConfig
+                key={editingCustomProvider?.id ?? "new"}
                 busy={localProviderBusy}
                 status={localProviderStatus}
                 error={localProviderError}
+                editingProvider={editingCustomProvider}
+                onCancelEdit={() => setEditingCustomProvider(null)}
                 onInstall={installLocalProvider}
                 onSaveApiKey={async (providerId, apiKey) => {
                   await providerAuthStore.submitProviderApiKey(providerId, apiKey);

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { Button } from "@/components/ui/button";
 import { useState, type ReactNode } from "react";
-import { ArrowRight, Folder, FolderOpen, RefreshCw } from "lucide-react";
+import { ArrowRight, Folder, FolderOpen, Pencil, RefreshCw } from "lucide-react";
 
 import { t } from "@/i18n";
 import { isCloudManagedProviderKey } from "@/react-app/domains/connections/provider-auth/cloud-provider-config";
@@ -24,12 +24,16 @@ export type ConnectedProviderModel = {
   id: string;
   name: string;
   status?: string;
+  supportsVision?: boolean;
+  supportsAudio?: boolean;
 };
 
-type ConnectedProvider = {
+export type ConnectedProvider = {
   id: string;
   name: string;
   source?: "env" | "api" | "config" | "custom";
+  /** OpenAI-compatible base URL, when the provider has one. */
+  baseURL?: string;
   /** Models the engine currently serves for this provider. */
   models?: ConnectedProviderModel[];
 };
@@ -62,6 +66,8 @@ export type AiSettingsViewProps = {
   cloudProvidersView?: ReactNode;
   /** Generic institutional server form (vLLM / OpenAI-compatible). */
   customProviderView?: ReactNode;
+  /** Opens an existing OpenAI-compatible provider in the institutional form. */
+  onEditProvider?: (provider: ConnectedProvider) => void;
 };
 
 function providerSourceLabel(source?: ConnectedProvider["source"]) {
@@ -176,6 +182,11 @@ export function AiSettingsView(props: AiSettingsViewProps) {
               const expanded = expandedProviderIds.has(provider.id);
               const refreshing = refreshingProviderId === provider.id;
               const modelsPanelId = `provider-models-${provider.id}`;
+              const canEditProvider =
+                props.onEditProvider !== undefined &&
+                !managedByCloud &&
+                (provider.source === "config" || provider.source === "custom") &&
+                Boolean(provider.baseURL);
               const toggleLabel = expanded
                 ? t("settings.hide_models", { name: provider.name })
                 : t("settings.show_models", { name: provider.name });
@@ -221,6 +232,16 @@ export function AiSettingsView(props: AiSettingsViewProps) {
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {canEditProvider ? (
+                        <Button
+                          variant="outline"
+                          onClick={() => props.onEditProvider?.(provider)}
+                          disabled={props.busy || props.providerAuthBusy}
+                        >
+                          <Pencil className="mr-1.5 size-3.5" aria-hidden="true" />
+                          {t("settings.edit_provider")}
+                        </Button>
+                      ) : null}
                       <Button
                         variant="outline"
                         onClick={() => void refreshProviderModels(provider)}

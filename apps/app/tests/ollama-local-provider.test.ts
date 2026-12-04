@@ -7,6 +7,7 @@ import {
   installedOllamaModelIds,
   mergeLocalProviderBlock,
   parseOllamaVisionCapability,
+  replaceLocalProviderBlock,
   type LocalProviderInstallInput,
 } from "../src/react-app/domains/settings/openai-image-extension";
 
@@ -101,6 +102,39 @@ describe("local provider model merge", () => {
     expect(conflicted.models).toMatchObject({ m: { name: "Fresh" } });
     expect(mergeLocalProviderBlock(null, fresh)).toEqual(fresh);
     expect(mergeLocalProviderBlock({ models: null }, fresh)).toEqual(fresh);
+  });
+});
+
+describe("local provider edit", () => {
+  test("replaces the model set while preserving metadata of kept models", () => {
+    const fresh = buildLocalProviderBatchConfig({
+      ...providerInput(false),
+      modelId: "qwen3:32b",
+      modelName: "Qwen 3",
+      extraModels: [{ modelId: "new-model", modelName: "New", supportsVision: false }],
+    });
+    const replaced = replaceLocalProviderBlock(
+      {
+        npm: "@ai-sdk/openai-compatible",
+        models: {
+          "qwen3:32b": { name: "Qwen 3", attachment: true, modalities: { input: ["text", "image"], output: ["text"] } },
+          "old-model": { name: "Old" },
+        },
+      },
+      fresh,
+      ["qwen3:32b", "new-model"],
+    );
+
+    expect(replaced.name).toBe("Ollama (local)");
+    expect(replaced.models).toEqual({
+      "qwen3:32b": { name: "Qwen 3", attachment: true, modalities: { input: ["text", "image"], output: ["text"] } },
+      "new-model": { name: "New", attachment: false, modalities: { input: ["text"], output: ["text"] } },
+    });
+  });
+
+  test("falls back to the fresh block when there is nothing to preserve", () => {
+    const fresh = buildLocalProviderConfig(providerInput(false));
+    expect(replaceLocalProviderBlock(null, fresh, ["llava:latest"])).toEqual(fresh);
   });
 });
 

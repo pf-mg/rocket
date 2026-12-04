@@ -36,6 +36,15 @@ import {
 
 export const CUSTOM_PROVIDER_EXAMPLE_URL = "http://192.0.2.10:8000/v1";
 
+/** Existing OpenAI-compatible provider loaded into the form for editing. */
+export type CustomProviderDraft = {
+  id: string;
+  name: string;
+  baseURL: string;
+  modelIds: string[];
+  apiFlavor?: "chat" | "whisper";
+};
+
 export function slugifyCustomProviderId(value: string): string {
   const slug = value
     .trim()
@@ -153,23 +162,34 @@ export type CustomProviderConfigProps = {
   onSaveApiKey: (providerId: string, apiKey: string) => void | Promise<void>;
   /** Persist the key in the server env store (transcription proxy reads it there). */
   onSaveEnvKey?: (envName: string, apiKey: string) => void | Promise<void>;
+  /** Load an existing provider into this form instead of creating a new one. */
+  editingProvider?: CustomProviderDraft | null;
+  onCancelEdit?: () => void;
 };
 
 export function CustomProviderConfig(props: CustomProviderConfigProps) {
-  const [name, setName] = useState("");
-  const [providerId, setProviderId] = useState("");
-  const [providerIdTouched, setProviderIdTouched] = useState(false);
-  const [baseUrl, setBaseUrl] = useState("");
+  const editing = props.editingProvider ?? null;
+  const initialModelIds = editing?.modelIds ?? [];
+  const [name, setName] = useState(editing?.name ?? "");
+  const [providerId, setProviderId] = useState(editing?.id ?? "");
+  const [providerIdTouched, setProviderIdTouched] = useState(Boolean(editing));
+  const [baseUrl, setBaseUrl] = useState(editing?.baseURL ?? "");
   const [apiKey, setApiKey] = useState("");
-  const [apiFlavor, setApiFlavor] = useState<"chat" | "whisper">("chat");
-  const [modelIdsText, setModelIdsText] = useState("");
+  const [apiFlavor, setApiFlavor] = useState<"chat" | "whisper">(editing?.apiFlavor ?? "chat");
+  const [modelIdsText, setModelIdsText] = useState(initialModelIds.join("\n"));
   const [detected, setDetected] = useState<Array<{ id: string; name: string }>>([]);
-  const [selectedModels, setSelectedModels] = useState<string[]>([]);
-  const [setDefault, setSetDefault] = useState(true);
+  const [selectedModels, setSelectedModels] = useState<string[]>(initialModelIds);
+  const [setDefault, setSetDefault] = useState(!editing);
   const [probeState, setProbeState] = useState<"idle" | "checking" | "connected" | "unreachable" | "invalid">("idle");
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeBusy, setProbeBusy] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editing) return;
+    // The provider list is above the fold; bring the editing form into view.
+    document.getElementById("custom-provider-config")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [editing?.id]);
 
   useEffect(() => {
     if (!providerIdTouched) {
@@ -247,7 +267,9 @@ export function CustomProviderConfig(props: CustomProviderConfigProps) {
 
   const handleInstall = async () => {
     setKeyError(null);
-    const finalProviderId = (providerIdTouched ? providerId : slugifyCustomProviderId(name)).trim();
+    const finalProviderId = editing
+      ? editing.id
+      : (providerIdTouched ? providerId : slugifyCustomProviderId(name)).trim();
     const finalName = name.trim() || finalProviderId;
     if (!finalProviderId || !normalizedBaseUrl || selectedModels.length === 0) return;
     const main = selectedModels[0];
@@ -270,6 +292,7 @@ export function CustomProviderConfig(props: CustomProviderConfigProps) {
       supportsVision: false,
       supportsAudio,
       ...(credentialEnvName ? { credentialEnvName } : {}),
+      ...(editing ? { replaceModels: true } : {}),
       extraModels: extras.map((modelId) => ({ modelId, modelName: modelId, supportsVision: false, supportsAudio })),
     });
     if (supportsAudio) {
@@ -298,10 +321,14 @@ export function CustomProviderConfig(props: CustomProviderConfigProps) {
     selectedModels.length > 0;
 
   return (
-    <Card variant="outline" size="sm">
+    <Card id="custom-provider-config" variant="outline" size="sm">
       <CardHeader>
-        <CardTitle>{t("custom_provider.title")}</CardTitle>
-        <CardDescription>{t("custom_provider.desc")}</CardDescription>
+        <CardTitle>
+          {editing ? t("custom_provider.edit_title", { name: editing.name }) : t("custom_provider.title")}
+        </CardTitle>
+        <CardDescription>
+          {editing ? t("custom_provider.edit_desc") : t("custom_provider.desc")}
+        </CardDescription>
         <CardAction>
           <Button variant="ghost" size="icon-sm" onClick={() => void handleDetect()} disabled={probeBusy || !baseUrl.trim()}>
             <RefreshCw className={probeBusy ? "animate-spin" : ""} />
@@ -336,7 +363,7 @@ export function CustomProviderConfig(props: CustomProviderConfigProps) {
               <Input
                 id="custom-provider-id"
                 type="text"
-                value={providerIdTouched ? providerId : slugifyCustomProviderId(name)}
+                value={editing ? editing.id : providerIdTouched ? providerId : slugifyCustomProviderId(name)}
                 onChange={(event) => {
                   setProviderIdTouched(true);
                   setProviderId(slugifyCustomProviderId(event.currentTarget.value));
@@ -344,8 +371,11 @@ export function CustomProviderConfig(props: CustomProviderConfigProps) {
                 placeholder="vllm-institucional"
                 autoComplete="off"
                 spellCheck={false}
+                disabled={Boolean(editing)}
               />
-              <FieldDescription>{t("custom_provider.id_desc")}</FieldDescription>
+              <FieldDescription>
+                {editing ? t("custom_provider.id_readonly") : t("custom_provider.id_desc")}
+              </FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="custom-provider-url">{t("custom_provider.url_label")}</FieldLabel>
@@ -373,7 +403,9 @@ export function CustomProviderConfig(props: CustomProviderConfigProps) {
                 autoComplete="off"
                 spellCheck={false}
               />
-              <FieldDescription>{t("custom_provider.key_desc")}</FieldDescription>
+              <FieldDescription>
+                {editing ? t("custom_provider.key_keep_hint") : t("custom_provider.key_desc")}
+              </FieldDescription>
             </Field>
           </FieldGroup>
         </FieldSet>
@@ -513,10 +545,17 @@ export function CustomProviderConfig(props: CustomProviderConfigProps) {
         </FieldGroup>
         <Button onClick={() => void handleInstall()} disabled={!canInstall}>
           {props.busy && <Loader2 className="size-4 animate-spin" />}
-          {selectedModels.length > 1
-            ? t("custom_provider.add_n_models", { count: selectedModels.length })
-            : t("custom_provider.add_to_workspace")}
+          {editing
+            ? t("custom_provider.save_changes")
+            : selectedModels.length > 1
+              ? t("custom_provider.add_n_models", { count: selectedModels.length })
+              : t("custom_provider.add_to_workspace")}
         </Button>
+        {editing && props.onCancelEdit ? (
+          <Button variant="ghost" onClick={props.onCancelEdit} disabled={props.busy}>
+            {t("common.cancel")}
+          </Button>
+        ) : null}
       </CardFooter>
     </Card>
   );

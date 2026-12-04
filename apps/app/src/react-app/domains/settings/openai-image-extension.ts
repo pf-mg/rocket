@@ -17,6 +17,11 @@ export type LocalProviderInstallInput = {
   credentialEnvName?: string;
   /** Extra models installed in the same patch (batch); main modelId stays default. */
   extraModels?: Array<Pick<LocalProviderInstallInput, "modelId" | "modelName" | "supportsVision" | "supportsAudio">>;
+  /**
+   * Editing an existing provider: replace its model set with the selected
+   * ones instead of merging (so unchecked models are actually removed).
+   */
+  replaceModels?: boolean;
 };
 
 type ProviderModelConfig = NonNullable<ProviderConfig["models"]>[string];
@@ -153,4 +158,29 @@ export function mergeLocalProviderBlock(existing: unknown, fresh: ProviderConfig
     : null;
   if (existingModels === null) return fresh;
   return { ...fresh, models: { ...existingModels, ...(fresh.models ?? {}) } };
+}
+
+/**
+ * Editing variant: keep the metadata (modalities, attachment, options) of
+ * models that already existed, add fresh entries for newly selected models,
+ * and drop everything the user unchecked. Model IDs the form did not touch
+ * must not silently lose vision/audio capabilities.
+ */
+export function replaceLocalProviderBlock(
+  existing: unknown,
+  fresh: ProviderConfig,
+  keepModelIds: readonly string[],
+): Record<string, unknown> {
+  const existingModels = isProviderRecord(existing) && isProviderRecord(existing.models)
+    ? existing.models
+    : {};
+  const models: Record<string, unknown> = { ...existingModels };
+  for (const [id, model] of Object.entries(fresh.models ?? {})) {
+    if (!(id in models)) models[id] = model;
+  }
+  const keep = new Set(keepModelIds.map((id) => id.trim()).filter(Boolean));
+  return {
+    ...fresh,
+    models: Object.fromEntries(Object.entries(models).filter(([id]) => keep.has(id))),
+  };
 }
