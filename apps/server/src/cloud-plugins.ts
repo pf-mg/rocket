@@ -1,5 +1,5 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { ServerConfig } from "./types.js";
 import { ApiError } from "./errors.js";
 import { parseFrontmatter, buildFrontmatter } from "./frontmatter.js";
@@ -546,7 +546,8 @@ function resolveWorkspaceInstallPath(workspaceRoot: string, relativePath: string
   }
   const root = resolve(workspaceRoot);
   const candidate = resolve(root, normalized);
-  if (candidate !== root && !candidate.startsWith(`${root}/`)) {
+  const fromRoot = relative(root, candidate);
+  if (fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)) {
     throw new ApiError(400, "invalid_cloud_plugin_path", `Invalid cloud plugin path: ${relativePath}`);
   }
   return candidate;
