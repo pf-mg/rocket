@@ -2755,6 +2755,7 @@ export default {
   "templates.example_hint": "PDF, DOCX, PPTX, HTML, Markdown, TXT ou imagem. O arquivo será enviado ao provedor do modelo escolhido.",
   "templates.example_replace": "Trocar exemplo",
   "templates.create_submit": "Criar com IA",
+  "templates.working_tool": "Executando {tool}…",
   "templates.working": "Editando modelo…",
   "templates.create_busy": "Criando modelo…",
   "templates.studio_title": "Estúdio de Modelo",

@@ -11,7 +11,7 @@ import type { TemplateScope, TemplateValidationIssue } from "@openwork/document-
 export const TEMPLATE_STUDIO_ANCHOR_TITLE = "OpenWork Template Studio";
 export const TEMPLATE_STUDIO_SESSION_PREFIX = "OpenWork Template Studio:";
 export const TEMPLATE_STUDIO_SYSTEM_MARKER = "Rocket document-template designer";
-export const TEMPLATE_STUDIO_TURN_TIMEOUT_MS = 4 * 60 * 1000;
+export const TEMPLATE_STUDIO_TURN_TIMEOUT_MS = 10 * 60 * 1000;
 const POLL_INTERVAL_MS = 500;
 
 export type TemplateStudioEmit = (event: string, data: unknown) => void;
@@ -36,6 +36,7 @@ type ParsedMessage = {
   completed: boolean;
   text: string;
   tools: Array<{ name: string; status: string }>;
+  finishReason: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -56,6 +57,7 @@ function parseMessage(value: unknown): ParsedMessage | null {
   const parts = Array.isArray(value.parts) ? value.parts : [];
   const texts: string[] = [];
   const tools: Array<{ name: string; status: string }> = [];
+  let finishReason: string | null = null;
   for (const part of parts) {
     if (!isRecord(part)) continue;
     if (part.type === "text" && typeof part.text === "string" && !part.synthetic && !part.ignored) {
@@ -69,8 +71,11 @@ function parseMessage(value: unknown): ParsedMessage | null {
         status: readString(state?.status) ?? "unknown",
       });
     }
+    if (part.type === "step-finish") {
+      finishReason = readString(part.reason) ?? finishReason;
+    }
   }
-  return { role, id, completed, text: texts.join("\n"), tools };
+  return { role, id, completed, text: texts.join("\n"), tools, finishReason };
 }
 
 function parseMessages(value: unknown[]): ParsedMessage[] {
@@ -121,6 +126,9 @@ function buildPrompt(input: {
         "## Arquivo de exemplo",
         `Arquivo: ${example.name} (${example.kind}, ${example.mime})`,
         example.note ? `Observação: ${example.note}` : "",
+        !example.text && example.kind === "pdf"
+          ? "O PDF não tem texto extraível. Não tente ler ou renderizar o PDF; use apenas este briefing, peça uma referência textual ao usuário se necessário e comece o layout."
+          : "",
         example.text ? "Trecho extraído:" : "",
         example.text ? example.text.slice(0, 16_000) : "",
       ].filter(Boolean).join("\n")
@@ -230,6 +238,8 @@ export async function runTemplateStudioTurn(input: {
   const messageCountBefore = beforeParsed.length;
   let lastText = "";
   let lastToolSignature = "";
+  let lastFinishReason: string | null = null;
+  let lastAssistantId: string | null = null;
   let observedAssistant = false;
   const deadline = Date.now() + TEMPLATE_STUDIO_TURN_TIMEOUT_MS;
 
@@ -257,6 +267,12 @@ export async function runTemplateStudioTurn(input: {
     const assistant = assistantAfter(messages, messageCountBefore);
     if (assistant) {
       observedAssistant = true;
+      lastFinishReason = assistant.finishReason ?? lastFinishReason;
+      if (assistant.id !== lastAssistantId) {
+        lastAssistantId = assistant.id;
+        lastText = "";
+        input.emit("text.delta", { delta: "", reset: true });
+      }
       if (assistant.text && assistant.text !== lastText) {
         const reset = !assistant.text.startsWith(lastText);
         const delta = reset ? assistant.text : assistant.text.slice(lastText.length);
@@ -307,10 +323,21 @@ export async function runTemplateStudioTurn(input: {
     });
   }
 
+  const hasChanges = changed;
+  const hasVisibleText = Boolean(lastText.trim());
+  const outputLimited = lastFinishReason === "length" && !hasChanges;
+  const message = outputLimited
+    ? "O modelo atingiu o limite de saída antes de concluir. Tente novamente, reduza o pedido ou escolha um modelo com mais capacidade."
+    : !hasChanges && !hasVisibleText
+      ? "A IA terminou sem produzir alterações nesta tentativa. Tente novamente ou use um modelo com visão para referências digitalizadas."
+      : hasChanges && !hasVisibleText
+        ? "Alterações aplicadas. Veja a pré-visualização."
+        : undefined;
   input.emit("turn.finished", {
-    ok: !updated.issues.some((issue) => issue.severity === "error"),
+    ok: !outputLimited && !updated.issues.some((issue) => issue.severity === "error"),
     revision: updated.item.revision,
     sessionId,
     issues: updated.issues,
+    ...(message ? { message } : {}),
   });
 }

@@ -82,6 +82,13 @@ function modelLabel(model: TemplateDraftModel | null): string {
   return model ? `${model.providerID} · ${model.modelID}` : t("templates.model_default");
 }
 
+function formatElapsed(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
 function ChatMessageRow({ message }: { message: ChatMessage }) {
   const isUser = message.role === "user";
   return (
@@ -116,6 +123,8 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
   const [prompt, setPrompt] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [activity, setActivity] = useState<string | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
   const [filesOpen, setFilesOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -233,7 +242,17 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, streamingText]);
+  }, [messages, streamingText, activity]);
+
+  useEffect(() => {
+    if (!busy) {
+      setElapsedMs(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => setElapsedMs(Date.now() - startedAt), 1000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
 
   const handleCreate = async () => {
     if (!props.client || creating) return;
@@ -286,6 +305,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
     if (!trimmed) return;
     setPrompt("");
     setStreamError(null);
+    setActivity(null);
     setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", text: trimmed }]);
     setBusy(true);
     setStreamingText("");
@@ -299,6 +319,12 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
         target.draft.id,
         { scope: props.scope, message: trimmed, model },
         (event: OpenworkTemplateStudioEvent) => {
+          if (event.event === "tools") {
+            const data = event.data as { tools?: Array<{ name?: string; status?: string }> };
+            const active = (data.tools ?? []).find((tool) => tool.status === "running" || tool.status === "pending");
+            setActivity(active?.name ?? null);
+            return;
+          }
           if (event.event === "text.delta") {
             const data = event.data as { delta?: string; reset?: boolean };
             const next = data.reset ? (data.delta ?? "") : streamingRef.current + (data.delta ?? "");
@@ -334,9 +360,16 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
             return;
           }
           if (event.event === "turn.finished") {
-            const data = event.data as { revision?: string; issues?: TemplateValidationIssue[] };
+            const data = event.data as { revision?: string; issues?: TemplateValidationIssue[]; message?: string };
             if (data.issues) {
               setDraft((current) => current ? { ...current, issues: data.issues!, revision: data.revision ?? current.revision } : current);
+            }
+            if (data.message) {
+              setMessages((current) => [...current, {
+                id: `assistant-${Date.now()}`,
+                role: "assistant",
+                text: data.message!,
+              }]);
             }
             void refreshDraft(target.draft.id);
           }
@@ -349,6 +382,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
       }
     } finally {
       setBusy(false);
+      setActivity(null);
       setStreamingText("");
       streamingRef.current = "";
       abortRef.current = null;
@@ -618,10 +652,13 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                     ) : null}
                     {messages.map((message) => <ChatMessageRow key={message.id} message={message} />)}
                     {streamingText ? <ChatMessageRow message={{ id: "streaming", role: "assistant", text: streamingText }} /> : null}
-                    {busy && !streamingText ? (
-                      <div className="flex items-center gap-2 text-xs text-dls-secondary">
+                    {busy ? (
+                      <div className="flex items-center gap-2 rounded-xl border border-dls-border bg-dls-surface px-3 py-2 text-xs text-dls-secondary">
                         <Loader2 size={13} className="animate-spin" />
-                        {t("templates.working")}
+                        <span>
+                          {activity ? t("templates.working_tool", { tool: activity }) : t("templates.working")}
+                        </span>
+                        <span className="ml-auto tabular-nums">{formatElapsed(elapsedMs)}</span>
                       </div>
                     ) : null}
                     <div ref={messagesEndRef} />
