@@ -474,6 +474,13 @@ export function SessionPage(props: SessionPageProps) {
   const voiceRailActive = activeSidePanel === "voice";
   const extensionsRailActive = activeSidePanel === "extensions";
   const panelRailHighlight = resolvePanelRailHighlight(activeSidePanel, activePanelTab?.type ?? null, sessionPanelState.filesOnly ?? false);
+  // True only when the side panel is actually displaying the native browser
+  // tab. The main process uses this to decide whether the on-screen
+  // conversation may attach its browser view at all.
+  const browserPanelVisible = sidePanelOpen
+    && activeSidePanel === "panel"
+    && !(sessionPanelState.filesOnly ?? false)
+    && activePanelTab?.type === "browser";
   const createBrowserTab = useCreateTab();
   const selectPanelTab = useSelectTab();
   const setFilesOnly = usePanelTabStore((state) => state.setFilesOnly);
@@ -596,12 +603,18 @@ export function SessionPage(props: SessionPageProps) {
     toggleSidePanelState(sidePanelSessionKey, panel);
   }, [setSidePanelState, sidePanelSessionKey, toggleSidePanelState]);
 
-  // Which conversation's browser tabs may take the screen. Every other
-  // conversation's tabs keep loading silently in the background.
+  // Which conversation's browser tabs may take the screen, and whether that
+  // conversation's panel is actually showing a browser. Every other
+  // conversation's tabs keep loading silently in the background. Reporting
+  // visibility prevents a switch to a files/artifact panel from leaving the
+  // previous session's native browser view attached over the new panel.
   useEffect(() => {
     if (!isElectronRuntime()) return;
-    void (window as Window).__OPENWORK_ELECTRON__?.browser?.setVisibleSession?.(props.selectedSessionId ?? null);
-  }, [props.selectedSessionId]);
+    void (window as Window).__OPENWORK_ELECTRON__?.browser?.setVisibleSession?.(
+      props.selectedSessionId ?? null,
+      { browserVisible: browserPanelVisible },
+    );
+  }, [browserPanelVisible, props.selectedSessionId]);
 
   // Open the side panel of the conversation that owns a browser event. For the
   // conversation on screen that is the visible panel; for a background

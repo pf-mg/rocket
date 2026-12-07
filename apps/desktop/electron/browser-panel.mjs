@@ -617,10 +617,12 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
   // returns to the screen. This is the headless-browser recipe applied to a
   // headful window.
   function enterBackgroundMode(tab) {
-    if (!tab || tab.background) return;
+    if (!tab) return;
     const webContents = tab.view.webContents;
     if (webContents.isDestroyed()) return;
-    tab.background = true;
+    // Re-assert the corner presence every time, even for a tab already marked
+    // background: a stale setBounds call must never leave an off-screen page
+    // painted over the panel after a conversation switch.
     const mainWindow = window();
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (!mainWindow.contentView.children.includes(tab.view)) {
@@ -628,6 +630,8 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
       }
       tab.view.setBounds({ ...BACKGROUND_TAB_PRESENCE_BOUNDS });
     }
+    if (tab.background) return;
+    tab.background = true;
     emulateBackgroundTab(tab);
   }
 
@@ -671,18 +675,42 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
   /** Re-evaluate every tab after the on-screen conversation changed. */
   function applySurfacing() {
     for (const tab of browserTabs.values()) {
-      if (registry.surfacingFor(tab.tabId) === "background") enterBackgroundMode(tab);
-      else exitBackgroundMode(tab);
+      // Ownership decides which conversation may surface, but no tab may take
+      // the screen while the on-screen conversation's panel is not showing the
+      // browser. Without this, switching conversations could leave the
+      // previous panel's native view painted over the new one.
+      if (!browserViewVisible || registry.surfacingFor(tab.tabId) === "background") {
+        enterBackgroundMode(tab);
+      } else {
+        exitBackgroundMode(tab);
+      }
     }
   }
 
-  function setVisibleSession(sessionId) {
+  /**
+   * Track which conversation is on screen.
+   * @param {string | null} sessionId
+   * @param {{ browserVisible?: boolean }} [options] - `browserVisible` is the
+   *   renderer's authoritative report of whether that conversation's side
+   *   panel is currently showing a browser tab. Without it the main process
+   *   would guess from tab ownership alone and could show a browser for a
+   *   panel that is displaying files, an artifact, or nothing at all.
+   */
+  function setVisibleSession(sessionId, { browserVisible } = {}) {
     const previous = registry.visibleSessionId();
     const next = registry.setVisibleSession(sessionId);
-    if (next === previous) return next;
+    const explicitVisibility = typeof browserVisible === "boolean" ? browserVisible : null;
+    if (next === previous && explicitVisibility === null) return next;
     hideMenuOverlay();
+    if (explicitVisibility === false) {
+      // The new panel is not showing a browser: keep every native view off
+      // screen until the renderer's own show() call proves otherwise.
+      hideBrowserView();
+    } else if (explicitVisibility === true) {
+      browserViewVisible = true;
+    }
     applySurfacing();
-    attachActiveBrowserView();
+    if (browserViewVisible) attachActiveBrowserView();
     sendBrowserState();
     return next;
   }
@@ -917,7 +945,14 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
       attachBrowserView(bounds, sessionId === undefined ? {} : { sessionId: normalizeSessionId(sessionId) })
     ));
     ipcMain.handle("openwork:browser:hide", () => hideBrowserView());
-    ipcMain.handle("openwork:browser:setVisibleSession", (_event, sessionId) => setVisibleSession(normalizeSessionId(sessionId)));
+    ipcMain.handle("openwork:browser:setVisibleSession", (_event, sessionId, options) => (
+      setVisibleSession(
+        normalizeSessionId(sessionId),
+        options && typeof options === "object"
+          ? { browserVisible: options.browserVisible }
+          : {},
+      )
+    ));
     ipcMain.handle("openwork:browser:openUrl", (_event, url, provider, options) => (
       openBrowserUrlForAutomation(url, provider, {
         ownerSessionId: normalizeSessionId(options && typeof options === "object" ? options.sessionId : null),

@@ -180,7 +180,10 @@ declare global {
           provider?: "auto" | "builtin" | "external",
           options?: { sessionId?: string | null },
         ) => Promise<OpenBrowserUrlResult>;
-        setVisibleSession?: (sessionId: string | null) => Promise<string | null>;
+        setVisibleSession?: (
+          sessionId: string | null,
+          options?: { browserVisible?: boolean },
+        ) => Promise<string | null>;
         navigate?: (url: string) => Promise<void>;
         back?: () => Promise<void>;
         forward?: () => Promise<void>;

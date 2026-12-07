@@ -307,6 +307,54 @@ test("switching to the background conversation swaps its tab on screen and resto
   assert.equal(state.activeTabId, state.activeTabIdByOwner.B);
 });
 
+test("switching to a conversation whose panel is not showing the browser detaches every view", async () => {
+  const { invoke, onScreen, children } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  invoke("openwork:browser:createTab", "https://a.example", "A");
+  const aView = onScreen();
+  invoke("openwork:browser:createTab", "https://b.example", "B");
+  const bView = children.find((view) => view !== aView);
+  await flush();
+
+  invoke("openwork:browser:setVisibleSession", "B", { browserVisible: false });
+  await flush();
+
+  assert.equal(onScreen(), null, "no native view claims the screen while the panel shows files or an artifact");
+  assert.deepEqual(bView.getBounds(), { x: 0, y: 0, width: 1, height: 1 }, "B's tab keeps painting in the background");
+  assert.deepEqual(aView.getBounds(), { x: 0, y: 0, width: 1, height: 1 }, "A's tab stays a background presence");
+  assert.equal(invoke("openwork:browser:state").visibleSessionId, "B");
+
+  invoke("openwork:browser:setVisibleSession", "B", { browserVisible: true });
+  await flush();
+
+  assert.equal(onScreen(), bView, "opening the browser panel brings B's tab back on screen");
+  assert.deepEqual(bView.getBounds(), PANEL_BOUNDS);
+});
+
+test("a background tab never keeps large bounds after its conversation leaves the screen", async () => {
+  const { invoke, onScreen, children } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  invoke("openwork:browser:createTab", "https://a.example", "A");
+  const aView = onScreen();
+  invoke("openwork:browser:createTab", "https://b.example", "B");
+  const bView = children.find((view) => view !== aView);
+  await flush();
+
+  invoke("openwork:browser:setVisibleSession", "B", { browserVisible: true });
+  await flush();
+  assert.equal(onScreen(), bView);
+  assert.deepEqual(aView.getBounds(), { x: 0, y: 0, width: 1, height: 1 });
+
+  // Simulate a stale show() that painted A's view over the new panel while A
+  // was already a background presence.
+  aView.setBounds(PANEL_BOUNDS);
+  invoke("openwork:browser:setVisibleSession", "A", { browserVisible: false });
+  await flush();
+
+  assert.deepEqual(aView.getBounds(), { x: 0, y: 0, width: 1, height: 1 }, "the background presence is re-asserted");
+  assert.equal(onScreen(), null);
+});
+
 test("closing a conversation's last tab tells only that conversation its panel is empty", async () => {
   const { invoke, onScreen, messages } = createPanel();
   invoke("openwork:browser:show", PANEL_BOUNDS, "A");

@@ -166,7 +166,7 @@ contextBridge.exposeInMainWorld("__OPENWORK_ELECTRON__", {
     show(bounds, sessionId) { return ipcRenderer.invoke("openwork:browser:show", bounds, sessionId); },
     hide() { return ipcRenderer.invoke("openwork:browser:hide"); },
     openUrl(url, provider, options) { return ipcRenderer.invoke("openwork:browser:openUrl", url, provider, options); },
-    setVisibleSession(sessionId) { return ipcRenderer.invoke("openwork:browser:setVisibleSession", sessionId); },
+    setVisibleSession(sessionId, options) { return ipcRenderer.invoke("openwork:browser:setVisibleSession", sessionId, options); },
     navigate(url) { return ipcRenderer.invoke("openwork:browser:navigate", url); },
     back() { return ipcRenderer.invoke("openwork:browser:back"); },
     forward() { return ipcRenderer.invoke("openwork:browser:forward"); },
