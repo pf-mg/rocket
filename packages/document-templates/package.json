@@ -1,0 +1,29 @@
+{
+  "name": "@openwork/document-templates",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Manifest validation, safe rendering, and sample data for Rocket document templates.",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "domhandler": "^5.0.3",
+    "htmlparser2": "8.0.2"
+  },
+  "devDependencies": {
+    "bun-types": "^1.3.6",
+    "typescript": "^5.6.3"
+  }
+}

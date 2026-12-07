@@ -26,7 +26,8 @@
     "test:fs-engine": "pnpm --filter @openwork/app test:fs-engine",
     "check:outbound-access": "node scripts/check-outbound-access.mjs",
     "test:e2e": "pnpm --filter @openwork/app test:e2e",
-    "test:core": "pnpm --filter @openwork/app test:core && pnpm --filter openwork-server test:core && pnpm --filter @openwork/desktop test:core",
+    "test:document-templates": "pnpm --filter @openwork/document-templates test",
+    "test:core": "pnpm --filter @openwork/document-templates test && pnpm --filter @openwork/app test:core && pnpm --filter openwork-server test:core && pnpm --filter @openwork/desktop test:core",
     "test:extended": "pnpm --filter @openwork/app test && pnpm --filter openwork-server test && pnpm --filter @openwork/desktop test && pnpm test:e2e"
   },
   "devDependencies": {

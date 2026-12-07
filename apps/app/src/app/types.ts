@@ -381,7 +381,7 @@ export type OpencodeConnectStatus = {
 };
 
 export type ReloadTrigger = {
-  type: "skill" | "plugin" | "config" | "mcp" | "agent" | "command";
+  type: "skill" | "plugin" | "config" | "mcp" | "agent" | "command" | "template";
   name?: string;
   action?: "added" | "removed" | "updated";
   path?: string;

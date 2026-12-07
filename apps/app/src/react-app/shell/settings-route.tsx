@@ -228,6 +228,7 @@ const ROUTE_OPENWORK_CAPABILITIES: OpenworkServerCapabilities = {
   mcp: { read: true, write: true },
   commands: { read: true, write: true },
   config: { read: true, write: true },
+  templates: { read: true, write: true, scopes: ["workspace", "global"], studio: false },
 };
 
 async function reloadEngineOrRestartDesktop(

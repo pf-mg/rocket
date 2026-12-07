@@ -1,4 +1,13 @@
 import type { Message, Part, Session, Todo } from "@opencode-ai/sdk/v2/client";
+import type {
+  TemplateCatalogItem,
+  TemplateFile,
+  TemplateInventoryItem,
+  TemplateManifest,
+  TemplateRenderResult,
+  TemplateScope,
+  TemplateValidationIssue,
+} from "@openwork/document-templates";
 import {
   agentContextDiagnosticsReportSchema,
   agentContextDiagnosticsRequestSchema,
@@ -23,6 +32,7 @@ export type OpenworkServerCapabilities = {
   mcp: { read: boolean; write: boolean };
   commands: { read: boolean; write: boolean };
   config: { read: boolean; write: boolean };
+  templates?: { read: boolean; write: boolean; scopes: Array<"workspace" | "global">; studio: boolean };
   engine?: { rollover: boolean };
   providerSync?: boolean;
   sandbox?: { enabled: boolean; backend: "none" | "docker" | "container" };
@@ -42,6 +52,15 @@ export type OpenworkServerCapabilities = {
     };
   };
 };
+
+export type OpenworkTemplatePackage = {
+  item: TemplateInventoryItem;
+  manifest: TemplateManifest | null;
+  files: TemplateFile[];
+  issues: TemplateValidationIssue[];
+};
+
+export type OpenworkTemplateRenderResponse = TemplateRenderResult & { revision: string };
 
 export type OpenworkCloudProviderSyncRun = {
   status: "applied" | "noop" | "failed" | "no_session";
@@ -946,7 +965,7 @@ export type OpenworkAuditEntry = {
 };
 
 export type OpenworkReloadTrigger = {
-  type: "skill" | "plugin" | "config" | "mcp" | "agent" | "command";
+  type: "skill" | "plugin" | "config" | "mcp" | "agent" | "command" | "template";
   name?: string;
   action?: "added" | "removed" | "updated";
   path?: string;
@@ -956,7 +975,7 @@ export type OpenworkReloadEvent = {
   id: string;
   seq: number;
   workspaceId: string;
-  reason: "plugins" | "skills" | "mcp" | "config" | "agents" | "commands";
+  reason: "plugins" | "skills" | "mcp" | "config" | "agents" | "commands" | "templates";
   trigger?: OpenworkReloadTrigger;
   timestamp: number;
 };
@@ -1963,6 +1982,68 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
           hostToken,
           method: "DELETE",
         },
+      ),
+    listTemplates: (workspaceId: string, options?: { scope?: TemplateScope | "all" }) => {
+      const query = options?.scope ? `?scope=${encodeURIComponent(options.scope)}` : "";
+      return requestJson<{ items: TemplateInventoryItem[]; scope: TemplateScope | "all" }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates${query}`,
+        { token, hostToken },
+      );
+    },
+    getTemplateCatalog: (workspaceId: string, options?: { scope?: TemplateScope | "all" }) => {
+      const query = options?.scope ? `?scope=${encodeURIComponent(options.scope)}` : "";
+      return requestJson<{ items: TemplateCatalogItem[]; scope: TemplateScope | "all" }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/catalog${query}`,
+        { token, hostToken },
+      );
+    },
+    getTemplate: (workspaceId: string, slug: string, options?: { scope?: TemplateScope | "all" }) => {
+      const query = options?.scope ? `?scope=${encodeURIComponent(options.scope)}` : "";
+      return requestJson<OpenworkTemplatePackage>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/${encodeURIComponent(slug)}${query}`,
+        { token, hostToken },
+      );
+    },
+    updateTemplate: (
+      workspaceId: string,
+      slug: string,
+      payload: { name?: string; description?: string; tags?: string[]; scope?: TemplateScope },
+    ) =>
+      requestJson<OpenworkTemplatePackage>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/${encodeURIComponent(slug)}`,
+        { token, hostToken, method: "PATCH", body: payload },
+      ),
+    deleteTemplate: (workspaceId: string, slug: string, options?: { scope?: TemplateScope }) => {
+      const query = options?.scope ? `?scope=${encodeURIComponent(options.scope)}` : "";
+      return requestJson<{ ok: true; slug: string; path: string }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/${encodeURIComponent(slug)}${query}`,
+        { token, hostToken, method: "DELETE" },
+      );
+    },
+    duplicateTemplate: (
+      workspaceId: string,
+      slug: string,
+      payload: { scope?: TemplateScope; targetScope?: TemplateScope; targetSlug?: string; name?: string } = {},
+    ) =>
+      requestJson<OpenworkTemplatePackage>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/${encodeURIComponent(slug)}/duplicate`,
+        { token, hostToken, method: "POST", body: payload },
+      ),
+    renderTemplate: (
+      workspaceId: string,
+      slug: string,
+      payload: { data?: unknown; variant?: string; scope?: TemplateScope } = {},
+    ) =>
+      requestJson<OpenworkTemplateRenderResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/${encodeURIComponent(slug)}/render`,
+        { token, hostToken, method: "POST", body: payload },
       ),
     listMcp: (workspaceId: string) =>
       requestJson<{

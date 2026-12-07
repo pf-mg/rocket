@@ -2415,6 +2415,7 @@ export default {
   "notifications.reload_type_mcp": "MCP",
   "notifications.reload_type_agent": "Agent",
   "notifications.reload_type_command": "Command",
+  "notifications.reload_type_template": "Template",
   "notifications.reload_type_config": "Config",
   "notifications.reload_removed": "{label} '{name}' was removed.",
   "notifications.reload_active": "{label} '{name}' is now active.",

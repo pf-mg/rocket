@@ -76,6 +76,11 @@ function describeTrigger(
       ? `Command '${trigger.name}' ${verb}. Reload to use it.`
       : "Commands changed. Reload to apply.";
   }
+  if (trigger.type === "template") {
+    return trigger.name
+      ? `Template '${trigger.name}' ${verb}. Reload to use it.`
+      : "Templates changed. Reload to apply.";
+  }
   return "Config changed. Reload to apply.";
 }
 
@@ -94,7 +99,9 @@ function describeApplied(trigger: ReloadTrigger | null): string {
             ? t("notifications.reload_type_agent")
             : trigger.type === "command"
               ? t("notifications.reload_type_command")
-              : t("notifications.reload_type_config");
+              : trigger.type === "template"
+                ? t("notifications.reload_type_template")
+                : t("notifications.reload_type_config");
 
   if (trigger.name) {
     return trigger.action === "removed"

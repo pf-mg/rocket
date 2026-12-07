@@ -4,8 +4,8 @@ up:
 ---
 # Modelos de documentos e apresentações
 
-**Status:** decisões de produto aceitas; implementação pendente  
-**Versão:** 0.2  
+**Status:** decisões de produto aceitas; Fase 0 implementada; fases 1–4 pendentes<br>
+**Versão:** 0.3<br>
 **Data:** 2026-12-07
 
 ## 1. Resumo executivo
@@ -806,7 +806,8 @@ templates: {
   read: true,
   write: writeEnabled,
   scopes: ["workspace", "global"],
-  studio: true,
+  // Fase 0: false. A Fase 1 liga o Estúdio.
+  studio: false,
 },
 ```
 
@@ -824,6 +825,10 @@ emitReloadEvent(ctx.reloadEvents, workspace, "templates", {
   action: "updated",
 });
 ```
+
+O app trata `templates` como invalidação de dados, **não** como pedido de
+reconstrução do motor: templates são lidos pelo servidor, não pelo OpenCode.
+Isso evita interromper sessões ao salvar um modelo.
 
 ### 8.7 Cliente do app
 
@@ -1633,6 +1638,22 @@ App:
 ## 16. Plano de implementação
 
 ### 16.1 Fase 0 — Fundações
+
+**Status:** concluída.
+
+Entregue:
+
+- `packages/document-templates` com tipos, validação de manifesto, validação
+  de dados, geração de exemplo, Markdown, sanitização e renderizador.
+- Caminhos de templates e rascunhos em `apps/server/src/workspace-files.ts`.
+- `templates` nas capacidades do servidor e no vocabulário de reload.
+- `apps/server/src/templates.ts` e `apps/server/src/routes/templates.ts` com
+  inventário, leitura, atualização de metadados, duplicação, exclusão, catálogo
+  e render.
+- Métodos de cliente em `apps/app/src/app/lib/openwork-server.ts`.
+- Testes unitários e e2e do pacote e da API.
+
+Roteiro original:
 
 1. Criar `packages/document-templates` com:
    - tipos;
