@@ -33,6 +33,7 @@ describe("restricted desktop policy mode", () => {
   test("locks every capability and leaves the welcome page preference alone", () => {
     expect(restrictedDesktopPolicyValue).toEqual({
       allowCustomProviders: false,
+      allowExternalProviders: false,
       allowZenModel: false,
       allowMultipleWorkspaces: false,
       allowControlSettings: false,

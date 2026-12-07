@@ -554,6 +554,18 @@ export function useCheckDesktopRestriction(): DesktopAppRestrictionChecker {
   return useDesktopConfig().checkRestriction;
 }
 
+const allowAllDesktopRestrictions: DesktopAppRestrictionChecker = () => false;
+
+/**
+ * Like `useCheckDesktopRestriction`, but safe outside a DesktopConfigProvider
+ * (unit tests, isolated composers). Missing policy configuration means "not
+ * restricted", matching the desktop defaults.
+ */
+export function useCheckDesktopRestrictionMaybe(): DesktopAppRestrictionChecker {
+  const context = use(DesktopConfigContext);
+  return context?.checkRestriction ?? allowAllDesktopRestrictions;
+}
+
 /**
  * Single-restriction hook — returns true/false for a specific key.
  * Use this at feature sites that only care about one flag

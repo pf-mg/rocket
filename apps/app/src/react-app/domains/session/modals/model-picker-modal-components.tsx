@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { t } from "../../../../i18n";
 import { modelEquals } from "../../../../app/utils";
+import { resolveModelOptionOrigin } from "../../../../app/lib/provider-origin";
 import type { ModelOption, ModelRef } from "../../../../app/types";
 
 function ProviderIcon({
@@ -246,6 +247,25 @@ function ModelOptionsSection(props: {
   );
 }
 
+function ModelOriginBadge({ opt }: { opt: ModelOption }) {
+  const origin = resolveModelOptionOrigin(opt);
+  if (origin === "external") {
+    return (
+      <span className="rounded-md bg-amber-3 px-1.5 py-0.5 text-[10px] font-medium text-amber-11 dark:bg-amber-4/20 dark:text-amber-9">
+        {t("model.origin_external")}
+      </span>
+    );
+  }
+  if (origin === "institutional") {
+    return (
+      <span className="rounded-md bg-blue-3 px-1.5 py-0.5 text-[10px] font-medium text-blue-11 dark:bg-blue-4/20 dark:text-blue-9">
+        {t("model.origin_institutional_badge")}
+      </span>
+    );
+  }
+  return null;
+}
+
 function ModelOptionRow(props: {
   opt: ModelOption;
   index: number;
@@ -299,11 +319,7 @@ function ModelOptionRow(props: {
           <div className={["text-[13px] flex items-center justify-between gap-2", active ? "font-medium text-gray-12" : "text-current"].join(" ")}>
             <span className="truncate">{opt.title}</span>
             <span className="flex shrink-0 items-center gap-1.5">
-              {opt.source === "cloud" ? (
-                <span className="rounded-md bg-blue-3 px-1.5 py-0.5 text-[10px] font-medium text-blue-11">
-                  Cloud
-                </span>
-              ) : null}
+              <ModelOriginBadge opt={opt} />
               {active ? (
                 <span className="rounded-md bg-green-3 px-1.5 py-0.5 text-[10px] font-medium text-green-11">
                   Current

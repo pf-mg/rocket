@@ -2,7 +2,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Agent } from "@opencode-ai/sdk/v2/client";
-import { AppWindowMac, Cloud, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Settings, Square, Terminal, X, Zap } from "lucide-react";
+import { AppWindowMac, Cloud, CloudOff, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Settings, Square, Terminal, X, Zap } from "lucide-react";
 import fuzzysort from "fuzzysort";
 import { toast } from "@/components/ui/sonner";
 import type { CloudImportedPlugin, CloudImportedPluginFile } from "@/app/cloud/import-state";
@@ -18,11 +18,13 @@ import {
 } from "@/react-app/domains/settings/library";
 import { ModelSelect } from "@/components/model-select";
 import {
+  resolveProviderBaseUrl,
   resolveProviderOrigin,
   resolveProviderOriginName,
   type ProviderOrigin,
 } from "@/app/lib/provider-origin";
 import { useProviderListQuery } from "@/react-app/infra/provider-list-query";
+import { useCheckDesktopRestrictionMaybe } from "@/react-app/domains/cloud/desktop-config-provider";
 import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
 import { LexicalPromptEditor, syncAttachmentChipStatus, type LexicalPromptEditorHandle } from "./editor";
 import { listRunningAppsForMention } from "./app-mentions";
@@ -244,14 +246,6 @@ function pluginSlashCommandName(file: CloudImportedPluginFile) {
   return null;
 }
 
-function readProviderBaseUrl(options: Record<string, unknown> | undefined): string | null {
-  for (const key of ["baseURL", "baseUrl"]) {
-    const value = options?.[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return null;
-}
-
 function ProviderOriginBadge({ providerName }: { providerName: string }) {
   const label = t("composer.provenance_external_short");
   const description = t("composer.provenance_external_tooltip", { provider: providerName });
@@ -272,13 +266,16 @@ function ProviderOriginBadge({ providerName }: { providerName: string }) {
 function ProviderOriginNote(props: {
   providerName: string;
   expanded: boolean;
+  blocked?: boolean;
   onExpand: () => void;
   onCollapse: () => void;
   onChangeModel: () => void;
 }) {
+  const blocked = props.blocked === true;
   const label = `${t("composer.provenance_external_short")} · ${props.providerName}`;
+  const Icon = blocked ? CloudOff : Cloud;
 
-  if (!props.expanded) {
+  if (!props.expanded && !blocked) {
     return (
       <button
         type="button"
@@ -300,21 +297,29 @@ function ProviderOriginNote(props: {
   return (
     <div
       data-provider-origin-note
+      data-provider-origin-blocked={blocked ? "true" : undefined}
       className="mb-2 flex animate-in fade-in slide-in-from-top-1 items-start gap-2.5 rounded-r-xl border-l-2 border-amber-8/70 bg-amber-2/35 px-3 py-2 text-amber-11 duration-200 dark:bg-amber-4/10 dark:text-amber-9"
     >
-      <Cloud size={14} className="mt-0.5 shrink-0 opacity-80" aria-hidden="true" />
+      <Icon size={14} className="mt-0.5 shrink-0 opacity-80" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
           <span>{t("composer.provenance_label")}</span>
           <span aria-hidden="true" className="opacity-50">·</span>
           <span className="normal-case tracking-normal text-[11px] font-medium">{label}</span>
+          {blocked ? (
+            <span className="rounded-full border border-amber-7/50 px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.12em]">
+              {t("composer.external_blocked_badge")}
+            </span>
+          ) : null}
         </div>
         <p
           role="status"
           aria-live="polite"
           className="mt-1 text-[12px] leading-5 text-amber-11/90 dark:text-amber-9/90"
         >
-          {t("composer.provenance_external_body")}
+          {blocked
+            ? t("composer.external_blocked_body")
+            : t("composer.provenance_external_body")}
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium">
           <button
@@ -324,23 +329,27 @@ function ProviderOriginNote(props: {
           >
             {t("composer.provenance_change_model")}
           </button>
-          <button
-            type="button"
-            onClick={props.onCollapse}
-            className="text-amber-11/70 underline-offset-2 hover:underline dark:text-amber-9/70"
-          >
-            {t("composer.provenance_collapse")}
-          </button>
+          {!blocked ? (
+            <button
+              type="button"
+              onClick={props.onCollapse}
+              className="text-amber-11/70 underline-offset-2 hover:underline dark:text-amber-9/70"
+            >
+              {t("composer.provenance_collapse")}
+            </button>
+          ) : null}
         </div>
       </div>
-      <button
-        type="button"
-        onClick={props.onCollapse}
-        aria-label={t("composer.provenance_collapse")}
-        className="-mr-1 -mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-amber-11/60 transition-colors hover:bg-amber-3/50 hover:text-amber-11 dark:text-amber-9/60 dark:hover:bg-amber-4/20 dark:hover:text-amber-9"
-      >
-        <X size={13} aria-hidden="true" />
-      </button>
+      {!blocked ? (
+        <button
+          type="button"
+          onClick={props.onCollapse}
+          aria-label={t("composer.provenance_collapse")}
+          className="-mr-1 -mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-amber-11/60 transition-colors hover:bg-amber-3/50 hover:text-amber-11 dark:text-amber-9/60 dark:hover:bg-amber-4/20 dark:hover:text-amber-9"
+        >
+          <X size={13} aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -348,6 +357,7 @@ function ProviderOriginNote(props: {
 export const ReactSessionComposer = memo(function ReactSessionComposer(props: ComposerProps) {
   let fileInput: HTMLInputElement | undefined;
   const orgMcp = useOrgMcpConnections();
+  const checkDesktopRestriction = useCheckDesktopRestrictionMaybe();
   const workspace = useWorkspaceMaybe();
   const providerListQuery = useProviderListQuery({
     client: workspace?.client ?? null,
@@ -371,7 +381,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     return resolveProviderOrigin({
       providerId: props.selectedModel.providerID,
       providerName: selectedProvider?.name ?? fallbackName,
-      baseUrl: readProviderBaseUrl(selectedProvider?.options),
+      baseUrl: resolveProviderBaseUrl(selectedProvider?.options),
     });
   }, [props.modelOptions, props.selectedModel.providerID, selectedProvider]);
   const providerOriginName = useMemo(
@@ -388,6 +398,8 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     }
     previousProviderOriginRef.current = providerOrigin;
   }, [providerOrigin]);
+  const externalProvidersBlocked = providerOrigin === "external"
+    && !checkDesktopRestriction({ restriction: "allowExternalProviders" });
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [refreshingOrganizationModels, setRefreshingOrganizationModels] = useState(false);
@@ -517,6 +529,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
   // Editor submit (Enter). While idle this sends normally; while busy
   // Enter queues until the agent finishes, and Cmd/Ctrl+Enter steers.
   const handleEditorSubmit = useCallback((options: { queue: boolean }) => {
+    if (externalProvidersBlocked) return;
     const hasContent = props.draft.trim().length > 0 || props.attachments.length > 0;
     if (!hasContent) return;
     if (props.submissionPreparing) return;
@@ -526,7 +539,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
       return;
     }
     void props.onSend();
-  }, [props.busy, props.draft, props.attachments, props.onSend, props.onSteer, props.onQueue, props.submissionPreparing]);
+  }, [externalProvidersBlocked, props.busy, props.draft, props.attachments, props.onSend, props.onSteer, props.onQueue, props.submissionPreparing]);
 
   const slashCommandQuery = getSlashCommandQuery(props.draft);
   const slashOpenNext = slashCommandQuery !== null;
@@ -928,7 +941,8 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
   const activePlugin = toolMenuSection.startsWith("plugin:")
     ? importedPlugins.find((plugin) => `plugin:${plugin.pluginId}` === toolMenuSection) ?? null
     : null;
-  const canSend = props.draft.trim().length > 0 || props.attachments.length > 0;
+  const canSend = !externalProvidersBlocked
+    && (props.draft.trim().length > 0 || props.attachments.length > 0);
 
   const renderConnectionRows = () => {
     const servers = connectionInventory.servers;
@@ -1485,7 +1499,8 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
         {providerOrigin === "external" ? (
           <ProviderOriginNote
             providerName={providerOriginName}
-            expanded={originNoteExpanded}
+            expanded={externalProvidersBlocked || originNoteExpanded}
+            blocked={externalProvidersBlocked}
             onExpand={() => setOriginNoteExpanded(true)}
             onCollapse={() => setOriginNoteExpanded(false)}
             onChangeModel={() => {
@@ -1555,7 +1570,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                 kind: isImageAttachment(attachment) ? "image" : "file",
                 previewUrl: attachment.previewUrl,
               }))}
-              submitDisabled={props.disabled}
+              submitDisabled={props.disabled || externalProvidersBlocked}
               placeholder={t("composer.placeholder")}
               onChange={props.onDraftChange}
               onSubmit={handleEditorSubmit}

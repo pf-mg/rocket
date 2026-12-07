@@ -182,6 +182,7 @@ function DenSignedOutPanel({
 
 const permissionLabels = {
   allowCustomProviders: "Add AI providers",
+  allowExternalProviders: "Use external cloud providers",
   allowZenModel: "Use OpenCode models",
   allowMultipleWorkspaces: "Create more workspaces",
   allowControlSettings: "Change app settings",

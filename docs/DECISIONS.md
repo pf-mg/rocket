@@ -16,6 +16,8 @@ Este registro contém apenas decisões que afetam o **harness Rocket**. O projet
 | 2026-09-24 | [DEC-004 — Separar Rocket e Pleiades](#dec-004) | Adotada |
 | 2026-09-24 | [DEC-005 — Documentar somente o Rocket aqui](#dec-005) | Adotada |
 | 2026-12-03 | [DEC-006 — Escopo global opcional na Biblioteca](#dec-006) | Adotada |
+| 2026-12-07 | [DEC-007 — Proveniência da inferência e bloqueio de nuvem externa](#dec-007) | Adotada |
+| 2026-12-07 | [DEC-008 — Modelos de documentos na Biblioteca](#dec-008) | Adotada; implementação pendente |
 
 ---
 
@@ -179,3 +181,75 @@ O OpenCode já mescla configuração global e de projeto; faltava expor essa sep
 - O seletor Project/Global da seção de plugins acompanha o escopo da Biblioteca.
 - Plugins do GitHub podem ser instalados globalmente via preparo em um workspace local.
 - Serviços de nuvem e o marketplace sincronizado pelo servidor continuam escopados por workspace.
+
+## DEC-007
+
+**Proveniência da inferência e bloqueio de nuvem externa**
+
+- **Data:** 2026-12-07
+- **Status:** adotada
+- **Responsáveis:** desenvolvimento do harness
+- **Referência:** compositor, seletor de modelos e metadados de sessão em `apps/app/`
+
+### Contexto
+
+O Rocket é local-first, mas o usuário pode optar por um provedor de nuvem externa por conveniência ou velocidade. O Pleiades é remoto, porém institucional. A interface precisava deixar inequívoco quando a inferência sai da instituição sem transformar essa escolha em um alerta agressivo ou bloquear o fluxo por padrão.
+
+### Decisão
+
+Tratar a origem da inferência como um estado de primeira classe, com três valores: `local`, `institutional` e `external`.
+
+- A classificação usa `providerId`, endpoint configurado e política, nunca o nome de exibição. Provedores comerciais conhecidos e chaves `lpr_*`/`openwork` permanecem externos mesmo atrás de um gateway local; provedores customizados com endpoint local/privado são locais/institucionais; endpoint público desconhecido é externo por padrão seguro.
+- O compositor externo ganha o **Fio de Origem**: etiqueta `Nuvem externa`, linha pontilhada âmbar e nota de origem. Modelos locais e o Pleiades permanecem silenciosos.
+- O seletor de modelos agrupa por **Neste computador / Rede institucional / Nuvem externa**; o modal completo exibe a mesma origem como selo.
+- Mensagens de assistente guardam `providerID`/`modelID` nos metadados e exibem um `☁` discreto no rodapé quando a origem é externa.
+- A política de desktop `allowExternalProviders` (padrão `true`, bloqueada no modo Restricted) filtra provedores externos do seletor e impede o envio quando um modelo externo já está selecionado, mantendo a troca de modelo disponível.
+
+### Motivo
+
+Dar transparência verificável sem punir o usuário: o estado local continua silencioso, o institucional continua discreto e apenas a nuvem externa recebe a assinatura âmbar. A política de admin permite que a instituição restrinja o uso externo sem duplicar a lógica visual.
+
+### Impactos
+
+- O projeto externo que controla o Den precisa expor `allowExternalProviders` na edição de políticas e regenerar o snapshot do SDK; o schema compartilhado já reconhece a chave.
+- Heurísticas de origem devem ser revistas quando novos provedores ou padrões de endpoint forem adotados.
+- Testes cobrem classificação, filtro de política, agrupamento e extração de metadados de proveniência.
+
+## DEC-008
+
+**Modelos de documentos na Biblioteca**
+
+- **Data:** 2026-12-07
+- **Status:** adotada; implementação pendente
+- **Responsáveis:** desenvolvimento do harness
+- **Referência:** [especificação de modelos de documentos](modelos-de-documentos.md)
+
+### Contexto
+
+A geração de relatórios e documentos pelo Rocket era pontual: o agente podia produzir um PDF bonito em uma semana e outro visualmente diferente na semana seguinte. Faltava um artefato durável que definisse aparência, estrutura e instruções de geração, sem exigir que o usuário soubesse CSS ou HTML.
+
+### Decisão
+
+Criar o componente **Modelo** na Biblioteca, representado por um pacote de arquivos versionável com `template.json`, `layout.html`, `instructions.md`, CSS, assets, dados de exemplo e arquivo de referência opcional.
+
+- O filtro/seção **Modelos** entra ao lado de skills, comandos, agentes e plugins.
+- O escopo padrão é o workspace; o escopo global continua opcional.
+- A criação e a edição acontecem em um **Estúdio de Modelo** modal, próprio, com conversa por prompt, escolha do modelo de IA e pré-visualização com dados genéricos.
+- A IA edita um rascunho isolado; salvar aplica de forma atômica, com desfazer e tratamento de conflito.
+- O arquivo de exemplo pode ser guardado no pacote, mas não é publicado no Den por padrão.
+- A gaveta de arquivos é somente leitura no MVP.
+- PDF é gerado no desktop via `printToPDF`.
+- O compartilhamento via Den tem como alvo um `objectType` de primeira classe `document-template`; o componente `custom` é apenas ponte de piloto.
+
+### Motivo
+
+Dar consistência visual e estrutural aos documentos produzidos ao longo do tempo, mantendo o usuário no fluxo de prompt e reaproveitando o motor OpenCode, os provedores e o sistema de plugins/marketplaces do Den.
+
+### Impactos
+
+- Novas rotas, taxonomia, tipos, armazenamento e UI na Biblioteca.
+- Agente interno restrito para o Estúdio, com cerca de caminhos e sem shell/rede.
+- Renderizador compartilhado, sanitização e pré-visualização em sandbox.
+- Catálogo de modelos no contexto do agente e ferramenta de renderização.
+- O Den precisará reconhecer `document-template` para o compartilhamento definitivo.
+- A implementação deve preservar as sessões e as seções atuais da Biblioteca sem regressão.

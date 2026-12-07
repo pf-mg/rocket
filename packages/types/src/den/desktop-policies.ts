@@ -42,6 +42,16 @@ export const desktopPolicyDefinitions = [
     restrictedValue: false,
   },
   {
+    id: "allowExternalProviders",
+    name: "External cloud providers",
+    description:
+      "Allow users to use AI models hosted outside the institution's network.",
+    userNotice:
+      "Your organization administrator has disabled external cloud providers.",
+    defaultValue: true,
+    restrictedValue: false,
+  },
+  {
     id: "allowZenModel",
     name: "Enable OpenCode Zen Models",
     description: "Allow users to use the built in models provided by OpenCode.",

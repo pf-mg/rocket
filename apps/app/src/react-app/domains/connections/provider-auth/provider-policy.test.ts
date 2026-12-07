@@ -52,4 +52,16 @@ describe("resolveEntitledOrgDefaultModel", () => {
       checkRestriction: managedModelsPolicy,
     })).toBe(null);
   });
+
+  test("repairs an external default when the policy blocks external providers", () => {
+    expect(resolveEntitledOrgDefaultModel([
+      { providerID: "ollama", modelID: "local-model", origin: "local" },
+      { providerID: "openai", modelID: "gpt-5.5", origin: "external" },
+    ], {
+      currentDefault: { providerID: "openai", modelID: "gpt-5.5" },
+      restrictToCloud: false,
+      checkRestriction: () => false,
+      allowExternalProviders: false,
+    })).toEqual({ providerID: "ollama", modelID: "local-model" });
+  });
 });

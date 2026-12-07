@@ -7,6 +7,7 @@ import {
   Check,
   ChevronRight,
   CirclePause,
+  Cloud,
   Copy,
   Download,
   FileIcon,
@@ -122,7 +123,8 @@ import { faviconUrlForHref } from "@/lib/favicon"
 import { useOpenArtifactPath } from "@/lib/artifacts"
 import { cn } from "@/lib/utils"
 import { DevProfiler } from "@/react-app/shell/dev-profiler"
-import { groupMessages, isMessageGroup, getLastTextPart, getAggregateOnlyParts, getAssistantRenderGroups, getFileTitle, getMediaBadge, getMessageCompleted, getMessageCreated, formatMessageTimestamp, splitTurnAtAnswer, type UIMessageWithIndex, getMessagesText, getSafeFileDownloadUrl, getSafeFileRevealPath } from "./utils"
+import { groupMessages, isMessageGroup, getLastTextPart, getAggregateOnlyParts, getAssistantRenderGroups, getFileTitle, getMediaBadge, getMessageCompleted, getMessageCreated, getMessageProvider, formatMessageTimestamp, splitTurnAtAnswer, type UIMessageWithIndex, getMessagesText, getSafeFileDownloadUrl, getSafeFileRevealPath } from "./utils"
+import { resolveProviderOrigin } from "@/app/lib/provider-origin"
 import { messageMarkdown, printMessageHtml, saveMessageHtml, saveMessageMarkdown } from "./message-export"
 import type { AnyToolPart } from "@/lib/tool-aggregate"
 import { resolveConnectorToolIdentity } from "@/react-app/domains/connections/connector-tool-identity"
@@ -145,6 +147,33 @@ function MessageTimestamp({ message, className }: { message: UIMessage; classNam
       title={new Date(created).toLocaleString()}
     >
       {formatMessageTimestamp(created)}
+    </span>
+  )
+}
+
+/**
+ * A single cloud mark in the assistant metadata row. It is intentionally
+ * quiet: the tooltip carries the provider/model identity for audit, while the
+ * provenance notice in the composer carries the current-session warning.
+ */
+function MessageProvenance({ message, className }: { message: UIMessage; className?: string }) {
+  const provider = getMessageProvider(message)
+  if (!provider) return null
+  const origin = resolveProviderOrigin({ providerId: provider.providerID })
+  if (origin !== "external") return null
+
+  const providerLabel = [provider.providerID, provider.modelID].filter(Boolean).join(" · ")
+  return (
+    <span
+      role="img"
+      aria-label={t("chat.external_cloud_short")}
+      title={t("chat.external_cloud_tooltip", { provider: providerLabel })}
+      className={cn(
+        "inline-flex select-none items-center text-amber-11/70 dark:text-amber-9/70",
+        className
+      )}
+    >
+      <Cloud size={11} aria-hidden="true" />
     </span>
   )
 }
@@ -1517,6 +1546,7 @@ function MessageGroup({
             />
           </MessageActions>
           <MessageTimestamp message={lastItem.message} />
+          <MessageProvenance message={lastItem.message} />
           {/* <MessageSources messages={items.map((item) => item.message)} /> */}
         </div>
       )}

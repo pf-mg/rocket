@@ -125,11 +125,19 @@ export function snapshotToUIMessages(snapshot: OpenworkSessionSnapshot): UIMessa
     const created = message.info.time?.created;
     const time = message.info.time;
     const completed = time && "completed" in time ? time.completed : undefined;
+    const providerID = message.info.role === "assistant" ? message.info.providerID : undefined;
+    const modelID = message.info.role === "assistant" ? message.info.modelID : undefined;
+    const opencodeMetadata = {
+      ...(typeof created === "number" ? { created } : {}),
+      ...(typeof completed === "number" ? { completed } : {}),
+      ...(providerID ? { providerID } : {}),
+      ...(modelID ? { modelID } : {}),
+    };
     const uiMessage = {
       id: message.info.id,
       role: message.info.role,
-      ...(typeof created === "number"
-        ? { metadata: { opencode: { created, ...(typeof completed === "number" ? { completed } : {}) } } }
+      ...(Object.keys(opencodeMetadata).length > 0
+        ? { metadata: { opencode: opencodeMetadata } }
         : {}),
       parts: message.parts.flatMap<UIMessage["parts"][number]>((part) => {
         if (part.type === "text") {

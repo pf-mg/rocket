@@ -6,9 +6,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Client, ModelOption } from "@/app/types";
 import { getModelBehaviorSummary } from "@/app/lib/model-behavior";
+import { resolveProviderOriginFromProvider } from "@/app/lib/provider-origin";
 import { useCheckDesktopRestriction } from "@/react-app/domains/cloud/desktop-config-provider";
 import { isCloudManagedProviderKey } from "@/react-app/domains/connections/provider-auth/cloud-provider-config";
-import { filterEntitledModelOptions } from "@/react-app/domains/connections/provider-auth/provider-policy";
+import {
+  filterEntitledModelOptions,
+  filterExternalModelOptions,
+} from "@/react-app/domains/connections/provider-auth/provider-policy";
 import {
   filterCloudManagedModelOptions,
   mergeModelOptions,
@@ -146,6 +150,7 @@ export function useModelPicker(input: UseModelPickerInput) {
           isFree: false,
           isRecommended: isNew,
           source: isCloudManagedProviderKey(provider.id) ? "cloud" : undefined,
+          origin: resolveProviderOriginFromProvider(provider),
         });
       }
     }
@@ -158,16 +163,24 @@ export function useModelPicker(input: UseModelPickerInput) {
   // Apply org-level restrictions (dev #1505) on top of the raw model list
   // so the picker never surfaces blocked options:
   //   - `allowZenModel` hides the built-in OpenCode provider entries when false
-  //   - `allowCustomProviders` keeps org-managed providers, plus Zen when allowed.
+  //   - `allowCustomProviders` keeps org-managed providers, plus Zen when allowed
+  //   - `allowExternalProviders` hides providers outside the institution.
+  //
+  // Keep these reads outside the memo: the restriction checker is stable, so
+  // the derived booleans are what trigger a recompute when policy changes.
+  const restrictToCloud = checkDesktopRestriction({
+    restriction: "allowCustomProviders",
+  });
+  const allowExternalProviders = !checkDesktopRestriction({
+    restriction: "allowExternalProviders",
+  });
   const options = useMemo(() => {
-    const restrictToCloud = checkDesktopRestriction({
-      restriction: "allowCustomProviders",
-    });
-    return filterEntitledModelOptions(modelOptions, {
+    const entitled = filterEntitledModelOptions(modelOptions, {
       restrictToCloud,
       checkRestriction: checkDesktopRestriction,
     });
-  }, [checkDesktopRestriction, modelOptions]);
+    return filterExternalModelOptions(entitled, allowExternalProviders);
+  }, [allowExternalProviders, checkDesktopRestriction, modelOptions, restrictToCloud]);
 
   return {
     open,

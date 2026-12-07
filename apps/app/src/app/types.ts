@@ -434,6 +434,8 @@ export type ModelOption = {
   isRecommended?: boolean;
   /** "cloud" for org-managed providers (lpr_*), undefined for local. */
   source?: "cloud";
+  /** Endpoint provenance; when absent, callers classify by providerID. */
+  origin?: import("./lib/provider-origin").ProviderOrigin;
 };
 
 export type SelectedSessionSnapshot = {

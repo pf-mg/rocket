@@ -1,11 +1,26 @@
 "use client";
 
 import * as React from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Settings2, Star } from "lucide-react";
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Cloud,
+  Monitor,
+  Settings2,
+  Star,
+} from "lucide-react";
 
 import type { ModelBehaviorOption, ModelOption, ModelRef } from "@/app/types";
 import { t } from "@/i18n";
 import { getModelBehaviorSummary } from "@/app/lib/model-behavior";
+import {
+  resolveModelOptionOrigin,
+  resolveProviderOriginFromProvider,
+  type ProviderOrigin,
+} from "@/app/lib/provider-origin";
 import { ProviderIcon } from "@/react-app/design-system/provider-icon";
 import {
   Popover,
@@ -25,7 +40,10 @@ import {
   OPENWORK_MODELS_PROVIDER_NAME,
 } from "@/react-app/domains/cloud/openwork-models-promo";
 import { getConnectedProviderItems, useProviderListQuery } from "@/react-app/infra/provider-list-query";
-import { filterEntitledModelOptions } from "@/react-app/domains/connections/provider-auth/provider-policy";
+import {
+  filterEntitledModelOptions,
+  filterExternalModelOptions,
+} from "@/react-app/domains/connections/provider-auth/provider-policy";
 import {
   filterCloudManagedModelOptions,
   mergeModelOptions,
@@ -97,12 +115,19 @@ function useModelOptions(
   // Apply org-level restrictions (dev #1505) on top of the raw model list
   // so the picker never surfaces blocked options:
   //   - `allowZenModel` hides the built-in OpenCode provider entries when false
-  //   - `allowCustomProviders` keeps org-managed providers, plus Zen when allowed.
-  return React.useMemo(() => {
-    const restrictToCloud = checkDesktopRestriction({
-      restriction: "allowCustomProviders",
-    });
+  //   - `allowCustomProviders` keeps org-managed providers, plus Zen when allowed
+  //   - `allowExternalProviders` hides providers outside the institution.
+  //
+  // Keep these reads outside the memo: the restriction checker is stable, so
+  // the derived booleans are what trigger a recompute when policy changes.
+  const restrictToCloud = checkDesktopRestriction({
+    restriction: "allowCustomProviders",
+  });
+  const allowExternalProviders = !checkDesktopRestriction({
+    restriction: "allowExternalProviders",
+  });
 
+  return React.useMemo(() => {
     const options = getConnectedProviderItems(data)
       .flatMap((provider) =>
         Object.entries(provider.models).map(([id, model]) => {
@@ -118,18 +143,27 @@ function useModelOptions(
             behaviorValue: summary.value,
             behaviorOptions: summary.options,
             isFree: false,
+            origin: resolveProviderOriginFromProvider(provider),
           };
         }),
       );
 
-    return filterEntitledModelOptions(filterCloudManagedModelOptions(
+    const entitled = filterEntitledModelOptions(filterCloudManagedModelOptions(
       mergeModelOptions(options, fallbackOptions),
       cloudProvidersEnabled,
     ), {
       restrictToCloud,
       checkRestriction: checkDesktopRestriction,
     });
-  }, [checkDesktopRestriction, cloudProvidersEnabled, data, fallbackOptions]);
+    return filterExternalModelOptions(entitled, allowExternalProviders);
+  }, [
+    allowExternalProviders,
+    checkDesktopRestriction,
+    cloudProvidersEnabled,
+    data,
+    fallbackOptions,
+    restrictToCloud,
+  ]);
 }
 
 type ModelSelectItem = {
@@ -139,34 +173,52 @@ type ModelSelectItem = {
 
 type ModelSelectGroup = {
   value: string;
+  origin?: ProviderOrigin;
   items: ModelSelectItem[];
 };
 
-function groupByProvider(modelOptions: ModelOption[]): ModelSelectGroup[] {
-  const groups = new Map<string, ModelSelectItem[]>();
+const ORIGIN_ORDER: ProviderOrigin[] = ["local", "institutional", "external"];
+
+function originGroupLabel(origin: ProviderOrigin) {
+  if (origin === "local") return t("model.origin_local");
+  if (origin === "institutional") return t("model.origin_institutional");
+  return t("model.origin_external");
+}
+
+function groupByOrigin(modelOptions: ModelOption[]): ModelSelectGroup[] {
+  const groups = new Map<ProviderOrigin, ModelSelectItem[]>();
 
   for (const option of modelOptions) {
-    const providerLabel = option.description ?? getProviderDisplayName(option.providerID);
+    const origin = resolveModelOptionOrigin(option);
     const item: ModelSelectItem = {
       id: `${option.providerID}:${option.modelID}`,
       option,
     };
-    const existing = groups.get(providerLabel);
+    const existing = groups.get(origin);
 
     if (existing) {
       existing.push(item);
       continue;
     }
 
-    groups.set(providerLabel, [item]);
+    groups.set(origin, [item]);
   }
 
-  return [...groups.entries()]
-    .map(([providerLabel, options]) => ({
-      value: providerLabel,
-      items: [...options].sort((a, b) => a.option.title.localeCompare(b.option.title)),
-    }))
-    .sort((a, b) => a.value.localeCompare(b.value));
+  return ORIGIN_ORDER.flatMap((origin) => {
+    const items = groups.get(origin);
+    if (!items?.length) return [];
+    return [{
+      value: originGroupLabel(origin),
+      origin,
+      items: [...items].sort((a, b) => a.option.title.localeCompare(b.option.title)),
+    }];
+  });
+}
+
+function ModelOriginIcon({ origin, className }: { origin: ProviderOrigin; className?: string }) {
+  if (origin === "local") return <Monitor size={12} className={className} aria-hidden="true" />;
+  if (origin === "institutional") return <Building2 size={12} className={className} aria-hidden="true" />;
+  return <Cloud size={12} className={className} aria-hidden="true" />;
 }
 
 function isSameModel(a: ModelRef, b: ModelRef) {
@@ -331,7 +383,7 @@ export function ModelSelect({
         items: recentOptions.map((option) => ({ id: `recent:${modelRefKey(option)}`, option })),
       });
     }
-    return [...quickGroups, ...groupByProvider(modelOptions)];
+    return [...quickGroups, ...groupByOrigin(modelOptions)];
   }, [favoriteOptions, modelOptions, recentOptions]);
   const selectedThinkingOptions = selectedOption ? thinkingOptionsFor(selectedOption) : [];
   const effectiveBehaviorLabel = behaviorLabel ?? selectedOption?.behaviorLabel ?? t("model.behavior_default");
@@ -600,12 +652,25 @@ export function ModelSelect({
                 <CommandList className="not-empty:scroll-py-1 not-empty:p-1">
                   {(group: ModelSelectGroup) => (
                     <CommandGroup key={group.value} items={group.items} className="[[role=group]+&]:mt-1">
-                      <CommandGroupLabel className="px-2 py-1 text-xs">{group.value}</CommandGroupLabel>
+                      <CommandGroupLabel
+                        className={[
+                          "flex items-center gap-1.5 px-2 py-1 text-xs",
+                          group.origin === "external"
+                            ? "text-amber-11 dark:text-amber-9"
+                            : group.origin === "institutional"
+                              ? "text-blue-11"
+                              : "",
+                        ].join(" ")}
+                      >
+                        {group.origin ? <ModelOriginIcon origin={group.origin} /> : null}
+                        <span>{group.value}</span>
+                      </CommandGroupLabel>
                       <CommandCollection>
                         {(item: ModelSelectItem) => {
                           const option = item.option;
                           const hasThinking = Boolean(onBehaviorChange) && thinkingOptionsFor(option).length > 0;
                           const favorite = favoriteKeys.has(modelRefKey(option));
+                          const external = resolveModelOptionOrigin(option) === "external";
                           return (
                             <CommandItem
                               className="min-h-0 gap-2 rounded-lg px-2 py-1.5"
@@ -619,6 +684,17 @@ export function ModelSelect({
                                 <span className="block truncate text-foreground">{option.title}</span>
                                 <span className="block truncate text-xs text-muted-foreground">{option.description ?? getProviderDisplayName(option.providerID)}</span>
                               </span>
+                              {!group.origin && external ? (
+                                <span
+                                  title={t("model.origin_external_tooltip", {
+                                    provider: option.description ?? getProviderDisplayName(option.providerID),
+                                  })}
+                                  className="inline-flex shrink-0 items-center text-amber-11 dark:text-amber-9"
+                                >
+                                  <Cloud size={11} aria-hidden="true" />
+                                  <span className="sr-only">{t("model.origin_external")}</span>
+                                </span>
+                              ) : null}
                               <button
                                 type="button"
                                 className="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

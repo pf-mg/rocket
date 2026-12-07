@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import type { DesktopAppRestrictionChecker } from "../src/app/cloud/desktop-app-restrictions";
 import type { ModelOption } from "../src/app/types";
-import { filterEntitledModelOptions } from "../src/react-app/domains/connections/provider-auth/provider-policy";
+import {
+  filterEntitledModelOptions,
+  filterExternalModelOptions,
+} from "../src/react-app/domains/connections/provider-auth/provider-policy";
 
 function modelOption(providerID: string): ModelOption {
   return {
@@ -64,5 +67,23 @@ describe("filterEntitledModelOptions", () => {
         checkRestriction: restrictionChecker(["allowZenModel"]),
       }).map((option) => option.providerID),
     ).toEqual(["openai", "lpr_team"]);
+  });
+});
+
+describe("filterExternalModelOptions", () => {
+  const options: ModelOption[] = [
+    { ...modelOption("ollama"), origin: "local" },
+    { ...modelOption("pleiades"), origin: "institutional" },
+    { ...modelOption("openai"), origin: "external" },
+  ];
+
+  test("keeps every option when external providers are allowed", () => {
+    expect(filterExternalModelOptions(options, true).map((option) => option.providerID))
+      .toEqual(["ollama", "pleiades", "openai"]);
+  });
+
+  test("drops only external cloud providers when the admin policy blocks them", () => {
+    expect(filterExternalModelOptions(options, false).map((option) => option.providerID))
+      .toEqual(["ollama", "pleiades"]);
   });
 });

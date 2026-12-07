@@ -110,6 +110,19 @@ export function getMessageCreated(message: UIMessage): number | null {
   return typeof created === "number" ? created : null
 }
 
+/** Provider/model that produced an assistant message, when the server sent it. */
+export function getMessageProvider(message: UIMessage): { providerID: string; modelID: string } | null {
+  const opencode = getMessageOpencodeMetadata(message)
+  if (!opencode || !("providerID" in opencode)) return null
+  const providerID = opencode.providerID
+  if (typeof providerID !== "string" || !providerID.trim()) return null
+  const modelID = "modelID" in opencode ? opencode.modelID : ""
+  return {
+    providerID: providerID.trim(),
+    modelID: typeof modelID === "string" ? modelID.trim() : "",
+  }
+}
+
 /** When the assistant finished the turn (server timestamp), if known. */
 export function getMessageCompleted(message: UIMessage): number | null {
   const opencode = getMessageOpencodeMetadata(message)

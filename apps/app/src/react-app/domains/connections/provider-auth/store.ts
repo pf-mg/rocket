@@ -93,6 +93,7 @@ import {
   resolveEntitledOrgDefaultModel,
   type ModelEntitlementOption,
 } from "./provider-policy";
+import { resolveProviderOriginFromProvider } from "../../../../app/lib/provider-origin";
 import {
   readStoredDefaultModel,
   writeStoredDefaultModel,
@@ -308,12 +309,14 @@ class CloudProviderNeedsServerError extends Error {}
 function providerListModelEntitlementOptions(
   providerList: ProviderListResponse | null | undefined,
 ): ModelEntitlementOption[] {
-  return getConnectedProviderItems(providerList).flatMap((provider) =>
-    Object.keys(provider.models ?? {}).map((modelID) => ({
+  return getConnectedProviderItems(providerList).flatMap((provider) => {
+    const origin = resolveProviderOriginFromProvider(provider);
+    return Object.keys(provider.models ?? {}).map((modelID) => ({
       providerID: provider.id,
       modelID,
-    })),
-  );
+      origin,
+    }));
+  });
 }
 
 export type ProviderAuthStore = ReturnType<typeof createProviderAuthStore>;
@@ -1993,6 +1996,9 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
         currentDefault: readStoredDefaultModel(),
         restrictToCloud: options.checkDesktopAppRestriction({ restriction: "allowCustomProviders" }),
         checkRestriction: options.checkDesktopAppRestriction,
+        allowExternalProviders: !options.checkDesktopAppRestriction({
+          restriction: "allowExternalProviders",
+        }),
       },
     );
     if (replacement) writeStoredDefaultModel(replacement);

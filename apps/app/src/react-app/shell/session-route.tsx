@@ -19,6 +19,7 @@ import { canCreateWorkspaces } from "@/app/lib/workspace-creation-policy";
 import { createClient, unwrap } from "@/app/lib/opencode";
 import { abortSessionSafe, forkSession, listCommands, revertSession, setSessionArchived, shellInSession, unrevertSession } from "@/app/lib/opencode-session";
 import { deleteNativeSession, getNativeSessionMessages } from "@/app/lib/opencode-session-native";
+import { resolveProviderOriginFromProvider } from "@/app/lib/provider-origin";
 import { useSessionManagementStore as sessionManagementStore } from "@/react-app/domains/session/sidebar/session-management-store";
 import { getSessionDescendantIds } from "@/react-app/domains/session/sidebar/utils";
 import {
@@ -142,6 +143,7 @@ import { isCloudManagedProviderKey } from "@/react-app/domains/connections/provi
 import { assignedModelOptions } from "@/react-app/domains/connections/provider-auth/assigned-model-options";
 import {
   filterEntitledModelOptions,
+  filterExternalModelOptions,
   resolveEntitledOrgDefaultModel,
   type ModelEntitlementOption,
 } from "@/react-app/domains/connections/provider-auth/provider-policy";
@@ -314,12 +316,14 @@ function describeTaskCreateError(error: unknown) {
 function providerListModelEntitlementOptions(
   providerList: ProviderListResponse | null | undefined,
 ): ModelEntitlementOption[] {
-  return getConnectedProviderItems(providerList).flatMap((provider) =>
-    Object.keys(provider.models ?? {}).map((modelID) => ({
+  return getConnectedProviderItems(providerList).flatMap((provider) => {
+    const origin = resolveProviderOriginFromProvider(provider);
+    return Object.keys(provider.models ?? {}).map((modelID) => ({
       providerID: provider.id,
       modelID,
-    })),
-  );
+      origin,
+    }));
+  });
 }
 
 function taskCreateUnavailableToastId(workspaceId: string) {
@@ -876,18 +880,21 @@ export function SessionRoute() {
     return new URL("/dashboard/custom-llm-providers", readDenSettings().baseUrl).toString();
   }, [activeOrganizationRole, denSessionVersion]);
   const restrictToCloudProviders = checkDesktopRestriction({ restriction: "allowCustomProviders" });
+  const allowExternalProviders = !checkDesktopRestriction({ restriction: "allowExternalProviders" });
   const entitledModelOptions = useMemo(() => {
     const runtimeOptions = providerListModelEntitlementOptions(
       cloudProviderList ?? providerListQuery.data,
     );
-    return filterEntitledModelOptions(
+    const entitled = filterEntitledModelOptions(
       runtimeOptions.length > 0 ? runtimeOptions : organizationAssignedModelOptions,
       {
         restrictToCloud: restrictToCloudProviders,
         checkRestriction: checkDesktopRestriction,
       },
     );
+    return filterExternalModelOptions(entitled, allowExternalProviders);
   }, [
+    allowExternalProviders,
     checkDesktopRestriction,
     cloudProviderList,
     organizationAssignedModelOptions,
@@ -942,9 +949,11 @@ export function SessionRoute() {
         currentDefault: local.prefs.defaultModel,
         restrictToCloud: restrictToCloudProviders,
         checkRestriction: checkDesktopRestriction,
+        allowExternalProviders,
       },
     );
   }, [
+    allowExternalProviders,
     checkDesktopRestriction,
     cloudProviderList,
     local.prefs.defaultModel,

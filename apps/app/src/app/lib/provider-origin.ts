@@ -182,3 +182,44 @@ export function resolveProviderOriginName(input: ProviderOriginInput): string {
   const id = (input.providerId ?? "").trim();
   return id || "—";
 }
+
+/** Lê o endpoint configurado no bloco `options` de um provedor. */
+export function resolveProviderBaseUrl(
+  options: Record<string, unknown> | null | undefined,
+): string | null {
+  for (const key of ["baseURL", "baseUrl"]) {
+    const value = options?.[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+/** Classifica um provedor do catálogo (id + nome + endpoint). */
+export function resolveProviderOriginFromProvider(provider: {
+  id: string;
+  name?: string | null;
+  options?: Record<string, unknown> | null;
+}): ProviderOrigin {
+  return resolveProviderOrigin({
+    providerId: provider.id,
+    providerName: provider.name,
+    baseUrl: resolveProviderBaseUrl(provider.options),
+  });
+}
+
+/**
+ * Classifica uma opção de modelo. Quando o catálogo já anotou a origem, ela é
+ * autoritativa; senão cai no id do provedor (as opções de fallback vindas da
+ * nuvem não carregam endpoint).
+ */
+export function resolveModelOptionOrigin(option: {
+  providerID: string;
+  description?: string | null;
+  origin?: ProviderOrigin;
+}): ProviderOrigin {
+  if (option.origin) return option.origin;
+  return resolveProviderOrigin({
+    providerId: option.providerID,
+    providerName: option.description,
+  });
+}

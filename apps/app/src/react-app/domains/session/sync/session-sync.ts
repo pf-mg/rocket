@@ -996,7 +996,14 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
 
   if (event.type === "message.updated") {
     const props = (event.properties ?? {}) as {
-      info?: { id?: string; role?: UIMessage["role"] | string; sessionID?: string; time?: { created?: number; completed?: number } };
+      info?: {
+        id?: string;
+        role?: UIMessage["role"] | string;
+        sessionID?: string;
+        time?: { created?: number; completed?: number };
+        providerID?: string;
+        modelID?: string;
+      };
     };
     const info = props.info;
     if (!info?.id || !info.sessionID || (info.role !== "user" && info.role !== "assistant" && info.role !== "system")) {
@@ -1017,11 +1024,19 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
     if (!isTrackedSession(entry, info.sessionID)) return;
     const created = info.time?.created;
     const completed = info.time?.completed;
+    const providerID = info.role === "assistant" ? info.providerID : undefined;
+    const modelID = info.role === "assistant" ? info.modelID : undefined;
+    const opencodeMetadata = {
+      ...(typeof created === "number" ? { created } : {}),
+      ...(typeof completed === "number" ? { completed } : {}),
+      ...(providerID ? { providerID } : {}),
+      ...(modelID ? { modelID } : {}),
+    };
     const next = {
       id: info.id,
       role: info.role,
-      ...(typeof created === "number"
-        ? { metadata: { opencode: { created, ...(typeof completed === "number" ? { completed } : {}) } } }
+      ...(Object.keys(opencodeMetadata).length > 0
+        ? { metadata: { opencode: opencodeMetadata } }
         : {}),
       parts: [],
     } satisfies UIMessage;

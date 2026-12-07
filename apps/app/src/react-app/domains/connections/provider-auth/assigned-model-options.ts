@@ -55,6 +55,7 @@ export function assignedModelOptions(
         behaviorValue: null,
         isFree: false,
         source: "cloud",
+        origin: "external",
       };
       return [option];
     });
