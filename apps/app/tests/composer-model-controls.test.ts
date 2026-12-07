@@ -75,6 +75,14 @@ describe("composer model controls", () => {
     expect(composerSource).toContain("externalProvidersBlocked");
     expect(composerSource).toContain('t("composer.external_blocked_body")');
     expect(composerSource).toContain("submitDisabled={props.disabled || externalProvidersBlocked}");
+    // checkDesktopRestriction returns true when the policy blocks, so the
+    // composer must not invert it.
+    expect(composerSource).toMatch(
+      /const externalProvidersBlocked = providerOrigin === "external"\s*&& checkDesktopRestriction\(\{ restriction: "allowExternalProviders" \}\);/,
+    );
+    expect(composerSource).not.toContain(
+      '!checkDesktopRestriction({ restriction: "allowExternalProviders" })',
+    );
   });
 
   test("updates the session cloud-provider snapshot after a manual retry", () => {

@@ -399,7 +399,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     previousProviderOriginRef.current = providerOrigin;
   }, [providerOrigin]);
   const externalProvidersBlocked = providerOrigin === "external"
-    && !checkDesktopRestriction({ restriction: "allowExternalProviders" });
+    && checkDesktopRestriction({ restriction: "allowExternalProviders" });
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [refreshingOrganizationModels, setRefreshingOrganizationModels] = useState(false);

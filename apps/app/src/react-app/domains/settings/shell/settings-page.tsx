@@ -46,7 +46,6 @@ import type { PlatformCapabilities } from "../../../../app/lib/platform-capabili
 import type { SettingsTab } from "../../../../app/types";
 import { cn } from "@/lib/utils";
 import { usePlatform } from "../../../kernel/platform";
-import { useShellConfig } from "../../../shell/shell-config";
 import { useCheckDesktopRestriction } from "../../cloud/desktop-config-provider";
 import {
   SettingsContent,
@@ -246,7 +245,6 @@ export type SettingsNavGroups = {
  */
 export function useSettingsNavGroups(developerMode: boolean): SettingsNavGroups {
   const platform = usePlatform();
-  const { config: shellConfig } = useShellConfig();
   const checkRestriction = useCheckDesktopRestriction();
   const allowed = (tabs: SettingsTab[]) =>
     tabs.filter((tab) => isSettingsTabAllowed({ tab, checkRestriction }));
@@ -254,9 +252,9 @@ export function useSettingsNavGroups(developerMode: boolean): SettingsNavGroups 
     hub: allowed(["general"]),
     workspace: allowed(getWorkspaceSettingsTabs()),
     global: allowed(getGlobalSettingsTabs(developerMode, platform.capabilities)),
-    // Rocket local-first hides the Cloud group; direct routes stay reachable
-    // (same pattern as the developer-gated Debug tab).
-    cloud: shellConfig.cloudSignin ? allowed(CLOUD_SETTINGS_TABS) : [],
+    // The Cloud group is always visible because it hosts the device-local
+    // permission overrides. Cloud sign-in itself remains optional.
+    cloud: allowed(CLOUD_SETTINGS_TABS),
   };
 }
 
