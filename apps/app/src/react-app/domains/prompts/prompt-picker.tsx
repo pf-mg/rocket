@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import fuzzysort from "fuzzysort";
 import { Bookmark, Plus, Settings, Star } from "lucide-react";
 
+import { formatRelativeTime } from "@/app/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { t } from "@/i18n";
@@ -55,6 +56,15 @@ function PromptRow(props: {
               ))}
             </span>
           ) : null}
+          {prompt.usageCount > 0 || prompt.lastUsedAt !== null ? (
+            <span className="mt-1 block text-[10px] text-gray-9">
+              {prompt.usageCount > 0 ? t("prompts.usage_count", { count: prompt.usageCount }) : ""}
+              {prompt.usageCount > 0 && prompt.lastUsedAt !== null ? " · " : ""}
+              {prompt.lastUsedAt !== null
+                ? t("prompts.last_used", { time: formatRelativeTime(prompt.lastUsedAt) })
+                : ""}
+            </span>
+          ) : null}
         </span>
       </button>
       <button
@@ -100,9 +110,31 @@ function PromptGroup(props: {
 }
 
 export function PromptPicker(props: PromptPickerProps) {
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const allTags = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const prompt of props.prompts) {
+      for (const tag of prompt.tags) {
+        const key = tag.toLowerCase();
+        const current = counts.get(key);
+        counts.set(key, { label: current?.label ?? tag, count: (current?.count ?? 0) + 1 });
+      }
+    }
+    return Array.from(counts.values()).sort((left, right) =>
+      right.count - left.count || left.label.localeCompare(right.label),
+    );
+  }, [props.prompts]);
+
+  const tagFiltered = useMemo(() => {
+    if (selectedTags.length === 0) return props.prompts;
+    return props.prompts.filter((prompt) => selectedTags.every((tag) =>
+      prompt.tags.some((promptTag) => promptTag.toLowerCase() === tag.toLowerCase()),
+    ));
+  }, [props.prompts, selectedTags]);
+
   const searchable = useMemo(
-    () => props.prompts.map((prompt) => ({ prompt, searchText: promptSearchText(prompt) })),
-    [props.prompts],
+    () => tagFiltered.map((prompt) => ({ prompt, searchText: promptSearchText(prompt) })),
+    [tagFiltered],
   );
   const searchResults = useMemo(() => {
     const query = props.query.trim();
@@ -112,7 +144,7 @@ export function PromptPicker(props: PromptPickerProps) {
       .map((result) => result.obj.prompt);
   }, [props.query, searchable]);
 
-  const ordered = useMemo(() => sortPrompts(props.prompts), [props.prompts]);
+  const ordered = useMemo(() => sortPrompts(tagFiltered), [tagFiltered]);
   const favorites = ordered.filter((prompt) => prompt.favorite);
   const recents = ordered
     .filter((prompt) => !prompt.favorite && prompt.lastUsedAt !== null)
@@ -120,6 +152,12 @@ export function PromptPicker(props: PromptPickerProps) {
   const recentIds = new Set(recents.map((prompt) => prompt.id));
   const rest = ordered.filter((prompt) => !prompt.favorite && !recentIds.has(prompt.id));
   const visible = searchResults ?? ordered;
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags((current) => current.some((entry) => entry.toLowerCase() === tag.toLowerCase())
+      ? current.filter((entry) => entry.toLowerCase() !== tag.toLowerCase())
+      : [...current, tag]);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -133,6 +171,48 @@ export function PromptPicker(props: PromptPickerProps) {
           autoFocus
         />
       </div>
+
+      {allTags.length > 0 ? (
+        <div
+          className="flex shrink-0 flex-wrap gap-1 px-1 pb-2"
+          role="group"
+          aria-label={t("prompts.filter_by_tag")}
+        >
+          <button
+            type="button"
+            aria-pressed={selectedTags.length === 0}
+            onClick={() => setSelectedTags([])}
+            className={cn(
+              "rounded-full border px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+              selectedTags.length === 0
+                ? "border-foreground bg-foreground text-background"
+                : "border-border bg-background text-gray-10 hover:border-foreground/40 hover:text-gray-11",
+            )}
+          >
+            {t("prompts.all_tags")}
+          </button>
+          {allTags.map((tag) => {
+            const selected = selectedTags.some((entry) => entry.toLowerCase() === tag.label.toLowerCase());
+            return (
+              <button
+                key={tag.label}
+                type="button"
+                aria-pressed={selected}
+                title={`${tag.label} (${tag.count})`}
+                onClick={() => toggleTag(tag.label)}
+                className={cn(
+                  "rounded-full border px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                  selected
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border bg-background text-gray-10 hover:border-foreground/40 hover:text-gray-11",
+                )}
+              >
+                {tag.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {visible.length === 0 ? (

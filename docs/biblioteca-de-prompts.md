@@ -19,6 +19,15 @@ A Biblioteca de Prompts do Rocket guarda textos reutilizáveis e os disponibiliz
 3. Informe nome, descrição, tags e conteúdo.
 4. Se o conteúdo tiver variáveis, configure-as no painel visual antes de salvar.
 
+## Filtros e organização
+
+No topo da seção **Prompts** do menu `+`:
+
+- a busca textual pode ser combinada com uma ou mais **tags**;
+- **Favoritos** e **Recentes** aparecem antes da lista completa;
+- cada prompt mostra a contagem de usos e a última utilização, quando disponível;
+- os mesmos indicadores aparecem em **Configurações → Biblioteca de Prompts**.
+
 ## Formulário ao inserir
 
 O formulário dinâmico aparece quando um prompt é inserido **a partir da Biblioteca de Prompts**. Ele não é acionado quando o usuário digita `{{variavel}}` manualmente no composer.
@@ -26,7 +35,13 @@ O formulário dinâmico aparece quando um prompt é inserido **a partir da Bibli
 - Variáveis obrigatórias aparecem com `*`.
 - Variáveis com valor padrão já vêm preenchidas.
 - Variáveis opcionais podem ficar vazias.
-- O texto final é inserido no cursor do composer, com os valores substituídos.
+- O texto final aparece em **Pré-visualização** antes da inserção.
+- **Inserir** coloca o texto no cursor do composer.
+- **Inserir e enviar** faz a inserção e dispara o envio em uma única ação.
+
+## Duplicatas
+
+Ao salvar um prompt cujo nome ou conteúdo já exista, o Rocket mostra um aviso. É possível cancelar ou escolher **Salvar mesmo assim**. A comparação ignora diferenças de caixa, acentos e espaços repetidos.
 
 ## Formatos de variável
 

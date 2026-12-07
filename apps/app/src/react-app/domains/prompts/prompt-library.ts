@@ -13,6 +13,7 @@ export type SavedPrompt = {
   content: string;
   variables: PromptVariable[];
   favorite: boolean;
+  usageCount: number;
   createdAt: number;
   updatedAt: number;
   lastUsedAt: number | null;
@@ -356,6 +357,9 @@ export function normalizeSavedPrompt(value: unknown, fallbackNow = nowValue()): 
     content,
     variables: normalizePromptVariables(record.variables),
     favorite: record.favorite === true,
+    usageCount: typeof record.usageCount === "number" && Number.isFinite(record.usageCount)
+      ? Math.max(0, Math.floor(record.usageCount))
+      : 0,
     createdAt,
     updatedAt,
     lastUsedAt,
@@ -390,6 +394,38 @@ export function buildPromptExport(prompts: SavedPrompt[], exportedAt = new Date(
     exportedAt: exportedAt.toISOString(),
     prompts,
   };
+}
+
+export type PromptDuplicateMatch = {
+  prompt: SavedPrompt;
+  field: "name" | "content";
+};
+
+function normalizePromptComparable(value: string) {
+  return normalizeVariableText(value.replace(/\s+/g, " "));
+}
+
+export function findPromptDuplicate(
+  prompts: SavedPrompt[],
+  input: { name: string; content: string },
+  excludeId?: string,
+): PromptDuplicateMatch | null {
+  const name = normalizePromptComparable(input.name);
+  const content = normalizePromptComparable(input.content);
+
+  for (const prompt of prompts) {
+    if (prompt.id === excludeId) continue;
+    if (name && normalizePromptComparable(prompt.name) === name) {
+      return { prompt, field: "name" };
+    }
+  }
+  for (const prompt of prompts) {
+    if (prompt.id === excludeId) continue;
+    if (content && normalizePromptComparable(prompt.content) === content) {
+      return { prompt, field: "content" };
+    }
+  }
+  return null;
 }
 
 export function sortPrompts(prompts: SavedPrompt[]): SavedPrompt[] {

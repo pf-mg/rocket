@@ -63,19 +63,19 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Critério de conclusão:** aceite institucional e operacional registrado, com versão publicada e procedimento de suporte.
 
-## ○ Backlog — evolução da Biblioteca de Prompts
+## ● Melhorias da Biblioteca de Prompts
 
 **Objetivo:** evoluir a biblioteca global de prompts depois do MVP, sem alterar o modelo de execução de tarefas nem bloquear a validação do Pleiades.
 
-**Situação:** o MVP está concluído: prompts globais por usuário, seção no menu `+`, busca fuzzy, favoritos, recentes, variáveis com formulário dinâmico, editor visual e importação/exportação JSON. As melhorias abaixo ainda não foram iniciadas, exceto a recência, que já existe de forma básica. Consulte [Biblioteca de prompts e variáveis](docs/biblioteca-de-prompts.md).
+**Situação:** o MVP e as melhorias abaixo estão concluídos: prompts globais por usuário, seção no menu `+`, busca fuzzy, favoritos, recentes, variáveis com formulário dinâmico, editor visual, importação/exportação JSON, filtro por tags, detecção de duplicatas, pré-visualização e “Inserir e enviar”. Consulte [Biblioteca de prompts e variáveis](docs/biblioteca-de-prompts.md).
 
-- ○ **Filtro por tags no topo do menu `+`.** Exibir as tags usadas nos prompts e permitir combinar uma ou mais tags com a busca textual.
-- ○ **Detecção de prompt duplicado ao salvar.** Avisar quando nome ou conteúdo já existirem, com opções de abrir o existente, salvar mesmo assim ou cancelar.
-- ○ **Pré-visualização do prompt final antes de inserir.** Mostrar o conteúdo com as variáveis já substituídas e permitir revisar antes de enviar ao composer.
-- ○ **Opcional — “Inserir e enviar” como ação secundária.** Inserir o prompt preenchido e disparar o envio em uma única ação, mantendo “Inserir” como padrão.
-- ◐ **Opcional — indicação de “usado recentemente” e contagem de uso.** A ordenação por `lastUsedAt` e o grupo **Recentes** já existem; falta expor a contagem de usos e, se necessário, um indicador visual mais explícito.
+- ● **Filtro por tags no topo do menu `+`.** As tags usadas nos prompts aparecem como filtros combináveis com a busca textual.
+- ● **Detecção de prompt duplicado ao salvar.** Nome ou conteúdo duplicado gera um aviso com opções de salvar mesmo assim ou cancelar.
+- ● **Pré-visualização do prompt final antes de inserir.** O conteúdo é exibido com as variáveis substituídas antes da inserção.
+- ● **“Inserir e enviar” como ação secundária.** O prompt preenchido pode ser inserido e enviado em uma única ação, mantendo “Inserir” como padrão.
+- ● **Indicação de uso recente e contagem de uso.** Os prompts mostram usos e recência no seletor e na Biblioteca.
 
-**Critério de conclusão:** os filtros e a pré-visualização utilizáveis em pt-BR, sem regressão no fluxo atual de inserção; duplicatas e contagem cobertas por testes; comportamento opcional documentado.
+**Critério de conclusão:** filtros, pré-visualização e inserção utilizáveis em pt-BR, sem regressão no fluxo atual; duplicatas, contagem e ordenação cobertas por testes; comportamento documentado.
 
 ## Fora do escopo atual
 

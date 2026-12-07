@@ -41,9 +41,11 @@ describe("prompt library store", () => {
 
     store.markUsed(created!.id);
     expect(usePromptLibraryStore.getState().prompts[0]?.lastUsedAt).toBeNumber();
+    expect(usePromptLibraryStore.getState().prompts[0]?.usageCount).toBe(1);
 
     const copy = store.duplicatePrompt(created!.id);
     expect(copy?.name).toContain("cópia");
+    expect(copy?.usageCount).toBe(0);
     expect(usePromptLibraryStore.getState().prompts).toHaveLength(2);
 
     store.deletePrompt(created!.id);

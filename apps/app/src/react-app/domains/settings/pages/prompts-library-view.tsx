@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import fuzzysort from "fuzzysort";
 import { Copy, Download, Pencil, Plus, Star, Trash2, Upload } from "lucide-react";
 
+import { formatRelativeTime } from "@/app/utils";
 import { saveTextFile } from "@/app/lib/save-text-file";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -215,6 +216,15 @@ export function PromptsLibraryView() {
                           ))}
                         </div>
                       ) : null}
+                      {prompt.usageCount > 0 || prompt.lastUsedAt !== null ? (
+                        <div className="mt-1 text-[10px] text-muted-foreground">
+                          {prompt.usageCount > 0 ? t("prompts.usage_count", { count: prompt.usageCount }) : ""}
+                          {prompt.usageCount > 0 && prompt.lastUsedAt !== null ? " · " : ""}
+                          {prompt.lastUsedAt !== null
+                            ? t("prompts.last_used", { time: formatRelativeTime(prompt.lastUsedAt) })
+                            : ""}
+                        </div>
+                      ) : null}
                       <div className="mt-2 line-clamp-2 whitespace-pre-wrap text-xs text-muted-foreground">
                         {promptSnippet(prompt)}
                       </div>
@@ -272,6 +282,7 @@ export function PromptsLibraryView() {
       <PromptEditorDialog
         open={editorOpen}
         initial={editingPrompt}
+        existingPrompts={prompts}
         onOpenChange={setEditorOpen}
         onSave={savePrompt}
       />

@@ -4,6 +4,7 @@ import {
   applyPromptVariables,
   buildPromptExport,
   extractPromptVariables,
+  findPromptDuplicate,
   normalizePromptTags,
   normalizeSavedPrompt,
   parsePromptImport,
@@ -23,6 +24,7 @@ function prompt(overrides: Partial<SavedPrompt> = {}): SavedPrompt {
     content: "Resuma o texto abaixo.",
     variables: [],
     favorite: false,
+    usageCount: 0,
     createdAt: 1,
     updatedAt: 1,
     lastUsedAt: null,
@@ -125,6 +127,20 @@ describe("prompt library", () => {
       defaultValue: "TI",
     });
     expect(synced[1]).toMatchObject({ name: "cliente", type: "text" });
+  });
+
+  test("finds duplicates by normalized name or content, ignoring the edited prompt", () => {
+    const existing = [
+      prompt({ id: "a", name: "Resumo  Executivo", content: "Texto A" }),
+      prompt({ id: "b", name: "Análise", content: "Texto B" }),
+    ];
+
+    expect(findPromptDuplicate(existing, { name: "resumo executivo", content: "Outro" }))
+      .toMatchObject({ prompt: { id: "a" }, field: "name" });
+    expect(findPromptDuplicate(existing, { name: "Novo", content: "texto   b" }))
+      .toMatchObject({ prompt: { id: "b" }, field: "content" });
+    expect(findPromptDuplicate(existing, { name: "Resumo Executivo", content: "Texto A" }, "a"))
+      .toBeNull();
   });
 
   test("normalizes imported prompts and drops invalid entries", () => {

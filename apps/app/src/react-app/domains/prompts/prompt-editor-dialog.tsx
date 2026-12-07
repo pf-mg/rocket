@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useState } from "react";
 
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,9 +18,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 
 import {
+  findPromptDuplicate,
   parsePromptVariables,
   resolvePromptVariables,
   syncPromptVariables,
+  type PromptDuplicateMatch,
   type PromptVariable,
   type PromptVariableType,
   type SavedPrompt,
@@ -44,6 +47,7 @@ function promptVariableTypeLabel(type: PromptVariableType) {
 type PromptEditorDialogProps = {
   open: boolean;
   initial?: Partial<SavedPrompt> | null;
+  existingPrompts?: SavedPrompt[];
   onOpenChange: (open: boolean) => void;
   onSave: (input: SavedPromptInput) => void;
 };
@@ -51,6 +55,7 @@ type PromptEditorDialogProps = {
 export function PromptEditorDialog({
   open,
   initial,
+  existingPrompts = [],
   onOpenChange,
   onSave,
 }: PromptEditorDialogProps) {
@@ -59,6 +64,9 @@ export function PromptEditorDialog({
   const [tags, setTags] = useState("");
   const [content, setContent] = useState("");
   const [variables, setVariables] = useState<PromptVariable[]>([]);
+  const [duplicateMatch, setDuplicateMatch] = useState<PromptDuplicateMatch | null>(null);
+  const [pendingSave, setPendingSave] = useState<SavedPromptInput | null>(null);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -91,21 +99,37 @@ export function PromptEditorDialog({
     setVariables((current) => syncPromptVariables(current, parsePromptVariables(nextContent)));
   };
 
+  const commitSave = (input: SavedPromptInput) => {
+    onSave(input);
+    setDuplicateMatch(null);
+    setPendingSave(null);
+    setDuplicateOpen(false);
+    onOpenChange(false);
+  };
+
   const submit = () => {
     if (!canSave) return;
     const nextVariables = syncPromptVariables(variables, parsePromptVariables(content));
-    onSave({
+    const nextInput: SavedPromptInput = {
       name: name.trim(),
       description: description.trim(),
       tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
       content,
       variables: nextVariables,
       favorite: initial?.favorite,
-    });
-    onOpenChange(false);
+    };
+    const duplicate = findPromptDuplicate(existingPrompts, nextInput, initial?.id);
+    if (duplicate) {
+      setDuplicateMatch(duplicate);
+      setPendingSave(nextInput);
+      setDuplicateOpen(true);
+      return;
+    }
+    commitSave(nextInput);
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto lg:max-w-3xl">
         <DialogHeader>
@@ -268,5 +292,29 @@ export function PromptEditorDialog({
         </form>
       </DialogContent>
     </Dialog>
+
+    <AlertDialog open={duplicateOpen} onOpenChange={setDuplicateOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("prompts.duplicate_title")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {duplicateMatch?.field === "name"
+              ? t("prompts.duplicate_name", { name: duplicateMatch.prompt.name })
+              : t("prompts.duplicate_content", { name: duplicateMatch?.prompt.name ?? "" })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("prompts.cancel")}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (pendingSave) commitSave(pendingSave);
+            }}
+          >
+            {t("prompts.save_anyway")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

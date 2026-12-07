@@ -69,6 +69,7 @@ export const usePromptLibraryStore = create<PromptLibraryStore>()(
         const prompt: SavedPrompt = {
           id: promptId(),
           ...clean,
+          usageCount: 0,
           createdAt: now,
           updatedAt: now,
           lastUsedAt: null,
@@ -114,6 +115,7 @@ export const usePromptLibraryStore = create<PromptLibraryStore>()(
           id: promptId(),
           name: `${source.name} (cópia)`.slice(0, MAX_PROMPT_NAME_LENGTH),
           favorite: false,
+          usageCount: 0,
           createdAt: now,
           updatedAt: now,
           lastUsedAt: null,
@@ -136,7 +138,11 @@ export const usePromptLibraryStore = create<PromptLibraryStore>()(
         set((state) => ({
           prompts: sortPromptList(state.prompts.map((prompt) =>
             prompt.id === id
-              ? { ...prompt, lastUsedAt: Date.now() }
+              ? {
+                ...prompt,
+                usageCount: prompt.usageCount + 1,
+                lastUsedAt: Date.now(),
+              }
               : prompt,
           )),
         }));

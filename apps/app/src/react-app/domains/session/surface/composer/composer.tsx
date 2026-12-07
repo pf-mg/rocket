@@ -39,12 +39,10 @@ import {
 import { DevProfiler } from "@/react-app/shell/dev-profiler";
 import { PromptEditorDialog } from "@/react-app/domains/prompts/prompt-editor-dialog";
 import { PromptPicker } from "@/react-app/domains/prompts/prompt-picker";
-import { PromptVariablesDialog } from "@/react-app/domains/prompts/prompt-variables-dialog";
-import {
-  resolvePromptVariables,
-  type SavedPrompt,
-} from "@/react-app/domains/prompts/prompt-library";
+import { PromptInsertDialog } from "@/react-app/domains/prompts/prompt-insert-dialog";
+import { type SavedPrompt } from "@/react-app/domains/prompts/prompt-library";
 import { usePromptLibraryStore } from "@/react-app/domains/prompts/prompt-library-store";
+import { markComposerAutoSend } from "../composer-auto-send";
 
 type MentionItem = {
   id: string;
@@ -933,15 +931,8 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
   };
 
   const applyPromptSelection = (prompt: SavedPrompt) => {
-    const variables = resolvePromptVariables(prompt);
-    if (variables.length > 0) {
-      setPendingPrompt(prompt);
-      setToolMenuOpen(false);
-      return;
-    }
-
-    insertPromptContent(prompt.content);
-    markPromptUsed(prompt.id);
+    setPendingPrompt(prompt);
+    setToolMenuOpen(false);
   };
 
   const openPromptEditor = (initial: Partial<SavedPrompt> | null = null) => {
@@ -1943,16 +1934,22 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     <PromptEditorDialog
       open={promptEditorOpen}
       initial={promptEditorInitial}
+      existingPrompts={prompts}
       onOpenChange={setPromptEditorOpen}
       onSave={savePrompt}
     />
-    <PromptVariablesDialog
+    <PromptInsertDialog
       prompt={pendingPrompt}
       onClose={() => setPendingPrompt(null)}
       onInsert={(content) => {
         insertPromptContent(content);
         if (pendingPrompt) markPromptUsed(pendingPrompt.id);
       }}
+      onInsertAndSend={props.sessionId ? (content) => {
+        insertPromptContent(content);
+        if (pendingPrompt) markPromptUsed(pendingPrompt.id);
+        markComposerAutoSend(props.sessionId as string);
+      } : undefined}
     />
     </DevProfiler>
   );

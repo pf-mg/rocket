@@ -2665,6 +2665,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
   }, []);
 
   const createSavedPrompt = usePromptLibraryStore((state) => state.createPrompt);
+  const savedPrompts = usePromptLibraryStore((state) => state.prompts);
 
   const handleRegenerateMessage = useCallback((assistantMessageId: string) => {
     const messages = renderedMessagesRef.current;
@@ -3087,6 +3088,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
     <PromptEditorDialog
       open={promptDraft !== null}
       initial={{ content: promptDraft ?? "" }}
+      existingPrompts={savedPrompts}
       onOpenChange={(open) => {
         if (!open) setPromptDraft(null);
       }}

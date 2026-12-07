@@ -21,17 +21,19 @@ import {
   type SavedPrompt,
 } from "./prompt-library";
 
-type PromptVariablesDialogProps = {
+type PromptInsertDialogProps = {
   prompt: SavedPrompt | null;
   onClose: () => void;
   onInsert: (content: string) => void;
+  onInsertAndSend?: (content: string) => void;
 };
 
-export function PromptVariablesDialog({
+export function PromptInsertDialog({
   prompt,
   onClose,
   onInsert,
-}: PromptVariablesDialogProps) {
+  onInsertAndSend,
+}: PromptInsertDialogProps) {
   const variables = useMemo(
     () => (prompt ? resolvePromptVariables(prompt) : []),
     [prompt],
@@ -45,26 +47,31 @@ export function PromptVariablesDialog({
   const canInsert = Boolean(prompt) && variables.every(
     (variable) => !variable.required || values[variable.name]?.trim(),
   );
+  const preview = prompt ? applyPromptVariables(prompt.content, values) : "";
+
+  const submit = () => {
+    if (!prompt || !canInsert) return;
+    onInsert(preview);
+    onClose();
+  };
 
   return (
     <Dialog open={Boolean(prompt)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-h-[88vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{prompt?.name ?? t("prompts.variables_title")}</DialogTitle>
-          <DialogDescription>{t("prompts.variables_desc")}</DialogDescription>
+          <DialogTitle>{prompt?.name ?? t("prompts.insert")}</DialogTitle>
+          <DialogDescription>{t("prompts.insert_desc")}</DialogDescription>
         </DialogHeader>
 
         <form
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!prompt || !canInsert) return;
-            onInsert(applyPromptVariables(prompt.content, values));
-            onClose();
+            submit();
           }}
         >
           {variables.map((variable, index) => {
-            const id = `prompt-variable-${index}`;
+            const id = `prompt-insert-variable-${index}`;
             const value = values[variable.name] ?? "";
             const update = (next: string) => {
               setValues((current) => ({ ...current, [variable.name]: next }));
@@ -114,10 +121,26 @@ export function PromptVariablesDialog({
             );
           })}
 
+          <div className="grid gap-1.5">
+            <Label>{t("prompts.preview_title")}</Label>
+            <pre className="max-h-52 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs leading-5 text-foreground">
+              {preview}
+            </pre>
+          </div>
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t("prompts.cancel")}
             </Button>
+            {onInsertAndSend ? (
+              <Button type="button" variant="outline" disabled={!canInsert} onClick={() => {
+                if (!canInsert) return;
+                onInsertAndSend(preview);
+                onClose();
+              }}>
+                {t("prompts.insert_and_send")}
+              </Button>
+            ) : null}
             <Button type="submit" disabled={!canInsert}>
               {t("prompts.insert")}
             </Button>
