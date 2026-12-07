@@ -58,6 +58,16 @@ describe("composer model controls", () => {
     expect(composerSource).toContain('t("models.retry_organization_models")');
   });
 
+  test("marks an external cloud model in the composer", () => {
+    const composerSource = readFileSync(composerPath, "utf8");
+
+    expect(composerSource).toContain("resolveProviderOrigin");
+    expect(composerSource).toContain("ProviderOriginBadge");
+    expect(composerSource).toContain("ProviderOriginNote");
+    expect(composerSource).toContain('data-provider-origin={providerOrigin ?? undefined}');
+    expect(composerSource).toContain('data-provider-origin-filament');
+  });
+
   test("updates the session cloud-provider snapshot after a manual retry", () => {
     const sessionRouteSource = readFileSync(sessionRoutePath, "utf8");
     const sessionProviderAuthSource = readFileSync(sessionProviderAuthPath, "utf8");

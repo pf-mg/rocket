@@ -82,11 +82,46 @@
   animation: accordion-up 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes origin-travel {
+  0% {
+    left: 2%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    left: 98%;
+    opacity: 0;
+  }
+}
+
+/* A single point of light on the origin filament, used only while a remote
+   request is actually in flight. It is deliberately slow and unhurried. */
+.origin-travel-dot {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 9999px;
+  background: var(--amber-9);
+  box-shadow: 0 0 8px 1px color-mix(in oklab, var(--amber-9) 55%, transparent);
+  animation: origin-travel 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-accordion-down,
   .animate-accordion-up {
     animation-duration: 1ms;
     transform: none;
+  }
+
+  .origin-travel-dot {
+    display: none;
   }
 }
 

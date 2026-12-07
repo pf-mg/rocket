@@ -17,6 +17,13 @@ import {
   type ComposerSettingsSection,
 } from "@/react-app/domains/settings/library";
 import { ModelSelect } from "@/components/model-select";
+import {
+  resolveProviderOrigin,
+  resolveProviderOriginName,
+  type ProviderOrigin,
+} from "@/app/lib/provider-origin";
+import { useProviderListQuery } from "@/react-app/infra/provider-list-query";
+import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
 import { LexicalPromptEditor, syncAttachmentChipStatus, type LexicalPromptEditorHandle } from "./editor";
 import { listRunningAppsForMention } from "./app-mentions";
 import { COMPUTER_MENTIONS } from "./computer-mentions";
@@ -237,9 +244,150 @@ function pluginSlashCommandName(file: CloudImportedPluginFile) {
   return null;
 }
 
+function readProviderBaseUrl(options: Record<string, unknown> | undefined): string | null {
+  for (const key of ["baseURL", "baseUrl"]) {
+    const value = options?.[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function ProviderOriginBadge({ providerName }: { providerName: string }) {
+  const label = t("composer.provenance_external_short");
+  const description = t("composer.provenance_external_tooltip", { provider: providerName });
+
+  return (
+    <span
+      role="img"
+      aria-label={description}
+      title={description}
+      className="inline-flex h-6 shrink-0 animate-in fade-in-0 zoom-in-95 items-center gap-1 rounded-full border border-amber-7/50 bg-amber-2/50 px-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-11 duration-150 dark:border-amber-7/30 dark:bg-amber-4/10 dark:text-amber-9"
+    >
+      <Cloud size={11} aria-hidden="true" />
+      <span className="hidden @min-[420px]/composer:inline">{label}</span>
+    </span>
+  );
+}
+
+function ProviderOriginNote(props: {
+  providerName: string;
+  expanded: boolean;
+  onExpand: () => void;
+  onCollapse: () => void;
+  onChangeModel: () => void;
+}) {
+  const label = `${t("composer.provenance_external_short")} · ${props.providerName}`;
+
+  if (!props.expanded) {
+    return (
+      <button
+        type="button"
+        onClick={props.onExpand}
+        aria-expanded={false}
+        title={t("composer.provenance_expand")}
+        className="mb-2 flex w-full animate-in fade-in slide-in-from-top-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[11px] font-medium text-amber-11 transition-colors duration-200 hover:bg-amber-2/40 dark:text-amber-9 dark:hover:bg-amber-4/10"
+      >
+        <Cloud size={12} aria-hidden="true" />
+        <span className="shrink-0 font-semibold uppercase tracking-[0.14em]">
+          {t("composer.provenance_label")}
+        </span>
+        <span className="min-w-0 truncate text-amber-11/80 dark:text-amber-9/80">{label}</span>
+        <ChevronRight size={12} className="ml-auto shrink-0 opacity-60" aria-hidden="true" />
+      </button>
+    );
+  }
+
+  return (
+    <div
+      data-provider-origin-note
+      className="mb-2 flex animate-in fade-in slide-in-from-top-1 items-start gap-2.5 rounded-r-xl border-l-2 border-amber-8/70 bg-amber-2/35 px-3 py-2 text-amber-11 duration-200 dark:bg-amber-4/10 dark:text-amber-9"
+    >
+      <Cloud size={14} className="mt-0.5 shrink-0 opacity-80" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
+          <span>{t("composer.provenance_label")}</span>
+          <span aria-hidden="true" className="opacity-50">·</span>
+          <span className="normal-case tracking-normal text-[11px] font-medium">{label}</span>
+        </div>
+        <p
+          role="status"
+          aria-live="polite"
+          className="mt-1 text-[12px] leading-5 text-amber-11/90 dark:text-amber-9/90"
+        >
+          {t("composer.provenance_external_body")}
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium">
+          <button
+            type="button"
+            onClick={props.onChangeModel}
+            className="underline-offset-2 hover:underline"
+          >
+            {t("composer.provenance_change_model")}
+          </button>
+          <button
+            type="button"
+            onClick={props.onCollapse}
+            className="text-amber-11/70 underline-offset-2 hover:underline dark:text-amber-9/70"
+          >
+            {t("composer.provenance_collapse")}
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={props.onCollapse}
+        aria-label={t("composer.provenance_collapse")}
+        className="-mr-1 -mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-amber-11/60 transition-colors hover:bg-amber-3/50 hover:text-amber-11 dark:text-amber-9/60 dark:hover:bg-amber-4/20 dark:hover:text-amber-9"
+      >
+        <X size={13} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export const ReactSessionComposer = memo(function ReactSessionComposer(props: ComposerProps) {
   let fileInput: HTMLInputElement | undefined;
   const orgMcp = useOrgMcpConnections();
+  const workspace = useWorkspaceMaybe();
+  const providerListQuery = useProviderListQuery({
+    client: workspace?.client ?? null,
+    baseUrl: workspace?.opencodeBaseUrl,
+    directory: workspace?.selectedWorkspaceRoot || undefined,
+    enabled: Boolean(workspace?.client),
+  });
+  const [originNoteExpanded, setOriginNoteExpanded] = useState(true);
+  const previousProviderOriginRef = useRef<ProviderOrigin | null>(null);
+  const selectedProvider = useMemo(
+    () => providerListQuery.data?.all?.find(
+      (provider) => provider.id === props.selectedModel.providerID,
+    ) ?? null,
+    [providerListQuery.data, props.selectedModel.providerID],
+  );
+  const providerOrigin = useMemo<ProviderOrigin | null>(() => {
+    if (!props.selectedModel.providerID) return null;
+    const fallbackName = props.modelOptions
+      ?.find((option) => option.providerID === props.selectedModel.providerID)
+      ?.description;
+    return resolveProviderOrigin({
+      providerId: props.selectedModel.providerID,
+      providerName: selectedProvider?.name ?? fallbackName,
+      baseUrl: readProviderBaseUrl(selectedProvider?.options),
+    });
+  }, [props.modelOptions, props.selectedModel.providerID, selectedProvider]);
+  const providerOriginName = useMemo(
+    () => resolveProviderOriginName({
+      providerId: props.selectedModel.providerID,
+      providerName: selectedProvider?.name
+        ?? props.modelOptions?.find((option) => option.providerID === props.selectedModel.providerID)?.description,
+    }),
+    [props.modelOptions, props.selectedModel.providerID, selectedProvider],
+  );
+  useEffect(() => {
+    if (providerOrigin === "external" && previousProviderOriginRef.current !== "external") {
+      setOriginNoteExpanded(true);
+    }
+    previousProviderOriginRef.current = providerOrigin;
+  }, [providerOrigin]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [refreshingOrganizationModels, setRefreshingOrganizationModels] = useState(false);
@@ -1334,10 +1482,44 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
       }}
     >
       <div className={props.flush ? "" : "max-w-[800px] mx-auto"}>
+        {providerOrigin === "external" ? (
+          <ProviderOriginNote
+            providerName={providerOriginName}
+            expanded={originNoteExpanded}
+            onExpand={() => setOriginNoteExpanded(true)}
+            onCollapse={() => setOriginNoteExpanded(false)}
+            onChangeModel={() => {
+              if (!props.steering) props.onModelPickerOpenChange(true);
+            }}
+          />
+        ) : null}
         {/* Main composer panel */}
         <div
+          data-provider-origin={providerOrigin ?? undefined}
           className={`@container/composer relative overflow-visible rounded-[18px] border border-dls-border bg-dls-surface transition-all ${panelRoundedClass}`}
         >
+          {providerOrigin === "external" ? (
+            <div
+              aria-hidden="true"
+              data-provider-origin-filament
+              className="pointer-events-none absolute left-5 right-5 top-0 z-20 h-px animate-in fade-in duration-300"
+            >
+              <span
+                className="absolute inset-0"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(circle, color-mix(in oklab, var(--amber-9) 82%, transparent) 1px, transparent 1.5px)",
+                  backgroundSize: "7px 2px",
+                  backgroundRepeat: "repeat-x",
+                  maskImage:
+                    "linear-gradient(to right, transparent, black 8%, black 92%, transparent)",
+                  WebkitMaskImage:
+                    "linear-gradient(to right, transparent, black 8%, black 92%, transparent)",
+                }}
+              />
+              {props.busy ? <span className="origin-travel-dot" /> : null}
+            </div>
+          ) : null}
           {props.topAccessory ? <div className="relative z-10">{props.topAccessory}</div> : null}
 
           {renderMentionMenu()}
@@ -1837,6 +2019,9 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                     if (!props.steering) props.onModelVariantChange(value);
                   }}
                 />
+                {providerOrigin === "external" ? (
+                  <ProviderOriginBadge providerName={providerOriginName} />
+                ) : null}
                 {props.modelUnavailable ? props.onRefreshOrganizationModels ? (
                   <button
                     type="button"
