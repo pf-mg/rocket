@@ -24,6 +24,10 @@ describe("template studio tool fence", () => {
       { tool: "read", sessionID: "ses_studio", callID: "call_2" },
       { args: { path: "~/.config/openwork/template-drafts/tpl_1/template.json" } },
     )).resolves.toBeUndefined();
+    await expect(before(
+      { tool: "openwork_pdf_pages", sessionID: "ses_studio", callID: "call_pdf" },
+      { args: { pdf_path: "/workspace/.opencode/openwork/template-drafts/tpl_1/examples/source.pdf", pages: [1] } },
+    )).resolves.toBeUndefined();
   });
 
   test("rejects writes outside the draft", async () => {

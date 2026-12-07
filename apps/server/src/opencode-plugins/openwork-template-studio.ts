@@ -6,9 +6,10 @@ const ALLOWED_TOOLS = new Set([
   "grep",
   "todowrite",
   "todoread",
+  "openwork_pdf_pages",
 ]);
 
-const PATH_TOOLS = new Set(["read", "write", "edit", "glob", "grep"]);
+const PATH_TOOLS = new Set(["read", "write", "edit", "glob", "grep", "openwork_pdf_pages"]);
 const DESIGNER_PROMPT_MARKER = "Rocket document-template designer";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -17,7 +18,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function readPath(args: unknown): string | null {
   if (!isRecord(args)) return null;
-  for (const key of ["filePath", "path", "file", "filename", "directory"]) {
+  for (const key of ["filePath", "path", "file", "filename", "directory", "pdf_path"]) {
     const value = args[key];
     if (typeof value === "string" && value.trim()) return value.trim();
   }
