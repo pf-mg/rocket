@@ -101,8 +101,6 @@ type SuggestedPlugin = {
 
 export type ExtensionsViewProps = {
   busy: boolean;
-  /** Hide the view's own description line (the settings shell already shows the tab description in-pane). */
-  hideDescription?: boolean;
   selectedWorkspaceRoot: string;
   isRemoteWorkspace: boolean;
   canEditPlugins: boolean;
@@ -195,12 +193,6 @@ export function ExtensionsView(props: ExtensionsViewProps) {
           </div>
         </div>
       ) : null}
-      {detailId || props.hideDescription === true ? null : (
-        <p className="text-sm text-dls-secondary">
-          {t("extensions.inventory_description")}
-        </p>
-      )}
-
       {props.mcpView(mcpRouting)}
 
       {!detailId && pluginCount > 0 && initialState === "all" ? (
