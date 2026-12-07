@@ -2778,6 +2778,16 @@ export function SessionSurface(props: SessionSurfaceProps) {
   }), [props.sessionId, renderedMessages]);
   useControlAction(props.isControlTarget ? sessionReadTranscriptControlAction : null);
 
+  // An empty, idle session shows the starter suggestion cards in place of the
+  // transcript. Anchor them to the bottom of the scroll area so they sit next
+  // to the composer instead of floating alone at the top of the pane.
+  const showStarterSuggestions =
+    renderedMessages.length === 0 &&
+    effectiveActivityStatus === "idle" &&
+    !pendingSessionLoad &&
+    !error &&
+    !snapshotQuery.isError;
+
   return (
     <DevProfiler id="SessionSurface">
     <div
@@ -2814,11 +2824,14 @@ export function SessionSurface(props: SessionSurfaceProps) {
           onScroll={sessionScroll.handleScroll}
           // Extra top padding while the find bar is open so it never covers
           // the first message (short transcripts cannot scroll it clear).
-          className={`absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-y-contain touch-pan-y px-3 pb-4 sm:px-5 ${findOwned ? "pt-16" : "pt-4"}`}
+          className={`absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-y-contain touch-pan-y px-3 pb-4 sm:px-5 ${findOwned ? "pt-16" : "pt-4"}${showStarterSuggestions ? " flex flex-col" : ""}`}
         >
           {/* Chat column: tighter than the composer (800px) so messages
                keep a comfortable reading width and don't feel "too big". */}
-          <div ref={contentRef} className="mx-auto w-full max-w-[720px]">
+          <div
+            ref={contentRef}
+            className={`mx-auto w-full max-w-[720px]${showStarterSuggestions ? " flex flex-1 flex-col justify-end" : ""}`}
+          >
             {revertMessageId ? (
               <RevertedMessagesBanner
                 hiddenCount={revertedMessageCount}

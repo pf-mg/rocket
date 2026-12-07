@@ -1981,7 +1981,7 @@ export function SessionPage(props: SessionPageProps) {
               ) : null}
 
               {!props.primarySlot && !hasMainContentTakeover && !showDelayedSessionLoadingState && !canRenderReactSurface && !showStartupSkeleton ? (
-                <div className={`mx-auto max-w-[800px] px-6 ${showWorkspaceSetupEmptyState ? "pt-20" : "pt-10"}`}>
+                <div className={`mx-auto max-w-[800px] px-6 ${showWorkspaceSetupEmptyState ? "pt-[min(16vh,10rem)]" : "pt-10"}`}>
                   {props.notFoundMessage ? (
                     <div className="px-6 py-16 text-center">
                       <div className="mx-auto max-w-md rounded-2xl border border-dls-border bg-dls-card px-5 py-6 shadow-[var(--dls-card-shadow)]">
@@ -2045,7 +2045,9 @@ export function SessionPage(props: SessionPageProps) {
                       {t("session.loading_detail")}
                     </div>
                   ) : (
-                    <div className="flex flex-1 items-center justify-center py-16">
+                    // Leave headroom above the composer so its "+" menu, which
+                    // opens upward, does not crowd the pane header.
+                    <div className="flex flex-1 flex-col items-center justify-center pb-16 pt-[min(12vh,8rem)]">
                       <SessionEmptyHero
                         providerCount={providerCount}
                         onRunTask={(prompt, attachments) =>
