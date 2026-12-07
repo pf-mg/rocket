@@ -18,10 +18,14 @@ import {
 import {
   SETTINGS_TAB_WITHOUT_CONTROL,
   checkDesktopAppRestriction,
+  checkDesktopAppRestrictionWithLocalOverrides,
   desktopRestrictionNotice,
   isSettingsTabAllowed,
   type DesktopAppRestrictionChecker,
 } from "../src/app/cloud/desktop-app-restrictions";
+import {
+  normalizeLocalPolicyOverrides,
+} from "../src/app/cloud/local-policy-overrides";
 import { SETTINGS_TAB_VALUES } from "../src/app/types";
 import { libraryAddAction } from "../src/react-app/domains/settings/library";
 
@@ -154,6 +158,41 @@ describe("allowControlSettings settings gate", () => {
     expect(desktopRestrictionNotice("allowControlSettings")).toBe(
       "Your organization administrator has disabled changing desktop app settings.",
     );
+  });
+
+  test("a local override allows external providers without changing other policies", () => {
+    const config = {
+      allowExternalProviders: false,
+      allowCustomProviders: false,
+    };
+    const localOverrides = { allowExternalProviders: true };
+
+    expect(checkDesktopAppRestriction({
+      config,
+      restriction: "allowExternalProviders",
+    })).toBe(true);
+    expect(checkDesktopAppRestrictionWithLocalOverrides({
+      config,
+      restriction: "allowExternalProviders",
+      localOverrides,
+    })).toBe(false);
+    expect(checkDesktopAppRestrictionWithLocalOverrides({
+      config,
+      restriction: "allowCustomProviders",
+      localOverrides,
+    })).toBe(true);
+  });
+
+  test("normalizes local policy overrides defensively", () => {
+    expect(normalizeLocalPolicyOverrides(null)).toEqual({
+      allowExternalProviders: false,
+    });
+    expect(normalizeLocalPolicyOverrides({
+      allowExternalProviders: true,
+    })).toEqual({ allowExternalProviders: true });
+    expect(normalizeLocalPolicyOverrides({
+      allowExternalProviders: "yes",
+    })).toEqual({ allowExternalProviders: false });
   });
 });
 

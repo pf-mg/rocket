@@ -13,12 +13,15 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useOrgRestrictions } from "../../cloud/desktop-config-provider";
+import { useDesktopConfig } from "../../cloud/desktop-config-provider";
 import {
   SettingsList,
   SettingsListItem,
+  SettingsListItemActions,
   SettingsListItemContent,
+  SettingsListItemDescription,
   SettingsListItemTitle,
 } from "../settings-list";
 import { t } from "@/i18n";
@@ -180,29 +183,29 @@ function DenSignedOutPanel({
   );
 }
 
-const permissionLabels = {
-  allowCustomProviders: "Add AI providers",
-  allowExternalProviders: "Use external cloud providers",
-  allowZenModel: "Use OpenCode models",
-  allowMultipleWorkspaces: "Create more workspaces",
-  allowControlSettings: "Change app settings",
-  allowManageExtensions: "Add tools, skills & MCP servers",
-  allowBuiltInExtensions: "Use built-in extensions",
-  allowAlphaUpdates: "Try experimental updates",
-  showWelcomePage: "Show welcome page",
+const permissionLabelKeys: Record<string, string> = {
+  allowCustomProviders: "settings.permission_allow_custom_providers",
+  allowExternalProviders: "settings.permission_allow_external_providers",
+  allowZenModel: "settings.permission_allow_zen_model",
+  allowMultipleWorkspaces: "settings.permission_allow_multiple_workspaces",
+  allowControlSettings: "settings.permission_allow_control_settings",
+  allowManageExtensions: "settings.permission_allow_manage_extensions",
+  allowBuiltInExtensions: "settings.permission_allow_builtin_extensions",
+  allowAlphaUpdates: "settings.permission_allow_alpha_updates",
+  showWelcomePage: "settings.permission_show_welcome_page",
 };
 
 function AppPermissionsView() {
-  const config = useOrgRestrictions();
+  const { config } = useDesktopConfig();
   return (
     <SettingsStack>
       <Separator />
       <SettingsSection>
         <SettingsSectionHeader>
           <SettingsSectionHeaderContent>
-            <SettingsSectionHeaderTitle>Your app permissions</SettingsSectionHeaderTitle>
+            <SettingsSectionHeaderTitle>{t("settings.cloud_permissions_title")}</SettingsSectionHeaderTitle>
             <SettingsSectionHeaderDescription>
-              These are your current permissions for this organization.
+              {t("settings.cloud_permissions_desc")}
             </SettingsSectionHeaderDescription>
           </SettingsSectionHeaderContent>
         </SettingsSectionHeader>
@@ -213,20 +216,87 @@ function AppPermissionsView() {
               <div key={entry.id} data-testid={`app-permission-${entry.id}`}>
                 <SettingsListItem>
                   <SettingsListItemContent>
-                    <SettingsListItemTitle>{permissionLabels[entry.id]}</SettingsListItemTitle>
+                    <SettingsListItemTitle>
+                      {t(permissionLabelKeys[entry.id] ?? entry.name)}
+                    </SettingsListItemTitle>
                   </SettingsListItemContent>
-                  <SettingsStatusBadge label={allowed ? "Allowed" : "Blocked"} tone={allowed ? "ready" : "neutral"} />
+                  <SettingsStatusBadge
+                    label={allowed
+                      ? t("settings.cloud_permission_allowed")
+                      : t("settings.cloud_permission_blocked")}
+                    tone={allowed ? "ready" : "neutral"}
+                  />
                 </SettingsListItem>
               </div>
             );
           })}
         </SettingsList>
         <SettingsSectionHeaderDescription>
-          Your administrator manages team permissions in Cloud → Team → Access.
-          Ask them if you need a change, including access to an MCP server or skill.
+          {t("settings.cloud_permissions_footer")}
         </SettingsSectionHeaderDescription>
       </SettingsSection>
     </SettingsStack>
+  );
+}
+
+function LocalPolicyOverridesSection({ signedIn }: { signedIn: boolean }) {
+  const {
+    config,
+    loading,
+    localPolicyOverrides,
+    setAllowExternalProvidersOverride,
+  } = useDesktopConfig();
+  const overrideActive = localPolicyOverrides.allowExternalProviders;
+  const organizationAllows = config.allowExternalProviders !== false;
+
+  return (
+    <SettingsSection>
+      <SettingsSectionHeader>
+        <SettingsSectionHeaderContent>
+          <SettingsSectionHeaderTitle>{t("settings.local_policy_title")}</SettingsSectionHeaderTitle>
+          <SettingsSectionHeaderDescription>
+            {t("settings.local_policy_desc")}
+          </SettingsSectionHeaderDescription>
+        </SettingsSectionHeaderContent>
+      </SettingsSectionHeader>
+      <SettingsList>
+        <SettingsListItem>
+          <SettingsListItemContent>
+            <SettingsListItemTitle>
+              {t("settings.local_policy_external_providers")}
+            </SettingsListItemTitle>
+            <SettingsListItemDescription>
+              {t("settings.local_policy_external_providers_desc")}
+            </SettingsListItemDescription>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+              <SettingsStatusBadge
+                label={overrideActive
+                  ? t("settings.local_policy_override_active")
+                  : t("settings.local_policy_following_org")}
+                tone={overrideActive ? "ready" : "neutral"}
+              />
+              {signedIn && !loading ? (
+                <span>
+                  {organizationAllows
+                    ? t("settings.local_policy_org_allowed")
+                    : t("settings.local_policy_org_blocked")}
+                </span>
+              ) : null}
+            </div>
+          </SettingsListItemContent>
+          <SettingsListItemActions>
+            <Switch
+              aria-label={t("settings.local_policy_external_providers")}
+              checked={overrideActive}
+              onCheckedChange={setAllowExternalProvidersOverride}
+            />
+          </SettingsListItemActions>
+        </SettingsListItem>
+      </SettingsList>
+      <SettingsSectionHeaderDescription>
+        {t("settings.local_policy_warning")}
+      </SettingsSectionHeaderDescription>
+    </SettingsSection>
   );
 }
 
@@ -303,6 +373,10 @@ export function CloudAccountView({ developerMode, session }: CloudAccountViewPro
 
       <Separator />
 
+      <LocalPolicyOverridesSection signedIn={isSignedIn} />
+
+      <Separator />
+
       {!isSignedIn ? (
         <DenSignedOutPanel
           authBusy={session.authBusy}
@@ -321,9 +395,9 @@ export function CloudAccountView({ developerMode, session }: CloudAccountViewPro
 
   return (
     <Tabs defaultValue="account" className="w-full max-w-3xl gap-y-6">
-      <TabsList variant="line" aria-label="Account pages">
-        <TabsTrigger value="account">Account</TabsTrigger>
-        <TabsTrigger value="permissions">App permissions</TabsTrigger>
+      <TabsList variant="line" aria-label={t("settings.tab_cloud_account")}>
+        <TabsTrigger value="account">{t("settings.cloud_tabs_account")}</TabsTrigger>
+        <TabsTrigger value="permissions">{t("settings.cloud_tabs_permissions")}</TabsTrigger>
       </TabsList>
       <TabsContent value="account">{accountContent}</TabsContent>
       <TabsContent value="permissions"><AppPermissionsView /></TabsContent>

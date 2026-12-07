@@ -204,6 +204,7 @@ Tratar a origem da inferência como um estado de primeira classe, com três valo
 - O seletor de modelos agrupa por **Neste computador / Rede institucional / Nuvem externa**; o modal completo exibe a mesma origem como selo.
 - Mensagens de assistente guardam `providerID`/`modelID` nos metadados e exibem um `☁` discreto no rodapé quando a origem é externa.
 - A política de desktop `allowExternalProviders` (padrão `true`) é explícita: o modo Restricted e um access `locked` não a bloqueiam automaticamente. Quando bloqueada por uma capacidade explícita, ela filtra provedores externos do seletor e impede o envio quando um modelo externo já está selecionado, mantendo a troca de modelo disponível.
+- O Rocket oferece um **override local por dispositivo** para permitir provedores externos quando a organização os bloqueia. Ele fica em Configurações → Conta Cloud, é persistido apenas no `localStorage`, não é sincronizado com o Den e exibe aviso explícito de que sobrepõe a política da organização naquele dispositivo.
 
 ### Motivo
 
