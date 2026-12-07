@@ -18,14 +18,10 @@ import {
 import {
   SETTINGS_TAB_WITHOUT_CONTROL,
   checkDesktopAppRestriction,
-  checkDesktopAppRestrictionWithLocalOverrides,
   desktopRestrictionNotice,
   isSettingsTabAllowed,
   type DesktopAppRestrictionChecker,
 } from "../src/app/cloud/desktop-app-restrictions";
-import {
-  normalizeLocalPolicyOverrides,
-} from "../src/app/cloud/local-policy-overrides";
 import { SETTINGS_TAB_VALUES } from "../src/app/types";
 import { libraryAddAction } from "../src/react-app/domains/settings/library";
 
@@ -34,10 +30,9 @@ const restrictedChecker: DesktopAppRestrictionChecker = ({ restriction }) =>
   checkDesktopAppRestriction({ config: restrictedDesktopPolicyValue, restriction });
 
 describe("restricted desktop policy mode", () => {
-  test("locks every auto-restricted capability and preserves explicit-only preferences", () => {
+  test("locks every capability and leaves the welcome page preference alone", () => {
     expect(restrictedDesktopPolicyValue).toEqual({
       allowCustomProviders: false,
-      allowExternalProviders: true,
       allowZenModel: false,
       allowMultipleWorkspaces: false,
       allowControlSettings: false,
@@ -49,35 +44,6 @@ describe("restricted desktop policy mode", () => {
     expect(
       applyRestrictedDesktopPolicy({ ...desktopPolicyDefaults, showWelcomePage: false }).showWelcomePage,
     ).toBe(false);
-    expect(
-      applyRestrictedDesktopPolicy({
-        ...desktopPolicyDefaults,
-        allowExternalProviders: false,
-      }).allowExternalProviders,
-    ).toBe(false);
-  });
-
-  test("does not force explicit-only external providers off in locked mode", () => {
-    const locked = calculateEffectiveDesktopPolicy({
-      orgPolicyCount: 1,
-      defaultPolicy: desktopPolicyDefaults,
-      assignedPolicies: [{
-        access: { mode: "locked", capabilities: {} },
-      }],
-    });
-    expect(locked.allowExternalProviders).toBe(true);
-
-    const explicitlyBlocked = calculateEffectiveDesktopPolicy({
-      orgPolicyCount: 1,
-      defaultPolicy: desktopPolicyDefaults,
-      assignedPolicies: [{
-        access: {
-          mode: "custom",
-          capabilities: { allowExternalProviders: false },
-        },
-      }],
-    });
-    expect(explicitlyBlocked.allowExternalProviders).toBe(false);
   });
 
   test("every catalog key declares how Restricted treats it", () => {
@@ -160,40 +126,6 @@ describe("allowControlSettings settings gate", () => {
     );
   });
 
-  test("a local override allows external providers without changing other policies", () => {
-    const config = {
-      allowExternalProviders: false,
-      allowCustomProviders: false,
-    };
-    const localOverrides = { allowExternalProviders: true };
-
-    expect(checkDesktopAppRestriction({
-      config,
-      restriction: "allowExternalProviders",
-    })).toBe(true);
-    expect(checkDesktopAppRestrictionWithLocalOverrides({
-      config,
-      restriction: "allowExternalProviders",
-      localOverrides,
-    })).toBe(false);
-    expect(checkDesktopAppRestrictionWithLocalOverrides({
-      config,
-      restriction: "allowCustomProviders",
-      localOverrides,
-    })).toBe(true);
-  });
-
-  test("normalizes local policy overrides defensively", () => {
-    expect(normalizeLocalPolicyOverrides(null)).toEqual({
-      allowExternalProviders: false,
-    });
-    expect(normalizeLocalPolicyOverrides({
-      allowExternalProviders: true,
-    })).toEqual({ allowExternalProviders: true });
-    expect(normalizeLocalPolicyOverrides({
-      allowExternalProviders: "yes",
-    })).toEqual({ allowExternalProviders: false });
-  });
 });
 
 

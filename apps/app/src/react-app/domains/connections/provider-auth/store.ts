@@ -94,6 +94,7 @@ import {
   type ModelEntitlementOption,
 } from "./provider-policy";
 import { resolveProviderOriginFromProvider } from "../../../../app/lib/provider-origin";
+import { getExternalProvidersAllowed } from "../../settings/inference-policy-store";
 import {
   readStoredDefaultModel,
   writeStoredDefaultModel,
@@ -1996,9 +1997,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
         currentDefault: readStoredDefaultModel(),
         restrictToCloud: options.checkDesktopAppRestriction({ restriction: "allowCustomProviders" }),
         checkRestriction: options.checkDesktopAppRestriction,
-        allowExternalProviders: !options.checkDesktopAppRestriction({
-          restriction: "allowExternalProviders",
-        }),
+        allowExternalProviders: getExternalProvidersAllowed(),
       },
     );
     if (replacement) writeStoredDefaultModel(replacement);

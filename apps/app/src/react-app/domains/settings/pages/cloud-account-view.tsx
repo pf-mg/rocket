@@ -13,15 +13,12 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDesktopConfig } from "../../cloud/desktop-config-provider";
 import {
   SettingsList,
   SettingsListItem,
-  SettingsListItemActions,
   SettingsListItemContent,
-  SettingsListItemDescription,
   SettingsListItemTitle,
 } from "../settings-list";
 import { t } from "@/i18n";
@@ -185,7 +182,6 @@ function DenSignedOutPanel({
 
 const permissionLabelKeys: Record<string, string> = {
   allowCustomProviders: "settings.permission_allow_custom_providers",
-  allowExternalProviders: "settings.permission_allow_external_providers",
   allowZenModel: "settings.permission_allow_zen_model",
   allowMultipleWorkspaces: "settings.permission_allow_multiple_workspaces",
   allowControlSettings: "settings.permission_allow_control_settings",
@@ -239,66 +235,7 @@ function AppPermissionsView() {
   );
 }
 
-function LocalPolicyOverridesSection({ signedIn }: { signedIn: boolean }) {
-  const {
-    config,
-    loading,
-    localPolicyOverrides,
-    setAllowExternalProvidersOverride,
-  } = useDesktopConfig();
-  const overrideActive = localPolicyOverrides.allowExternalProviders;
-  const organizationAllows = config.allowExternalProviders !== false;
 
-  return (
-    <SettingsSection>
-      <SettingsSectionHeader>
-        <SettingsSectionHeaderContent>
-          <SettingsSectionHeaderTitle>{t("settings.local_policy_title")}</SettingsSectionHeaderTitle>
-          <SettingsSectionHeaderDescription>
-            {t("settings.local_policy_desc")}
-          </SettingsSectionHeaderDescription>
-        </SettingsSectionHeaderContent>
-      </SettingsSectionHeader>
-      <SettingsList>
-        <SettingsListItem>
-          <SettingsListItemContent>
-            <SettingsListItemTitle>
-              {t("settings.local_policy_external_providers")}
-            </SettingsListItemTitle>
-            <SettingsListItemDescription>
-              {t("settings.local_policy_external_providers_desc")}
-            </SettingsListItemDescription>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-              <SettingsStatusBadge
-                label={overrideActive
-                  ? t("settings.local_policy_override_active")
-                  : t("settings.local_policy_following_org")}
-                tone={overrideActive ? "ready" : "neutral"}
-              />
-              {signedIn && !loading ? (
-                <span>
-                  {organizationAllows
-                    ? t("settings.local_policy_org_allowed")
-                    : t("settings.local_policy_org_blocked")}
-                </span>
-              ) : null}
-            </div>
-          </SettingsListItemContent>
-          <SettingsListItemActions>
-            <Switch
-              aria-label={t("settings.local_policy_external_providers")}
-              checked={overrideActive}
-              onCheckedChange={setAllowExternalProvidersOverride}
-            />
-          </SettingsListItemActions>
-        </SettingsListItem>
-      </SettingsList>
-      <SettingsSectionHeaderDescription>
-        {t("settings.local_policy_warning")}
-      </SettingsSectionHeaderDescription>
-    </SettingsSection>
-  );
-}
 
 export function CloudAccountView({ developerMode, session }: CloudAccountViewProps) {
   const { activeOrganization, isSignedIn, statusMessage } = useCloudSession();
@@ -370,10 +307,6 @@ export function CloudAccountView({ developerMode, session }: CloudAccountViewPro
           />
         ) : null}
       </SettingsSection>
-
-      <Separator />
-
-      <LocalPolicyOverridesSection signedIn={isSignedIn} />
 
       <Separator />
 

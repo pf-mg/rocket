@@ -203,18 +203,21 @@ Tratar a origem da inferência como um estado de primeira classe, com três valo
 - O compositor externo ganha o **Fio de Origem**: etiqueta `Nuvem externa`, linha pontilhada âmbar e nota de origem. Modelos locais e o Pleiades permanecem silenciosos.
 - O seletor de modelos agrupa por **Neste computador / Rede institucional / Nuvem externa**; o modal completo exibe a mesma origem como selo.
 - Mensagens de assistente guardam `providerID`/`modelID` nos metadados e exibem um `☁` discreto no rodapé quando a origem é externa.
-- A política de desktop `allowExternalProviders` (padrão `true`) é explícita: o modo Restricted e um access `locked` não a bloqueiam automaticamente. Quando bloqueada por uma capacidade explícita, ela filtra provedores externos do seletor e impede o envio quando um modelo externo já está selecionado, mantendo a troca de modelo disponível.
-- O Rocket oferece um **override local por dispositivo** para permitir provedores externos quando a organização os bloqueia. Ele fica em Configurações → Conta Cloud, é persistido apenas no `localStorage`, não é sincronizado com o Den e exibe aviso explícito de que sobrepõe a política da organização naquele dispositivo.
+- A autorização de nuvem externa é uma **política local de inferência do Rocket**, não uma política do Den/OpenWork Cloud. O Pleiades é a nuvem institucional e, quando publicar uma política, ela será a fonte padrão. O usuário pode sobrescrever a decisão nas configurações do App Pleiades.
+- O padrão sem política do Pleiades e sem override local é **permitir**, sempre sinalizando a origem. A nuvem externa é usada apenas para inferência: o Rocket não adota conta, organização, workers ou outros recursos da OpenWork Cloud.
+- O controle fica em **Biblioteca → Pleiades → Configuração → Política de inferência**, com as opções `Seguir o Pleiades`, `Permitir` e `Bloquear`. A escolha é persistida no `localStorage` do dispositivo.
+- Quando bloqueada, a política filtra provedores externos do seletor e impede o envio quando um modelo externo já está selecionado, mantendo a troca de modelo disponível.
 
 ### Motivo
 
-Dar transparência verificável sem punir o usuário: o estado local continua silencioso, o institucional continua discreto e apenas a nuvem externa recebe a assinatura âmbar. A política de admin permite que a instituição restrinja o uso externo sem duplicar a lógica visual. O bloqueio é explícito para que uma instalação em modo Restricted não perca provedores externos sem uma decisão deliberada do administrador.
+Dar transparência verificável sem punir o usuário: o estado local continua silencioso, o institucional continua discreto e apenas a nuvem externa recebe a assinatura âmbar. A política pertence ao domínio de inferência do Rocket/Pleiades, não ao domínio de conta ou organização da OpenWork Cloud.
 
 ### Impactos
 
-- O projeto externo que controla o Den precisa expor `allowExternalProviders` na edição de políticas e regenerar o snapshot do SDK; o schema compartilhado já reconhece a chave.
+- O contrato do Pleiades pode evoluir para publicar a política de nuvem externa; até lá, o padrão `follow` permite e o override local decide.
+- Remover o vínculo da política com `packages/types/src/den/desktop-policies.ts` e com a tela de Conta Cloud.
 - Heurísticas de origem devem ser revistas quando novos provedores ou padrões de endpoint forem adotados.
-- Testes cobrem classificação, filtro de política, agrupamento e extração de metadados de proveniência.
+- Testes cobrem classificação, política de inferência, filtro de modelos, agrupamento e extração de metadados de proveniência.
 
 ## DEC-008
 

@@ -64,6 +64,7 @@ import {
 import { openModelPickerEvent, openProviderAuthEvent } from "@/react-app/shell/new-providers-listener";
 import { newProvidersEvent } from "@/app/lib/provider-events";
 import { usePlatform } from "@/react-app/kernel/platform";
+import { useExternalProvidersAllowed } from "@/react-app/domains/settings/inference-policy-store";
 import {
   resolveThinkingModeShortcutOs,
   thinkingModeShortcutLabel,
@@ -90,6 +91,7 @@ function useModelOptions(
 ) {
   const { client, opencodeBaseUrl, selectedWorkspaceRoot } = useWorkspace();
   const checkDesktopRestriction = useCheckDesktopRestriction();
+  const allowExternalProviders = useExternalProvidersAllowed();
 
   const { data, refetch } = useProviderListQuery({
     client,
@@ -116,15 +118,12 @@ function useModelOptions(
   // so the picker never surfaces blocked options:
   //   - `allowZenModel` hides the built-in OpenCode provider entries when false
   //   - `allowCustomProviders` keeps org-managed providers, plus Zen when allowed
-  //   - `allowExternalProviders` hides providers outside the institution.
+  //   - the local inference policy hides providers outside the institution.
   //
-  // Keep these reads outside the memo: the restriction checker is stable, so
-  // the derived booleans are what trigger a recompute when policy changes.
+  // Keep the restriction read outside the memo: the checker is stable, so the
+  // derived boolean is what triggers a recompute when policy changes.
   const restrictToCloud = checkDesktopRestriction({
     restriction: "allowCustomProviders",
-  });
-  const allowExternalProviders = !checkDesktopRestriction({
-    restriction: "allowExternalProviders",
   });
 
   return React.useMemo(() => {

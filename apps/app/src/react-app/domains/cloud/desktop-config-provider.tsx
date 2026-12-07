@@ -13,14 +13,9 @@ import {
 import { desktopPolicyKeys } from "@openwork/types/den/desktop-policies";
 
 import {
-  checkDesktopAppRestrictionWithLocalOverrides,
+  checkDesktopAppRestriction,
   type DesktopAppRestrictionChecker,
 } from "../../../app/cloud/desktop-app-restrictions";
-import {
-  readLocalPolicyOverrides,
-  writeLocalPolicyOverrides,
-  type LocalPolicyOverrides,
-} from "../../../app/cloud/local-policy-overrides";
 import {
   createDenClient,
   DenApiError,
@@ -67,10 +62,6 @@ export type DesktopConfigStore = {
    * from non-hook code paths.
    */
   checkRestriction: DesktopAppRestrictionChecker;
-  /** Device-local overrides that take precedence over organization policy. */
-  localPolicyOverrides: LocalPolicyOverrides;
-  /** Toggle the local external-provider override. Persists in localStorage. */
-  setAllowExternalProvidersOverride: (value: boolean) => void;
   /**
    * Sanitized convergence state of the organization Connect policy against
    * the local runtime. Informational only — nothing gates on it, so local
@@ -233,11 +224,6 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
     freshConfigStatus: "pending",
   });
   const { config, freshConfigStatus, loading } = desktopConfigState;
-  const [localPolicyOverrides, setLocalPolicyOverrides] = useState<LocalPolicyOverrides>(
-    () => readLocalPolicyOverrides(),
-  );
-  const localPolicyOverridesRef = useRef(localPolicyOverrides);
-  localPolicyOverridesRef.current = localPolicyOverrides;
   // Bumped whenever the browser tells us the Den session or settings changed.
   const [settingsVersion, bumpSettingsVersion] = useReducer((value: number) => value + 1, 0);
   // Monotonic run id — same guard-against-stale-resolution pattern as DenAuthProvider.
@@ -515,22 +501,8 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
 
   const configRef = useRef(config);
   configRef.current = config;
-  const setAllowExternalProvidersOverride = useCallback((value: boolean) => {
-    setLocalPolicyOverrides((current) => {
-      const next = { ...current, allowExternalProviders: value };
-      // Keep the checker's ref in lockstep for callers that inspect the policy
-      // in the same event before React re-renders.
-      localPolicyOverridesRef.current = next;
-      writeLocalPolicyOverrides(next);
-      return next;
-    });
-  }, []);
   const checkRestriction = useCallback<DesktopAppRestrictionChecker>(
-    ({ restriction }) => checkDesktopAppRestrictionWithLocalOverrides({
-      config: configRef.current,
-      restriction,
-      localOverrides: localPolicyOverridesRef.current,
-    }),
+    ({ restriction }) => checkDesktopAppRestriction({ config: configRef.current, restriction }),
     [],
   );
   const value = useMemo<DesktopConfigStore>(() => {
@@ -541,21 +513,9 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
       refresh,
       refreshFresh,
       checkRestriction,
-      localPolicyOverrides,
-      setAllowExternalProvidersOverride,
       connectPolicySync,
     };
-  }, [
-    checkRestriction,
-    config,
-    connectPolicySync,
-    freshConfigStatus,
-    loading,
-    localPolicyOverrides,
-    refresh,
-    refreshFresh,
-    setAllowExternalProvidersOverride,
-  ]);
+  }, [checkRestriction, config, connectPolicySync, freshConfigStatus, loading, refresh, refreshFresh]);
 
   return (
     <DesktopConfigContext.Provider value={value}>

@@ -2,7 +2,6 @@ import {
   desktopPolicyUserNotices,
   type DesktopPolicyKey,
 } from "@openwork/types/den/desktop-policies";
-import type { LocalPolicyOverrides } from "./local-policy-overrides";
 import type { DenDesktopConfig } from "../lib/den";
 import type { ModelRef, SettingsTab } from "../types";
 
@@ -19,25 +18,6 @@ export function checkDesktopAppRestriction(input: {
   restriction: DesktopAppRestrictionKey;
 }) {
   return input.config?.[input.restriction] === false;
-}
-
-/**
- * Policy check with the device-local override layer applied. Today only the
- * external-provider gate is overridable; every other policy still comes
- * straight from the organization.
- */
-export function checkDesktopAppRestrictionWithLocalOverrides(input: {
-  config: DenDesktopConfig | null | undefined;
-  restriction: DesktopAppRestrictionKey;
-  localOverrides?: LocalPolicyOverrides | null;
-}) {
-  if (
-    input.restriction === "allowExternalProviders"
-    && input.localOverrides?.allowExternalProviders === true
-  ) {
-    return false;
-  }
-  return checkDesktopAppRestriction(input);
 }
 
 /** Catalog copy explaining why the organization blocked a capability. */

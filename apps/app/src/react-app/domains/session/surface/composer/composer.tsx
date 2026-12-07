@@ -24,7 +24,7 @@ import {
   type ProviderOrigin,
 } from "@/app/lib/provider-origin";
 import { useProviderListQuery } from "@/react-app/infra/provider-list-query";
-import { useCheckDesktopRestrictionMaybe } from "@/react-app/domains/cloud/desktop-config-provider";
+import { useExternalProvidersAllowed } from "@/react-app/domains/settings/inference-policy-store";
 import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
 import { LexicalPromptEditor, syncAttachmentChipStatus, type LexicalPromptEditorHandle } from "./editor";
 import { listRunningAppsForMention } from "./app-mentions";
@@ -357,7 +357,7 @@ function ProviderOriginNote(props: {
 export const ReactSessionComposer = memo(function ReactSessionComposer(props: ComposerProps) {
   let fileInput: HTMLInputElement | undefined;
   const orgMcp = useOrgMcpConnections();
-  const checkDesktopRestriction = useCheckDesktopRestrictionMaybe();
+  const allowExternalProviders = useExternalProvidersAllowed();
   const workspace = useWorkspaceMaybe();
   const providerListQuery = useProviderListQuery({
     client: workspace?.client ?? null,
@@ -398,8 +398,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     }
     previousProviderOriginRef.current = providerOrigin;
   }, [providerOrigin]);
-  const externalProvidersBlocked = providerOrigin === "external"
-    && checkDesktopRestriction({ restriction: "allowExternalProviders" });
+  const externalProvidersBlocked = providerOrigin === "external" && !allowExternalProviders;
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [refreshingOrganizationModels, setRefreshingOrganizationModels] = useState(false);
