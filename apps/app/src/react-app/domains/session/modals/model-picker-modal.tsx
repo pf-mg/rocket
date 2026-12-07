@@ -47,7 +47,7 @@ export type ModelPickerModalProps = {
   query: string;
   setQuery: (value: string) => void;
   subtitle?: string;
-  target: "default" | "session";
+  target: "default" | "session" | "template";
   current: ModelRef;
   onSelect: (model: ModelRef) => void;
   onBehaviorChange: (model: ModelRef, value: string | null) => void;

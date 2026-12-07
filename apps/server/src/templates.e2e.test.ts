@@ -98,7 +98,7 @@ describe("template routes", () => {
     const capabilities = await fetch(`${base}/capabilities`, { headers: auth(token) });
     expect(capabilities.status).toBe(200);
     const capabilitiesBody = await capabilities.json() as { templates?: unknown };
-    expect(capabilitiesBody.templates).toMatchObject({ read: true, write: true, studio: false });
+    expect(capabilitiesBody.templates).toMatchObject({ read: true, write: true, studio: true });
 
     const list = await fetch(`${base}/workspace/ws_1/templates`, { headers: auth(token) });
     expect(list.status).toBe(200);

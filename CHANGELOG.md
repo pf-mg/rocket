@@ -20,6 +20,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 - **Fundações de modelos de documentos.** Novo pacote `@openwork/document-templates` com validação de manifesto, contrato de slots, dados de exemplo, renderizador determinístico, Markdown e sanitização de HTML/CSS. O servidor ganhou caminhos para `.opencode/templates` e para o escopo global, capacidade `templates`, eventos de reload sem reconstrução do motor e API de inventário/leitura/atualização/duplicação/exclusão/catálogo/render. Testes unitários, e2e e o core do servidor passaram.
 
+- **Estúdio de modelos de documentos.** A Biblioteca ganhou a seção **Modelos**, com criação e edição por prompt em uma janela flutuante própria. O servidor mantém rascunhos isolados, faz upload de arquivo de exemplo, extrai referência de texto/PDF/Office, valida, pré-visualiza com dados genéricos e aplica de forma atômica. A edição usa o agente oculto `template-designer`, com fence de ferramentas e caminhos, streaming SSE e seletor de modelo. O build do app, o typecheck e os testes de estúdio, fence, renderização e core passaram.
+
 - **Visualizador de JSON e XML em árvore nos artefatos.** Arquivos `.json`, `.jsonc` e `.xml` podem alternar entre **Árvore** e **Código**. A árvore expande e recolhe nós, busca chaves/valores, copia caminhos JSONPath/XML e valores, e cai para o modo Código quando o arquivo é inválido ou grande demais.
 
 - **Painéis laterais mais largos.** Biblioteca, artefatos e navegador passam a abrir com 480 px por padrão e largura mínima de 420 px, alinhados à largura mínima já usada pela Biblioteca.

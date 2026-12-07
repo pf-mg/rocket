@@ -1,6 +1,10 @@
 import type { Message, Part, Session, Todo } from "@opencode-ai/sdk/v2/client";
 import type {
   TemplateCatalogItem,
+  TemplateDraft,
+  TemplateDraftFileChange,
+  TemplateDraftModel,
+  TemplateDraftUpload,
   TemplateFile,
   TemplateInventoryItem,
   TemplateManifest,
@@ -61,6 +65,11 @@ export type OpenworkTemplatePackage = {
 };
 
 export type OpenworkTemplateRenderResponse = TemplateRenderResult & { revision: string };
+
+export type OpenworkTemplateStudioEvent = {
+  event: string;
+  data: unknown;
+};
 
 export type OpenworkCloudProviderSyncRun = {
   status: "applied" | "noop" | "failed" | "no_session";
@@ -1360,7 +1369,7 @@ function buildAuthHeaders(token?: string, hostToken?: string, extra?: Record<str
 // Use Tauri's fetch when running in the desktop app to avoid CORS issues.
 // Stream URLs (SSE) bypass the plugin because its `fetch_read_body` IPC call
 // blocks until the body closes — that freezes the webview for infinite bodies.
-const OPENWORK_STREAM_URL_RE = /\/events(\b|\?)|\/event-stream\b|\/stream\b/;
+const OPENWORK_STREAM_URL_RE = /\/events(\b|\?)|\/event-stream\b|\/stream\b|\/templates\/drafts\/[^/]+\/chat\b/;
 
 function isStreamUrl(url: string): boolean {
   return OPENWORK_STREAM_URL_RE.test(url);
@@ -2045,6 +2054,159 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         `/workspace/${encodeURIComponent(workspaceId)}/templates/${encodeURIComponent(slug)}/render`,
         { token, hostToken, method: "POST", body: payload },
       ),
+    createTemplateDraft: (
+      workspaceId: string,
+      payload: { scope?: TemplateScope; kind?: "document" | "presentation"; name?: string; description?: string; baseSlug?: string },
+    ) =>
+      requestJson<TemplateDraft>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/drafts`,
+        { token, hostToken, method: "POST", body: payload },
+      ),
+    getTemplateDraft: (workspaceId: string, draftId: string, options?: { scope?: TemplateScope }) => {
+      const query = options?.scope ? `?scope=${encodeURIComponent(options.scope)}` : "";
+      return requestJson<TemplateDraft>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/drafts/${encodeURIComponent(draftId)}${query}`,
+        { token, hostToken },
+      );
+    },
+    updateTemplateDraftFiles: (
+      workspaceId: string,
+      draftId: string,
+      payload: { scope?: TemplateScope; changes: TemplateDraftFileChange[] },
+    ) =>
+      requestJson<TemplateDraft>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/drafts/${encodeURIComponent(draftId)}/files`,
+        { token, hostToken, method: "PATCH", body: payload },
+      ),
+    uploadTemplateDraftFile: async (
+      workspaceId: string,
+      draftId: string,
+      file: File,
+      options: { scope?: TemplateScope; kind: "example" | "asset"; name?: string },
+    ) => {
+      const form = new FormData();
+      form.append("scope", options.scope ?? "workspace");
+      form.append("kind", options.kind);
+      if (options.name) form.append("name", options.name);
+      form.append("file", file, file.name);
+      const path = `/workspace/${encodeURIComponent(workspaceId)}/templates/drafts/${encodeURIComponent(draftId)}/upload`;
+      const result = await requestMultipartRaw(baseUrl, path, { token, hostToken, body: form, timeoutMs: timeouts.binary });
+      if (!result.ok) {
+        let payload: Record<string, unknown> | null = null;
+        try {
+          payload = result.text ? JSON.parse(result.text) as Record<string, unknown> : null;
+        } catch {
+          payload = null;
+        }
+        throw new OpenworkServerError(
+          result.status,
+          typeof payload?.code === "string" ? payload.code : "request_failed",
+          typeof payload?.message === "string" ? payload.message : "Template upload failed",
+          payload?.details,
+        );
+      }
+      return JSON.parse(result.text) as TemplateDraftUpload;
+    },
+    validateTemplateDraft: (workspaceId: string, draftId: string, payload: { scope?: TemplateScope } = {}) =>
+      requestJson<{ issues: TemplateValidationIssue[]; revision: string; files: TemplateFile[] }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/drafts/${encodeURIComponent(draftId)}/validate`,
+        { token, hostToken, method: "POST", body: payload },
+      ),
+    previewTemplateDraft: (
+      workspaceId: string,
+      draftId: string,
+      payload: { scope?: TemplateScope; data?: unknown; variant?: string } = {},
+    ) =>
+      requestJson<{ html: string; pages: number; warnings: TemplateValidationIssue[]; revision: string }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/drafts/${encodeURIComponent(draftId)}/preview`,
+        { token, hostToken, method: "POST", body: payload },
+      ),
+    undoTemplateDraft: (workspaceId: string, draftId: string, payload: { scope?: TemplateScope } = {}) =>
+      requestJson<TemplateDraft>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/drafts/${encodeURIComponent(draftId)}/undo`,
+        { token, hostToken, method: "POST", body: payload },
+      ),
+    applyTemplateDraft: (
+      workspaceId: string,
+      draftId: string,
+      payload: { scope?: TemplateScope; name?: string; description?: string; tags?: string[] } = {},
+    ) =>
+      requestJson<OpenworkTemplatePackage>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/drafts/${encodeURIComponent(draftId)}/apply`,
+        { token, hostToken, method: "POST", body: payload },
+      ),
+    deleteTemplateDraft: (workspaceId: string, draftId: string, options?: { scope?: TemplateScope }) => {
+      const query = options?.scope ? `?scope=${encodeURIComponent(options.scope)}` : "";
+      return requestJson<{ id: string; path: string }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/drafts/${encodeURIComponent(draftId)}${query}`,
+        { token, hostToken, method: "DELETE" },
+      );
+    },
+    streamTemplateStudioChat: async (
+      workspaceId: string,
+      draftId: string,
+      payload: { scope?: TemplateScope; message: string; model?: TemplateDraftModel | null },
+      onEvent: (event: OpenworkTemplateStudioEvent) => void,
+      options?: { signal?: AbortSignal },
+    ) => {
+      const url = `${baseUrl}/workspace/${encodeURIComponent(workspaceId)}/templates/drafts/${encodeURIComponent(draftId)}/chat`;
+      const response = await resolveFetch(url)(url, {
+        method: "POST",
+        headers: buildHeaders(token, hostToken, { Accept: "text/event-stream" }),
+        body: JSON.stringify(payload),
+        signal: options?.signal,
+      });
+      if (!response.ok) {
+        const text = await response.text();
+        let body: Record<string, unknown> | null = null;
+        try {
+          body = text ? JSON.parse(text) as Record<string, unknown> : null;
+        } catch {
+          body = null;
+        }
+        throw new OpenworkServerError(
+          response.status,
+          typeof body?.code === "string" ? body.code : "request_failed",
+          typeof body?.message === "string" ? body.message : "Template Studio chat failed",
+          body?.details,
+        );
+      }
+      if (!response.body) throw new OpenworkServerError(502, "empty_stream", "Template Studio returned an empty stream");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        buffer = buffer.replace(/\r\n/g, "\n");
+        let boundary = buffer.indexOf("\n\n");
+        while (boundary >= 0) {
+          const frame = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          const eventLine = frame.split("\n").find((line) => line.startsWith("event:"));
+          const dataLine = frame.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+          if (eventLine) {
+            let data: unknown = null;
+            try {
+              data = dataLine ? JSON.parse(dataLine) : null;
+            } catch {
+              data = dataLine;
+            }
+            onEvent({ event: eventLine.slice(6).trim(), data });
+          }
+          boundary = buffer.indexOf("\n\n");
+        }
+      }
+    },
     listMcp: (workspaceId: string) =>
       requestJson<{
         items: OpenworkMcpItem[];

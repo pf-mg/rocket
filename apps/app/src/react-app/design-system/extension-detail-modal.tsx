@@ -123,6 +123,7 @@ const taxonomyDesc: Record<ExtensionTaxonomy, string> = {
   command: "extensions.taxonomy_desc_command",
   agent: "extensions.taxonomy_desc_agent",
   plugin: "extensions.taxonomy_desc_plugin",
+  template: "extensions.taxonomy_desc_template",
 };
 
 function taxonomyDescription(taxonomy: ExtensionTaxonomy): string {

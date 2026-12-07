@@ -15,7 +15,7 @@ const SETTINGS_KEYWORDS: Partial<Record<SettingsTab, string[]>> = {
   ai: ["provider", "providers", "api key", "anthropic", "openai", "openrouter", "google", "gemini", "claude", "gpt", "connect model", "models"],
   preferences: ["default model", "reasoning", "thinking", "compaction", "effort"],
   permissions: ["authorized folders", "folder access", "file access", "allow", "permission denied", "sandbox", "approvals"],
-  extensions: ["library", "skills", "plugins", "mcp", "connections", "tools", "apps", "computer use", "voice"],
+  extensions: ["library", "skills", "plugins", "mcp", "connections", "tools", "apps", "computer use", "voice", "templates", "models"],
   environment: ["env", "environment variables", "secrets", "tokens", "api keys"],
   advanced: ["runtime", "developer", "connection", "server", "port", "reset", "fix", "repair", "clean up", "troubleshoot", "recovery"],
   appearance: ["theme", "dark mode", "light mode", "color", "font", "look"],
@@ -32,6 +32,7 @@ const LIBRARY_SECTIONS = [
   { slug: "plugins", title: "Plugins", detail: "Extensions that add tools and behavior", keywords: ["extensions", "tools", "hooks"] },
   { slug: "agents", title: "Agents", detail: "Specialized agents available in conversations", keywords: ["agent", "assistants", "modes"] },
   { slug: "commands", title: "Commands", detail: "Slash commands available in the composer", keywords: ["command", "slash", "prompts"] },
+  { slug: "templates", title: "Templates", detail: "Document layouts and styles for consistent deliverables", keywords: ["template", "model", "document", "report", "layout", "style"] },
 ] satisfies Array<{ slug: string; title: string; detail: string; keywords: string[] }>;
 
 export function buildCommandPaletteSettingsItems(input: {

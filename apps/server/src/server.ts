@@ -93,7 +93,9 @@ import { registerTranscribeRoutes } from "./routes/transcribe.js";
 import { registerOperationRoutes } from "./routes/operations.js";
 import { addRoute, matchRoute, type AuthMode, type RequestContext, type Route } from "./routes/registry.js";
 import { registerSessionGroupRoutes } from "./routes/session-groups.js";
+import { registerTemplateDraftRoutes } from "./routes/template-drafts.js";
 import { registerTemplateRoutes } from "./routes/templates.js";
+import { TEMPLATE_STUDIO_PARENT_ID } from "./template-studio-chat.js";
 import { registerUiControlRoutes } from "./routes/ui-control.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
 import { registerCloudMcpRoutes } from "./routes/cloud-mcp.js";
@@ -2204,7 +2206,7 @@ function buildCapabilities(config: ServerConfig): Capabilities {
     mcp: { read: true, write: writeEnabled },
     commands: { read: true, write: writeEnabled },
     config: { read: true, write: writeEnabled },
-    templates: { read: true, write: writeEnabled, scopes: ["workspace", "global"], studio: false },
+    templates: { read: true, write: writeEnabled, scopes: ["workspace", "global"], studio: true },
     engine: { rollover: enginePoolForConfig(config) !== null },
 
     approvals: { mode: config.approval.mode, timeoutMs: config.approval.timeoutMs },
@@ -3409,6 +3411,56 @@ function createRoutes(
     resolveOutboxEnabled,
     resolveInboxMaxBytes,
     scopeRank,
+  });
+
+  registerTemplateDraftRoutes({
+    routes,
+    config,
+    jsonResponse,
+    readJsonBody,
+    ensureWritable,
+    requireApproval,
+    requireClientScope,
+    resolveWorkspace,
+    createEngine: (workspace) => {
+      const opencode = createWorkspaceOpencodeClient(config, workspace);
+      return {
+        createSession: async (title) => {
+          const session = unwrapOpencodeResult(
+            await opencode.session.create({ title, parentID: TEMPLATE_STUDIO_PARENT_ID }),
+            "/session",
+          );
+          return session.id;
+        },
+        prompt: async (input) => {
+          await unwrapOpencodeResult(
+            await opencode.session.promptAsync({
+              sessionID: input.sessionId,
+              parts: [{ type: "text", text: input.text }],
+              agent: "template-designer",
+              ...(input.system ? { system: input.system } : {}),
+              ...(input.model
+                ? {
+                    model: { providerID: input.model.providerID, modelID: input.model.modelID },
+                    ...(input.model.variant ? { variant: input.model.variant } : {}),
+                  }
+                : {}),
+            }),
+            "/session/prompt_async",
+          );
+        },
+        status: async () => unwrapOpencodeResult(await opencode.session.status(), "/session/status") as Record<string, unknown>,
+        messages: async (sessionId) => unwrapOpencodeResult(
+          await opencode.session.messages({ sessionID: sessionId }),
+          "/session/message",
+        ) as unknown[],
+        abort: async (sessionId) => {
+          await unwrapOpencodeResult(await opencode.session.abort({ sessionID: sessionId }), "/session/abort");
+        },
+      };
+    },
+    recordReload: (ctx, workspace, reason, trigger) =>
+      emitReloadEvent(ctx.reloadEvents, workspace, reason, trigger),
   });
 
   registerTemplateRoutes({

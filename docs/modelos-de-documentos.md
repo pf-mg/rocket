@@ -4,8 +4,8 @@ up:
 ---
 # Modelos de documentos e apresentações
 
-**Status:** decisões de produto aceitas; Fase 0 implementada; fases 1–4 pendentes<br>
-**Versão:** 0.3<br>
+**Status:** decisões de produto aceitas; Fases 0 e 1 implementadas; fases 2–4 pendentes<br>
+**Versão:** 0.4<br>
 **Data:** 2026-12-07
 
 ## 1. Resumo executivo
@@ -806,8 +806,7 @@ templates: {
   read: true,
   write: writeEnabled,
   scopes: ["workspace", "global"],
-  // Fase 0: false. A Fase 1 liga o Estúdio.
-  studio: false,
+  studio: true,
 },
 ```
 
@@ -1670,6 +1669,23 @@ Roteiro original:
 6. Adicionar métodos ao cliente `apps/app/src/app/lib/openwork-server.ts`.
 
 ### 16.2 Fase 1 — Estúdio MVP
+
+**Status:** concluída.
+
+Entregue:
+
+- Ciclo de rascunho no servidor: criar, ler, editar arquivos, upload de exemplo,
+  validar, pré-visualizar, desfazer, aplicar e descartar.
+- Sessão interna oculta com o agente `template-designer`, fence de ferramentas
+  e caminhos, streaming SSE por polling do motor.
+- Extração de referência de exemplo para texto, PDF e Office.
+- Seção **Modelos** na Biblioteca, com filtro, lista, criação, edição e exclusão.
+- Estúdio modal com conversa, seletor de modelo, pré-visualização, variantes,
+  zoom, gaveta de arquivos e upload de exemplo.
+- Testes unitários, e2e do estúdio com motor simulado, teste do fence e teste
+  de renderização da Biblioteca.
+
+Roteiro original:
 
 1. Adicionar `"template"` à taxonomia, filtros, seções e rotas.
 2. Criar `apps/app/src/react-app/domains/templates/`:

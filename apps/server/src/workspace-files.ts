@@ -37,3 +37,11 @@ export function globalTemplatesDir(): string {
 export function globalTemplateDraftsDir(): string {
   return join(openworkConfigDir(), "template-drafts");
 }
+
+export function projectTemplateBackupsDir(workspaceRoot: string): string {
+  return join(projectTemplateDraftsDir(workspaceRoot), ".backups");
+}
+
+export function globalTemplateBackupsDir(): string {
+  return join(globalTemplateDraftsDir(), ".backups");
+}

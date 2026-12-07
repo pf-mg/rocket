@@ -24,6 +24,7 @@ import {
   openworkSpreadsheetsPluginPath,
   openworkChromeDevtoolsPluginPath,
   openworkPdfAttachmentsPluginPath,
+  openworkTemplateStudioPluginPath,
 } from "./openwork-extensions-plugin-path.js";
 import type { ServerConfig } from "./types.js";
 import { runtimeStorageDir } from "./runtime-db.js";
@@ -39,6 +40,7 @@ import {
 } from "./runtime-opencode-config-store.js";
 import { CONNECT_MCP_SERVER_NAME_PREFIX } from "./connect-mcp-server-catalog.js";
 import { OPENWORK_AGENT_PROMPT } from "./openwork-agent-prompt.js";
+import { TEMPLATE_DESIGNER_AGENT, TEMPLATE_DESIGNER_PROMPT } from "./template-studio-prompt.js";
 
 export async function buildOpenworkRuntimeConfigObject(
   config?: ServerConfig,
@@ -78,6 +80,26 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
           },
         },
       },
+      [TEMPLATE_DESIGNER_AGENT]: {
+        description: "Designs document templates inside an isolated draft.",
+        mode: "primary",
+        hidden: true,
+        temperature: 0.2,
+        prompt: TEMPLATE_DESIGNER_PROMPT,
+        permission: {
+          bash: "deny",
+          webfetch: "deny",
+          task: "deny",
+          read: {
+            "**/template-drafts/**": "allow",
+            "*": "deny",
+          },
+          edit: {
+            "**/template-drafts/**": "allow",
+            "*": "deny",
+          },
+        },
+      },
     },
     plugin: [
       openworkChromeDevtoolsPluginPath(),
@@ -90,6 +112,7 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
       openworkOfficeAttachmentsPluginPath(),
       openworkSpreadsheetsPluginPath(),
       openworkPdfAttachmentsPluginPath(),
+      openworkTemplateStudioPluginPath(),
       openworkAnthropicAdaptiveThinkingPluginPath(),
       openworkAnthropicToolSchemaPluginPath(),
       ...runtimePluginList(runtimeConfig),

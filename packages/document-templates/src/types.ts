@@ -118,3 +118,45 @@ export type TemplateRenderResult = {
   pages: number;
   warnings: TemplateValidationIssue[];
 };
+
+export type TemplateDraftModel = {
+  providerID: string;
+  modelID: string;
+  variant?: string | null;
+};
+
+export type TemplateDraftMetadata = {
+  id: string;
+  scope: TemplateScope;
+  kind: TemplateKind;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  sessionId: string | null;
+  model: TemplateDraftModel | null;
+  base: { slug: string; revision: string } | null;
+  status: "editing" | "applying" | "failed";
+};
+
+export type TemplateDraft = {
+  draft: TemplateDraftMetadata;
+  item: TemplateInventoryItem;
+  manifest: TemplateManifest | null;
+  files: TemplateFile[];
+  issues: TemplateValidationIssue[];
+  revision: string;
+  snapshots: number;
+};
+
+export type TemplateDraftFileChange = {
+  path: string;
+  text?: string;
+  delete?: boolean;
+};
+
+export type TemplateDraftUpload = {
+  path: string;
+  name: string;
+  size: number;
+  mime: string;
+};

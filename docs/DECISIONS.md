@@ -17,7 +17,7 @@ Este registro contém apenas decisões que afetam o **harness Rocket**. O projet
 | 2026-09-24 | [DEC-005 — Documentar somente o Rocket aqui](#dec-005) | Adotada |
 | 2026-12-03 | [DEC-006 — Escopo global opcional na Biblioteca](#dec-006) | Adotada |
 | 2026-12-07 | [DEC-007 — Proveniência da inferência e bloqueio de nuvem externa](#dec-007) | Adotada |
-| 2026-12-07 | [DEC-008 — Modelos de documentos na Biblioteca](#dec-008) | Adotada; Fase 0 implementada |
+| 2026-12-07 | [DEC-008 — Modelos de documentos na Biblioteca](#dec-008) | Adotada; Fases 0 e 1 implementadas |
 
 ---
 
@@ -224,7 +224,7 @@ Dar transparência verificável sem punir o usuário: o estado local continua si
 **Modelos de documentos na Biblioteca**
 
 - **Data:** 2026-12-07
-- **Status:** adotada; Fase 0 implementada
+- **Status:** adotada; Fases 0 e 1 implementadas
 - **Responsáveis:** desenvolvimento do harness
 - **Referência:** [especificação de modelos de documentos](modelos-de-documentos.md)
 
@@ -253,6 +253,8 @@ Dar consistência visual e estrutural aos documentos produzidos ao longo do temp
 
 - Fase 0 entregue: pacote `@openwork/document-templates`, caminhos de
   armazenamento, capacidades do servidor e API de inventário/render.
+- Fase 1 entregue: rascunhos, agente `template-designer`, fence de ferramentas,
+  streaming SSE, estúdio modal, seção Modelos na Biblioteca e pré-visualização.
 - Novas rotas, taxonomia, tipos, armazenamento e UI na Biblioteca.
 - Agente interno restrito para o Estúdio, com cerca de caminhos e sem shell/rede.
 - Renderizador compartilhado, sanitização e pré-visualização em sandbox.

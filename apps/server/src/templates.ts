@@ -40,7 +40,7 @@ const TEMPLATE_MAX_TEXT_FILE_BYTES = 2_000_000;
 const TEMPLATE_MAX_FILES = 64;
 const IGNORED_DIRECTORIES = new Set([".git", ".snapshots", "node_modules", "preview"]);
 
-type TemplateFileEntry = {
+export type TemplateFileEntry = {
   path: string;
   absolutePath: string;
   size: number;
@@ -99,7 +99,7 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-async function walkTemplateFiles(root: string): Promise<TemplateFileEntry[]> {
+export async function walkTemplateFiles(root: string): Promise<TemplateFileEntry[]> {
   const output: TemplateFileEntry[] = [];
   const visit = async (directory: string): Promise<void> => {
     let entries;
@@ -292,6 +292,7 @@ async function readPackage(
   root: string,
   directory: string,
   scope: TemplateScope,
+  options: { allowSlugMismatch?: boolean } = {},
 ): Promise<TemplatePackage> {
   const files = await walkTemplateFiles(directory);
   const revision = await computeRevision(files).catch(() => "sha256:unavailable");
@@ -316,8 +317,10 @@ async function readPackage(
   }
 
   if (manifest) {
-    const mismatch = slugMismatchIssue(manifest, directory);
-    if (mismatch) issues.push(mismatch);
+    if (!options.allowSlugMismatch) {
+      const mismatch = slugMismatchIssue(manifest, directory);
+      if (mismatch) issues.push(mismatch);
+    }
     issues.push(...validateTemplateFiles(manifest, files.map((file) => file.path)));
   }
 
@@ -596,6 +599,33 @@ async function readSampleData(
   }
 }
 
+export async function readTemplateDirectory(
+  directory: string,
+  scope: TemplateScope,
+  id?: string,
+  options: { allowSlugMismatch?: boolean } = { allowSlugMismatch: true },
+): Promise<TemplatePackage> {
+  const parsed = await readPackage(dirname(directory), directory, scope, options);
+  return id ? { ...parsed, item: { ...parsed.item, id } } : parsed;
+}
+
+export async function renderTemplateAt(
+  directory: string,
+  manifest: TemplateManifest,
+  input: { data?: unknown; variant?: string } = {},
+): Promise<TemplateRenderResult> {
+  const layout = await readTextFile(directory, manifest.render.layout);
+  const styles = await Promise.all(manifest.render.styles.map(async (path) => ({
+    path,
+    content: await readTextFile(directory, path),
+  })));
+  const assets = await readAssetMap(directory, manifest);
+  const data = input.data !== undefined
+    ? input.data
+    : await readSampleData(directory, manifest, input.variant);
+  return renderTemplate({ manifest, layout, styles, assets, data });
+}
+
 export async function renderTemplatePackage(input: {
   workspaceRoot: string;
   scope: TemplateScope;
@@ -609,16 +639,9 @@ export async function renderTemplatePackage(input: {
   if (!parsed.manifest || parsed.issues.some((entry) => entry.severity === "error")) {
     throw invalidTemplateError("Template is invalid and cannot be rendered", { issues: parsed.issues });
   }
-  const manifest = parsed.manifest;
-  const layout = await readTextFile(directory, manifest.render.layout);
-  const styles = await Promise.all(manifest.render.styles.map(async (path) => ({
-    path,
-    content: await readTextFile(directory, path),
-  })));
-  const assets = await readAssetMap(directory, manifest);
-  const data = input.data !== undefined
-    ? input.data
-    : await readSampleData(directory, manifest, input.variant);
-  const result = renderTemplate({ manifest, layout, styles, assets, data });
+  const result = await renderTemplateAt(directory, parsed.manifest, {
+    data: input.data,
+    variant: input.variant,
+  });
   return { ...result, revision: parsed.item.revision };
 }

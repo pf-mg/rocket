@@ -39,6 +39,8 @@ describe("extension taxonomy", () => {
     expect(matchesExtensionFilter("command", "skill")).toBe(false);
     expect(matchesExtensionFilter("agent", "agent")).toBe(true);
     expect(matchesExtensionFilter("agent", "command")).toBe(false);
+    expect(matchesExtensionFilter("template", "template")).toBe(true);
+    expect(matchesExtensionFilter("template", "plugin")).toBe(false);
   });
 
   test("the MCP filter includes MCP-backed connections but excludes native connections", () => {

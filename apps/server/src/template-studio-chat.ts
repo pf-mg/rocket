@@ -1,0 +1,283 @@
+import type { TemplateDraft, TemplateDraftExampleBrief, TemplateDraftModel } from "./template-drafts.js";
+import {
+  previewTemplateDraft,
+  readTemplateDraft,
+  readTemplateDraftExampleBrief,
+  snapshotTemplateDraft,
+  updateTemplateDraftMetadata,
+} from "./template-drafts.js";
+import type { TemplateScope, TemplateValidationIssue } from "@openwork/document-templates";
+
+export const TEMPLATE_STUDIO_PARENT_ID = "openwork-template-studio";
+export const TEMPLATE_STUDIO_SYSTEM_MARKER = "Rocket document-template designer";
+export const TEMPLATE_STUDIO_TURN_TIMEOUT_MS = 4 * 60 * 1000;
+const POLL_INTERVAL_MS = 500;
+
+export type TemplateStudioEmit = (event: string, data: unknown) => void;
+
+export type TemplateStudioEngine = {
+  createSession: (title: string) => Promise<string>;
+  prompt: (input: {
+    sessionId: string;
+    text: string;
+    model: TemplateDraftModel | null;
+    system?: string;
+  }) => Promise<void>;
+  status: () => Promise<Record<string, unknown>>;
+  messages: (sessionId: string) => Promise<unknown[]>;
+  abort: (sessionId: string) => Promise<void>;
+};
+
+type ParsedMessage = {
+  role: string | null;
+  id: string | null;
+  completed: boolean;
+  text: string;
+  tools: Array<{ name: string; status: string }>;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function parseMessage(value: unknown): ParsedMessage | null {
+  if (!isRecord(value)) return null;
+  const info = isRecord(value.info) ? value.info : value;
+  const role = readString(info.role);
+  const id = readString(info.id);
+  const time = isRecord(info.time) ? info.time : null;
+  const completed = typeof time?.completed === "number";
+  const parts = Array.isArray(value.parts) ? value.parts : [];
+  const texts: string[] = [];
+  const tools: Array<{ name: string; status: string }> = [];
+  for (const part of parts) {
+    if (!isRecord(part)) continue;
+    if (part.type === "text" && typeof part.text === "string" && !part.synthetic && !part.ignored) {
+      texts.push(part.text);
+      continue;
+    }
+    if (part.type === "tool" && typeof part.tool === "string") {
+      const state = isRecord(part.state) ? part.state : null;
+      tools.push({
+        name: part.tool,
+        status: readString(state?.status) ?? "unknown",
+      });
+    }
+  }
+  return { role, id, completed, text: texts.join("\n"), tools };
+}
+
+function parseMessages(value: unknown[]): ParsedMessage[] {
+  return value.flatMap((entry) => {
+    const parsed = parseMessage(entry);
+    return parsed ? [parsed] : [];
+  });
+}
+
+function isRunning(statuses: Record<string, unknown>, sessionId: string): boolean {
+  const value = statuses[sessionId];
+  if (value === undefined || value === null) return false;
+  const text = JSON.stringify(value).toLowerCase();
+  if (text.includes("idle")) return false;
+  return /busy|running|retry|streaming|thinking|responding|compacting/.test(text);
+}
+
+function assistantAfter(messages: ParsedMessage[], messageCountBefore: number): ParsedMessage | null {
+  return messages.slice(messageCountBefore).filter((message) => message.role === "assistant").at(-1) ?? null;
+}
+
+function draftTree(draft: TemplateDraft): string {
+  return draft.files
+    .map((file) => `- ${file.path} (${file.size} bytes)`)
+    .join("\n");
+}
+
+function issueLines(issues: TemplateValidationIssue[]): string {
+  if (issues.length === 0) return "Nenhum problema conhecido.";
+  return issues
+    .map((issue) => `- [${issue.severity}] ${issue.code}: ${issue.message}${issue.path ? ` (${issue.path})` : ""}`)
+    .join("\n");
+}
+
+function buildPrompt(input: {
+  draft: TemplateDraft;
+  message: string;
+  example: TemplateDraftExampleBrief | null;
+}): string {
+  const { draft, message, example } = input;
+  const manifest = draft.manifest;
+  const base = draft.draft.base
+    ? `Este rascunho é baseado em "${draft.draft.base.slug}" na revisão ${draft.draft.base.revision}.`
+    : "Este é um modelo novo.";
+  const exampleBlock = example
+    ? [
+        "",
+        "## Arquivo de exemplo",
+        `Arquivo: ${example.name} (${example.kind}, ${example.mime})`,
+        example.note ? `Observação: ${example.note}` : "",
+        example.text ? "Trecho extraído:" : "",
+        example.text ? example.text.slice(0, 16_000) : "",
+      ].filter(Boolean).join("\n")
+    : "";
+  return [
+    `Diretório do rascunho: ${draft.item.path}`,
+    base,
+    "",
+    "## Estado atual",
+    manifest
+      ? `Modelo: ${manifest.name} (${manifest.kind})\n${manifest.description}`
+      : "O manifesto atual é inválido.",
+    "",
+    "Arquivos:",
+    draftTree(draft),
+    "",
+    "Validação:",
+    issueLines(draft.issues),
+    exampleBlock,
+    "",
+    "## Pedido do usuário",
+    message.trim(),
+    "",
+    "Trabalhe apenas dentro do diretório do rascunho. Use read/write/edit/glob/grep. Não use bash, rede, MCPs ou subagentes. Ao terminar, garanta que o manifesto valide e que a pré-visualização renderize.",
+  ].join("\n");
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new Error("aborted"));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error("aborted"));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    timer.unref?.();
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+export async function runTemplateStudioTurn(input: {
+  workspaceRoot: string;
+  scope: TemplateScope;
+  draftId: string;
+  message: string;
+  model: TemplateDraftModel | null;
+  engine: TemplateStudioEngine;
+  emit: TemplateStudioEmit;
+  signal: AbortSignal;
+}): Promise<void> {
+  const draft = await readTemplateDraft(input.scope, input.workspaceRoot, input.draftId);
+  const scope = input.scope;
+
+  let sessionId = draft.draft.sessionId;
+  if (!sessionId) {
+    sessionId = await input.engine.createSession(`Template Studio: ${draft.draft.title}`);
+    await updateTemplateDraftMetadata(scope, input.workspaceRoot, input.draftId, { sessionId });
+  }
+
+  await snapshotTemplateDraft(scope, input.workspaceRoot, input.draftId);
+  await updateTemplateDraftMetadata(scope, input.workspaceRoot, input.draftId, {
+    model: input.model,
+  });
+  input.emit("turn.started", { sessionId, draftId: input.draftId });
+
+  const example = await readTemplateDraftExampleBrief(scope, input.workspaceRoot, input.draftId).catch(() => null);
+  const prompt = buildPrompt({ draft, message: input.message, example });
+  const beforeMessages = await input.engine.messages(sessionId).catch(() => []);
+  const beforeParsed = parseMessages(beforeMessages);
+  const messageCountBefore = beforeParsed.length;
+  let lastText = "";
+  let lastToolSignature = "";
+  let observedAssistant = false;
+  const deadline = Date.now() + TEMPLATE_STUDIO_TURN_TIMEOUT_MS;
+
+  try {
+    await input.engine.prompt({
+      sessionId,
+      text: prompt,
+      model: input.model,
+      system: TEMPLATE_STUDIO_SYSTEM_MARKER,
+    });
+  } catch (error) {
+    input.emit("turn.error", {
+      message: error instanceof Error ? error.message : "The model could not start the turn.",
+      retryable: true,
+    });
+    return;
+  }
+
+  while (!input.signal.aborted && Date.now() < deadline) {
+    const [statuses, rawMessages] = await Promise.all([
+      input.engine.status().catch(() => ({})),
+      input.engine.messages(sessionId).catch(() => []),
+    ]);
+    const messages = parseMessages(rawMessages);
+    const assistant = assistantAfter(messages, messageCountBefore);
+    if (assistant) {
+      observedAssistant = true;
+      if (assistant.text && assistant.text !== lastText) {
+        const reset = !assistant.text.startsWith(lastText);
+        const delta = reset ? assistant.text : assistant.text.slice(lastText.length);
+        lastText = assistant.text;
+        if (delta) input.emit("text.delta", { delta, reset });
+      }
+      const toolSignature = JSON.stringify(assistant.tools);
+      if (toolSignature !== lastToolSignature) {
+        lastToolSignature = toolSignature;
+        input.emit("tools", { tools: assistant.tools });
+      }
+      if (assistant.completed && !isRunning(statuses, sessionId)) break;
+    }
+    if (!isRunning(statuses, sessionId) && observedAssistant) break;
+    try {
+      await sleep(POLL_INTERVAL_MS, input.signal);
+    } catch {
+      break;
+    }
+  }
+
+  if (input.signal.aborted) {
+    await input.engine.abort(sessionId).catch(() => undefined);
+  } else if (Date.now() >= deadline) {
+    await input.engine.abort(sessionId).catch(() => undefined);
+    input.emit("turn.error", {
+      message: "The template edit took too long and was stopped.",
+      retryable: true,
+    });
+    return;
+  }
+
+  const updated = await readTemplateDraft(scope, input.workspaceRoot, input.draftId);
+  const changed = updated.item.revision !== draft.item.revision;
+  if (changed) input.emit("files.changed", { revision: updated.item.revision, files: updated.files.map((file) => file.path) });
+  input.emit("validation", { issues: updated.issues, revision: updated.item.revision });
+
+  try {
+    const preview = await previewTemplateDraft({
+      scope,
+      workspaceRoot: input.workspaceRoot,
+      id: input.draftId,
+    });
+    input.emit("preview.updated", preview);
+  } catch (error) {
+    input.emit("preview.error", {
+      message: error instanceof Error ? error.message : "The preview could not be rendered.",
+    });
+  }
+
+  input.emit("turn.finished", {
+    ok: !updated.issues.some((issue) => issue.severity === "error"),
+    revision: updated.item.revision,
+    sessionId,
+    issues: updated.issues,
+  });
+}

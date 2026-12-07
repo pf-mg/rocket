@@ -36,6 +36,9 @@ export function buildCommandPaletteSessions(
     for (const session of sessionsByWorkspaceId[workspace.id] ?? []) {
       const sessionId = session.id.trim();
       if (!sessionId) continue;
+      // Child sessions are reached from their parent task card, never from the
+      // global session switcher. Template Studio uses a hidden child session.
+      if (session.parentID?.trim()) continue;
       const title = getDisplaySessionTitle(session.title ?? "");
       const updatedAt = session.time.updated ?? session.time.created;
       options.push({

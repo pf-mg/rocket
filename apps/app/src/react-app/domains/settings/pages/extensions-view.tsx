@@ -17,6 +17,7 @@ export type ExtensionsSection =
   | "commands"
   | "agents"
   | "plugins"
+  | "templates"
   | "needs-sign-in"
   | "needs-admin-setup"
   | "ready";
@@ -38,6 +39,8 @@ function filterForSection(section: ExtensionsSection | undefined): ExtensionInve
       return "agent";
     case "plugins":
       return "plugin";
+    case "templates":
+      return "template";
     default:
       return "all";
   }
@@ -59,6 +62,8 @@ function sectionForFilter(filter: ExtensionInventoryFilter): ExtensionsSection {
       return "agents";
     case "plugin":
       return "plugins";
+    case "template":
+      return "templates";
     case "all":
       return "all";
   }
