@@ -11,6 +11,12 @@ type DesktopPolicyDefinitionEntry = {
    * is a display preference that Restricted leaves editable.
    */
   restrictedValue: boolean | null;
+  /**
+   * When false, Restricted mode and `access.mode: "locked"` do not force this
+   * key off. The policy remains explicitly blockable through a capability
+   * override. Defaults to true.
+   */
+  autoRestricted?: boolean;
 };
 
 // Canonical desktop policy catalog.
@@ -40,16 +46,18 @@ export const desktopPolicyDefinitions = [
       "Your organization administrator has disabled adding custom providers.",
     defaultValue: true,
     restrictedValue: false,
+    autoRestricted: true,
   },
   {
     id: "allowExternalProviders",
     name: "External cloud providers",
     description:
-      "Allow users to use AI models hosted outside the institution's network.",
+      "Allow users to use AI models hosted outside the institution's network. This permission is explicit-only: Restricted mode does not block it automatically.",
     userNotice:
       "Your organization administrator has disabled external cloud providers.",
     defaultValue: true,
     restrictedValue: false,
+    autoRestricted: false,
   },
   {
     id: "allowZenModel",
@@ -58,6 +66,7 @@ export const desktopPolicyDefinitions = [
     userNotice: "Your administrator has disabled access to OpenCode Models.",
     defaultValue: true,
     restrictedValue: false,
+    autoRestricted: true,
   },
   {
     id: "allowMultipleWorkspaces",
@@ -68,6 +77,7 @@ export const desktopPolicyDefinitions = [
       "Your organization administrator has restricted access to adding additional workspaces.",
     defaultValue: true,
     restrictedValue: false,
+    autoRestricted: true,
   },
   {
     id: "allowControlSettings",
@@ -77,6 +87,7 @@ export const desktopPolicyDefinitions = [
       "Your organization administrator has disabled changing desktop app settings.",
     defaultValue: true,
     restrictedValue: false,
+    autoRestricted: true,
   },
   {
     id: "allowManageExtensions",
@@ -86,6 +97,7 @@ export const desktopPolicyDefinitions = [
       "Your organization administrator has disabled local extension management.",
     defaultValue: true,
     restrictedValue: false,
+    autoRestricted: true,
   },
   {
     id: "allowBuiltInExtensions",
@@ -96,6 +108,7 @@ export const desktopPolicyDefinitions = [
       "Your organization administrator has disabled built-in OpenWork extensions.",
     defaultValue: true,
     restrictedValue: false,
+    autoRestricted: true,
   },
   {
     id: "allowAlphaUpdates",
@@ -106,6 +119,7 @@ export const desktopPolicyDefinitions = [
       "Your organization administrator has disabled Alpha desktop updates.",
     defaultValue: true,
     restrictedValue: false,
+    autoRestricted: true,
   },
   {
     id: "showWelcomePage",
@@ -115,6 +129,7 @@ export const desktopPolicyDefinitions = [
       "Your organization administrator has disabled the Getting Started page.",
     defaultValue: true,
     restrictedValue: null,
+    autoRestricted: true,
   },
 ] as const satisfies readonly DesktopPolicyDefinitionEntry[];
 
@@ -227,7 +242,9 @@ export function applyRestrictedDesktopPolicy(
   return Object.fromEntries(
     desktopPolicyDefinitions.map((definition) => [
       definition.id,
-      definition.restrictedValue ?? value[definition.id],
+      definition.autoRestricted === false
+        ? value[definition.id]
+        : definition.restrictedValue ?? value[definition.id],
     ]),
   ) as Required<DesktopPolicyValue>;
 }
@@ -237,6 +254,7 @@ export function isRestrictedDesktopPolicyValue(
 ): boolean {
   return desktopPolicyDefinitions.every(
     (definition) =>
+      definition.autoRestricted === false ||
       definition.restrictedValue === null ||
       value[definition.id] === definition.restrictedValue,
   );
@@ -549,6 +567,14 @@ export function calculateEffectiveDesktopPolicy(input: {
     const access = normalizeTeamAccess(document);
     if (!access) continue;
     for (const definition of desktopPolicyDefinitions) {
+      if (definition.autoRestricted === false) {
+        // Explicit-only policies are never forced off by Restricted/locked
+        // mode. A capability override can still block them deliberately.
+        if (access.capabilities[definition.id] === false) {
+          calculated[definition.id] = false;
+        }
+        continue;
+      }
       if (definition.restrictedValue === null) continue;
       if (access.mode === "locked" || access.capabilities[definition.id] === false) {
         calculated[definition.id] = false;

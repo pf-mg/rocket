@@ -203,11 +203,11 @@ Tratar a origem da inferência como um estado de primeira classe, com três valo
 - O compositor externo ganha o **Fio de Origem**: etiqueta `Nuvem externa`, linha pontilhada âmbar e nota de origem. Modelos locais e o Pleiades permanecem silenciosos.
 - O seletor de modelos agrupa por **Neste computador / Rede institucional / Nuvem externa**; o modal completo exibe a mesma origem como selo.
 - Mensagens de assistente guardam `providerID`/`modelID` nos metadados e exibem um `☁` discreto no rodapé quando a origem é externa.
-- A política de desktop `allowExternalProviders` (padrão `true`, bloqueada no modo Restricted) filtra provedores externos do seletor e impede o envio quando um modelo externo já está selecionado, mantendo a troca de modelo disponível.
+- A política de desktop `allowExternalProviders` (padrão `true`) é explícita: o modo Restricted e um access `locked` não a bloqueiam automaticamente. Quando bloqueada por uma capacidade explícita, ela filtra provedores externos do seletor e impede o envio quando um modelo externo já está selecionado, mantendo a troca de modelo disponível.
 
 ### Motivo
 
-Dar transparência verificável sem punir o usuário: o estado local continua silencioso, o institucional continua discreto e apenas a nuvem externa recebe a assinatura âmbar. A política de admin permite que a instituição restrinja o uso externo sem duplicar a lógica visual.
+Dar transparência verificável sem punir o usuário: o estado local continua silencioso, o institucional continua discreto e apenas a nuvem externa recebe a assinatura âmbar. A política de admin permite que a instituição restrinja o uso externo sem duplicar a lógica visual. O bloqueio é explícito para que uma instalação em modo Restricted não perca provedores externos sem uma decisão deliberada do administrador.
 
 ### Impactos
 
