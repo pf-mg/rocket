@@ -1,3 +1,5 @@
+import { basename } from "node:path";
+
 import type { TemplateDraft, TemplateDraftExampleBrief, TemplateDraftModel } from "./template-drafts.js";
 import {
   previewTemplateDraft,
@@ -11,7 +13,8 @@ import type { TemplateScope, TemplateValidationIssue } from "@openwork/document-
 export const TEMPLATE_STUDIO_ANCHOR_TITLE = "OpenWork Template Studio";
 export const TEMPLATE_STUDIO_SESSION_PREFIX = "OpenWork Template Studio:";
 export const TEMPLATE_STUDIO_SYSTEM_MARKER = "Rocket document-template designer";
-export const TEMPLATE_STUDIO_TURN_TIMEOUT_MS = 10 * 60 * 1000;
+export const TEMPLATE_STUDIO_TURN_TIMEOUT_MS = 30 * 60 * 1000;
+export const TEMPLATE_STUDIO_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 const POLL_INTERVAL_MS = 500;
 
 export type TemplateStudioEmit = (event: string, data: unknown) => void;
@@ -35,7 +38,7 @@ type ParsedMessage = {
   id: string | null;
   completed: boolean;
   text: string;
-  tools: Array<{ name: string; status: string }>;
+  tools: Array<{ id: string; name: string; status: string; label: string }>;
   finishReason: string | null;
 };
 
@@ -47,6 +50,32 @@ function readString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
+function toolLabel(tool: string, state: Record<string, unknown> | null): string {
+  const input = state && isRecord(state.input) ? state.input : null;
+  const path = readString(input?.filePath)
+    ?? readString(input?.path)
+    ?? readString(input?.file)
+    ?? readString(input?.pdf_path);
+  const name = path ? basename(path) : "";
+  switch (tool) {
+    case "read":
+      return name ? `Lendo ${name}` : "Lendo arquivo";
+    case "write":
+    case "edit":
+      return name ? `Editando ${name}` : "Editando arquivos";
+    case "openwork_pdf_pages":
+      return "Renderizando páginas do PDF";
+    case "glob":
+    case "grep":
+      return "Procurando arquivos";
+    case "todowrite":
+    case "todoread":
+      return "Atualizando tarefas";
+    default:
+      return `Executando ${tool}`;
+  }
+}
+
 function parseMessage(value: unknown): ParsedMessage | null {
   if (!isRecord(value)) return null;
   const info = isRecord(value.info) ? value.info : value;
@@ -56,7 +85,7 @@ function parseMessage(value: unknown): ParsedMessage | null {
   const completed = typeof time?.completed === "number";
   const parts = Array.isArray(value.parts) ? value.parts : [];
   const texts: string[] = [];
-  const tools: Array<{ name: string; status: string }> = [];
+  const tools: Array<{ id: string; name: string; status: string; label: string }> = [];
   let finishReason: string | null = null;
   for (const part of parts) {
     if (!isRecord(part)) continue;
@@ -67,8 +96,10 @@ function parseMessage(value: unknown): ParsedMessage | null {
     if (part.type === "tool" && typeof part.tool === "string") {
       const state = isRecord(part.state) ? part.state : null;
       tools.push({
+        id: readString(part.callID) ?? readString(part.id) ?? `${part.tool}-${tools.length}`,
         name: part.tool,
         status: readString(state?.status) ?? "unknown",
+        label: toolLabel(part.tool, state),
       });
     }
     if (part.type === "step-finish") {
@@ -241,6 +272,7 @@ export async function runTemplateStudioTurn(input: {
   let lastFinishReason: string | null = null;
   let lastAssistantId: string | null = null;
   let observedAssistant = false;
+  let lastProgressAt = Date.now();
   const deadline = Date.now() + TEMPLATE_STUDIO_TURN_TIMEOUT_MS;
 
   try {
@@ -277,16 +309,27 @@ export async function runTemplateStudioTurn(input: {
         const reset = !assistant.text.startsWith(lastText);
         const delta = reset ? assistant.text : assistant.text.slice(lastText.length);
         lastText = assistant.text;
+        lastProgressAt = Date.now();
         if (delta) input.emit("text.delta", { delta, reset });
       }
       const toolSignature = JSON.stringify(assistant.tools);
       if (toolSignature !== lastToolSignature) {
         lastToolSignature = toolSignature;
+        lastProgressAt = Date.now();
         input.emit("tools", { tools: assistant.tools });
+        for (const tool of assistant.tools) input.emit("activity", tool);
       }
       if (assistant.completed && !isRunning(statuses, sessionId)) break;
     }
     if (!isRunning(statuses, sessionId) && observedAssistant) break;
+    if (Date.now() - lastProgressAt > TEMPLATE_STUDIO_IDLE_TIMEOUT_MS) {
+      await input.engine.abort(sessionId).catch(() => undefined);
+      input.emit("turn.error", {
+        message: "O modelo ficou sem progresso por 5 minutos e o turno foi interrompido.",
+        retryable: true,
+      });
+      return;
+    }
     try {
       await sleep(POLL_INTERVAL_MS, input.signal);
     } catch {
@@ -299,7 +342,7 @@ export async function runTemplateStudioTurn(input: {
   } else if (Date.now() >= deadline) {
     await input.engine.abort(sessionId).catch(() => undefined);
     input.emit("turn.error", {
-      message: "The template edit took too long and was stopped.",
+      message: "O turno excedeu 30 minutos e foi interrompido.",
       retryable: true,
     });
     return;

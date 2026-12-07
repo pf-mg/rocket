@@ -233,6 +233,9 @@ export function registerTemplateDraftRoutes(options: RegisterTemplateDraftRoutes
             : null;
         })()
       : null;
+    if (!model) {
+      throw new ApiError(400, "template_studio_model_required", "Choose an AI model before editing the template");
+    }
 
     const engine = options.createEngine(workspace);
     const abortController = new AbortController();

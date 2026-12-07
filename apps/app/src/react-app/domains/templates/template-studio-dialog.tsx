@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CheckCircle2,
   ChevronDown,
   CircleAlert,
   FileText,
@@ -59,6 +60,12 @@ type PreviewState = {
   revision: string;
 };
 
+type ActivityStep = {
+  id: string;
+  label: string;
+  status: string;
+};
+
 export type TemplateStudioDialogProps = {
   open: boolean;
   mode: "create" | "edit";
@@ -79,7 +86,7 @@ function errorMessage(error: unknown): string {
 }
 
 function modelLabel(model: TemplateDraftModel | null): string {
-  return model ? `${model.providerID} · ${model.modelID}` : t("templates.model_default");
+  return model ? `${model.providerID} · ${model.modelID}` : t("templates.model_choose");
 }
 
 function formatElapsed(ms: number): string {
@@ -125,6 +132,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
   const [busy, setBusy] = useState(false);
   const [activity, setActivity] = useState<string | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [steps, setSteps] = useState<ActivityStep[]>([]);
   const [filesOpen, setFilesOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -256,6 +264,11 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
 
   const handleCreate = async () => {
     if (!props.client || creating) return;
+    if (!model) {
+      setError(t("templates.model_required"));
+      modelPicker.setOpen(true);
+      return;
+    }
     const trimmed = createName.trim();
     if (!trimmed) {
       setError(t("templates.name_required"));
@@ -301,11 +314,17 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
 
   const sendMessage = async (text: string, target: TemplateDraft | null = draft) => {
     if (!target || !props.client || busy || abortRef.current) return;
+    if (!model) {
+      setStreamError(t("templates.model_required"));
+      modelPicker.setOpen(true);
+      return;
+    }
     const trimmed = text.trim();
     if (!trimmed) return;
     setPrompt("");
     setStreamError(null);
     setActivity(null);
+    setSteps([]);
     setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", text: trimmed }]);
     setBusy(true);
     setStreamingText("");
@@ -319,10 +338,25 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
         target.draft.id,
         { scope: props.scope, message: trimmed, model },
         (event: OpenworkTemplateStudioEvent) => {
+          if (event.event === "activity") {
+            const data = event.data as { id?: string; label?: string; status?: string };
+            if (data.id && data.label) {
+              setActivity(data.status === "running" || data.status === "pending" ? data.label : null);
+              setSteps((current) => {
+                const next = current.slice();
+                const index = next.findIndex((step) => step.id === data.id);
+                const step = { id: data.id!, label: data.label!, status: data.status ?? "unknown" };
+                if (index >= 0) next[index] = step;
+                else next.push(step);
+                return next.slice(-8);
+              });
+            }
+            return;
+          }
           if (event.event === "tools") {
-            const data = event.data as { tools?: Array<{ name?: string; status?: string }> };
+            const data = event.data as { tools?: Array<{ id?: string; name?: string; label?: string; status?: string }> };
             const active = (data.tools ?? []).find((tool) => tool.status === "running" || tool.status === "pending");
-            setActivity(active?.name ?? null);
+            setActivity(active?.label ?? active?.name ?? null);
             return;
           }
           if (event.event === "text.delta") {
@@ -357,6 +391,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
           if (event.event === "turn.error") {
             const data = event.data as { message?: string };
             setStreamError(data.message || t("templates.error_chat"));
+            setSteps((current) => current.map((step) => step.status === "running" ? { ...step, status: "error" } : step));
             return;
           }
           if (event.event === "turn.finished") {
@@ -371,6 +406,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                 text: data.message!,
               }]);
             }
+            setSteps((current) => current.map((step) => step.status === "running" ? { ...step, status: "completed" } : step));
             void refreshDraft(target.draft.id);
           }
         },
@@ -652,6 +688,22 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                     ) : null}
                     {messages.map((message) => <ChatMessageRow key={message.id} message={message} />)}
                     {streamingText ? <ChatMessageRow message={{ id: "streaming", role: "assistant", text: streamingText }} /> : null}
+                    {steps.length > 0 ? (
+                      <div className="space-y-1 rounded-xl border border-dls-border bg-dls-surface px-3 py-2">
+                        {steps.map((step) => (
+                          <div key={step.id} className="flex items-center gap-2 text-[11px] text-dls-secondary">
+                            {step.status === "completed" ? (
+                              <CheckCircle2 size={12} className="shrink-0 text-green-11" />
+                            ) : step.status === "error" ? (
+                              <CircleAlert size={12} className="shrink-0 text-red-11" />
+                            ) : (
+                              <Loader2 size={12} className="shrink-0 animate-spin" />
+                            )}
+                            <span className="truncate">{step.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                     {busy ? (
                       <div className="flex items-center gap-2 rounded-xl border border-dls-border bg-dls-surface px-3 py-2 text-xs text-dls-secondary">
                         <Loader2 size={13} className="animate-spin" />

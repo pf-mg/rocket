@@ -48,7 +48,18 @@ async function startMockEngine() {
       response.end(JSON.stringify(prompted
         ? [{
             info: { id: "msg_assistant", role: "assistant", sessionID: "ses_studio", time: { created: 2, completed: 3 } },
-            parts: [{ type: "text", text: "Capa azul aplicada e prévia atualizada." }],
+            parts: [
+              { type: "text", text: "Capa azul aplicada e prévia atualizada." },
+              {
+                type: "tool",
+                callID: "call_read",
+                tool: "read",
+                state: {
+                  status: "completed",
+                  input: { filePath: ".opencode/openwork/template-drafts/tpl_1/template.json" },
+                },
+              },
+            ],
           }]
         : []));
       return;
@@ -129,6 +140,8 @@ describe("template studio route", () => {
     expect(chat.headers.get("content-type")).toContain("text/event-stream");
     const stream = await chat.text();
     expect(stream).toContain("event: turn.started");
+    expect(stream).toContain("event: activity");
+    expect(stream).toContain("Lendo template.json");
     expect(stream).toContain("event: text.delta");
     expect(stream).toContain("Capa azul aplicada");
     expect(stream).toContain("event: preview.updated");
@@ -141,6 +154,15 @@ describe("template studio route", () => {
     const storedBody = await stored.json() as { draft: { sessionId: string | null; model: unknown } };
     expect(storedBody.draft.sessionId).toBe("ses_studio");
     expect(storedBody.draft.model).toEqual({ providerID: "test", modelID: "vision", variant: null });
+
+    const missingModel = await fetch(`${base}/workspace/ws_1/templates/drafts/${draft.draft.id}/chat`, {
+      method: "POST",
+      headers: { ...auth(token), Accept: "text/event-stream" },
+      body: JSON.stringify({ message: "Sem modelo." }),
+    });
+    expect(missingModel.status).toBe(400);
+    const missingModelBody = await missingModel.json() as { code?: string };
+    expect(missingModelBody.code).toBe("template_studio_model_required");
 
     const preview = await fetch(`${base}/workspace/ws_1/templates/drafts/${draft.draft.id}/preview`, {
       method: "POST",
