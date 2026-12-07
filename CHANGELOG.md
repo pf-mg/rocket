@@ -131,6 +131,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Corrigido
 
+- As mensagens de erro do visualizador JSON/XML foram localizadas em pt-BR e inglês, incluindo os detalhes de sintaxe do JSON e os casos de XML inválido, vazio ou sem raiz.
+
 - O controle **Mostrar ocultos** da Biblioteca foi movido para a direita, ao lado dos botões de visualização em cartões e lista, e passou a ser um botão somente com ícone e tooltip. Os toggles de cartões/lista também passaram a usar o tooltip padrão, acima do botão e com abertura rápida.
 
 - Prompts salvos com variáveis agora reconhecem nomes com espaços e acentos e geram campos conforme o tipo: texto, texto longo, número, seleção e sim/não. As variáveis aceitam `:number`, `:textarea`, `:boolean` e opções no formato `|opção1/opção2`.

@@ -1,5 +1,7 @@
 import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 
+import { t } from "@/i18n";
+
 export type StructuredDataKind = "json" | "jsonc" | "xml";
 
 export const MAX_STRUCTURED_DATA_CHARS = 2_000_000;
@@ -30,19 +32,62 @@ export function structuredDataKindForPath(path: string): StructuredDataKind | nu
   return null;
 }
 
+function jsonParseErrorMessage(code: ParseError["error"]): string {
+  switch (printParseErrorCode(code)) {
+    case "InvalidSymbol":
+      return t("tree.error_json_invalid_symbol");
+    case "InvalidNumberFormat":
+      return t("tree.error_json_invalid_number");
+    case "PropertyNameExpected":
+      return t("tree.error_json_property_name");
+    case "ValueExpected":
+      return t("tree.error_json_value");
+    case "ColonExpected":
+      return t("tree.error_json_colon");
+    case "CommaExpected":
+      return t("tree.error_json_comma");
+    case "CloseBraceExpected":
+      return t("tree.error_json_close_brace");
+    case "CloseBracketExpected":
+      return t("tree.error_json_close_bracket");
+    case "EndOfFileExpected":
+      return t("tree.error_json_end_of_file");
+    case "InvalidCommentToken":
+      return t("tree.error_json_invalid_comment");
+    case "UnexpectedEndOfComment":
+      return t("tree.error_json_end_comment");
+    case "UnexpectedEndOfString":
+      return t("tree.error_json_end_string");
+    case "UnexpectedEndOfNumber":
+      return t("tree.error_json_end_number");
+    case "InvalidUnicode":
+      return t("tree.error_json_unicode");
+    case "InvalidEscapeCharacter":
+      return t("tree.error_json_escape");
+    case "InvalidCharacter":
+      return t("tree.error_json_invalid_character");
+    default:
+      return t("tree.error_json_unknown");
+  }
+}
+
 export function parseStructuredJson(content: string): StructuredParseResult<unknown> {
   if (!content.trim()) {
-    return { ok: false, error: "Empty JSON document." };
+    return { ok: false, error: t("tree.error_empty_json") };
   }
 
   const errors: ParseError[] = [];
   const value = parse(content, errors, { allowTrailingComma: true, disallowComments: false });
   if (errors.length > 0) {
+    const first = errors[0];
+    if (!first) return { ok: false, error: t("tree.error_json_unknown") };
+
     return {
       ok: false,
-      error: errors
-        .map((error) => `${printParseErrorCode(error.error)} at offset ${error.offset}`)
-        .join("; "),
+      error: t("tree.error_json_location", {
+        message: jsonParseErrorMessage(first.error),
+        offset: first.offset,
+      }),
     };
   }
 
@@ -51,24 +96,21 @@ export function parseStructuredJson(content: string): StructuredParseResult<unkn
 
 export function parseStructuredXml(content: string): StructuredParseResult<XmlElement> {
   if (!content.trim()) {
-    return { ok: false, error: "Empty XML document." };
+    return { ok: false, error: t("tree.error_empty_xml") };
   }
   if (typeof DOMParser === "undefined") {
-    return { ok: false, error: "XML parsing is not available in this environment." };
+    return { ok: false, error: t("tree.error_xml_unavailable") };
   }
 
   const document = new DOMParser().parseFromString(content, "application/xml");
   const parserError = document.getElementsByTagName("parsererror")[0];
   if (parserError) {
-    return {
-      ok: false,
-      error: (parserError.textContent ?? "Invalid XML document.").trim().slice(0, 500),
-    };
+    return { ok: false, error: t("tree.error_invalid_xml") };
   }
 
   const root = document.documentElement;
   if (!root) {
-    return { ok: false, error: "XML document has no root element." };
+    return { ok: false, error: t("tree.error_no_root") };
   }
 
   return { ok: true, value: convertXmlElement(root) };
