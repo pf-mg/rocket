@@ -8,7 +8,8 @@ import {
 } from "./template-drafts.js";
 import type { TemplateScope, TemplateValidationIssue } from "@openwork/document-templates";
 
-export const TEMPLATE_STUDIO_PARENT_ID = "openwork-template-studio";
+export const TEMPLATE_STUDIO_ANCHOR_TITLE = "OpenWork Template Studio";
+export const TEMPLATE_STUDIO_SESSION_PREFIX = "OpenWork Template Studio:";
 export const TEMPLATE_STUDIO_SYSTEM_MARKER = "Rocket document-template designer";
 export const TEMPLATE_STUDIO_TURN_TIMEOUT_MS = 4 * 60 * 1000;
 const POLL_INTERVAL_MS = 500;
@@ -16,7 +17,8 @@ const POLL_INTERVAL_MS = 500;
 export type TemplateStudioEmit = (event: string, data: unknown) => void;
 
 export type TemplateStudioEngine = {
-  createSession: (title: string) => Promise<string>;
+  createSession: (title: string, parentID?: string) => Promise<string>;
+  listSessions: () => Promise<unknown[]>;
   prompt: (input: {
     sessionId: string;
     text: string;
@@ -165,6 +167,36 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+function sessionRecord(value: unknown): { id: string; title: string; parentID: string | null } | null {
+  if (!isRecord(value)) return null;
+  const id = readString(value.id);
+  if (!id) return null;
+  return {
+    id,
+    title: readString(value.title) ?? "",
+    parentID: readString(value.parentID),
+  };
+}
+
+/**
+ * Child sessions are hidden by the app, but OpenCode rejects a parentID that
+ * does not exist. Reuse any existing root session as the anchor; when the
+ * workspace has no sessions, create one stable, never-prompted anchor that the
+ * app hides by title.
+ */
+async function ensureStudioParent(engine: TemplateStudioEngine): Promise<string> {
+  const sessions = (await engine.listSessions().catch(() => []))
+    .flatMap((entry) => {
+      const parsed = sessionRecord(entry);
+      return parsed ? [parsed] : [];
+    });
+  const anchor = sessions.find((session) => !session.parentID && session.title === TEMPLATE_STUDIO_ANCHOR_TITLE);
+  if (anchor) return anchor.id;
+  const root = sessions.find((session) => !session.parentID);
+  if (root) return root.id;
+  return await engine.createSession(TEMPLATE_STUDIO_ANCHOR_TITLE);
+}
+
 export async function runTemplateStudioTurn(input: {
   workspaceRoot: string;
   scope: TemplateScope;
@@ -180,7 +212,8 @@ export async function runTemplateStudioTurn(input: {
 
   let sessionId = draft.draft.sessionId;
   if (!sessionId) {
-    sessionId = await input.engine.createSession(`Template Studio: ${draft.draft.title}`);
+    const parentId = await ensureStudioParent(input.engine);
+    sessionId = await input.engine.createSession(`${TEMPLATE_STUDIO_SESSION_PREFIX} ${draft.draft.title}`, parentId);
     await updateTemplateDraftMetadata(scope, input.workspaceRoot, input.draftId, { sessionId });
   }
 

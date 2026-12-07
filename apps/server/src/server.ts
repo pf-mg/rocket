@@ -95,7 +95,6 @@ import { addRoute, matchRoute, type AuthMode, type RequestContext, type Route } 
 import { registerSessionGroupRoutes } from "./routes/session-groups.js";
 import { registerTemplateDraftRoutes } from "./routes/template-drafts.js";
 import { registerTemplateRoutes } from "./routes/templates.js";
-import { TEMPLATE_STUDIO_PARENT_ID } from "./template-studio-chat.js";
 import { registerUiControlRoutes } from "./routes/ui-control.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
 import { registerCloudMcpRoutes } from "./routes/cloud-mcp.js";
@@ -3425,29 +3424,37 @@ function createRoutes(
     createEngine: (workspace) => {
       const opencode = createWorkspaceOpencodeClient(config, workspace);
       return {
-        createSession: async (title) => {
+        createSession: async (title, parentID) => {
           const session = unwrapOpencodeResult(
-            await opencode.session.create({ title, parentID: TEMPLATE_STUDIO_PARENT_ID }),
+            await opencode.session.create({ title, ...(parentID ? { parentID } : {}) }),
             "/session",
           );
           return session.id;
         },
+        listSessions: async () => unwrapOpencodeResult(
+          await opencode.session.list({ limit: 200 }),
+          "/session",
+        ) as unknown[],
         prompt: async (input) => {
-          await unwrapOpencodeResult(
-            await opencode.session.promptAsync({
-              sessionID: input.sessionId,
-              parts: [{ type: "text", text: input.text }],
-              agent: "template-designer",
-              ...(input.system ? { system: input.system } : {}),
-              ...(input.model
-                ? {
-                    model: { providerID: input.model.providerID, modelID: input.model.modelID },
-                    ...(input.model.variant ? { variant: input.model.variant } : {}),
-                  }
-                : {}),
-            }),
-            "/session/prompt_async",
-          );
+          const result = await opencode.session.promptAsync({
+            sessionID: input.sessionId,
+            parts: [{ type: "text", text: input.text }],
+            agent: "template-designer",
+            ...(input.system ? { system: input.system } : {}),
+            ...(input.model
+              ? {
+                  model: { providerID: input.model.providerID, modelID: input.model.modelID },
+                  ...(input.model.variant ? { variant: input.model.variant } : {}),
+                }
+              : {}),
+          });
+          if (result.error !== undefined) {
+            throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
+              path: "/session/prompt_async",
+              status: result.response?.status,
+              body: result.error,
+            });
+          }
         },
         status: async () => unwrapOpencodeResult(await opencode.session.status(), "/session/status") as Record<string, unknown>,
         messages: async (sessionId) => unwrapOpencodeResult(
@@ -3455,7 +3462,14 @@ function createRoutes(
           "/session/message",
         ) as unknown[],
         abort: async (sessionId) => {
-          await unwrapOpencodeResult(await opencode.session.abort({ sessionID: sessionId }), "/session/abort");
+          const result = await opencode.session.abort({ sessionID: sessionId });
+          if (result.error !== undefined) {
+            throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
+              path: "/session/abort",
+              status: result.response?.status,
+              body: result.error,
+            });
+          }
         },
       };
     },

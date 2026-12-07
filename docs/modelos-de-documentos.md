@@ -1113,12 +1113,13 @@ SSE de volta para o Estúdio
 
 ### 10.2 Sessão interna
 
-- Criar uma sessão OpenCode com `parentID` sentinela
-  (`openwork-template-studio`), para que ela seja tratada como sessão filha e
-  nunca apareça na lista principal.
-- Validar em spike se o motor aceita um `parentID` sem sessão-pai existente.
-  Se não aceitar, criar uma sessão-âncora oculta ou adicionar um marcador
-  interno de sessão filtrável pela UI.
+- Criar a sessão do Estúdio como **sessão filha de uma sessão real** do
+  workspace. O motor rejeita `parentID` sem sessão-pai existente.
+- Reutilizar uma sessão raiz existente como âncora. Se o workspace não tiver
+  nenhuma, criar uma âncora `OpenWork Template Studio`, nunca acionada por
+  prompt, e ocultá-la na UI pelo título.
+- A sessão filha continua oculta porque a interface já não lista sessões com
+  `parentID`.
 - Persistir o vínculo `draftId ↔ sessionId` no runtime DB ou em
   `.draft.json`.
 - Título interno: `Template Studio: <slug>`.
@@ -1779,9 +1780,9 @@ Roteiro original:
    CSS/HTML avançado agora.
 5. **PDF no desktop via `printToPDF`.** A impressão do navegador é apenas
    fallback para web.
-6. **A sessão interna pode usar `parentID` sentinela**, com spike para validar
-   o comportamento do motor; se não funcionar, usar sessão-âncora oculta ou
-   marcador interno filtrável.
+6. **A sessão interna usa uma sessão real como pai**; se não houver nenhuma,
+   cria uma âncora oculta `OpenWork Template Studio`. O motor não aceita
+   `parentID` sem sessão-pai existente.
 7. **Aprovar apenas aplicar/excluir/importar**; escritas no rascunho não pedem
    aprovação por arquivo.
 8. **Usar a sessão interna do OpenCode com agente restrito**, para reutilizar

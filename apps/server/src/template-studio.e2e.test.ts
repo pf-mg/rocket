@@ -27,6 +27,10 @@ async function startMockEngine() {
   const server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     response.setHeader("content-type", "application/json");
+    if (request.method === "GET" && url.pathname === "/session") {
+      response.end(JSON.stringify([{ id: "ses_parent", title: "Existing session", parentID: null, time: { created: 1, updated: 1 } }]));
+      return;
+    }
     if (request.method === "POST" && url.pathname === "/session") {
       response.end(JSON.stringify({ id: "ses_studio", title: "Template Studio", time: { created: 1, updated: 1 } }));
       return;
