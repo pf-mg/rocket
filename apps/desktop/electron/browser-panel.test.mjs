@@ -25,7 +25,13 @@ export const dialog = {
     return { response: this.nextResponse };
   },
 };
-export const session = { fromPartition() { return {}; } };
+const browserSession = {
+  verifyProc: null,
+  setCertificateVerifyProc(proc) { this.verifyProc = proc; },
+  async setProxy() {},
+  async closeAllConnections() {},
+};
+export const session = { fromPartition() { return browserSession; } };
 export const shell = { openExternal() { return Promise.resolve(); } };
 export class WebContentsView {
   constructor() {
@@ -427,7 +433,30 @@ test("agent navigation keeps local preview URLs usable instead of forcing https"
   assert.equal(children[0].webContents.getURL(), "https://example.com");
 });
 
-test("continues past an untrusted certificate only after the user allows it", async () => {
+const browserSession = electron.session.fromPartition("persist:openwork-browser");
+const PF_CERT = {
+  data: "-----BEGIN CERTIFICATE-----\nPF stable leaf\n-----END CERTIFICATE-----",
+  issuerName: "PF ROOT CA",
+  subjectName: "bad.example",
+};
+
+async function verifyCertificate(request) {
+  let result;
+  browserSession.verifyProc(request, (code) => { result = code; });
+  await waitFor(() => result !== undefined);
+  return result;
+}
+
+function authorityInvalid(hostname, certificate = PF_CERT) {
+  return {
+    hostname,
+    verificationResult: "net::ERR_CERT_AUTHORITY_INVALID",
+    errorCode: -202,
+    certificate,
+  };
+}
+
+test("temporarily trusts the approved certificate for every later call", async () => {
   const { invoke, onScreen } = createPanel();
   invoke("openwork:browser:show", PANEL_BOUNDS);
   invoke("openwork:browser:createTab", "https://bad.example/hub/");
@@ -435,43 +464,50 @@ test("continues past an untrusted certificate only after the user allows it", as
   await flush();
   view.webContents.emit("did-start-navigation", "https://bad.example/hub/", false, true);
 
-  const calls = [];
-  const event = { preventDefault() { this.prevented = true; }, prevented: false };
   electron.dialog.nextResponse = 1;
-  const dialogCallsBefore = electron.dialog.calls.length;
-  electron.app.emit(
-    "certificate-error",
-    event,
-    view.webContents,
-    "https://bad.example/hub/",
-    "net::ERR_CERT_AUTHORITY_INVALID",
-    { issuerName: "PF ROOT CA", subjectName: "bad.example" },
-    (allow) => calls.push(allow),
-  );
-  await waitFor(() => calls.length === 1);
+  const dialogsBefore = electron.dialog.calls.length;
+  const first = await verifyCertificate(authorityInvalid("bad.example"));
+  assert.equal(first, 0);
+  assert.equal(electron.dialog.calls.length, dialogsBefore + 1);
 
-  assert.equal(event.prevented, true);
-  assert.deepEqual(calls, [true]);
-  assert.equal(electron.dialog.calls.length, dialogCallsBefore + 1);
+  const https = await verifyCertificate(authorityInvalid("bad.example"));
+  assert.equal(https, 0, "later HTTPS calls reuse the approved certificate");
+  assert.equal(electron.dialog.calls.length, dialogsBefore + 1, "no second dialog for the same certificate");
 
-  const subresourceCalls = [];
-  const subresourceDialogCalls = electron.dialog.calls.length;
-  electron.app.emit(
-    "certificate-error",
-    { preventDefault() {} },
-    view.webContents,
-    "https://bad.example/app.js",
-    "net::ERR_CERT_AUTHORITY_INVALID",
-    {},
-    (allow) => subresourceCalls.push(allow),
-  );
-  await waitFor(() => subresourceCalls.length === 1);
+  const wss = await verifyCertificate(authorityInvalid("bad.example"));
+  assert.equal(wss, 0, "WebSocket handshakes reuse the approved certificate");
 
-  assert.deepEqual(subresourceCalls, [true], "the approved host is reused for subresources");
-  assert.equal(electron.dialog.calls.length, subresourceDialogCalls, "no second dialog for the same host");
+  const sameCertOtherHost = await verifyCertificate(authorityInvalid("wss.bad.example"));
+  assert.equal(sameCertOtherHost, 0, "the decision is keyed by the certificate, not the hostname");
+  assert.equal(electron.dialog.calls.length, dialogsBefore + 1);
 });
 
-test("denies an untrusted certificate by default and asks again on a new navigation", async () => {
+test("asks again when a redirect lands on a different certificate", async () => {
+  const { invoke, onScreen } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS);
+  invoke("openwork:browser:createTab", "https://bi.example/hub/");
+  const view = onScreen();
+  await flush();
+  view.webContents.emit("did-start-navigation", "https://bi.example/hub/", false, true);
+
+  electron.dialog.nextResponse = 1;
+  const biCertificate = { data: "bi-leaf", issuerName: "PF SUBORDINATE CA 01" };
+  const first = await verifyCertificate(authorityInvalid("bi.example", biCertificate));
+  assert.equal(first, 0);
+  const dialogsAfterFirst = electron.dialog.calls.length;
+
+  view.webContents.emit("will-redirect", "https://auth.example/login", false, true);
+  const authCertificate = { data: "auth-wildcard-leaf", issuerName: "PF SUBORDINATE CA 01" };
+  const second = await verifyCertificate(authorityInvalid("auth.example", authCertificate));
+  assert.equal(second, 0, "a redirect to a different certificate asks again");
+  assert.equal(electron.dialog.calls.length, dialogsAfterFirst + 1);
+
+  const reused = await verifyCertificate(authorityInvalid("auth.example", authCertificate));
+  assert.equal(reused, 0);
+  assert.equal(electron.dialog.calls.length, dialogsAfterFirst + 1, "the redirect target is remembered too");
+});
+
+test("denies by default and remembers nothing until the user allows", async () => {
   const { invoke, onScreen } = createPanel();
   invoke("openwork:browser:show", PANEL_BOUNDS);
   invoke("openwork:browser:createTab", "https://bad.example/");
@@ -479,59 +515,43 @@ test("denies an untrusted certificate by default and asks again on a new navigat
   await flush();
   view.webContents.emit("did-start-navigation", "https://bad.example/", false, true);
 
-  const first = [];
   electron.dialog.nextResponse = 0;
-  const dialogCallsBefore = electron.dialog.calls.length;
-  electron.app.emit(
-    "certificate-error",
-    { preventDefault() {} },
-    view.webContents,
-    "https://bad.example/",
-    "net::ERR_CERT_AUTHORITY_INVALID",
-    {},
-    (allow) => first.push(allow),
-  );
-  await waitFor(() => first.length === 1);
-  assert.deepEqual(first, [false]);
-  assert.equal(electron.dialog.calls.length, dialogCallsBefore + 1);
+  const dialogsBefore = electron.dialog.calls.length;
+  const first = await verifyCertificate(authorityInvalid("bad.example"));
+  assert.equal(first, -3);
+  assert.equal(electron.dialog.calls.length, dialogsBefore + 1);
 
   view.webContents.emit("did-start-navigation", "https://bad.example/again", false, true);
-  const second = [];
-  electron.app.emit(
-    "certificate-error",
-    { preventDefault() {} },
-    view.webContents,
-    "https://bad.example/again",
-    "net::ERR_CERT_AUTHORITY_INVALID",
-    {},
-    (allow) => second.push(allow),
-  );
-  await waitFor(() => second.length === 1);
-  assert.deepEqual(second, [false]);
-  assert.equal(electron.dialog.calls.length, dialogCallsBefore + 2, "a denial is not remembered across navigations");
+  const second = await verifyCertificate(authorityInvalid("bad.example"));
+  assert.equal(second, -3);
+  assert.equal(electron.dialog.calls.length, dialogsBefore + 2, "a denial is not remembered across navigations");
 });
 
-test("leaves certificate errors outside the embedded browser untouched", async () => {
+test("passes unrelated certificate errors to Chromium without prompting", async () => {
   const { invoke, onScreen } = createPanel();
   invoke("openwork:browser:show", PANEL_BOUNDS);
-  invoke("openwork:browser:createTab", "https://bad.example/");
+  invoke("openwork:browser:createTab", "https://expired.example/");
   const view = onScreen();
   await flush();
-  view.webContents.emit("did-start-navigation", "https://bad.example/", false, true);
+  view.webContents.emit("did-start-navigation", "https://expired.example/", false, true);
 
-  const calls = [];
-  const event = { preventDefault() { this.prevented = true; }, prevented: false };
-  electron.app.emit(
-    "certificate-error",
-    event,
-    { notABrowserTab: true },
-    "https://bad.example/",
-    "net::ERR_CERT_AUTHORITY_INVALID",
-    {},
-    (allow) => calls.push(allow),
-  );
-  await flush();
+  electron.dialog.nextResponse = 1;
+  const dialogsBefore = electron.dialog.calls.length;
+  const expired = await verifyCertificate({
+    hostname: "expired.example",
+    verificationResult: "net::ERR_CERT_DATE_INVALID",
+    errorCode: -201,
+    certificate: { data: "expired", issuerName: "Some CA" },
+  });
+  assert.equal(expired, -3);
 
-  assert.equal(event.prevented, false);
-  assert.deepEqual(calls, [], "non-browser webContents keep Electron's default handling");
+  view.webContents.emit("did-start-navigation", "https://good.example/", false, true);
+  const thirdParty = await verifyCertificate({
+    hostname: "third.example",
+    verificationResult: "net::ERR_CERT_AUTHORITY_INVALID",
+    errorCode: -202,
+    certificate: { data: "third-party", issuerName: "Other CA" },
+  });
+  assert.equal(thirdParty, -3, "subresources from other hosts never trigger the prompt");
+  assert.equal(electron.dialog.calls.length, dialogsBefore, "no dialog for unrelated certificate errors");
 });

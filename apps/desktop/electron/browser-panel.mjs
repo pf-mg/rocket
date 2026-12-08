@@ -2,6 +2,7 @@
 // proxy configuration, and browser IPC registrations. Extracted from
 // main.mjs as a factory so the main process only owns window creation.
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { app, WebContentsView, clipboard, dialog, session, shell } from "electron";
@@ -36,8 +37,15 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
   // Converted to window device-independent pixels at every setBounds call.
   let lastBrowserBounds = null;
   let browserTabCounter = 0;
-  const certificateDecisions = new Map();
+  let browserSessionCache = null;
+  const approvedCertificates = new Set();
   const certificatePrompts = new Map();
+  let certificateVerifyProcInstalled = false;
+
+  function browserSessionInstance() {
+    if (!browserSessionCache) browserSessionCache = session.fromPartition(BROWSER_SESSION_PARTITION);
+    return browserSessionCache;
+  }
   // Active proxy for the built-in browser session: { rules, username, password }.
   let browserProxy = null;
   let menuOverlayView = null;
@@ -138,6 +146,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
       try {
         await beforeLoad?.(tab);
         signal?.throwIfAborted();
+        trackMainNavigation(tab, url);
         await tab.view.webContents.loadURL(url);
         signal?.throwIfAborted();
         if (registry.surfacingFor(tab.tabId) === "background") enterBackgroundMode(tab);
@@ -149,7 +158,10 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
         signal?.removeEventListener("abort", closeAfterNavigation);
       }
     },
-    navigate: (tab, url) => tab.view.webContents.loadURL(url),
+    navigate: (tab, url) => {
+      trackMainNavigation(tab, url);
+      return tab.view.webContents.loadURL(url);
+    },
     changed: () => sendBrowserState(),
     siteTools: async () => ({ ok: false, code: "unsupported", error: "WebMCP indisponível no Rocket." }),
     runSiteTool: async () => ({ ok: false, code: "unsupported", error: "WebMCP indisponível no Rocket." }),
@@ -172,13 +184,6 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     return null;
   }
 
-  function tabForWebContents(webContents) {
-    for (const tab of browserTabs.values()) {
-      if (tab.view.webContents === webContents) return tab;
-    }
-    return null;
-  }
-
   function urlParts(value) {
     try {
       const parsed = new URL(String(value ?? ""));
@@ -187,6 +192,12 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     } catch {
       return null;
     }
+  }
+
+  function trackMainNavigation(tab, url) {
+    if (!tab) return;
+    const navigation = /^https?:\/\//i.test(String(url ?? "")) ? urlParts(url) : null;
+    tab.pendingMainNavigation = navigation ? { origin: navigation.origin, hostname: navigation.hostname } : null;
   }
 
   async function promptCertificateProceed({ hostname, error, certificate }) {
@@ -211,44 +222,68 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     return result?.response === 1;
   }
 
-  // A user-initiated navigation to a host with an untrusted certificate would
-  // otherwise leave the panel on a blank Chromium error page. Ask once per host
-  // whether to continue, and reuse that answer for the page's subresources.
-  app.on("certificate-error", (event, webContents, targetUrl, error, certificate, callback) => {
-    const tab = tabForWebContents(webContents);
-    if (!tab) return;
-    const parts = urlParts(targetUrl);
-    if (!parts) return;
-    const hostname = parts.hostname.toLowerCase();
-    if (!hostname) return;
-    const decided = certificateDecisions.get(hostname);
-    if (decided !== undefined) {
-      event.preventDefault();
-      callback(decided);
-      return;
+  function certificateFingerprint(certificate) {
+    const data = typeof certificate?.data === "string" ? certificate.data : "";
+    if (!data) return null;
+    return createHash("sha256").update(data).digest("hex");
+  }
+
+  function isAuthorityInvalid(request) {
+    if (request?.errorCode === -202) return true;
+    const result = String(request?.verificationResult ?? "");
+    return result.endsWith("ERR_CERT_AUTHORITY_INVALID");
+  }
+
+  function hostHasPendingMainNavigation(hostname) {
+    for (const tab of browserTabs.values()) {
+      if (tab.pendingMainNavigation?.hostname?.toLowerCase() === hostname) return true;
     }
-    const pendingNavigation = tab.pendingMainNavigation;
-    if (!pendingNavigation || pendingNavigation.origin !== parts.origin) return;
-    event.preventDefault();
-    let prompt = certificatePrompts.get(hostname);
-    if (!prompt) {
-      prompt = promptCertificateProceed({ hostname, error, certificate })
-        .catch(() => false)
-        .then((allow) => {
-          if (allow) certificateDecisions.set(hostname, true);
-          certificatePrompts.delete(hostname);
-          return allow;
-        });
-      certificatePrompts.set(hostname, prompt);
-    }
-    void prompt.then((allow) => {
-      try {
-        callback(allow);
-      } catch {
-        // The navigation may have been torn down while the dialog was open.
+    return false;
+  }
+
+  // Electron's per-webContents certificate-error event never fires for
+  // WebSockets, so the embedded browser approves the certificate at the session
+  // level. Once the user continues, the exact certificate is trusted for the
+  // rest of the session (document, subresources and wss:// calls alike).
+  function ensureCertificateVerifyProc() {
+    if (certificateVerifyProcInstalled) return;
+    certificateVerifyProcInstalled = true;
+    browserSessionInstance().setCertificateVerifyProc((request, callback) => {
+      const fingerprint = certificateFingerprint(request?.certificate);
+      if (fingerprint && approvedCertificates.has(fingerprint)) {
+        callback(0);
+        return;
       }
+      const hostname = String(request?.hostname ?? "").trim().toLowerCase();
+      if (!hostname || !isAuthorityInvalid(request) || !hostHasPendingMainNavigation(hostname)) {
+        callback(-3);
+        return;
+      }
+      const key = fingerprint ?? hostname;
+      let prompt = certificatePrompts.get(key);
+      if (!prompt) {
+        prompt = promptCertificateProceed({
+          hostname,
+          error: request?.verificationResult || "net::ERR_CERT_AUTHORITY_INVALID",
+          certificate: request?.certificate,
+        })
+          .catch(() => false)
+          .then((allow) => {
+            if (allow && fingerprint) approvedCertificates.add(fingerprint);
+            certificatePrompts.delete(key);
+            return allow;
+          });
+        certificatePrompts.set(key, prompt);
+      }
+      void prompt.then((allow) => {
+        try {
+          callback(allow ? 0 : -3);
+        } catch {
+          // The request may have been torn down while the dialog was open.
+        }
+      });
     });
-  });
+  }
 
   function getActiveBrowserView() {
     return getBrowserTab()?.view ?? null;
@@ -537,8 +572,8 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
   }
 
   async function setBrowserProxy(proxyInput) {
-    const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
     const parsed = parseBrowserProxyInput(proxyInput);
+    const browserSession = browserSessionInstance();
     if (parsed) {
       await browserSession.setProxy({ proxyRules: parsed.rules, proxyBypassRules: "<local>" });
     } else {
@@ -557,6 +592,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
   });
 
   function createBrowserTab(url = "about:blank", { select = true, initializeBlank = true, deferBackground = false, ownerSessionId = null } = {}) {
+    ensureCertificateVerifyProc();
     const tabId = createBrowserTabId();
     const view = new WebContentsView({
       webPreferences: {
@@ -582,16 +618,16 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
       runDetachedTask("open browser popup externally", () => shell.openExternal(targetUrl));
       return { action: "deny" };
     });
+    view.webContents.on("will-redirect", (_event, targetUrl, isInPlace, isMainFrame) => {
+      if (!isMainFrame || isInPlace) return;
+      trackMainNavigation(tab, String(targetUrl ?? ""));
+    });
     view.webContents.on("did-start-navigation", (_event, targetUrl, isInPlace, isMainFrame) => {
       if (!isMainFrame || isInPlace) return;
       const target = String(targetUrl ?? "");
       tab.webMcpRevision += 1;
       taskHost.invalidate(tabId);
-      const navigation = /^https?:\/\//i.test(target) ? urlParts(target) : null;
-      tab.pendingMainNavigation = navigation ? { origin: navigation.origin, hostname: navigation.hostname } : null;
-      if (navigation && certificateDecisions.get(navigation.hostname.toLowerCase()) === false) {
-        certificateDecisions.delete(navigation.hostname.toLowerCase());
-      }
+      trackMainNavigation(tab, target);
       // data: loads are internal plumbing (CDP target-marker pages), not
       // user-visible navigations — don't surface the panel for them.
       if (target === "about:blank" || target.startsWith("data:")) return;
@@ -679,6 +715,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     }
     const finalUrl = normalizeBrowserUrl(url, "about:blank");
     if (finalUrl !== "about:blank") {
+      trackMainNavigation(tab, finalUrl);
       runDetachedTask("navigate new browser tab", () => view.webContents.loadURL(finalUrl));
     }
     return tab;
@@ -1049,7 +1086,9 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     ipcMain.handle("openwork:browser:navigate", (_event, url) => {
       const view = getActiveBrowserView()
         ?? createBrowserTab("about:blank", { select: true, ownerSessionId: registry.visibleSessionId() }).view;
-      runDetachedTask("navigate browser tab", () => view.webContents.loadURL(normalizeBrowserUrl(url)));
+      const target = normalizeBrowserUrl(url);
+      trackMainNavigation(tabForView(view), target);
+      runDetachedTask("navigate browser tab", () => view.webContents.loadURL(target));
     });
     ipcMain.handle("openwork:browser:back", () => {
       const webContents = getActiveWebContents();
