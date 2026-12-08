@@ -572,6 +572,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
   const selectedFileData = selectedFile
     ? draft?.files.find((file) => file.path === selectedFile)
     : null;
+  const creatingNew = props.mode === "create" && !draft;
 
   return (
     <Dialog
@@ -581,7 +582,11 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
       }}
     >
       <DialogContent
-        className="flex h-[min(92dvh,960px)] w-[min(96vw,1440px)] max-w-none flex-col overflow-hidden p-0 lg:w-[min(96vw,1440px)] lg:max-w-none"
+        className={`flex flex-col overflow-hidden p-0 ${
+          creatingNew
+            ? "h-auto max-h-[min(92dvh,900px)] w-[min(96vw,832px)] max-w-[832px] lg:w-[min(96vw,832px)] lg:max-w-[832px]"
+            : "h-[min(92dvh,960px)] w-[min(96vw,1440px)] max-w-none lg:w-[min(96vw,1440px)] lg:max-w-none"
+        }`}
         showCloseButton={false}
       >
         <DialogHeader className="sr-only">
@@ -589,8 +594,8 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
           <DialogDescription>{t("templates.studio_subtitle")}</DialogDescription>
         </DialogHeader>
 
-        {props.mode === "create" && !draft ? (
-          <div className="flex h-full flex-col overflow-y-auto p-6 sm:p-8">
+        {creatingNew ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 sm:p-8">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 text-sm font-semibold text-dls-text">
