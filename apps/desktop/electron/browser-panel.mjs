@@ -4,7 +4,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { app, WebContentsView, clipboard, session, shell } from "electron";
+import { app, WebContentsView, clipboard, dialog, session, shell } from "electron";
 import {
   BACKGROUND_TAB_PRESENCE_BOUNDS,
   backgroundTabEmulationCommands,
@@ -36,6 +36,8 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
   // Converted to window device-independent pixels at every setBounds call.
   let lastBrowserBounds = null;
   let browserTabCounter = 0;
+  const certificateDecisions = new Map();
+  const certificatePrompts = new Map();
   // Active proxy for the built-in browser session: { rules, username, password }.
   let browserProxy = null;
   let menuOverlayView = null;
@@ -169,6 +171,84 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     }
     return null;
   }
+
+  function tabForWebContents(webContents) {
+    for (const tab of browserTabs.values()) {
+      if (tab.view.webContents === webContents) return tab;
+    }
+    return null;
+  }
+
+  function urlParts(value) {
+    try {
+      const parsed = new URL(String(value ?? ""));
+      if (parsed.protocol !== "https:") return null;
+      return { origin: parsed.origin, hostname: parsed.hostname };
+    } catch {
+      return null;
+    }
+  }
+
+  async function promptCertificateProceed({ hostname, error, certificate }) {
+    const options = {
+      type: "warning",
+      buttons: ["Cancelar", "Continuar mesmo assim"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      message: `O certificado de ${hostname} não é confiável`,
+      detail: [
+        `Erro: ${error || "erro de certificado"}`,
+        certificate?.issuerName ? `Emissor: ${certificate.issuerName}` : null,
+        "",
+        "Continuar expõe a conexão a terceiros. Só prossiga se confiar nesta rede e neste site.",
+      ].filter((line) => line !== null).join("\n"),
+    };
+    const mainWindow = window();
+    const result = mainWindow
+      ? await dialog.showMessageBox(mainWindow, options)
+      : await dialog.showMessageBox(options);
+    return result?.response === 1;
+  }
+
+  // A user-initiated navigation to a host with an untrusted certificate would
+  // otherwise leave the panel on a blank Chromium error page. Ask once per host
+  // whether to continue, and reuse that answer for the page's subresources.
+  app.on("certificate-error", (event, webContents, targetUrl, error, certificate, callback) => {
+    const tab = tabForWebContents(webContents);
+    if (!tab) return;
+    const parts = urlParts(targetUrl);
+    if (!parts) return;
+    const hostname = parts.hostname.toLowerCase();
+    if (!hostname) return;
+    const decided = certificateDecisions.get(hostname);
+    if (decided !== undefined) {
+      event.preventDefault();
+      callback(decided);
+      return;
+    }
+    const pendingNavigation = tab.pendingMainNavigation;
+    if (!pendingNavigation || pendingNavigation.origin !== parts.origin) return;
+    event.preventDefault();
+    let prompt = certificatePrompts.get(hostname);
+    if (!prompt) {
+      prompt = promptCertificateProceed({ hostname, error, certificate })
+        .catch(() => false)
+        .then((allow) => {
+          if (allow) certificateDecisions.set(hostname, true);
+          certificatePrompts.delete(hostname);
+          return allow;
+        });
+      certificatePrompts.set(hostname, prompt);
+    }
+    void prompt.then((allow) => {
+      try {
+        callback(allow);
+      } catch {
+        // The navigation may have been torn down while the dialog was open.
+      }
+    });
+  });
 
   function getActiveBrowserView() {
     return getBrowserTab()?.view ?? null;
@@ -507,6 +587,11 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
       const target = String(targetUrl ?? "");
       tab.webMcpRevision += 1;
       taskHost.invalidate(tabId);
+      const navigation = /^https?:\/\//i.test(target) ? urlParts(target) : null;
+      tab.pendingMainNavigation = navigation ? { origin: navigation.origin, hostname: navigation.hostname } : null;
+      if (navigation && certificateDecisions.get(navigation.hostname.toLowerCase()) === false) {
+        certificateDecisions.delete(navigation.hostname.toLowerCase());
+      }
       // data: loads are internal plumbing (CDP target-marker pages), not
       // user-visible navigations — don't surface the panel for them.
       if (target === "about:blank" || target.startsWith("data:")) return;
@@ -548,7 +633,10 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
       }
       sendToRenderer("openwork:browser:panel-opened", { ownerSessionId: registry.ownerOf(tabId) });
     });
-    view.webContents.on("did-navigate", () => sendBrowserState());
+    view.webContents.on("did-navigate", () => {
+      tab.pendingMainNavigation = null;
+      sendBrowserState();
+    });
     view.webContents.on("did-navigate-in-page", () => sendBrowserState());
     view.webContents.on("page-title-updated", () => sendBrowserState());
     view.webContents.on("page-favicon-updated", (_event, favicons) => {

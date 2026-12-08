@@ -6,8 +6,25 @@ import test from "node:test";
 // to an in-memory stub so the panel's tab and view bookkeeping can run under
 // plain Node.
 const electronStub = `
-export const app = { on() {} };
+export const app = {
+  listeners: new Map(),
+  on(event, handler) {
+    if (!this.listeners.has(event)) this.listeners.set(event, []);
+    this.listeners.get(event).push(handler);
+  },
+  emit(event, ...args) {
+    for (const handler of this.listeners.get(event) ?? []) handler(...args);
+  },
+};
 export const clipboard = { writeText() {} };
+export const dialog = {
+  calls: [],
+  nextResponse: 0,
+  async showMessageBox(...args) {
+    this.calls.push(args);
+    return { response: this.nextResponse };
+  },
+};
 export const session = { fromPartition() { return {}; } };
 export const shell = { openExternal() { return Promise.resolve(); } };
 export class WebContentsView {
@@ -58,6 +75,7 @@ export function load(url, context, next) {
 `;
 
 register(`data:text/javascript,${encodeURIComponent(hooks)}`);
+const electron = await import("electron");
 const { createBrowserPanel } = await import("./browser-panel.mjs");
 
 const PANEL_BOUNDS = { x: 800, y: 40, width: 400, height: 900 };
@@ -95,6 +113,14 @@ function createPanel(remoteDebugPort = 0) {
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+async function waitFor(predicate, attempts = 20) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (predicate()) return;
+    await flush();
+  }
+  assert.fail("condition was not met in time");
+}
 
 test("agent opens a conversation-owned tab with CDP closed, while manual navigation still works", async () => {
   const { invoke, panel, children } = createPanel();
@@ -399,4 +425,113 @@ test("agent navigation keeps local preview URLs usable instead of forcing https"
 
   await invoke("openwork:browser:navigate", "example.com");
   assert.equal(children[0].webContents.getURL(), "https://example.com");
+});
+
+test("continues past an untrusted certificate only after the user allows it", async () => {
+  const { invoke, onScreen } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS);
+  invoke("openwork:browser:createTab", "https://bad.example/hub/");
+  const view = onScreen();
+  await flush();
+  view.webContents.emit("did-start-navigation", "https://bad.example/hub/", false, true);
+
+  const calls = [];
+  const event = { preventDefault() { this.prevented = true; }, prevented: false };
+  electron.dialog.nextResponse = 1;
+  const dialogCallsBefore = electron.dialog.calls.length;
+  electron.app.emit(
+    "certificate-error",
+    event,
+    view.webContents,
+    "https://bad.example/hub/",
+    "net::ERR_CERT_AUTHORITY_INVALID",
+    { issuerName: "PF ROOT CA", subjectName: "bad.example" },
+    (allow) => calls.push(allow),
+  );
+  await waitFor(() => calls.length === 1);
+
+  assert.equal(event.prevented, true);
+  assert.deepEqual(calls, [true]);
+  assert.equal(electron.dialog.calls.length, dialogCallsBefore + 1);
+
+  const subresourceCalls = [];
+  const subresourceDialogCalls = electron.dialog.calls.length;
+  electron.app.emit(
+    "certificate-error",
+    { preventDefault() {} },
+    view.webContents,
+    "https://bad.example/app.js",
+    "net::ERR_CERT_AUTHORITY_INVALID",
+    {},
+    (allow) => subresourceCalls.push(allow),
+  );
+  await waitFor(() => subresourceCalls.length === 1);
+
+  assert.deepEqual(subresourceCalls, [true], "the approved host is reused for subresources");
+  assert.equal(electron.dialog.calls.length, subresourceDialogCalls, "no second dialog for the same host");
+});
+
+test("denies an untrusted certificate by default and asks again on a new navigation", async () => {
+  const { invoke, onScreen } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS);
+  invoke("openwork:browser:createTab", "https://bad.example/");
+  const view = onScreen();
+  await flush();
+  view.webContents.emit("did-start-navigation", "https://bad.example/", false, true);
+
+  const first = [];
+  electron.dialog.nextResponse = 0;
+  const dialogCallsBefore = electron.dialog.calls.length;
+  electron.app.emit(
+    "certificate-error",
+    { preventDefault() {} },
+    view.webContents,
+    "https://bad.example/",
+    "net::ERR_CERT_AUTHORITY_INVALID",
+    {},
+    (allow) => first.push(allow),
+  );
+  await waitFor(() => first.length === 1);
+  assert.deepEqual(first, [false]);
+  assert.equal(electron.dialog.calls.length, dialogCallsBefore + 1);
+
+  view.webContents.emit("did-start-navigation", "https://bad.example/again", false, true);
+  const second = [];
+  electron.app.emit(
+    "certificate-error",
+    { preventDefault() {} },
+    view.webContents,
+    "https://bad.example/again",
+    "net::ERR_CERT_AUTHORITY_INVALID",
+    {},
+    (allow) => second.push(allow),
+  );
+  await waitFor(() => second.length === 1);
+  assert.deepEqual(second, [false]);
+  assert.equal(electron.dialog.calls.length, dialogCallsBefore + 2, "a denial is not remembered across navigations");
+});
+
+test("leaves certificate errors outside the embedded browser untouched", async () => {
+  const { invoke, onScreen } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS);
+  invoke("openwork:browser:createTab", "https://bad.example/");
+  const view = onScreen();
+  await flush();
+  view.webContents.emit("did-start-navigation", "https://bad.example/", false, true);
+
+  const calls = [];
+  const event = { preventDefault() { this.prevented = true; }, prevented: false };
+  electron.app.emit(
+    "certificate-error",
+    event,
+    { notABrowserTab: true },
+    "https://bad.example/",
+    "net::ERR_CERT_AUTHORITY_INVALID",
+    {},
+    (allow) => calls.push(allow),
+  );
+  await flush();
+
+  assert.equal(event.prevented, false);
+  assert.deepEqual(calls, [], "non-browser webContents keep Electron's default handling");
 });
