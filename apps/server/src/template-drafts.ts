@@ -81,6 +81,8 @@ export type TemplateDraftExampleBrief = {
 
 const DRAFT_METADATA_FILE = ".draft.json";
 const DRAFT_SNAPSHOT_DIR = ".snapshots";
+const DRAFT_SUPPORT_DIR = "examples/support";
+const DRAFT_MAX_SUPPORT_FILES = 8;
 const DRAFT_MAX_EXAMPLE_BYTES = 50 * 1024 * 1024;
 const DRAFT_MAX_ASSET_BYTES = 10 * 1024 * 1024;
 const DRAFT_MAX_TEXT_BYTES = 2_000_000;
@@ -425,6 +427,20 @@ async function copyPackageFiles(source: string, target: string): Promise<void> {
   }
 }
 
+function isReferenceFilePath(path: string): boolean {
+  return path.startsWith(`${DRAFT_SUPPORT_DIR}/`) || /^examples\/source\.[^/]+$/.test(path);
+}
+
+/**
+ * Support files are authoring aids: they help the AI design the template but
+ * must not travel into published templates or new edit drafts.
+ */
+async function removeReferenceFiles(directory: string): Promise<void> {
+  for (const file of await walkTemplateFiles(directory)) {
+    if (isReferenceFilePath(file.path)) await rm(file.absolutePath, { force: true });
+  }
+}
+
 export async function createTemplateDraft(input: {
   workspaceRoot: string;
   scope: TemplateScope;
@@ -449,6 +465,7 @@ export async function createTemplateDraft(input: {
       throw invalidDraft("Only a valid template can be used as a draft base", { issues: source.issues });
     }
     await copyPackageFiles(source.item.path, directory);
+    await removeReferenceFiles(directory);
     base = { slug: source.item.slug, revision: source.item.revision };
     kind = source.manifest.kind;
     title = input.name?.trim() || source.manifest.name;
@@ -543,14 +560,23 @@ export async function uploadTemplateDraftFile(input: {
     if (!EXAMPLE_EXTENSIONS.has(extension)) {
       throw new ApiError(400, "template_draft_example_type", `Unsupported example type: ${extension || "unknown"}`);
     }
-    const examplesDir = join(directory, "examples");
-    await mkdir(examplesDir, { recursive: true });
-    for (const entry of await readdir(examplesDir, { withFileTypes: true })) {
-      if (entry.isFile() && entry.name.startsWith("source.")) {
-        await rm(join(examplesDir, entry.name), { force: true });
-      }
+    const supportDir = join(directory, DRAFT_SUPPORT_DIR);
+    await mkdir(supportDir, { recursive: true });
+    const safeName = basename(originalName)
+      .replace(/[^A-Za-z0-9._-]+/g, "-")
+      .replace(/^[.-]+/, "")
+      .replace(/-+$/, "");
+    const fileName = safeName && extname(safeName) ? safeName : `arquivo-${Date.now()}.${extension || "bin"}`;
+    const existing = (await readdir(supportDir, { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && !entry.isSymbolicLink());
+    if (!existing.some((entry) => entry.name === fileName) && existing.length >= DRAFT_MAX_SUPPORT_FILES) {
+      throw new ApiError(
+        413,
+        "template_draft_support_limit",
+        `At most ${DRAFT_MAX_SUPPORT_FILES} support files are allowed`,
+      );
     }
-    relativePath = `examples/source.${extension}`;
+    relativePath = `${DRAFT_SUPPORT_DIR}/${fileName}`;
   } else {
     const safeName = basename(originalName).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
     if (!safeName) throw new ApiError(400, "template_draft_asset_name", "Asset name is invalid");
@@ -603,32 +629,18 @@ async function officeText(bytes: Uint8Array, extension: string): Promise<string>
   return chunks.filter(Boolean).join("\n\n");
 }
 
-export async function readTemplateDraftExampleBrief(
-  scope: TemplateScope,
-  workspaceRoot: string,
-  id: string,
-): Promise<TemplateDraftExampleBrief | null> {
-  const directory = draftDirectory(scope, workspaceRoot, id);
-  await readMetadata(directory);
-  const examplesDir = join(directory, "examples");
-  let sourceName: string | null = null;
-  try {
-    for (const entry of await readdir(examplesDir, { withFileTypes: true })) {
-      if (entry.isFile() && entry.name.startsWith("source.")) sourceName = entry.name;
-    }
-  } catch {
-    return null;
-  }
-  if (!sourceName) return null;
-
-  const path = `examples/${sourceName}`;
-  const extension = exampleExtension(sourceName);
+async function exampleBriefFromFile(
+  directory: string,
+  path: string,
+): Promise<TemplateDraftExampleBrief> {
+  const name = basename(path);
+  const extension = exampleExtension(name);
   const bytes = new Uint8Array(await readFile(join(directory, path)));
   const mime = mimeTypeForTemplatePath(path);
   const truncated = (text: string) => text.length > 20_000 ? `${text.slice(0, 20_000)}\n\n[truncated]` : text;
 
   if (["md", "markdown", "txt", "html", "htm", "json"].includes(extension)) {
-    return { path, name: sourceName, mime, kind: "text", text: truncated(new TextDecoder().decode(bytes)) };
+    return { path, name, mime, kind: "text", text: truncated(new TextDecoder().decode(bytes)) };
   }
   if (extension === "pdf" && looksLikePdf(bytes)) {
     try {
@@ -640,22 +652,60 @@ export async function readTemplateDraftExampleBrief(
         }
         return chunks.join("\n\n");
       });
-      return { path, name: sourceName, mime, kind: "pdf", text: truncated(text) };
+      return { path, name, mime, kind: "pdf", text: truncated(text) };
     } catch {
-      return { path, name: sourceName, mime, kind: "pdf", text: "", note: "PDF could not be read; use it only as a visual reference." };
+      return { path, name, mime, kind: "pdf", text: "", note: "PDF could not be read; use it only as a visual reference." };
     }
   }
   if (extension === "docx" || extension === "pptx") {
     try {
-      return { path, name: sourceName, mime, kind: "office", text: truncated(await officeText(bytes, extension)) };
+      return { path, name, mime, kind: "office", text: truncated(await officeText(bytes, extension)) };
     } catch {
-      return { path, name: sourceName, mime, kind: "office", text: "", note: "Office file could not be read; use it only as a visual reference." };
+      return { path, name, mime, kind: "office", text: "", note: "Office file could not be read; use it only as a visual reference." };
     }
   }
   if (["png", "jpg", "jpeg", "webp", "svg"].includes(extension)) {
-    return { path, name: sourceName, mime, kind: "image", text: "", note: "Image reference attached to the draft." };
+    return { path, name, mime, kind: "image", text: "", note: "Image reference attached to the draft." };
   }
-  return { path, name: sourceName, mime, kind: "binary", text: "", note: "Binary reference attached to the draft." };
+  return { path, name, mime, kind: "binary", text: "", note: "Binary reference attached to the draft." };
+}
+
+export async function readTemplateDraftExampleBriefs(
+  scope: TemplateScope,
+  workspaceRoot: string,
+  id: string,
+): Promise<TemplateDraftExampleBrief[]> {
+  const directory = draftDirectory(scope, workspaceRoot, id);
+  await readMetadata(directory);
+  const paths: string[] = [];
+  try {
+    for (const entry of await readdir(join(directory, "examples"), { withFileTypes: true })) {
+      if (entry.isFile() && !entry.isSymbolicLink() && entry.name.startsWith("source.")) {
+        paths.push(`examples/${entry.name}`);
+      }
+    }
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
+  }
+  try {
+    for (const entry of await readdir(join(directory, DRAFT_SUPPORT_DIR), { withFileTypes: true })) {
+      if (entry.isFile() && !entry.isSymbolicLink()) {
+        paths.push(`${DRAFT_SUPPORT_DIR}/${entry.name}`);
+      }
+    }
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
+  }
+
+  const briefs: TemplateDraftExampleBrief[] = [];
+  for (const path of paths.sort().slice(0, DRAFT_MAX_SUPPORT_FILES)) {
+    try {
+      briefs.push(await exampleBriefFromFile(directory, path));
+    } catch {
+      // Ignore support files that disappear or cannot be read.
+    }
+  }
+  return briefs;
 }
 
 export async function validateTemplateDraft(
@@ -819,6 +869,7 @@ export async function applyTemplateDraft(input: {
   try {
     await mkdir(targetDirectory, { recursive: true });
     await copyPackageFiles(draft.item.path, targetDirectory);
+    await removeReferenceFiles(targetDirectory);
     const raw = JSON.parse(await readFile(join(targetDirectory, "template.json"), "utf8")) as Record<string, unknown>;
     const next = {
       ...raw,

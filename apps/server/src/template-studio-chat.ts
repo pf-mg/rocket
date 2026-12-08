@@ -4,7 +4,7 @@ import type { TemplateDraft, TemplateDraftExampleBrief, TemplateDraftModel } fro
 import {
   previewTemplateDraft,
   readTemplateDraft,
-  readTemplateDraftExampleBrief,
+  readTemplateDraftExampleBriefs,
   snapshotTemplateDraft,
   updateTemplateDraftMetadata,
 } from "./template-drafts.js";
@@ -190,35 +190,47 @@ function issueLines(issues: TemplateValidationIssue[]): string {
     .join("\n");
 }
 
+function supportFilesBlock(input: {
+  draft: TemplateDraft;
+  examples: TemplateDraftExampleBrief[];
+}): string {
+  const { draft, examples } = input;
+  if (examples.length === 0) return "";
+  const budget = 24_000;
+  let used = 0;
+  const entries: string[] = [];
+  examples.forEach((example, index) => {
+    const examplePath = join(draft.item.path, example.path);
+    const text = example.text.replace(/--- page \d+ ---/g, "").trim();
+    const remaining = Math.max(0, budget - used);
+    const excerpt = remaining > 0 ? text.slice(0, Math.min(remaining, 12_000)).trim() : "";
+    used += excerpt.length;
+    const lines = [
+      `${index + 1}. ${example.name} (${example.kind}, ${example.mime})`,
+      `   Caminho absoluto: ${examplePath}`,
+      example.note ? `   Observação: ${example.note}` : "",
+      example.kind === "pdf"
+        ? `   Para inspecionar, use openwork_pdf_pages com pdf_path exatamente "${examplePath}" e no máximo 4 páginas por chamada (por exemplo [1,2,3,4] e depois [5,6,7,8]). Não use read no PDF.`
+        : "",
+      excerpt ? "   Trecho extraído:" : "",
+      excerpt ? excerpt : "",
+    ].filter(Boolean);
+    entries.push(lines.join("\n"));
+  });
+  return ["", "## Arquivos de apoio", entries.join("\n\n")].join("\n");
+}
+
 function buildPrompt(input: {
   draft: TemplateDraft;
   message: string;
-  example: TemplateDraftExampleBrief | null;
+  examples: TemplateDraftExampleBrief[];
 }): string {
-  const { draft, message, example } = input;
+  const { draft, message, examples } = input;
   const manifest = draft.manifest;
   const base = draft.draft.base
     ? `Este rascunho é baseado em "${draft.draft.base.slug}" na revisão ${draft.draft.base.revision}.`
     : "Este é um modelo novo.";
-  const examplePath = example ? join(draft.item.path, example.path) : null;
-  const exampleText = example ? example.text.replace(/--- page \d+ ---/g, "").trim() : "";
-  const exampleBlock = example
-    ? [
-        "",
-        "## Arquivo de exemplo",
-        `Arquivo: ${example.name} (${example.kind}, ${example.mime})`,
-        examplePath ? `Caminho absoluto: ${examplePath}` : "",
-        example.note ? `Observação: ${example.note}` : "",
-        example.kind === "pdf"
-          ? `Para inspecionar o PDF, use openwork_pdf_pages com pdf_path exatamente igual a "${examplePath}" e no máximo 4 páginas por chamada (por exemplo [1,2,3,4] e depois [5,6,7,8]). Não use read no PDF: isso anexa o documento inteiro e consome o orçamento de saída.`
-          : "",
-        example.kind === "pdf" && !exampleText
-          ? "O PDF não tem texto extraível (digitalizado); use apenas as imagens renderizadas por openwork_pdf_pages como referência visual."
-          : "",
-        exampleText ? "Trecho extraído:" : "",
-        exampleText ? exampleText.slice(0, 16_000) : "",
-      ].filter(Boolean).join("\n")
-    : "";
+  const supportBlock = supportFilesBlock({ draft, examples });
   return [
     `Diretório do rascunho: ${draft.item.path}`,
     base,
@@ -233,7 +245,7 @@ function buildPrompt(input: {
     "",
     "Validação:",
     issueLines(draft.issues),
-    exampleBlock,
+    supportBlock,
     "",
     "## Pedido do usuário",
     message.trim(),
@@ -317,8 +329,8 @@ export async function runTemplateStudioTurn(input: {
   });
   input.emit("turn.started", { sessionId, draftId: input.draftId });
 
-  const example = await readTemplateDraftExampleBrief(scope, input.workspaceRoot, input.draftId).catch(() => null);
-  const prompt = buildPrompt({ draft, message: input.message, example });
+  const examples = await readTemplateDraftExampleBriefs(scope, input.workspaceRoot, input.draftId).catch(() => []);
+  const prompt = buildPrompt({ draft, message: input.message, examples });
   const beforeMessages = await input.engine.messages(sessionId).catch(() => []);
   const beforeParsed = parseMessages(beforeMessages);
   const messageCountBefore = beforeParsed.length;
@@ -441,7 +453,7 @@ export async function runTemplateStudioTurn(input: {
     input.emit("turn.error", { message: lastAssistantError, retryable: true });
     return;
   }
-  const scannedReference = example?.kind === "pdf" && !example.text;
+  const scannedReference = examples.some((entry) => entry.kind === "pdf" && !entry.text);
   const emptyTurnMessage = scannedReference
     ? "A IA terminou sem produzir alterações nesta tentativa. Tente novamente ou use um modelo com visão para referências digitalizadas."
     : "A IA terminou sem produzir alterações nesta tentativa. Verifique o modelo escolhido e tente novamente.";

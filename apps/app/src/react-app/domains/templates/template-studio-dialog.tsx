@@ -38,11 +38,12 @@ import type {
 import type {
   TemplateDraft,
   TemplateDraftModel,
-  TemplateDraftUpload,
   TemplateInventoryItem,
   TemplateScope,
   TemplateValidationIssue,
 } from "@openwork/document-templates";
+
+const SUPPORT_FILE_ACCEPT = ".pdf,.docx,.pptx,.html,.htm,.md,.markdown,.txt,.png,.jpg,.jpeg,.webp,.svg";
 
 import { TextInput } from "../../design-system/text-input";
 import { ConfirmModal } from "../../design-system/modals/confirm-modal";
@@ -179,15 +180,14 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
   const [createName, setCreateName] = useState("");
   const [createDescription, setCreateDescription] = useState("");
   const [createInstructions, setCreateInstructions] = useState("");
-  const [exampleFile, setExampleFile] = useState<File | null>(null);
-  const [uploadingExample, setUploadingExample] = useState(false);
-  const [lastUpload, setLastUpload] = useState<TemplateDraftUpload | null>(null);
+  const [createSupportFiles, setCreateSupportFiles] = useState<File[]>([]);
+  const [uploadingSupport, setUploadingSupport] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const streamingRef = useRef("");
   const lastOpenKeyRef = useRef("");
-  const exampleInputRef = useRef<HTMLInputElement | null>(null);
-  const editExampleInputRef = useRef<HTMLInputElement | null>(null);
+  const createSupportInputRef = useRef<HTMLInputElement | null>(null);
+  const editSupportInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const modelPicker = useModelPicker({
@@ -218,8 +218,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
     setCreateName("");
     setCreateDescription("");
     setCreateInstructions("");
-    setExampleFile(null);
-    setLastUpload(null);
+    setCreateSupportFiles([]);
     setName("");
     setDescription("");
   }, []);
@@ -330,17 +329,19 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
       await refreshPreview(created);
 
       let next = created;
-      if (exampleFile) {
-        setUploadingExample(true);
+      if (createSupportFiles.length > 0) {
+        setUploadingSupport(true);
         try {
-          setLastUpload(await props.client.uploadTemplateDraftFile(props.workspaceId, created.draft.id, exampleFile, {
-            scope: props.scope,
-            kind: "example",
-          }));
+          for (const file of createSupportFiles) {
+            await props.client.uploadTemplateDraftFile(props.workspaceId, created.draft.id, file, {
+              scope: props.scope,
+              kind: "example",
+            });
+          }
           next = await props.client.getTemplateDraft(props.workspaceId, created.draft.id, { scope: props.scope });
           setDraft(next);
         } finally {
-          setUploadingExample(false);
+          setUploadingSupport(false);
         }
       }
       const instruction = createInstructions.trim();
@@ -492,22 +493,37 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
     }
   };
 
-  const handleUploadExample = async (file: File, input: HTMLInputElement | null) => {
-    if (!props.client || !draft) return;
-    setUploadingExample(true);
+  const handleUploadSupport = async (files: File[], input: HTMLInputElement | null) => {
+    if (!props.client || !draft || files.length === 0) return;
+    setUploadingSupport(true);
     setError(null);
     try {
-      const uploaded = await props.client.uploadTemplateDraftFile(props.workspaceId, draft.draft.id, file, {
-        scope: props.scope,
-        kind: "example",
-      });
-      setLastUpload(uploaded);
+      for (const file of files) {
+        await props.client.uploadTemplateDraftFile(props.workspaceId, draft.draft.id, file, {
+          scope: props.scope,
+          kind: "example",
+        });
+      }
       await refreshDraft(draft.draft.id);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
-      setUploadingExample(false);
+      setUploadingSupport(false);
       if (input) input.value = "";
+    }
+  };
+
+  const handleRemoveSupport = async (path: string) => {
+    if (!props.client || !draft) return;
+    setError(null);
+    try {
+      const next = await props.client.updateTemplateDraftFiles(props.workspaceId, draft.draft.id, {
+        scope: props.scope,
+        changes: [{ path, delete: true }],
+      });
+      setDraft(next);
+    } catch (caught) {
+      setError(errorMessage(caught));
     }
   };
 
@@ -583,6 +599,10 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
   const selectedFileData = selectedFile
     ? draft?.files.find((file) => file.path === selectedFile)
     : null;
+  const supportFiles = draft?.files.filter((file) =>
+    file.path.startsWith("examples/support/") || /^examples\/source\./.test(file.path)
+  ) ?? [];
+  const supportFileName = (path: string) => path.split("/").pop() || path;
   const creatingNew = props.mode === "create" && !draft;
 
   return (
@@ -655,25 +675,39 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                     <p className="mt-1 max-w-lg text-xs leading-5 text-dls-secondary">{t("templates.example_hint")}</p>
                   </div>
                   <input
-                    ref={exampleInputRef}
+                    ref={createSupportInputRef}
                     type="file"
                     className="hidden"
-                    accept=".pdf,.docx,.pptx,.html,.htm,.md,.markdown,.txt,.png,.jpg,.jpeg,.webp,.svg"
-                    onChange={(event) => setExampleFile(event.currentTarget.files?.[0] ?? null)}
+                    multiple
+                    accept={SUPPORT_FILE_ACCEPT}
+                    onChange={(event) => {
+                      const files = Array.from(event.currentTarget.files ?? []);
+                      if (files.length > 0) setCreateSupportFiles((current) => [...current, ...files]);
+                      event.currentTarget.value = "";
+                    }}
                   />
-                  <Button type="button" variant="outline" size="sm" onClick={() => exampleInputRef.current?.click()}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => createSupportInputRef.current?.click()}>
                     <Paperclip size={14} />
-                    {exampleFile ? t("templates.example_replace") : t("templates.example_label")}
+                    {t("templates.support_add")}
                   </Button>
                 </div>
-                {exampleFile ? (
-                  <div className="mt-3 flex items-center gap-2 text-xs text-dls-secondary">
-                    <FileText size={14} />
-                    <span className="truncate">{exampleFile.name}</span>
-                    <Button variant="ghost" size="icon-xs" aria-label={t("common.remove")} onClick={() => setExampleFile(null)}>
-                      <X size={13} />
-                    </Button>
-                  </div>
+                {createSupportFiles.length > 0 ? (
+                  <ul className="mt-3 space-y-1.5">
+                    {createSupportFiles.map((file, index) => (
+                      <li key={`${file.name}-${index}`} className="flex items-center gap-2 text-xs text-dls-secondary">
+                        <FileText size={14} className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={t("common.remove")}
+                          onClick={() => setCreateSupportFiles((current) => current.filter((_, currentIndex) => currentIndex !== index))}
+                        >
+                          <X size={13} />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
                 ) : null}
               </div>
 
@@ -685,7 +719,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
               ) : null}
 
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={() => modelPicker.setOpen(true)} disabled={creating || uploadingExample}>
+                <Button variant="outline" size="sm" onClick={() => modelPicker.setOpen(true)} disabled={creating || uploadingSupport}>
                   <Sparkles size={13} />
                   <span className="max-w-[240px] truncate">{modelLabel(model)}</span>
                   <ChevronDown size={13} />
@@ -696,9 +730,9 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                   value={variantValue}
                   onChange={(variant) => setModel((current) => current ? { ...current, variant } : current)}
                 />
-                <Button size="sm" onClick={() => void handleCreate()} disabled={creating || uploadingExample || !props.canWrite}>
-                  {creating || uploadingExample ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                  {uploadingExample ? t("templates.uploading") : creating ? t("templates.create_busy") : t("templates.create_submit")}
+                <Button size="sm" onClick={() => void handleCreate()} disabled={creating || uploadingSupport || !props.canWrite}>
+                  {creating || uploadingSupport ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                  {uploadingSupport ? t("templates.uploading") : creating ? t("templates.create_busy") : t("templates.create_submit")}
                 </Button>
               </div>
             </div>
@@ -816,6 +850,28 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                         }
                       }}
                     />
+                    {supportFiles.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {supportFiles.map((file) => (
+                          <span
+                            key={file.path}
+                            className="inline-flex max-w-full items-center gap-1 rounded-full bg-dls-hover px-2 py-0.5 text-[11px] text-dls-secondary"
+                          >
+                            <FileText size={11} className="shrink-0" />
+                            <span className="max-w-[180px] truncate">{supportFileName(file.path)}</span>
+                            <button
+                              type="button"
+                              aria-label={t("common.remove")}
+                              className="shrink-0 rounded-full text-dls-secondary hover:text-red-11 disabled:opacity-50"
+                              disabled={!draft || uploadingSupport || busy}
+                              onClick={() => void handleRemoveSupport(file.path)}
+                            >
+                              <X size={11} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <Button
                         variant="outline"
@@ -834,23 +890,26 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                         onChange={(variant) => setModel((current) => current ? { ...current, variant } : current)}
                       />
                       <input
-                        ref={editExampleInputRef}
+                        ref={editSupportInputRef}
                         type="file"
                         className="hidden"
-                        accept=".pdf,.docx,.pptx,.html,.htm,.md,.markdown,.txt,.png,.jpg,.jpeg,.webp,.svg"
+                        multiple
+                        accept={SUPPORT_FILE_ACCEPT}
                         onChange={(event) => {
-                          const file = event.currentTarget.files?.[0];
-                          if (file) void handleUploadExample(file, editExampleInputRef.current);
+                          const files = Array.from(event.currentTarget.files ?? []);
+                          if (files.length > 0) void handleUploadSupport(files, editSupportInputRef.current);
                         }}
                       />
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => editExampleInputRef.current?.click()}
-                        disabled={!draft || uploadingExample || busy}
+                        onClick={() => editSupportInputRef.current?.click()}
+                        disabled={!draft || uploadingSupport || busy}
                       >
-                        {uploadingExample ? <Loader2 size={13} className="animate-spin" /> : <Paperclip size={13} />}
-                        {lastUpload ? lastUpload.name : t("templates.example_label")}
+                        {uploadingSupport ? <Loader2 size={13} className="animate-spin" /> : <Paperclip size={13} />}
+                        {supportFiles.length > 0
+                          ? `${t("templates.support_add")} (${supportFiles.length})`
+                          : t("templates.support_add")}
                       </Button>
                       <div className="ml-auto flex items-center gap-1.5">
                         {busy ? (

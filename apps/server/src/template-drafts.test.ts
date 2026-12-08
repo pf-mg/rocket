@@ -9,7 +9,7 @@ import {
   deleteTemplateDraft,
   previewTemplateDraft,
   readTemplateDraft,
-  readTemplateDraftExampleBrief,
+  readTemplateDraftExampleBriefs,
   snapshotTemplateDraft,
   undoTemplateDraft,
   updateTemplateDraftMetadata,
@@ -106,7 +106,7 @@ describe("template drafts", () => {
     expect(restored.snapshots).toBe(0);
   });
 
-  test("uploads a text example and extracts a reference brief", async () => {
+  test("uploads support files and extracts reference briefs", async () => {
     const draft = await createTemplateDraft({
       workspaceRoot: workspace,
       scope: "workspace",
@@ -120,10 +120,18 @@ describe("template drafts", () => {
       kind: "example",
       file,
     });
-    expect(uploaded.path).toBe("examples/source.md");
-    const brief = await readTemplateDraftExampleBrief("workspace", workspace, draft.draft.id);
-    expect(brief?.kind).toBe("text");
-    expect(brief?.text).toContain("capa azul");
+    expect(uploaded.path).toBe("examples/support/referencia.md");
+    const second = new File(["Indicadores do mês"], "notas.txt", { type: "text/plain" });
+    await uploadTemplateDraftFile({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      id: draft.draft.id,
+      kind: "example",
+      file: second,
+    });
+    const briefs = await readTemplateDraftExampleBriefs("workspace", workspace, draft.draft.id);
+    expect(briefs.map((brief) => brief.name).sort()).toEqual(["notas.txt", "referencia.md"]);
+    expect(briefs.find((brief) => brief.name === "referencia.md")?.text).toContain("capa azul");
   });
 
   test("applies a draft atomically and removes the draft", async () => {
@@ -149,6 +157,39 @@ describe("template drafts", () => {
     expect(applied.manifest?.description).toBe("Descrição publicada.");
     expect((await listTemplates(workspace, "workspace")).map((item) => item.slug)).toEqual(["modelo-publicavel"]);
     await expect(readTemplateDraft("workspace", workspace, draft.draft.id)).rejects.toThrow("not found");
+  });
+
+  test("keeps support files out of published templates and edit drafts", async () => {
+    const draft = await createTemplateDraft({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      name: "Modelo com apoio",
+    });
+    await uploadTemplateDraftFile({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      id: draft.draft.id,
+      kind: "example",
+      file: new File(["referência"], "ref.md", { type: "text/markdown" }),
+    });
+    const withFiles = await readTemplateDraft("workspace", workspace, draft.draft.id);
+    expect(withFiles.files.map((file) => file.path)).toContain("examples/support/ref.md");
+
+    const applied = await applyTemplateDraft({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      id: draft.draft.id,
+    });
+    const published = await readTemplate(workspace, "workspace", applied.item.slug);
+    expect(published.files.map((file) => file.path)).not.toContain("examples/support/ref.md");
+
+    await writeFile(join(applied.item.path, "examples", "source.md"), "antigo", "utf8");
+    const edit = await createTemplateDraft({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      baseSlug: applied.item.slug,
+    });
+    expect(edit.files.map((file) => file.path)).not.toContain("examples/source.md");
   });
 
   test("rejects apply when the published base changed", async () => {

@@ -38,12 +38,12 @@ Rules:
   sample data. If you add a style or asset, reference an existing file.
 - Prefer semantic HTML, clear hierarchy, readable contrast, and print-friendly
   spacing. Keep page-break behavior explicit for documents.
-- Do not copy protected content from an example file. Infer structure and style
+- Do not copy protected content from a support file. Infer structure and style
   cues, then create original placeholder content.
 - When the user asks for a visual change, translate it into CSS and layout
   changes. Do not dump CSS into the chat.
-- For PDF references, call openwork_pdf_pages with the absolute pdf_path and at
-  most 4 pages per call. Never call read on a PDF: it attaches the whole
+- For PDF support files, call openwork_pdf_pages with the absolute pdf_path and
+  at most 4 pages per call. Never call read on a PDF: it attaches the whole
   document and exhausts the output budget.
 - Work incrementally. Analyze a small batch of reference pages, then start
   editing layout, styles and sample data. Do not plan the entire document in
