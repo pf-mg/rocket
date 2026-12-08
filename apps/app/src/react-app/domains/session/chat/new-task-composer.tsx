@@ -154,6 +154,10 @@ export function NewTaskComposer(props: NewTaskComposerProps) {
       }
     : undefined;
 
+  const listDocumentTemplates = workspaceClient && workspaceId
+    ? async () => (await workspaceClient.getTemplateCatalog(workspaceId, { scope: "all" })).items
+    : undefined;
+
   const listImportedPlugins = async (): Promise<CloudImportedPlugin[]> => {
     const pushId = ++pluginConnectPushRef.current;
     const scope = readCloudInventoryScope();
@@ -294,6 +298,7 @@ export function NewTaskComposer(props: NewTaskComposerProps) {
       listCommands={context?.listCommands ?? emptyCommands}
       listSkills={listSkills}
       skills={skills}
+      listDocumentTemplates={listDocumentTemplates}
       listMcp={listMcp}
       mcpServers={mcpServers}
       mcpStatus={mcpStatus}

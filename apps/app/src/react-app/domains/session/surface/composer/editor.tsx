@@ -34,8 +34,10 @@ import {
   type NodeKey,
 } from "lexical";
 import type { InitialConfigType } from "@lexical/react/LexicalComposer.js";
+import { t } from "@/i18n";
 import { decodeComposerMentionValue, encodeComposerMentionValue, type ComposerMentionKind } from "./mention-encoding";
 import { parseConnectSkillToken } from "./connect-skill-token";
+import { encodeDocumentTemplateToken, parseDocumentTemplateToken, type DocumentTemplateToken } from "./document-template-token";
 import { shouldCollapsePastedText, splitPastedText } from "./pasted-text";
 import { insertPastedText } from "./pasted-text-insertion";
 
@@ -68,6 +70,7 @@ type EditorProps = {
 
 export type LexicalPromptEditorHandle = {
   insertSkillAtSelection: (skillName: string, skillToken?: string) => void;
+  insertDocumentTemplateAtSelection: (token: DocumentTemplateToken) => void;
   insertTextAtSelection: (text: string) => void;
 };
 
@@ -95,6 +98,19 @@ type SerializedComposerSkillNode = Spread<
     skillName: string;
     skillToken?: string;
     type: "composer-skill";
+    version: 1;
+  },
+  SerializedTextNode
+>;
+
+type SerializedComposerDocumentTemplateNode = Spread<
+  {
+    templateSlug: string;
+    templateName: string;
+    templateKind: string;
+    templatePath: string;
+    templateToken: string;
+    type: "composer-document-template";
     version: 1;
   },
   SerializedTextNode
@@ -320,6 +336,96 @@ class ComposerSkillNode extends TextNode {
 
 function $createComposerSkillNode(skillName: string, skillToken?: string) {
   return $applyNodeReplacement(new ComposerSkillNode(skillName, skillToken));
+}
+
+class ComposerDocumentTemplateNode extends TextNode {
+  __templateSlug: string;
+  __templateName: string;
+  __templateKind: string;
+  __templatePath: string;
+  __templateToken: string;
+
+  static override getType() {
+    return "composer-document-template";
+  }
+
+  static override clone(node: ComposerDocumentTemplateNode) {
+    return new ComposerDocumentTemplateNode({
+      slug: node.__templateSlug,
+      name: node.__templateName,
+      kind: node.__templateKind,
+      path: node.__templatePath,
+    }, node.__templateToken, node.__key);
+  }
+
+  static override importJSON(serializedNode: SerializedComposerDocumentTemplateNode) {
+    return $createComposerDocumentTemplateNode({
+      slug: serializedNode.templateSlug,
+      name: serializedNode.templateName,
+      kind: serializedNode.templateKind,
+      path: serializedNode.templatePath,
+    }, serializedNode.templateToken);
+  }
+
+  constructor(token: DocumentTemplateToken, templateToken?: string, key?: NodeKey) {
+    super(templateToken ?? encodeDocumentTemplateToken(token), key);
+    this.__templateSlug = token.slug;
+    this.__templateName = token.name;
+    this.__templateKind = token.kind;
+    this.__templatePath = token.path;
+    this.__templateToken = templateToken ?? encodeDocumentTemplateToken(token);
+  }
+
+  override exportJSON(): SerializedComposerDocumentTemplateNode {
+    return {
+      ...super.exportJSON(),
+      templateSlug: this.__templateSlug,
+      templateName: this.__templateName,
+      templateKind: this.__templateKind,
+      templatePath: this.__templatePath,
+      templateToken: this.__templateToken,
+      type: "composer-document-template",
+      version: 1,
+    };
+  }
+
+  override createDOM(_config: EditorConfig) {
+    const dom = document.createElement("span");
+    dom.className = "inline-block max-w-[240px] truncate rounded-full border border-emerald-6/35 bg-emerald-3/20 px-2.5 py-1 align-bottom text-xs font-medium text-emerald-11";
+    dom.textContent = t("composer.document_template_pill", { name: this.__templateName });
+    dom.contentEditable = "false";
+    dom.setAttribute("spellcheck", "false");
+    dom.title = t("composer.document_template_title", { name: this.__templateName, path: this.__templatePath });
+    return dom;
+  }
+
+  override updateDOM(prevNode: ComposerDocumentTemplateNode, dom: HTMLElement) {
+    if (prevNode.__templateName !== this.__templateName || prevNode.__templatePath !== this.__templatePath) {
+      dom.textContent = t("composer.document_template_pill", { name: this.__templateName });
+      dom.title = t("composer.document_template_title", { name: this.__templateName, path: this.__templatePath });
+    }
+    return false;
+  }
+
+  override canInsertTextBefore(): false {
+    return false;
+  }
+
+  override canInsertTextAfter(): false {
+    return false;
+  }
+
+  override isTextEntity(): true {
+    return true;
+  }
+
+  override isToken(): true {
+    return true;
+  }
+}
+
+function $createComposerDocumentTemplateNode(token: DocumentTemplateToken, templateToken?: string) {
+  return $applyNodeReplacement(new ComposerDocumentTemplateNode(token, templateToken));
 }
 
 function pastedTextChipLabel(lines: number) {
@@ -659,6 +765,7 @@ type ComposerInlineTokenNode =
   | ComposerMentionNode
   | ComposerSlashCommandNode
   | ComposerSkillNode
+  | ComposerDocumentTemplateNode
   | ComposerPastedTextNode
   | ComposerAttachmentNode;
 
@@ -666,6 +773,7 @@ function isComposerInlineTokenNode(node: unknown): node is ComposerInlineTokenNo
   return node instanceof ComposerMentionNode
     || node instanceof ComposerSlashCommandNode
     || node instanceof ComposerSkillNode
+    || node instanceof ComposerDocumentTemplateNode
     || node instanceof ComposerPastedTextNode
     || node instanceof ComposerAttachmentNode;
 }
@@ -735,7 +843,7 @@ function setPrompt(
     value = slashMatch[2] ?? "";
   }
 
-  const segments = value.split(/(\[attachment [^\]]+\]|\[pasted text [^\]]+\]|\[connect-skill [^\]]+\]|\[skill [^\]]+\]|@[^\s@]+)/);
+  const segments = value.split(/(\[attachment [^\]]+\]|\[pasted text [^\]]+\]|\[connect-skill [^\]]+\]|\[document-template [^\]]+\]|\[skill [^\]]+\]|@[^\s@]+)/);
   const pastedTextByLabel = new Map((pastedText ?? []).map((item) => [item.label, item]));
   const attachmentsById = new Map((attachments ?? []).map((item) => [item.id, item]));
   for (const segment of segments) {
@@ -759,6 +867,11 @@ function setPrompt(
     const connectSkill = parseConnectSkillToken(segment);
     if (connectSkill) {
       paragraph.append($createComposerSkillNode(connectSkill.slug, segment));
+      continue;
+    }
+    const documentTemplate = parseDocumentTemplateToken(segment);
+    if (documentTemplate) {
+      paragraph.append($createComposerDocumentTemplateNode(documentTemplate, segment));
       continue;
     }
     const skillMatch = segment.match(/^\[skill (.+)\]$/);
@@ -798,6 +911,22 @@ function insertSkillAtSelection(skillName: string, skillToken?: string) {
   const skillNode = $createComposerSkillNode(skillName, skillToken);
   const spaceNode = $createTextNode(" ");
   selection.insertNodes([skillNode, spaceNode]);
+  setSelectionAfterNode(spaceNode);
+}
+
+function insertDocumentTemplateAtSelection(token: DocumentTemplateToken) {
+  const selection = $getSelection();
+  const templateNode = $createComposerDocumentTemplateNode(token);
+  const spaceNode = $createTextNode(" ");
+  if (!$isRangeSelection(selection)) {
+    const root = $getRoot();
+    const lastChild = root.getLastChild();
+    const paragraph = $isElementNode(lastChild) ? lastChild : $createParagraphNode();
+    if (!$isElementNode(lastChild)) root.append(paragraph);
+    paragraph.append(templateNode, spaceNode);
+  } else {
+    selection.insertNodes([templateNode, spaceNode]);
+  }
   setSelectionAfterNode(spaceNode);
 }
 
@@ -1178,6 +1307,10 @@ function ImperativeHandlePlugin(props: { editorRef: ForwardedRef<LexicalPromptEd
       editor.update(() => insertSkillAtSelection(skillName, skillToken));
       editor.focus();
     },
+    insertDocumentTemplateAtSelection(token: DocumentTemplateToken) {
+      editor.update(() => insertDocumentTemplateAtSelection(token));
+      editor.focus();
+    },
     insertTextAtSelection(text: string) {
       editor.update(() => insertTextAtSelection(text));
       editor.focus();
@@ -1248,7 +1381,7 @@ export const LexicalPromptEditor = forwardRef<LexicalPromptEditorHandle, EditorP
         throw error;
       },
       editable: true,
-      nodes: [ComposerMentionNode, ComposerSlashCommandNode, ComposerSkillNode, ComposerPastedTextNode, ComposerAttachmentNode],
+      nodes: [ComposerMentionNode, ComposerSlashCommandNode, ComposerSkillNode, ComposerDocumentTemplateNode, ComposerPastedTextNode, ComposerAttachmentNode],
       editorState: () => {
         setPrompt(props.value, props.mentions, props.pastedText, props.attachments);
       },

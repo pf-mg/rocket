@@ -53,6 +53,7 @@ import { decodeComposerMentionValue, encodeComposerMentionValue, type ComposerMe
 import { desktopBridge, openDesktopUrl } from "@/app/lib/desktop";
 import { parseSlashCommandInvocation } from "./composer/slash-command";
 import { connectSkillPrompt, parseConnectSkillToken } from "./composer/connect-skill-token";
+import { documentTemplatePrompt, parseDocumentTemplateToken } from "./composer/document-template-token";
 import { createPastedTextChip, resolvePastedTextPlaceholders } from "./composer/pasted-text";
 import {
   canAdmitNextQueuedItem,
@@ -1727,7 +1728,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
   useControlAction(props.isControlTarget ? failSessionSnapshotControlAction : null);
 
   const buildDraft = useCallback((text: string, nextAttachments: ComposerAttachment[]): ComposerDraft => {
-    const parts: ComposerPart[] = text.split(/(\[attachment [^\]]+\]|\[pasted text [^\]]+\]|\[connect-skill [^\]]+\]|\[skill [^\]]+\]|@[^\s@]+)/).flatMap((segment, index, segments) => {
+    const parts: ComposerPart[] = text.split(/(\[attachment [^\]]+\]|\[pasted text [^\]]+\]|\[connect-skill [^\]]+\]|\[document-template [^\]]+\]|\[skill [^\]]+\]|@[^\s@]+)/).flatMap((segment, index, segments) => {
       if (!segment) return [] as ComposerDraft["parts"];
       const attachmentMatch = segment.match(/^\[attachment (.+)\]$/);
       if (attachmentMatch) {
@@ -1744,6 +1745,10 @@ export function SessionSurface(props: SessionSurfaceProps) {
       const connectSkill = parseConnectSkillToken(segment);
       if (connectSkill) {
         return [{ type: "text", text: connectSkillPrompt(connectSkill) } satisfies ComposerDraft["parts"][number]];
+      }
+      const documentTemplate = parseDocumentTemplateToken(segment);
+      if (documentTemplate) {
+        return [{ type: "text", text: documentTemplatePrompt(documentTemplate) } satisfies ComposerDraft["parts"][number]];
       }
       const skillMatch = segment.match(/^\[skill (.+)\]$/);
       if (skillMatch?.[1]) {
@@ -1768,6 +1773,10 @@ export function SessionSurface(props: SessionSurfaceProps) {
     resolved = resolved.replace(/\[connect-skill [^\]]+\]/g, (match) => {
       const token = parseConnectSkillToken(match);
       return token ? connectSkillPrompt(token) : match;
+    });
+    resolved = resolved.replace(/\[document-template [^\]]+\]/g, (match) => {
+      const token = parseDocumentTemplateToken(match);
+      return token ? documentTemplatePrompt(token) : match;
     });
     resolved = resolved.replace(/\[skill ([^\]]+)\]/g, (_match, name: string) => `the \"${name}\" skill`);
     for (const value of Object.keys(mentions)) {
@@ -2306,6 +2315,11 @@ export function SessionSurface(props: SessionSurfaceProps) {
     const next = [...localSkills, ...cachedConnect.skills];
     setToolSkills(next);
     return next;
+  }, [props.client, props.workspaceId]);
+
+  const listDocumentTemplates = useCallback(async () => {
+    const response = await props.client.getTemplateCatalog(props.workspaceId, { scope: "all" });
+    return response.items;
   }, [props.client, props.workspaceId]);
 
   const listMcp = useCallback(async (): Promise<{ servers: McpServerEntry[]; statuses: McpStatusMap; status: string | null }> => {
@@ -3033,6 +3047,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
         listCommands={props.listCommands}
         listSkills={listSkills}
         skills={toolSkills}
+        listDocumentTemplates={listDocumentTemplates}
         listMcp={listMcp}
         mcpServers={toolMcpServers}
         mcpStatus={toolMcpStatus}

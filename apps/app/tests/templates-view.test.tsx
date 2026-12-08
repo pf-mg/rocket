@@ -22,9 +22,9 @@ describe("TemplatesView", () => {
       />,
     );
 
-    expect(html).toContain("Templates");
+    expect(html).toContain("Document templates");
     expect(html).toContain("No templates yet");
     expect(html).toContain("This workspace is read-only");
-    expect(html).toContain("New template");
+    expect(html).toContain("New document template");
   });
 });
