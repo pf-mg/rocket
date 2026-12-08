@@ -62,6 +62,29 @@ describe("template drafts", () => {
     expect(highlighted.html).toContain("ow-field");
   });
 
+  test("reports a not-ready preview while the manifest is still invalid", async () => {
+    const draft = await createTemplateDraft({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      name: "Modelo em edição",
+    });
+    await writeTemplateDraftFiles({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      id: draft.draft.id,
+      changes: [{ path: "template.json", text: "{}" }],
+    });
+
+    await expect(previewTemplateDraft({
+      scope: "workspace",
+      workspaceRoot: workspace,
+      id: draft.draft.id,
+    })).rejects.toMatchObject({
+      status: 409,
+      code: "template_draft_not_ready",
+    });
+  });
+
   test("writes files, snapshots and undoes the last edit", async () => {
     const draft = await createTemplateDraft({
       workspaceRoot: workspace,

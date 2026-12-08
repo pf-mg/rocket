@@ -2774,6 +2774,7 @@ export default {
   "templates.stop": "Parar",
   "templates.preview_title": "Pré-visualização",
   "templates.preview_fields": "Campos",
+  "templates.preview_not_ready": "O modelo ainda não está pronto para pré-visualização. Isso é normal enquanto a IA edita os arquivos. Continue editando ou aguarde e clique em Atualizar.",
   "templates.preview_variant_default_hint": "Renderiza com os dados genéricos de examples/sample.json.",
   "templates.preview_variant_long_hint": "Renderiza com a variante de texto longo para testar overflow.",
   "templates.preview_variant_empty_hint": "Renderiza com a variante vazia para testar campos opcionais ausentes.",

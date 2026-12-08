@@ -23,6 +23,13 @@ A template is a portable package:
 - assets/*: local images, fonts and SVG.
 - examples/sample.json: generic example data for the preview; never real PII.
 
+Slot types in template.json must be exactly one of: text, markdown, number,
+date, image, table, list, object, boolean. Never invent other types; in
+particular "html" is invalid and breaks the whole manifest. For pre-rendered
+HTML blocks such as tables or SVG screenshots, use a "text" slot and a
+triple-brace placeholder such as {{{mapalegHtml}}} in layout.html so the HTML is
+inserted unescaped.
+
 Rules:
 
 - Keep HTML and CSS static. No JavaScript, iframes, forms, remote URLs or

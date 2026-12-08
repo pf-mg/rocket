@@ -11,6 +11,7 @@ const ALLOWED_TOOLS = new Set([
 
 const PATH_TOOLS = new Set(["read", "write", "edit", "glob", "grep", "openwork_pdf_pages"]);
 const DESIGNER_PROMPT_MARKER = "Rocket document-template designer";
+const DRAFT_DIRECTORY_PATTERN = /Diretório do rascunho:\s*([^\r\n]+)/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -29,12 +30,29 @@ function normalizePath(value: string): string {
   return value.replace(/\\/g, "/").replace(/\/+/g, "/");
 }
 
+function stripTrailingSlash(value: string): string {
+  return value.length > 1 ? value.replace(/\/+$/, "") : value;
+}
+
 function isTemplateDraftPath(value: string): boolean {
   const normalized = normalizePath(value);
   if (normalized.includes("\u0000")) return false;
   const segments = normalized.split("/");
   if (segments.includes("..")) return false;
   return segments.includes("template-drafts");
+}
+
+function isWithinDraft(root: string, value: string): boolean {
+  const normalizedRoot = stripTrailingSlash(normalizePath(root));
+  const normalizedValue = normalizePath(value);
+  if (normalizedValue.includes("\u0000")) return false;
+  if (normalizedValue.split("/").includes("..")) return false;
+  return normalizedValue === normalizedRoot || normalizedValue.startsWith(`${normalizedRoot}/`);
+}
+
+function resolveDraftPath(root: string, value: string): string {
+  const normalized = normalizePath(value);
+  return normalized.startsWith("/") ? normalized : normalizePath(`${root}/${normalized}`);
 }
 
 /**
@@ -45,6 +63,7 @@ function isTemplateDraftPath(value: string): boolean {
  */
 export const OpenWorkTemplateStudio = async () => {
   const designerSessions = new Set<string>();
+  const draftRoots = new Map<string, string>();
   return {
     "experimental.chat.system.transform": async (
       input: { sessionID?: string },
@@ -54,6 +73,21 @@ export const OpenWorkTemplateStudio = async () => {
       if (!sessionId) return;
       if (output.system.some((entry) => entry.includes(DESIGNER_PROMPT_MARKER))) {
         designerSessions.add(sessionId);
+      }
+    },
+    "experimental.chat.messages.transform": async (
+      _input: unknown,
+      output: { messages: Array<{ info?: unknown; parts?: unknown[] }> },
+    ): Promise<void> => {
+      for (const message of output.messages) {
+        if (!isRecord(message.info)) continue;
+        const sessionId = typeof message.info.sessionID === "string" ? message.info.sessionID.trim() : "";
+        if (!sessionId || !Array.isArray(message.parts)) continue;
+        for (const part of message.parts) {
+          if (!isRecord(part) || part.type !== "text" || typeof part.text !== "string") continue;
+          const match = part.text.match(DRAFT_DIRECTORY_PATTERN);
+          if (match?.[1]) draftRoots.set(sessionId, match[1].trim());
+        }
       }
     },
     "tool.execute.before": async (
@@ -72,7 +106,12 @@ export const OpenWorkTemplateStudio = async () => {
       if (!path) {
         throw new Error(`Template Studio ${tool} requires an explicit path inside the draft.`);
       }
-      if (!isTemplateDraftPath(path)) {
+      const draftRoot = draftRoots.get(input.sessionID);
+      if (draftRoot) {
+        if (!isWithinDraft(draftRoot, resolveDraftPath(draftRoot, path))) {
+          throw new Error("Template Studio tools may only access paths inside the active draft directory.");
+        }
+      } else if (!isTemplateDraftPath(path)) {
         throw new Error("Template Studio tools may only access paths inside template-drafts.");
       }
       if (tool === "read" && normalizePath(path).toLowerCase().endsWith(".pdf")) {

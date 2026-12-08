@@ -44,6 +44,45 @@ describe("template studio tool fence", () => {
     )).rejects.toThrow("template-drafts");
   });
 
+  test("keeps tools scoped to the active draft directory", async () => {
+    const hooks = await OpenWorkTemplateStudio();
+    await hooks["experimental.chat.system.transform"]?.(
+      { sessionID: "ses_scoped" },
+      { system: ["You are the Rocket document-template designer."] },
+    );
+    await hooks["experimental.chat.messages.transform"]?.(
+      {},
+      {
+        messages: [{
+          info: { sessionID: "ses_scoped", role: "user" },
+          parts: [{
+            type: "text",
+            text: "Diretório do rascunho: /data/openwork-dev-data/template-drafts/tpl_abc\nArquivos:\n- template.json",
+          }],
+        }],
+      },
+    );
+    const before = hooks["tool.execute.before"];
+    if (!before) throw new Error("missing hook");
+    const draft = "/data/openwork-dev-data/template-drafts/tpl_abc";
+    await expect(before(
+      { tool: "write", sessionID: "ses_scoped", callID: "call_inside" },
+      { args: { filePath: `${draft}/assets/new.svg`, content: "x" } },
+    )).resolves.toBeUndefined();
+    await expect(before(
+      { tool: "read", sessionID: "ses_scoped", callID: "call_relative" },
+      { args: { path: "template.json" } },
+    )).resolves.toBeUndefined();
+    await expect(before(
+      { tool: "write", sessionID: "ses_scoped", callID: "call_other_root" },
+      { args: { filePath: "/data/openwork-data/template-drafts/tpl_abc/assets/new.svg", content: "x" } },
+    )).rejects.toThrow("active draft");
+    await expect(before(
+      { tool: "read", sessionID: "ses_scoped", callID: "call_traversal" },
+      { args: { path: `${draft}/../other/secret.txt` } },
+    )).rejects.toThrow("active draft");
+  });
+
   test("rejects direct PDF reads so the page tool is used", async () => {
     const hooks = await plugin();
     const before = hooks["tool.execute.before"];

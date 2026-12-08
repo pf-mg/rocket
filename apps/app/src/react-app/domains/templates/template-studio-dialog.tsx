@@ -30,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { t } from "@/i18n";
 import type { Client, ModelBehaviorOption, ModelRef } from "@/app/types";
+import { OpenworkServerError } from "@/app/lib/openwork-server";
 import type {
   OpenworkServerClient,
   OpenworkTemplateStudioEvent,
@@ -84,6 +85,16 @@ export type TemplateStudioDialogProps = {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : t("templates.error_chat");
+}
+
+function previewErrorMessage(error: unknown): string {
+  if (
+    error instanceof OpenworkServerError
+    && (error.code === "template_draft_not_ready" || error.code === "invalid_template_draft")
+  ) {
+    return t("templates.preview_not_ready");
+  }
+  return errorMessage(error);
 }
 
 function modelLabel(model: TemplateDraftModel | null): string {
@@ -229,7 +240,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
       });
       setPreview(result);
     } catch (caught) {
-      setPreviewError(errorMessage(caught));
+      setPreviewError(previewErrorMessage(caught));
     } finally {
       setPreviewLoading(false);
     }
@@ -698,8 +709,9 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <input
                   aria-label={t("templates.name_label")}
-                  className="min-w-0 max-w-[320px] flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-dls-text outline-none hover:border-dls-border focus:border-dls-border"
+                  className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-dls-text outline-none hover:border-dls-border focus:border-dls-border"
                   maxLength={80}
+                  title={name}
                   value={name}
                   onChange={(event) => setName(event.currentTarget.value)}
                 />

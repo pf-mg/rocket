@@ -107,6 +107,15 @@ function invalidDraft(message: string, details?: unknown): ApiError {
   return new ApiError(400, "invalid_template_draft", message, details);
 }
 
+function draftNotReady(details?: unknown): ApiError {
+  return new ApiError(
+    409,
+    "template_draft_not_ready",
+    "O modelo ainda não está pronto para pré-visualização. Continue editando ou aguarde a IA terminar e tente atualizar novamente.",
+    details,
+  );
+}
+
 export function templatesDraftRoot(scope: TemplateScope, workspaceRoot: string): string {
   return scope === "global" ? globalTemplateDraftsDir() : projectTemplateDraftsDir(workspaceRoot);
 }
@@ -668,7 +677,7 @@ export async function previewTemplateDraft(input: {
 }): Promise<{ html: string; pages: number; warnings: TemplateValidationIssue[]; revision: string }> {
   const draft = await readTemplateDraft(input.scope, input.workspaceRoot, input.id);
   if (!draft.manifest) {
-    throw invalidDraft("Template draft is invalid and cannot be rendered", { issues: draft.issues });
+    throw draftNotReady({ issues: draft.issues });
   }
   const result = await renderTemplateAt(draft.item.path, draft.manifest, {
     data: input.data,

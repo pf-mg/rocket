@@ -2774,6 +2774,7 @@ export default {
   "templates.stop": "Stop",
   "templates.preview_title": "Preview",
   "templates.preview_fields": "Fields",
+  "templates.preview_not_ready": "The template is not ready for preview yet. This is expected while the AI is editing files. Keep editing or wait and click Refresh.",
   "templates.preview_variant_default_hint": "Renders with the generic data from examples/sample.json.",
   "templates.preview_variant_long_hint": "Renders with the long-text variant to test overflow.",
   "templates.preview_variant_empty_hint": "Renders with the empty variant to test missing optional fields.",
