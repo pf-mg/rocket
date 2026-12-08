@@ -664,6 +664,7 @@ export async function previewTemplateDraft(input: {
   id: string;
   data?: unknown;
   variant?: string;
+  highlightSlots?: boolean;
 }): Promise<{ html: string; pages: number; warnings: TemplateValidationIssue[]; revision: string }> {
   const draft = await readTemplateDraft(input.scope, input.workspaceRoot, input.id);
   if (!draft.manifest) {
@@ -672,6 +673,7 @@ export async function previewTemplateDraft(input: {
   const result = await renderTemplateAt(draft.item.path, draft.manifest, {
     data: input.data,
     variant: input.variant,
+    highlightSlots: input.highlightSlots,
   });
   return { ...result, revision: draft.item.revision };
 }

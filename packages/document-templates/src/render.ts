@@ -11,7 +11,7 @@ import type {
   TemplateValidationIssue,
 } from "./types.js";
 
-type ExpressionNode = { type: "expression"; key: string; raw: boolean };
+type ExpressionNode = { type: "expression"; key: string; raw: boolean; inTag: boolean };
 type EachNode = { type: "each"; key: string; children: TemplateNode[] };
 type IfNode = { type: "if"; key: string; children: TemplateNode[] };
 type TextNode = { type: "text"; value: string };
@@ -25,21 +25,50 @@ type Frame = {
 
 const TOKEN_PATTERN = /\{\{\{([\s\S]*?)\}\}\}|\{\{([\s\S]*?)\}\}/g;
 
+/** Track whether the parser is between "<" and ">" so slot markers never
+ * land inside an attribute such as <img src="{{logo}}">. */
+type TagState = { insideTag: boolean; quote: string | null };
+
+function advanceTagState(state: TagState, text: string): TagState {
+  let insideTag = state.insideTag;
+  let quote = state.quote;
+  for (const char of text) {
+    if (insideTag) {
+      if (quote) {
+        if (char === quote) quote = null;
+      } else if (char === '"' || char === "'") {
+        quote = char;
+      } else if (char === ">") {
+        insideTag = false;
+        quote = null;
+      }
+    } else if (char === "<") {
+      insideTag = true;
+    }
+  }
+  return { insideTag, quote };
+}
+
 function parseTemplate(layout: string): TemplateNode[] {
   const root: TemplateNode[] = [];
   const stack: Array<{ block: EachNode | IfNode; parent: TemplateNode[] }> = [];
   let current = root;
   let lastIndex = 0;
+  let tagState: TagState = { insideTag: false, quote: null };
 
   for (const match of layout.matchAll(TOKEN_PATTERN)) {
     const index = match.index ?? 0;
-    if (index > lastIndex) current.push({ type: "text", value: layout.slice(lastIndex, index) });
+    if (index > lastIndex) {
+      const text = layout.slice(lastIndex, index);
+      tagState = advanceTagState(tagState, text);
+      current.push({ type: "text", value: text });
+    }
     lastIndex = index + match[0].length;
 
     const triple = match[1] !== undefined;
     const body = (match[1] ?? match[2] ?? "").trim();
     if (!body) {
-      current.push({ type: "expression", key: "", raw: triple });
+      current.push({ type: "expression", key: "", raw: triple, inTag: tagState.insideTag });
       continue;
     }
 
@@ -70,11 +99,15 @@ function parseTemplate(layout: string): TemplateNode[] {
       continue;
     }
 
-    current.push({ type: "expression", key: body, raw: triple });
+    current.push({ type: "expression", key: body, raw: triple, inTag: tagState.insideTag });
   }
 
   if (stack.length > 0) throw new Error("Unclosed template block");
-  if (lastIndex < layout.length) current.push({ type: "text", value: layout.slice(lastIndex) });
+  if (lastIndex < layout.length) {
+    const text = layout.slice(lastIndex);
+    advanceTagState(tagState, text);
+    current.push({ type: "text", value: text });
+  }
   return root;
 }
 
@@ -347,11 +380,29 @@ function pageStyle(manifest: TemplateManifest): string {
   return `@page { size: ${size}; margin: ${margin}; }`;
 }
 
+const SLOT_HIGHLIGHT_STYLE = [
+  ".ow-field { outline: 1.5px dashed #2563eb; outline-offset: 2px; border-radius: 4px; background: rgba(37,99,235,.09); position: relative; cursor: help; }",
+  ".ow-field-block { display: block; }",
+  ".ow-field:hover { background: rgba(37,99,235,.16); }",
+  ".ow-field::after { content: attr(data-ow-label); position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 9999; white-space: nowrap; background: #1e3a8a; color: #fff; font: 600 10px/1.4 ui-sans-serif, system-ui, sans-serif; padding: 3px 6px; border-radius: 4px; opacity: 0; pointer-events: none; transition: opacity .12s; }",
+  ".ow-field:hover::after { opacity: 1; }",
+].join("\n");
+
+function highlightSlotValue(html: string, node: ExpressionNode, schema: TemplateSlot | null): string {
+  if (!schema || !node.key.trim()) return html;
+  const label = schema.label?.trim() || node.key;
+  const block = schema.type === "markdown" || schema.type === "table" || schema.type === "list";
+  const tag = block ? "div" : "span";
+  const className = block ? "ow-field ow-field-block" : "ow-field";
+  return `<${tag} class="${className}" data-ow-slot="${escapeHtml(node.key)}" data-ow-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${html}</${tag}>`;
+}
+
 function renderNodes(
   nodes: TemplateNode[],
   frames: Frame[],
   dataUris: Map<string, string>,
   warnings: TemplateValidationIssue[],
+  highlightSlots: boolean,
 ): string {
   const output: string[] = [];
   for (const node of nodes) {
@@ -362,13 +413,14 @@ function renderNodes(
     if (node.type === "expression") {
       const resolved = resolvePath(node.key, frames);
       const rendered = renderSlotValue(resolved.value, resolved.schema, dataUris);
-      output.push(node.raw ? rendered : escapeHtml(rendered));
+      const html = node.raw ? rendered : escapeHtml(rendered);
+      output.push(highlightSlots && !node.inTag ? highlightSlotValue(html, node, resolved.schema) : html);
       continue;
     }
     if (node.type === "if") {
       const resolved = resolvePath(node.key, frames);
       if (isTruthy(resolved.value)) {
-        output.push(renderNodes(node.children, frames, dataUris, warnings));
+        output.push(renderNodes(node.children, frames, dataUris, warnings, highlightSlots));
       }
       continue;
     }
@@ -377,7 +429,7 @@ function renderNodes(
       if (Array.isArray(resolved.value)) {
         const itemSchema = resolved.schema?.type === "list" ? resolved.schema.item ?? null : null;
         resolved.value.forEach((item, index) => {
-          output.push(renderNodes(node.children, [...frames, { value: item, schema: itemSchema, index }], dataUris, warnings));
+          output.push(renderNodes(node.children, [...frames, { value: item, schema: itemSchema, index }], dataUris, warnings, highlightSlots));
         });
       } else if (resolved.value !== undefined && resolved.value !== null && !Array.isArray(resolved.value)) {
         warnings.push({
@@ -409,11 +461,12 @@ export function renderTemplate(input: TemplateRenderInput): TemplateRenderResult
   const frames: Frame[] = [{ value: input.data, schema: rootSchema }];
   const nodes = parseTemplate(input.layout);
 
-  let html = renderNodes(nodes, frames, dataUris, warnings);
+  let html = renderNodes(nodes, frames, dataUris, warnings, input.highlightSlots === true);
   html = ensureHtmlDocument(html, input.manifest);
   const baseStyle = pageStyle(input.manifest);
   const styles = [
     ...(baseStyle ? [{ path: "__openwork_page.css", content: baseStyle }] : []),
+    ...(input.highlightSlots ? [{ path: "__openwork_highlight.css", content: SLOT_HIGHLIGHT_STYLE }] : []),
     ...(input.styles ?? []),
   ];
   html = injectStyles(html, styles, dataUris, warnings);

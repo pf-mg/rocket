@@ -276,6 +276,7 @@ export function registerTemplateRoutes(options: RegisterTemplateRoutesOptions): 
       slug: ctx.params.slug,
       data: body.data,
       variant: typeof body.variant === "string" ? body.variant : undefined,
+      highlightSlots: body.highlightSlots === true,
     });
     return options.jsonResponse(result);
   });

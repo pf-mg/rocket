@@ -2119,7 +2119,7 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
     previewTemplateDraft: (
       workspaceId: string,
       draftId: string,
-      payload: { scope?: TemplateScope; data?: unknown; variant?: string } = {},
+      payload: { scope?: TemplateScope; data?: unknown; variant?: string; highlightSlots?: boolean } = {},
     ) =>
       requestJson<{ html: string; pages: number; warnings: TemplateValidationIssue[]; revision: string }>(
         baseUrl,

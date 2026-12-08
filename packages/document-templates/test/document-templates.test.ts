@@ -176,6 +176,25 @@ describe("rendering and sanitization", () => {
     expect(result.html).toContain("@page { size: A4 portrait; margin: 18mm 18mm 18mm 18mm; }");
   });
 
+  test("highlights declared slots only in preview mode and never inside attributes", () => {
+    const layout = '<h1 title="{{title}}">{{title}}</h1><div>{{{summary}}}</div><img src="assets/logo.svg" alt="{{title}}">';
+    const data = { title: "Relatório <UGE>", summary: "Resumo **forte**" };
+    const highlighted = renderTemplate({ manifest, layout, data, highlightSlots: true });
+
+    expect(highlighted.html).toContain('data-ow-slot="title"');
+    expect(highlighted.html).toContain('data-ow-label="Título"');
+    expect(highlighted.html).toContain("ow-field-block");
+    expect(highlighted.html).toContain("ow-field:hover");
+    expect(highlighted.html).toContain("<strong>forte</strong>");
+    expect(highlighted.html).not.toContain('title="<span');
+    expect(highlighted.html).not.toContain('alt="<span');
+    expect(highlighted.html).toMatch(/alt="Relatório[^"]*UGE[^"]*"/);
+
+    const plain = renderTemplate({ manifest, layout, data });
+    expect(plain.html).not.toContain("ow-field");
+    expect(plain.html).not.toContain("data-ow-slot");
+  });
+
   test("sanitizes dangerous HTML and CSS", () => {
     const html = sanitizeTemplateHtml('<div onclick="x()"><script>x()</script><a href="https://x">x</a><style>@import "x"; .a{background:url(https://x)}</style><p>ok</p></div>');
     expect(html).not.toContain("<script");

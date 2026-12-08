@@ -111,6 +111,8 @@ export type TemplateRenderInput = {
   styles?: Array<{ path: string; content: string }>;
   assets?: Record<string, TemplateAsset>;
   data: unknown;
+  /** Wrap rendered slot values with field markers for the Studio preview. */
+  highlightSlots?: boolean;
 };
 
 export type TemplateRenderResult = {

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   CircleAlert,
   FileText,
+  Highlighter,
   Loader2,
   Paperclip,
   RefreshCw,
@@ -148,6 +149,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [showFields, setShowFields] = useState(true);
   const [variant, setVariant] = useState("default");
   const [zoom, setZoom] = useState(75);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -211,7 +213,11 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
     setDescription("");
   }, []);
 
-  const refreshPreview = useCallback(async (target: TemplateDraft | null, nextVariant = variant) => {
+  const refreshPreview = useCallback(async (
+    target: TemplateDraft | null,
+    nextVariant = variant,
+    nextShowFields = showFields,
+  ) => {
     if (!target || !props.client) return;
     setPreviewLoading(true);
     setPreviewError(null);
@@ -219,6 +225,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
       const result = await props.client.previewTemplateDraft(props.workspaceId, target.draft.id, {
         scope: props.scope,
         variant: nextVariant === "default" ? undefined : nextVariant,
+        highlightSlots: nextShowFields,
       });
       setPreview(result);
     } catch (caught) {
@@ -226,7 +233,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
     } finally {
       setPreviewLoading(false);
     }
-  }, [props.client, props.workspaceId, props.scope, variant]);
+  }, [props.client, props.workspaceId, props.scope, showFields, variant]);
 
   const refreshDraft = useCallback(async (draftId: string) => {
     if (!props.client) return null;
@@ -854,6 +861,13 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                           key={value}
                           variant={variant === value ? "secondary" : "ghost"}
                           size="xs"
+                          title={
+                            value === "default"
+                              ? t("templates.preview_variant_default_hint")
+                              : value === "longo"
+                                ? t("templates.preview_variant_long_hint")
+                                : t("templates.preview_variant_empty_hint")
+                          }
                           onClick={() => {
                             setVariant(value);
                             void refreshPreview(draft, value);
@@ -867,6 +881,20 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                               : t("templates.preview_variant_empty")}
                         </Button>
                       ))}
+                      <Button
+                        variant={showFields ? "secondary" : "ghost"}
+                        size="xs"
+                        title={t("templates.preview_fields_hint")}
+                        onClick={() => {
+                          const next = !showFields;
+                          setShowFields(next);
+                          void refreshPreview(draft, variant, next);
+                        }}
+                        disabled={!draft || previewLoading}
+                      >
+                        <Highlighter size={12} />
+                        {t("templates.preview_fields")}
+                      </Button>
                       <select
                         aria-label="Zoom"
                         className="h-6 rounded-md border border-dls-border bg-dls-surface px-1.5 text-xs text-dls-text"

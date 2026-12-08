@@ -158,6 +158,7 @@ export function registerTemplateDraftRoutes(options: RegisterTemplateDraftRoutes
       id: ctx.params.draftId,
       data: body.data,
       variant: typeof body.variant === "string" ? body.variant : undefined,
+      highlightSlots: body.highlightSlots === true,
     }));
   });
 

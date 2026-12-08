@@ -51,6 +51,15 @@ describe("template drafts", () => {
     expect(preview.pages).toBeGreaterThan(0);
     expect(preview.html).toContain("ow-page");
     expect(preview.warnings.filter((issue) => issue.severity === "error")).toEqual([]);
+
+    const highlighted = await previewTemplateDraft({
+      scope: "workspace",
+      workspaceRoot: workspace,
+      id: draft.draft.id,
+      highlightSlots: true,
+    });
+    expect(highlighted.html).toContain("data-ow-slot");
+    expect(highlighted.html).toContain("ow-field");
   });
 
   test("writes files, snapshots and undoes the last edit", async () => {

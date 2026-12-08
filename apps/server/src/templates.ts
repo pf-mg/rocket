@@ -612,7 +612,7 @@ export async function readTemplateDirectory(
 export async function renderTemplateAt(
   directory: string,
   manifest: TemplateManifest,
-  input: { data?: unknown; variant?: string } = {},
+  input: { data?: unknown; variant?: string; highlightSlots?: boolean } = {},
 ): Promise<TemplateRenderResult> {
   const layout = await readTextFile(directory, manifest.render.layout);
   const styles = await Promise.all(manifest.render.styles.map(async (path) => ({
@@ -623,7 +623,7 @@ export async function renderTemplateAt(
   const data = input.data !== undefined
     ? input.data
     : await readSampleData(directory, manifest, input.variant);
-  return renderTemplate({ manifest, layout, styles, assets, data });
+  return renderTemplate({ manifest, layout, styles, assets, data, highlightSlots: input.highlightSlots });
 }
 
 export async function renderTemplatePackage(input: {
@@ -632,6 +632,7 @@ export async function renderTemplatePackage(input: {
   slug: string;
   data?: unknown;
   variant?: string;
+  highlightSlots?: boolean;
 }): Promise<TemplateRenderResult & { revision: string }> {
   const root = templatesRootForScope(input.scope, input.workspaceRoot);
   const directory = await findTemplateDir(root, input.slug);
@@ -642,6 +643,7 @@ export async function renderTemplatePackage(input: {
   const result = await renderTemplateAt(directory, parsed.manifest, {
     data: input.data,
     variant: input.variant,
+    highlightSlots: input.highlightSlots,
   });
   return { ...result, revision: parsed.item.revision };
 }
