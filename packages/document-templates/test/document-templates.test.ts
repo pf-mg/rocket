@@ -84,6 +84,17 @@ describe("manifest validation", () => {
     expect(codes).toContain("invalid_path");
   });
 
+  test("accepts html slots for pre-rendered blocks", () => {
+    const parsed = parseTemplateManifest(validManifest({
+      slots: {
+        title: { type: "text", label: "Título", required: true },
+        block: { type: "html", label: "Tabela pronta" },
+      },
+    }));
+    expect(parsed.issues.filter((entry) => entry.severity === "error")).toEqual([]);
+    expect(parsed.manifest?.slots.block.type).toBe("html");
+  });
+
   test("checks declared files", () => {
     const parsed = parseTemplateManifest(validManifest());
     expect(parsed.manifest).not.toBeNull();
@@ -174,6 +185,27 @@ describe("rendering and sanitization", () => {
     expect(result.html).not.toContain("https://example.com/tracker.png");
     expect(result.html).toContain(".logo { background: url(\"data:image/svg+xml");
     expect(result.html).toContain("@page { size: A4 portrait; margin: 18mm 18mm 18mm 18mm; }");
+  });
+
+  test("renders html slots raw and sanitizes scripts", () => {
+    const parsed = parseTemplateManifest(validManifest({
+      slots: {
+        title: { type: "text", label: "Título", required: true },
+        block: { type: "html", label: "Bloco" },
+      },
+    }));
+    if (!parsed.manifest) throw new Error("test manifest is invalid");
+    const result = renderTemplate({
+      manifest: parsed.manifest,
+      layout: '<section class="ow-page">{{title}}{{block}}</section>',
+      data: {
+        title: "Título",
+        block: '<div class="ok"><p>Oi</p><script>alert(1)</script></div>',
+      },
+    });
+    expect(result.html).toContain('<div class="ok"><p>Oi</p></div>');
+    expect(result.html).not.toContain("script");
+    expect(result.html).not.toContain("alert(1)");
   });
 
   test("highlights declared slots only in preview mode and never inside attributes", () => {

@@ -28,6 +28,7 @@ function validateValue(
   switch (slot.type) {
     case "text":
     case "markdown":
+    case "html":
     case "date": {
       if (typeof value !== "string") {
         issue(issues, "error", "invalid_slot_value", `${path} must be a string`, { slot: path });
@@ -143,6 +144,8 @@ function sampleValue(slot: TemplateSlot): unknown {
       return slot.label ? `${slot.label} de exemplo` : "Texto de exemplo";
     case "markdown":
       return "Este é um conteúdo de exemplo em Markdown.\n\n- Primeiro item\n- Segundo item";
+    case "html":
+      return `<div class="ow-html-example"><p>${slot.label ? `${slot.label} de exemplo` : "Conteúdo HTML de exemplo"}</p></div>`;
     case "number":
       return 10;
     case "date":

@@ -21,6 +21,7 @@ export const TEMPLATE_MAX_DESCRIPTION_LENGTH = 500;
 const SLOT_TYPES: ReadonlySet<TemplateSlotType> = new Set([
   "text",
   "markdown",
+  "html",
   "number",
   "date",
   "image",

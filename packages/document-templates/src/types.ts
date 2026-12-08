@@ -5,6 +5,7 @@ export type TemplateScope = "workspace" | "global";
 export type TemplateSlotType =
   | "text"
   | "markdown"
+  | "html"
   | "number"
   | "date"
   | "image"

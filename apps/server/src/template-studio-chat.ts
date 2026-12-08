@@ -238,7 +238,7 @@ function buildPrompt(input: {
     "## Pedido do usuário",
     message.trim(),
     "",
-    "Trabalhe apenas dentro do diretório do rascunho. Use read/write/edit/glob/grep e openwork_pdf_pages para PDFs. Não use bash, rede, MCPs ou subagentes. Analise referências em lotes pequenos, comece a editar cedo e não tente planejar o documento inteiro antes de escrever. Tipos de slot válidos: text, markdown, number, date, image, table, list, object, boolean. Não invente tipos (por exemplo \"html\" é inválido): para blocos HTML prontos use um slot text com {{{placeholder}}}. Ao terminar, garanta que o manifesto valide e que a pré-visualização renderize.",
+    "Trabalhe apenas dentro do diretório do rascunho. Use read/write/edit/glob/grep e openwork_pdf_pages para PDFs. Não use bash, rede, MCPs ou subagentes. Analise referências em lotes pequenos, comece a editar cedo e não tente planejar o documento inteiro antes de escrever. Tipos de slot válidos: text, markdown, html, number, date, image, table, list, object, boolean. Use html para blocos HTML prontos com {{{placeholder}}}. Ao terminar, garanta que o manifesto valide e que a pré-visualização renderize.",
   ].join("\n");
 }
 

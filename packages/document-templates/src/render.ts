@@ -391,7 +391,7 @@ const SLOT_HIGHLIGHT_STYLE = [
 function highlightSlotValue(html: string, node: ExpressionNode, schema: TemplateSlot | null): string {
   if (!schema || !node.key.trim()) return html;
   const label = schema.label?.trim() || node.key;
-  const block = schema.type === "markdown" || schema.type === "table" || schema.type === "list";
+  const block = schema.type === "markdown" || schema.type === "html" || schema.type === "table" || schema.type === "list";
   const tag = block ? "div" : "span";
   const className = block ? "ow-field ow-field-block" : "ow-field";
   return `<${tag} class="${className}" data-ow-slot="${escapeHtml(node.key)}" data-ow-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${html}</${tag}>`;
@@ -413,7 +413,7 @@ function renderNodes(
     if (node.type === "expression") {
       const resolved = resolvePath(node.key, frames);
       const rendered = renderSlotValue(resolved.value, resolved.schema, dataUris);
-      const html = node.raw ? rendered : escapeHtml(rendered);
+      const html = node.raw || resolved.schema?.type === "html" ? rendered : escapeHtml(rendered);
       output.push(highlightSlots && !node.inTag ? highlightSlotValue(html, node, resolved.schema) : html);
       continue;
     }
