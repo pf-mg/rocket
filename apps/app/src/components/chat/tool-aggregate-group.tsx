@@ -24,6 +24,7 @@ import { isToolPartInFlight } from "@/lib/tool-activity"
 import { isBashToolPart } from "@/lib/build-in-tools"
 import { trackToolCallDuration } from "@/lib/tool-call-duration"
 import { cn } from "@/lib/utils"
+import { t } from "@/i18n"
 
 const ROW_CAP = 8
 
@@ -75,8 +76,8 @@ function CopyCommandButton({ command }: { command: string }) {
       size="icon-xs"
       className="mr-1.5 mt-1.5 shrink-0 text-muted-foreground/70"
       data-tool-aggregate-copy=""
-      title={copied ? "Copied" : "Copy command"}
-      aria-label={copied ? "Command copied" : "Copy command"}
+      title={copied ? t("tool.detail.copied") : t("tool.detail.copy_command")}
+      aria-label={copied ? t("tool.detail.command_copied") : t("tool.detail.copy_command")}
       onClick={() => void copy()}
     >
       {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
@@ -91,7 +92,11 @@ function CopyCommandButton({ command }: { command: string }) {
  * a long script never swallows the thread. A full command can be copied.
  */
 export function DetailBox({ kind, text, expanded, onToggle }: DetailBoxProps) {
-  const noun = kind === "command" ? "command" : kind === "pattern" ? "search pattern" : "error"
+  const noun = kind === "command"
+    ? t("tool.detail.command")
+    : kind === "pattern"
+      ? t("tool.detail.search_pattern")
+      : t("tool.detail.error")
   const textClassName = cn(
     "min-w-0 flex-1 break-all",
     expanded ? "max-h-60 overflow-y-auto whitespace-pre-wrap" : "line-clamp-1",
@@ -112,7 +117,7 @@ export function DetailBox({ kind, text, expanded, onToggle }: DetailBoxProps) {
         data-tool-aggregate-command={kind === "command" ? "" : undefined}
         data-command-expanded={expanded ? "true" : "false"}
         aria-expanded={expanded}
-        aria-label={expanded ? `Collapse ${noun}` : `Show full ${noun}`}
+        aria-label={expanded ? t("tool.detail.collapse", { noun }) : t("tool.detail.show_full", { noun })}
         onClick={onToggle}
         className={cn(
           "flex min-w-0 flex-1 cursor-pointer gap-2 rounded-xl px-3 py-2 text-start",
@@ -237,9 +242,9 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
   const failedCount = parts.filter((part) => part.state === "output-error").length
   const countSummary = getAggregateCountSummary(parts)
   const summary = aggregateLifecycle === "waiting"
-    ? `Waiting for your action · ${countSummary}`
+    ? t("tool.aggregate.waiting", { summary: countSummary })
     : aggregateLifecycle === "unknown"
-      ? `Status unknown · ${countSummary}`
+      ? t("tool.aggregate.unknown", { summary: countSummary })
       : getAggregateSummary(parts, visiblyRunning ? "present" : "past")
   const nowPart = visiblyRunning ? getAggregateNowPart(parts) : null
   const nowLabel = nowPart ? getAggregateRowLabel(nowPart) : null
@@ -298,13 +303,13 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
         {status === "waiting" ? (
           <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-11" role="status">
             <CirclePause aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>Choose an option or approve the request to continue.</span>
+            <span>{t("tool.aggregate.choose_option")}</span>
           </div>
         ) : null}
         {status === "interrupted" ? (
           <div className="mt-1 flex items-center gap-1.5 text-xs text-destructive" role="alert">
             <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>This step stopped before it finished. Retry to continue.</span>
+            <span>{t("chat.step_stopped")}</span>
           </div>
         ) : null}
         {failure ? (
@@ -329,7 +334,7 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
         <span className="min-w-0 truncate">{summary}</span>
         {thoughts.length > 0 ? (
           <span data-tool-aggregate-thought-count className="shrink-0 text-xs text-muted-foreground/70">
-            · {thoughts.length === 1 ? "1 thought" : `${thoughts.length} thoughts`}
+            · {t("tool.aggregate.thought", { count: thoughts.length })}
           </span>
         ) : null}
         {singleCommandDuration ? (
@@ -339,7 +344,7 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
         ) : null}
         {failedCount > 0 ? (
           <span className="shrink-0 text-xs text-muted-foreground">
-            {failedCount} failed
+            {t("tool.aggregate.failed", { count: failedCount })}
           </span>
         ) : null}
       </button>
@@ -347,14 +352,14 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
       {aggregateLifecycle === "waiting" ? (
         <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-11" role="status">
           <CirclePause aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>Choose an option or approve the request to continue.</span>
+          <span>{t("tool.aggregate.choose_option")}</span>
         </div>
       ) : null}
 
       {aggregateLifecycle === "unknown" ? (
         <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
           <CircleHelp aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>No terminal result was observed. This step may still be running; check the session before retrying.</span>
+          <span>{t("tool.aggregate.no_terminal_result")}</span>
         </div>
       ) : null}
 
@@ -366,7 +371,7 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
         <div
           data-tool-aggregate-now
           className="mt-1 min-w-0 text-sm text-muted-foreground"
-          title={nowCommand ? "Double-click to show the full command" : undefined}
+          title={nowCommand ? t("tool.aggregate.double_click_full_command") : undefined}
           onDoubleClick={
             nowPart && nowCommand
               ? () =>
@@ -384,7 +389,7 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
 
       {thinkingNow ? (
         <div data-tool-aggregate-thinking className="mt-1 min-w-0 text-sm text-muted-foreground">
-          <span className="ow-text-shimmer">Thinking…</span>
+          <span className="ow-text-shimmer">{t("chat.thinking")}</span>
         </div>
       ) : null}
 
@@ -402,7 +407,7 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
             const bash = isBashToolPart(part)
             const command = bash ? part.input?.command?.trim() ?? "" : ""
             const commandDescription = bash
-              ? part.input?.description?.trim() || "command"
+              ? part.input?.description?.trim() || t("tool.command")
               : ""
             const search = bash ? null : getAggregateRowSearch(part)
             return (
@@ -416,21 +421,21 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
                 {!singleCommand ? (
                   <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
                   {status === "waiting" ? (
-                    <CirclePause aria-label="Waiting" className="size-3.5 shrink-0 text-amber-11" />
+                    <CirclePause aria-label={t("tool.aggregate.waiting_short")} className="size-3.5 shrink-0 text-amber-11" />
                   ) : null}
                   {status === "unknown" ? (
-                    <CircleHelp aria-label="Status unknown" className="size-3.5 shrink-0" />
+                    <CircleHelp aria-label={t("tool.aggregate.status_unknown")} className="size-3.5 shrink-0" />
                   ) : null}
                   {bash ? (
                     <span className="min-w-0 break-words">
                       <span className={cn("text-foreground", status === "running" && "ow-text-shimmer")}>
                         {status === "running"
-                          ? "Running"
+                          ? t("tool.aggregate.running")
                           : status === "waiting"
-                            ? "Waiting to run"
+                            ? t("tool.aggregate.waiting_to_run")
                             : status === "unknown"
-                              ? "Status unknown for"
-                              : "Ran"}
+                              ? t("tool.aggregate.status_unknown_for")
+                              : t("tool.aggregate.ran")}
                       </span>{" "}
                       <span>{commandDescription}</span>
                     </span>
@@ -439,7 +444,7 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
                       <span className={cn(status === "running" && "text-foreground ow-text-shimmer")}>
                         {search.verb}
                       </span>
-                      {search.scope ? <span> in {search.scope}</span> : null}
+                      {search.scope ? <span> {t("tool.search.in", { scope: search.scope })}</span> : null}
                     </span>
                   ) : (() => {
                     const file = getAggregateRowFile(part)
@@ -492,7 +497,7 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
               onClick={() => setShowAll(true)}
               className="w-fit text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
             >
-              Show {hiddenCount} more
+              {t("tool.aggregate.show_more", { count: hiddenCount })}
             </button>
           ) : null}
         </div>

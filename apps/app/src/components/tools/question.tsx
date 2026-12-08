@@ -3,6 +3,7 @@
 import { Tool } from "@/components/ui/tool"
 import type { QuestionToolPart } from "@/lib/build-in-tools"
 import { toolDisplayTitle, truncateText } from "@/components/tools/path"
+import { t } from "@/i18n"
 
 interface QuestionToolProps {
   part: QuestionToolPart
@@ -25,7 +26,7 @@ function getQuestionToolTitle(part: QuestionToolPart): string | null {
   const count = part.input?.questions?.length ?? 0
 
   if (part.state === "output-error") {
-    return label ?? "Asked a question"
+    return label ?? t("tool.question.asked")
   }
 
   if (part.state !== "output-available") {
@@ -36,18 +37,18 @@ function getQuestionToolTitle(part: QuestionToolPart): string | null {
     return label
   }
 
-  return count > 1 ? `Asked ${count} questions` : "Asked a question"
+  return count > 1 ? t("tool.question.asked_count", { count }) : t("tool.question.asked")
 }
 
 function getQuestionToolDetail(part: QuestionToolPart): string | undefined {
   const count = part.input?.questions?.length ?? 0
 
   if (part.state === "output-available") {
-    return "Answered"
+    return t("tool.question.answered")
   }
 
   if (count > 1) {
-    return `${count} questions`
+    return t("tool.question.count", { count })
   }
 
   return undefined

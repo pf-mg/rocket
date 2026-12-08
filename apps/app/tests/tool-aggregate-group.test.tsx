@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -10,6 +10,10 @@ import { DetailBox, ToolAggregateGroup, buildAggregateRows } from "../src/compon
 import { getAggregateNowPart, getAggregateRowSearch } from "../src/lib/tool-aggregate";
 import { CurrentToolLifecycleProvider } from "../src/components/chat/current-tool-lifecycle-context";
 import { getToolAggregateLifecycle } from "../src/lib/tool-aggregate";
+import { setLocale } from "../src/i18n";
+
+beforeEach(() => setLocale("en"));
+afterAll(() => setLocale("pt-BR"));
 
 const runningCommand: DynamicToolUIPart = {
   type: "dynamic-tool",

@@ -17,6 +17,7 @@ import {
   isWriteToolPart,
 } from "./build-in-tools"
 import { parseFilename, truncateText } from "../components/tools/path"
+import { t } from "@/i18n"
 
 type AnyToolPart = ToolUIPart | DynamicToolUIPart
 
@@ -42,63 +43,63 @@ function hostnameOf(url: string | undefined): string | undefined {
 export function getToolActivityLabel(part: AnyToolPart): string {
   if (isBashToolPart(part)) {
     const description = part.input?.description?.trim()
-    return description ? truncateText(description, 64) : "Running a command"
+    return description ? truncateText(description, 64) : t("tool.activity.running_command")
   }
   if (isReadToolPart(part)) {
-    return `Reading ${parseFilename(part.input?.filePath)}`
+    return t("tool.activity.reading", { filename: parseFilename(part.input?.filePath) })
   }
   if (isEditToolPart(part)) {
-    return `Editing ${parseFilename(part.input?.filePath)}`
+    return t("tool.activity.editing", { filename: parseFilename(part.input?.filePath) })
   }
   if (isWriteToolPart(part)) {
-    return `Writing ${parseFilename(part.input?.filePath)}`
+    return t("tool.activity.writing", { filename: parseFilename(part.input?.filePath) })
   }
   if (isApplyPatchToolPart(part)) {
-    return "Applying changes"
+    return t("tool.activity.applying_changes")
   }
   if (isGrepToolPart(part) || isGlobToolPart(part)) {
     const pattern = part.input?.pattern?.trim()
     return pattern
-      ? `Searching for ${truncateText(pattern, 44)}`
-      : "Searching files"
+      ? t("tool.activity.searching_for", { pattern: truncateText(pattern, 44) })
+      : t("tool.activity.searching_files")
   }
   if (isLspToolPart(part)) {
-    return `Inspecting ${parseFilename(part.input?.filePath)}`
+    return t("tool.activity.inspecting", { filename: parseFilename(part.input?.filePath) })
   }
   if (isSkillToolPart(part)) {
     const name = part.input?.name?.trim()
-    return name ? `Loading ${name} skill` : "Loading a skill"
+    return name ? t("tool.activity.loading_skill_named", { name }) : t("tool.activity.loading_skill")
   }
   if (isTodoWriteToolPart(part)) {
-    return "Updating the plan"
+    return t("tool.activity.updating_plan")
   }
   if (isWebFetchToolPart(part)) {
     const host = hostnameOf(part.input?.url)
-    return host ? `Reading ${host}` : "Fetching a page"
+    return host ? t("tool.activity.reading_host", { host }) : t("tool.activity.fetching_page")
   }
   if (isWebSearchToolPart(part)) {
     const query = part.input?.query?.trim()
     return query
-      ? `Searching the web for ${truncateText(query, 44)}`
-      : "Searching the web"
+      ? t("tool.activity.searching_web_for", { query: truncateText(query, 44) })
+      : t("tool.activity.searching_web")
   }
   if (isQuestionToolPart(part)) {
-    return "Asking a question"
+    return t("tool.activity.asking_question")
   }
   if (isEnvVarRequestToolPart(part)) {
     const key = part.input?.key?.trim()
-    return key ? `Requesting ${key}` : "Requesting an environment variable"
+    return key ? t("tool.activity.requesting_named", { key }) : t("tool.activity.requesting_env")
   }
   if (isTaskToolPart(part)) {
     const description = part.input?.description?.trim()
     return description
-      ? `Agent: ${truncateText(description, 56)}`
-      : "Running an agent"
+      ? t("tool.activity.agent_named", { description: truncateText(description, 56) })
+      : t("tool.activity.running_agent")
   }
   if (part.type === "dynamic-tool") {
-    return `Running ${part.toolName.replace(/[_-]+/g, " ")}`
+    return t("tool.activity.running_dynamic", { tool: part.toolName.replace(/[_-]+/g, " ") })
   }
-  return "Working"
+  return t("tool.activity.working")
 }
 
 /** Label for the most recent tool still in flight, if any. */

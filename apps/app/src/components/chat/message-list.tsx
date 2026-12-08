@@ -203,7 +203,7 @@ class ToolMessage extends React.Component<ToolMessageProps, { failed: boolean }>
   render() {
     if (this.state.failed) {
       return (
-        <div className="text-xs text-muted-foreground">Tool step unavailable</div>
+        <div className="text-xs text-muted-foreground">{t("chat.tool_step_unavailable")}</div>
       )
     }
     return <ToolMessageInner part={this.props.part} />
@@ -224,8 +224,8 @@ const ToolMessageInner = ({ part }: ToolMessageProps) => {
       >
         <CirclePause aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <div>
-          <div className="font-medium">Waiting for your action</div>
-          <div className="text-xs text-amber-11">Choose an option or approve the request to continue.</div>
+          <div className="font-medium">{t("chat.waiting_action_title")}</div>
+          <div className="text-xs text-amber-11">{t("tool.aggregate.choose_option")}</div>
         </div>
       </div>
     )
@@ -240,8 +240,8 @@ const ToolMessageInner = ({ part }: ToolMessageProps) => {
       >
         <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <div>
-          <div className="font-medium">Task interrupted</div>
-          <div className="text-xs text-destructive/80">This step stopped before it finished. Retry to continue.</div>
+          <div className="font-medium">{t("chat.task_interrupted")}</div>
+          <div className="text-xs text-destructive/80">{t("chat.step_stopped")}</div>
         </div>
       </div>
     )
@@ -1294,7 +1294,7 @@ function CompletedStepRun({ label, children }: { label: string; children: React.
       <div className="mx-auto flex w-full max-w-3xl px-2 md:px-10">
         <CollapsibleTrigger
           className="group flex cursor-pointer items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          aria-label={open ? `${label}. Hide steps` : `${label}. Show steps`}
+          aria-label={open ? `${label}. ${t("chat.hide_steps")}` : `${label}. ${t("chat.show_steps")}`}
         >
           <span>{label}</span>
           <ChevronRight
@@ -1411,10 +1411,8 @@ function MessageGroup({
     ) + proseReasoning.length
   const stepRunLabel =
     stepsStartedAt !== null && stepsEndedAt !== null && stepsEndedAt > stepsStartedAt
-      ? `Worked for ${formatToolCallDuration(stepsEndedAt - stepsStartedAt)}`
-      : stepRowCount === 1
-        ? "1 step"
-        : `${stepRowCount} steps`
+      ? t("chat.worked_for", { duration: formatToolCallDuration(stepsEndedAt - stepsStartedAt) })
+      : t("chat.step", { count: stepRowCount })
   // A short finished run reads fine as a list, so only long ones fold away.
   const collapseSteps =
     !isLiveGroup && stepItems.length > 0 && stepRowCount > COLLAPSED_STEP_RUN_MIN_ROWS
