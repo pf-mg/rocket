@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 
 import type { Client, ProviderListItem, WorkspaceDisplay } from "../src/app/types";
 import { createProviderAuthStore } from "../src/react-app/domains/connections/provider-auth/store";
+import { setLocale } from "../src/i18n";
+
+setLocale("en");
 
 function providerItem(input: {
   id: string;
@@ -26,17 +29,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function createHarness() {
   const engine = {
     authRemoved: [] as string[],
+    authSet: [] as string[],
     configUpdates: [] as Array<Record<string, unknown>>,
     engineConfig: {} as Record<string, unknown>,
     all: [
       providerItem({ id: "litellm", name: "LiteLLM", source: "config" }),
       providerItem({ id: "anthropic", name: "Anthropic", source: "env", env: ["ANTHROPIC_API_KEY"] }),
+      providerItem({ id: "opencode-go", name: "OpenCode Go", source: "custom", env: ["OPENCODE_API_KEY"] }),
     ],
-    connected: ["litellm", "anthropic"],
+    connected: ["litellm", "anthropic", "opencode-go"],
   };
 
   const client = {
     auth: {
+      set: async (input: { providerID: string }) => {
+        engine.authSet.push(input.providerID);
+        return { data: true };
+      },
       remove: async (input: { providerID: string }) => {
         engine.authRemoved.push(input.providerID);
         return { data: true };
@@ -53,6 +62,7 @@ function createHarness() {
       },
     },
     provider: {
+      auth: async () => ({ data: {} }),
       list: async () => ({
         data: { all: engine.all, connected: engine.connected, default: {} },
       }),
@@ -140,4 +150,23 @@ test("disconnecting a config-file provider disables it without changing env-back
   expect(ui.connected).toContain("anthropic");
   expect(ui.providers.some((provider) => provider.id === "anthropic")).toBe(true);
   expect(engine.configUpdates.at(-1)?.disabled_providers).toEqual(["litellm"]);
+});
+
+test("reconnecting a disabled provider clears the disabled flag and accepts a new API key", async () => {
+  const { engine, ui, store } = createHarness();
+
+  await store.disconnectProvider("opencode-go");
+  expect(ui.disabled).toContain("opencode-go");
+  expect(ui.providers.some((provider) => provider.id === "opencode-go")).toBe(false);
+
+  await store.openProviderAuthModal();
+  expect(store.getSnapshot().providerAuthMethods["opencode-go"]).toEqual([
+    { type: "api", label: "API key" },
+  ]);
+
+  await store.submitProviderApiKey("opencode-go", "sk-new-key");
+  expect(engine.authSet).toContain("opencode-go");
+  expect(ui.disabled).not.toContain("opencode-go");
+  expect(ui.connected).toContain("opencode-go");
+  expect(ui.providers.some((provider) => provider.id === "opencode-go")).toBe(true);
 });

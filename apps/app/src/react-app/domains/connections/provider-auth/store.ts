@@ -360,48 +360,71 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
   const getProviderAuthWorkerType = (): "local" | "remote" =>
     options.selectedWorkspaceDisplay().workspaceType === "remote" ? "remote" : "local";
 
+  const addProviderAuthProvider = (
+    merged: Map<string, ProviderAuthProvider>,
+    provider: { id?: string; name?: string; env?: unknown },
+    restrictToCloud: boolean,
+  ) => {
+    const id = provider.id?.trim();
+    if (!id || merged.has(id)) return;
+    if (
+      !isProviderAllowedByDesktopPolicy({
+        providerId: id,
+        restrictToCloud,
+        checkRestriction: options.checkDesktopAppRestriction,
+      })
+    ) {
+      return;
+    }
+    merged.set(id, {
+      id,
+      name: provider.name?.trim() || id,
+      env: Array.isArray(provider.env) ? provider.env : [],
+    });
+  };
+
   const getProviderAuthProviders = (): ProviderAuthProvider[] => {
     const merged = new Map<string, ProviderAuthProvider>();
     const restrictToCloud = options.checkDesktopAppRestriction({ restriction: "allowCustomProviders" });
 
     for (const provider of options.providers()) {
-      const id = provider.id?.trim();
-      if (!id) continue;
-      if (
-        !isProviderAllowedByDesktopPolicy({
-          providerId: id,
-          restrictToCloud,
-          checkRestriction: options.checkDesktopAppRestriction,
-        })
-      ) {
-        continue;
-      }
-      merged.set(id, {
-        id,
-        name: provider.name?.trim() || id,
-        env: Array.isArray(provider.env) ? provider.env : [],
-      });
+      addProviderAuthProvider(merged, provider, restrictToCloud);
     }
 
     for (const provider of state.cloudOrgProviders) {
       const id = getCloudManagedProviderId(provider);
-      if (!id || merged.has(id)) continue;
-      if (
-        !isProviderAllowedByDesktopPolicy({
-          providerId: id,
-          restrictToCloud,
-          checkRestriction: options.checkDesktopAppRestriction,
-        })
-      ) {
-        continue;
-      }
-      merged.set(id, {
+      if (!id) continue;
+      addProviderAuthProvider(merged, {
         id,
-        name: provider.name.trim() || id,
+        name: provider.name,
         env: provider.runtimeEnvKeys ?? getCloudProviderEnv(provider.providerConfig),
-      });
+      }, restrictToCloud);
     }
 
+    return Array.from(merged.values()).toSorted(compareProviders);
+  };
+
+  /**
+   * The provider auth modal must still list providers that were disconnected:
+   * `filterProviderList` removes them from the connected UI catalog, so the
+   * state-backed list can no longer offer a way to reconnect. Read the full
+   * engine catalog for this purpose, while keeping model pickers filtered.
+   */
+  const loadProviderAuthCatalog = async (client: Client): Promise<ProviderAuthProvider[]> => {
+    const merged = new Map(getProviderAuthProviders().map((provider) => [provider.id, provider]));
+    const restrictToCloud = options.checkDesktopAppRestriction({ restriction: "allowCustomProviders" });
+    try {
+      const list = await ensureProviderListQuery(getReactQueryClient(), {
+        client,
+        baseUrl: options.providerBaseUrl(),
+        directory: options.selectedWorkspaceRoot(),
+      });
+      for (const provider of list.all ?? []) {
+        addProviderAuthProvider(merged, provider, restrictToCloud);
+      }
+    } catch {
+      // Keep the state-backed subset when the engine catalog is unavailable.
+    }
     return Array.from(merged.values()).toSorted(compareProviders);
   };
 
@@ -1386,10 +1409,13 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     if (!c) {
       throw new Error(t("providers.not_connected"));
     }
-    const methods = unwrap(await c.provider.auth());
+    const [methods, availableProviders] = await Promise.all([
+      c.provider.auth().then((result) => unwrap(result)),
+      loadProviderAuthCatalog(c),
+    ]);
     return buildProviderAuthMethods(
       methods as Record<string, ProviderAuthMethod[]>,
-      getProviderAuthProviders(),
+      availableProviders,
       workerType,
     );
   };
@@ -1665,9 +1691,9 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     };
 
     try {
-      if (resolved.toLowerCase() === DESKTOP_RESTRICTION_OPENCODE_PROVIDER_ID) {
-        await ensureProjectProviderDisabledState(resolved, false);
-      }
+      // A provider can be disabled from a previous disconnect; signing in
+      // again is an explicit reconnect, so re-enable it before the OAuth flow.
+      await ensureProjectProviderDisabledState(resolved, false);
       const trimmedCode = code?.trim();
       const result = await c.provider.oauth.callback({
         providerID: resolved,
@@ -1718,9 +1744,10 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
 
     setStateField("providerAuthBusy", true);
     try {
-      if (providerId.trim().toLowerCase() === DESKTOP_RESTRICTION_OPENCODE_PROVIDER_ID) {
-        await ensureProjectProviderDisabledState(providerId, false);
-      }
+      // Reconnecting a provider that was previously disconnected must clear
+      // the disabled flag; otherwise the new credential is saved but the
+      // provider stays filtered out of every catalog and model picker.
+      await ensureProjectProviderDisabledState(providerId, false);
       await c.auth.set({ providerID: providerId, auth: { type: "api", key: trimmed } });
       await refreshProviders({ dispose: true });
       return `${t("status.connected")} ${providerId}`;

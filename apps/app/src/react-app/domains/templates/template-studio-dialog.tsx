@@ -28,7 +28,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { t } from "@/i18n";
-import type { Client, ModelRef } from "@/app/types";
+import type { Client, ModelBehaviorOption, ModelRef } from "@/app/types";
 import type {
   OpenworkServerClient,
   OpenworkTemplateStudioEvent,
@@ -94,6 +94,30 @@ function formatElapsed(ms: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function ModelVariantSelect(props: {
+  options: ModelBehaviorOption[];
+  title?: string;
+  value: string;
+  onChange: (value: string | null) => void;
+}) {
+  if (props.options.length === 0) return null;
+  return (
+    <select
+      aria-label={props.title ?? t("settings.provider_default_label")}
+      className="h-8 rounded-lg border border-dls-border bg-dls-surface px-2 text-xs text-dls-text"
+      value={props.value}
+      onChange={(event) => props.onChange(event.currentTarget.value || null)}
+    >
+      <option value="">{t("settings.provider_default_label")}</option>
+      {props.options.map((option) => (
+        <option key={option.value ?? option.label} value={option.value ?? ""}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 function ChatMessageRow({ message }: { message: ChatMessage }) {
@@ -357,6 +381,13 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
             const data = event.data as { tools?: Array<{ id?: string; name?: string; label?: string; status?: string }> };
             const active = (data.tools ?? []).find((tool) => tool.status === "running" || tool.status === "pending");
             setActivity(active?.label ?? active?.name ?? null);
+            if ((data.tools ?? []).length > 0) {
+              setSteps((current) => current.map((step) =>
+                step.id === "reasoning" && step.status !== "completed"
+                  ? { ...step, status: "completed" }
+                  : step,
+              ));
+            }
             return;
           }
           if (event.event === "text.delta") {
@@ -391,11 +422,13 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
           if (event.event === "turn.error") {
             const data = event.data as { message?: string };
             setStreamError(data.message || t("templates.error_chat"));
-            setSteps((current) => current.map((step) => step.status === "running" ? { ...step, status: "error" } : step));
+            setSteps((current) => current.map((step) =>
+              step.status === "completed" || step.status === "error" ? step : { ...step, status: "error" },
+            ));
             return;
           }
           if (event.event === "turn.finished") {
-            const data = event.data as { revision?: string; issues?: TemplateValidationIssue[]; message?: string };
+            const data = event.data as { ok?: boolean; revision?: string; issues?: TemplateValidationIssue[]; message?: string };
             if (data.issues) {
               setDraft((current) => current ? { ...current, issues: data.issues!, revision: data.revision ?? current.revision } : current);
             }
@@ -406,7 +439,11 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                 text: data.message!,
               }]);
             }
-            setSteps((current) => current.map((step) => step.status === "running" ? { ...step, status: "completed" } : step));
+            setSteps((current) => current.map((step) =>
+              step.status === "completed" || step.status === "error"
+                ? step
+                : { ...step, status: data.ok === false ? "error" : "completed" },
+            ));
             void refreshDraft(target.draft.id);
           }
         },
@@ -419,6 +456,11 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
     } finally {
       setBusy(false);
       setActivity(null);
+      setSteps((current) => current.map((step) =>
+        step.status === "completed" || step.status === "error"
+          ? step
+          : { ...step, status: controller.signal.aborted ? "completed" : "error" },
+      ));
       setStreamingText("");
       streamingRef.current = "";
       abortRef.current = null;
@@ -512,6 +554,13 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
   const currentModel: ModelRef = model
     ? { providerID: model.providerID, modelID: model.modelID }
     : { providerID: "", modelID: "" };
+  const selectedModelOption = model
+    ? modelPicker.options.find(
+        (option) => option.providerID === model.providerID && option.modelID === model.modelID,
+      ) ?? null
+    : null;
+  const behaviorOptions = selectedModelOption?.behaviorOptions ?? [];
+  const variantValue = !model?.variant || model.variant === "default" ? "" : model.variant;
 
   const selectedFileData = selectedFile
     ? draft?.files.find((file) => file.path === selectedFile)
@@ -618,6 +667,12 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                   <span className="max-w-[240px] truncate">{modelLabel(model)}</span>
                   <ChevronDown size={13} />
                 </Button>
+                <ModelVariantSelect
+                  options={behaviorOptions}
+                  title={selectedModelOption?.behaviorTitle}
+                  value={variantValue}
+                  onChange={(variant) => setModel((current) => current ? { ...current, variant } : current)}
+                />
                 <Button size="sm" onClick={() => void handleCreate()} disabled={creating || uploadingExample || !props.canWrite}>
                   {creating || uploadingExample ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
                   {uploadingExample ? t("templates.uploading") : creating ? t("templates.create_busy") : t("templates.create_submit")}
@@ -748,6 +803,12 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                         <span className="max-w-[220px] truncate">{modelLabel(model)}</span>
                         <ChevronDown size={13} />
                       </Button>
+                      <ModelVariantSelect
+                        options={behaviorOptions}
+                        title={selectedModelOption?.behaviorTitle}
+                        value={variantValue}
+                        onChange={(variant) => setModel((current) => current ? { ...current, variant } : current)}
+                      />
                       <input
                         ref={editExampleInputRef}
                         type="file"

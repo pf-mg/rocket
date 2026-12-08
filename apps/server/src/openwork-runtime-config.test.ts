@@ -91,6 +91,13 @@ describe("openwork runtime config file", () => {
           },
         },
       },
+      "template-designer": {
+        permission: {
+          external_directory: "allow",
+          read: { "**/template-drafts/**": "allow", "*": "deny" },
+          edit: { "**/template-drafts/**": "allow", "*": "deny" },
+        },
+      },
     });
   });
 

@@ -75,6 +75,11 @@ export const OpenWorkTemplateStudio = async () => {
       if (!isTemplateDraftPath(path)) {
         throw new Error("Template Studio tools may only access paths inside template-drafts.");
       }
+      if (tool === "read" && normalizePath(path).toLowerCase().endsWith(".pdf")) {
+        throw new Error(
+          "Use openwork_pdf_pages for PDF references with the absolute pdf_path and at most 4 pages per call. Reading a PDF directly exhausts the model output budget.",
+        );
+      }
     },
   };
 };

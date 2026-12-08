@@ -44,6 +44,16 @@ describe("template studio tool fence", () => {
     )).rejects.toThrow("template-drafts");
   });
 
+  test("rejects direct PDF reads so the page tool is used", async () => {
+    const hooks = await plugin();
+    const before = hooks["tool.execute.before"];
+    if (!before) throw new Error("missing hook");
+    await expect(before(
+      { tool: "read", sessionID: "ses_studio", callID: "call_pdf_read" },
+      { args: { filePath: "/workspace/.opencode/openwork/template-drafts/tpl_1/examples/source.pdf" } },
+    )).rejects.toThrow("openwork_pdf_pages");
+  });
+
   test("leaves normal sessions untouched", async () => {
     const hooks = await OpenWorkTemplateStudio();
     const before = hooks["tool.execute.before"];

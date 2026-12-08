@@ -90,6 +90,11 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
           bash: "deny",
           webfetch: "deny",
           task: "deny",
+          // Drafts live outside the workspace. The tool fence plugin and the
+          // read/edit rules below still restrict this agent to template-drafts;
+          // this only stops the engine from pausing every tool call on an
+          // approval prompt that the Studio cannot answer.
+          external_directory: "allow",
           read: {
             "**/template-drafts/**": "allow",
             "*": "deny",

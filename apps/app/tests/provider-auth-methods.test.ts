@@ -3,6 +3,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createClient } from "../src/app/lib/opencode";
 import type { ProviderListItem, WorkspaceDisplay } from "../src/app/types";
 import { createProviderAuthStore } from "../src/react-app/domains/connections/provider-auth/store";
+import { setLocale } from "../src/i18n";
+
+setLocale("en");
 
 const originalWindow = globalThis.window;
 const originalFetch = globalThis.fetch;

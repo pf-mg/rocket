@@ -18,6 +18,7 @@ import {
 } from "../pdf-attachments/derive.js";
 import type { DerivedPdf, PdfPageImage } from "../pdf-attachments/derive.js";
 import { looksLikePdf, withPdfDocument } from "../pdf-attachments/pdfium.js";
+import { globalTemplateDraftsDir, projectTemplateDraftsDir } from "../workspace-files.js";
 
 /**
  * Makes PDFs work with every model the engine can run — whether the PDF was
@@ -52,6 +53,7 @@ const PAGE_TOOL_NAME = "openwork_pdf_pages";
 type RuntimeContext = {
   directory?: string;
   listProviders?: () => Promise<unknown>;
+  client?: Record<string, unknown>;
 };
 
 /** One PDF found in the step's messages, wherever it sits. */
@@ -124,9 +126,11 @@ function listProvidersFrom(value: unknown): (() => Promise<unknown>) | undefined
 function normalizeOpenCodeContext(value: unknown): RuntimeContext {
   const directory = optionalStringProperty(value, "directory");
   const listProviders = listProvidersFrom(value);
+  const client = isRecord(value) && isRecord(value.client) ? value.client : null;
   return {
     ...(directory ? { directory } : {}),
     ...(listProviders ? { listProviders } : {}),
+    ...(client ? { client } : {}),
   };
 }
 
@@ -250,18 +254,31 @@ function decodeDataUrl(url: string): Buffer {
 async function readWorkspacePdf(root: string | null, filePath: string): Promise<Buffer> {
   if (!root) throw new Error("Workspace root is unavailable for workspace PDF paths.");
   const absolute = resolve(root, filePath);
-  if (!isWithin(root, absolute)) throw new Error("PDF path points outside the active workspace.");
-  const realRoot = await realpath(root);
+  // Document-template drafts live outside the active workspace. They are a
+  // trusted, narrow root: only the draft directory itself is accepted, never
+  // an arbitrary external path the model supplies.
+  const trustedRoots = [root, projectTemplateDraftsDir(root), globalTemplateDraftsDir()];
+  const allowedRoot = trustedRoots.find((candidate) => isWithin(candidate, absolute));
+  if (!allowedRoot) throw new Error("PDF path points outside the active workspace.");
   const realFilePath = await realpath(absolute);
-  if (!isWithin(realRoot, realFilePath)) throw new Error("PDF path points outside the active workspace.");
-  const handle = await openVerifiedForRead(realRoot, realFilePath);
-  try {
-    const { size } = await handle.stat();
-    if (size > MAX_PDF_BYTES) throw new Error(`PDF exceeds the ${MAX_PDF_BYTES / MIB} MiB processing limit.`);
-    return await handle.readFile();
-  } finally {
-    await handle.close();
+  for (const candidate of trustedRoots) {
+    let realRoot: string;
+    try {
+      realRoot = await realpath(candidate);
+    } catch {
+      continue;
+    }
+    if (!isWithin(realRoot, realFilePath)) continue;
+    const handle = await openVerifiedForRead(realRoot, realFilePath);
+    try {
+      const { size } = await handle.stat();
+      if (size > MAX_PDF_BYTES) throw new Error(`PDF exceeds the ${MAX_PDF_BYTES / MIB} MiB processing limit.`);
+      return await handle.readFile();
+    } finally {
+      await handle.close();
+    }
   }
+  throw new Error("PDF path points outside the active workspace.");
 }
 
 async function bytesFromSource(source: PdfSource, root: string | null): Promise<Buffer> {
@@ -574,6 +591,32 @@ function stepModel(messages: unknown[]): StepModel | null {
   return null;
 }
 
+async function resolveSessionSupport(
+  context: RuntimeContext,
+  sessionID: string,
+  resolver: InputSupportResolver,
+): Promise<ModelInputSupport> {
+  const client = context.client;
+  const session = isRecord(client) && isRecord(client.session) ? client.session : null;
+  const messages = session ? session.messages : undefined;
+  if (typeof messages !== "function") return TEXT_ONLY;
+  try {
+    // v1 clients take `path.id`; v2-style clients take `sessionID`.
+    const result: unknown = await messages.call(session, { path: { id: sessionID }, sessionID });
+    const list = Array.isArray(result)
+      ? result
+      : isRecord(result) && Array.isArray(result.data) ? result.data : [];
+    const model = stepModel(list);
+    if (!model) return TEXT_ONLY;
+    const support = await resolver.resolve(model.providerID, model.modelID);
+    if (supportBySession.size > 256) supportBySession.clear();
+    supportBySession.set(sessionID, support);
+    return support;
+  } catch {
+    return TEXT_ONLY;
+  }
+}
+
 function hasPdf(messages: unknown[]): boolean {
   return messages.some((message) => {
     if (!isRecord(message)) return false;
@@ -643,13 +686,15 @@ export const OpenWorkPdfAttachments = async (factoryInput?: unknown) => {
       [PAGE_TOOL_NAME]: {
         description: `Render specific pages of a PDF in this workspace and return them as images (when this model can view images) together with those pages' text. Use it after a PDF's extracted text was not enough — tables, figures, charts, scanned pages — or to reach pages beyond the ones already attached. Pages are 1-based; at most ${MAX_PAGES_PER_REQUEST} per call.`,
         args: {
-          pdf_path: z.string().min(1).describe("Workspace-relative path of the PDF, for example the pdf_path line of an OpenWork PDF note."),
+          pdf_path: z.string().min(1).describe("Path of the PDF. Workspace-relative paths and absolute paths inside an OpenWork template draft are accepted."),
           pages: z.array(z.number().int().min(1)).min(1).max(MAX_PAGES_PER_REQUEST).describe("1-based page numbers to render."),
         },
         async execute(args: { pdf_path: string; pages: number[] }, context: unknown) {
           const root = workspaceRoot(factoryContext);
           const sessionID = optionalStringProperty(context, "sessionID");
-          const support = (sessionID ? supportBySession.get(sessionID) : undefined) ?? TEXT_ONLY;
+          const support = sessionID
+            ? supportBySession.get(sessionID) ?? await resolveSessionSupport(factoryContext, sessionID, resolver)
+            : TEXT_ONLY;
           const bytes = await readWorkspacePdf(root, args.pdf_path);
           const derived = await derivePdf(root, basename(args.pdf_path), bytes, { renderPages: false });
           if (derived.loadError) return `PDF could not be prepared: ${derived.loadError}`;

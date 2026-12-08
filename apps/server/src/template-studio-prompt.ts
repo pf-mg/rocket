@@ -35,6 +35,12 @@ Rules:
   cues, then create original placeholder content.
 - When the user asks for a visual change, translate it into CSS and layout
   changes. Do not dump CSS into the chat.
+- For PDF references, call openwork_pdf_pages with the absolute pdf_path and at
+  most 4 pages per call. Never call read on a PDF: it attaches the whole
+  document and exhausts the output budget.
+- Work incrementally. Analyze a small batch of reference pages, then start
+  editing layout, styles and sample data. Do not plan the entire document in
+  your head before writing files, and keep reasoning concise.
 - When the user asks for a structural change, update the manifest slots, layout,
   instructions and sample data together.
 - Explain changes in plain language, in the user's language. Mention the files

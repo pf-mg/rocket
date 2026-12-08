@@ -22,8 +22,34 @@ afterEach(async () => {
   while (roots.length) await rm(roots.pop()!, { recursive: true, force: true });
 });
 
-async function startMockEngine() {
+async function startMockEngine(options: { assistantError?: Record<string, unknown> } = {}) {
   let prompted = false;
+  const assistant = options.assistantError
+    ? {
+        info: {
+          id: "msg_assistant",
+          role: "assistant",
+          sessionID: "ses_studio",
+          time: { created: 2, completed: 3 },
+          error: options.assistantError,
+        },
+        parts: [],
+      }
+    : {
+        info: { id: "msg_assistant", role: "assistant", sessionID: "ses_studio", time: { created: 2, completed: 3 } },
+        parts: [
+          { type: "text", text: "Capa azul aplicada e prévia atualizada." },
+          {
+            type: "tool",
+            callID: "call_read",
+            tool: "read",
+            state: {
+              status: "completed",
+              input: { filePath: ".opencode/openwork/template-drafts/tpl_1/template.json" },
+            },
+          },
+        ],
+      };
   const server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     response.setHeader("content-type", "application/json");
@@ -45,23 +71,7 @@ async function startMockEngine() {
       return;
     }
     if (request.method === "GET" && /^\/session\/[^/]+\/message$/.test(url.pathname)) {
-      response.end(JSON.stringify(prompted
-        ? [{
-            info: { id: "msg_assistant", role: "assistant", sessionID: "ses_studio", time: { created: 2, completed: 3 } },
-            parts: [
-              { type: "text", text: "Capa azul aplicada e prévia atualizada." },
-              {
-                type: "tool",
-                callID: "call_read",
-                tool: "read",
-                state: {
-                  status: "completed",
-                  input: { filePath: ".opencode/openwork/template-drafts/tpl_1/template.json" },
-                },
-              },
-            ],
-          }]
-        : []));
+      response.end(JSON.stringify(prompted ? [assistant] : []));
       return;
     }
     if (request.method === "POST" && /^\/session\/[^/]+\/abort$/.test(url.pathname)) {
@@ -173,5 +183,48 @@ describe("template studio route", () => {
     const previewBody = await preview.json() as { html: string; pages: number };
     expect(previewBody.pages).toBeGreaterThan(0);
     expect(previewBody.html).toContain("ow-page");
+  });
+
+  test("surfaces provider errors instead of the empty-turn message", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "openwork-template-studio-"));
+    roots.push(workspace);
+    await mkdir(join(workspace, ".git"), { recursive: true });
+    const engineBaseUrl = await startMockEngine({
+      assistantError: {
+        name: "APIError",
+        data: {
+          message: "This API key has expired. Create a new API key in OpenCode Console.",
+          statusCode: 401,
+          isRetryable: false,
+          responseBody: JSON.stringify({
+            error: { type: "authentication_error", code: "api_key_expired", message: "This API key has expired." },
+          }),
+        },
+      },
+    });
+    const { base, token } = await startOpenworkServer(workspace, engineBaseUrl);
+
+    const create = await fetch(`${base}/workspace/ws_1/templates/drafts`, {
+      method: "POST",
+      headers: auth(token),
+      body: JSON.stringify({ name: "Modelo com erro" }),
+    });
+    expect(create.status).toBe(201);
+    const draft = await create.json() as { draft: { id: string } };
+
+    const chat = await fetch(`${base}/workspace/ws_1/templates/drafts/${draft.draft.id}/chat`, {
+      method: "POST",
+      headers: { ...auth(token), Accept: "text/event-stream" },
+      body: JSON.stringify({
+        message: "Crie o modelo.",
+        model: { providerID: "test", modelID: "expired" },
+      }),
+    });
+    expect(chat.status).toBe(200);
+    const stream = await chat.text();
+    expect(stream).toContain("event: turn.error");
+    expect(stream).toContain("This API key has expired");
+    expect(stream).toContain("api_key_expired");
+    expect(stream).not.toContain("sem produzir alterações");
   });
 });

@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 
 import type { TemplateDraft, TemplateDraftExampleBrief, TemplateDraftModel } from "./template-drafts.js";
 import {
@@ -38,8 +38,10 @@ type ParsedMessage = {
   id: string | null;
   completed: boolean;
   text: string;
+  reasoning: string;
   tools: Array<{ id: string; name: string; status: string; label: string }>;
   finishReason: string | null;
+  error: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -48,6 +50,39 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function readString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+function parseJsonRecord(value: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Assistant messages carry provider failures in `info.error` after
+ * `promptAsync` has already returned. Surface that text instead of letting the
+ * turn look like a silent no-op, which hid expired API keys and quota errors
+ * behind the "no changes" message.
+ */
+function readMessageError(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() || null;
+  if (!isRecord(value)) return null;
+  const data = isRecord(value.data) ? value.data : null;
+  const responseBody = readString(data?.responseBody) ?? readString(value.responseBody);
+  const parsedBody = responseBody ? parseJsonRecord(responseBody) : null;
+  const bodyError = isRecord(parsedBody?.error) ? parsedBody.error : null;
+  const message = readString(data?.message)
+    ?? readString(bodyError?.message)
+    ?? readString(value.message)
+    ?? readString(value.name);
+  if (!message) return null;
+  const code = readString(bodyError?.code) ?? readString(data?.code);
+  return code && !message.toLowerCase().includes(code.toLowerCase())
+    ? `${message} (${code})`
+    : message;
 }
 
 function toolLabel(tool: string, state: Record<string, unknown> | null): string {
@@ -85,12 +120,17 @@ function parseMessage(value: unknown): ParsedMessage | null {
   const completed = typeof time?.completed === "number";
   const parts = Array.isArray(value.parts) ? value.parts : [];
   const texts: string[] = [];
+  const reasonings: string[] = [];
   const tools: Array<{ id: string; name: string; status: string; label: string }> = [];
   let finishReason: string | null = null;
   for (const part of parts) {
     if (!isRecord(part)) continue;
     if (part.type === "text" && typeof part.text === "string" && !part.synthetic && !part.ignored) {
       texts.push(part.text);
+      continue;
+    }
+    if (part.type === "reasoning" && typeof part.text === "string") {
+      reasonings.push(part.text);
       continue;
     }
     if (part.type === "tool" && typeof part.tool === "string") {
@@ -106,7 +146,16 @@ function parseMessage(value: unknown): ParsedMessage | null {
       finishReason = readString(part.reason) ?? finishReason;
     }
   }
-  return { role, id, completed, text: texts.join("\n"), tools, finishReason };
+  return {
+    role,
+    id,
+    completed,
+    text: texts.join("\n"),
+    reasoning: reasonings.join("\n"),
+    tools,
+    finishReason,
+    error: readMessageError(info.error),
+  };
 }
 
 function parseMessages(value: unknown[]): ParsedMessage[] {
@@ -151,17 +200,23 @@ function buildPrompt(input: {
   const base = draft.draft.base
     ? `Este rascunho é baseado em "${draft.draft.base.slug}" na revisão ${draft.draft.base.revision}.`
     : "Este é um modelo novo.";
+  const examplePath = example ? join(draft.item.path, example.path) : null;
+  const exampleText = example ? example.text.replace(/--- page \d+ ---/g, "").trim() : "";
   const exampleBlock = example
     ? [
         "",
         "## Arquivo de exemplo",
         `Arquivo: ${example.name} (${example.kind}, ${example.mime})`,
+        examplePath ? `Caminho absoluto: ${examplePath}` : "",
         example.note ? `Observação: ${example.note}` : "",
-        !example.text && example.kind === "pdf"
-          ? "O PDF não tem texto extraível. Não tente ler ou renderizar o PDF; use apenas este briefing, peça uma referência textual ao usuário se necessário e comece o layout."
+        example.kind === "pdf"
+          ? `Para inspecionar o PDF, use openwork_pdf_pages com pdf_path exatamente igual a "${examplePath}" e no máximo 4 páginas por chamada (por exemplo [1,2,3,4] e depois [5,6,7,8]). Não use read no PDF: isso anexa o documento inteiro e consome o orçamento de saída.`
           : "",
-        example.text ? "Trecho extraído:" : "",
-        example.text ? example.text.slice(0, 16_000) : "",
+        example.kind === "pdf" && !exampleText
+          ? "O PDF não tem texto extraível (digitalizado); use apenas as imagens renderizadas por openwork_pdf_pages como referência visual."
+          : "",
+        exampleText ? "Trecho extraído:" : "",
+        exampleText ? exampleText.slice(0, 16_000) : "",
       ].filter(Boolean).join("\n")
     : "";
   return [
@@ -183,7 +238,7 @@ function buildPrompt(input: {
     "## Pedido do usuário",
     message.trim(),
     "",
-    "Trabalhe apenas dentro do diretório do rascunho. Use read/write/edit/glob/grep. Não use bash, rede, MCPs ou subagentes. Ao terminar, garanta que o manifesto valide e que a pré-visualização renderize.",
+    "Trabalhe apenas dentro do diretório do rascunho. Use read/write/edit/glob/grep e openwork_pdf_pages para PDFs. Não use bash, rede, MCPs ou subagentes. Analise referências em lotes pequenos, comece a editar cedo e não tente planejar o documento inteiro antes de escrever. Ao terminar, garanta que o manifesto valide e que a pré-visualização renderize.",
   ].join("\n");
 }
 
@@ -268,8 +323,10 @@ export async function runTemplateStudioTurn(input: {
   const beforeParsed = parseMessages(beforeMessages);
   const messageCountBefore = beforeParsed.length;
   let lastText = "";
+  let lastReasoning = "";
   let lastToolSignature = "";
   let lastFinishReason: string | null = null;
+  let lastAssistantError: string | null = null;
   let lastAssistantId: string | null = null;
   let observedAssistant = false;
   let lastProgressAt = Date.now();
@@ -300,10 +357,21 @@ export async function runTemplateStudioTurn(input: {
     if (assistant) {
       observedAssistant = true;
       lastFinishReason = assistant.finishReason ?? lastFinishReason;
+      lastAssistantError = assistant.error;
       if (assistant.id !== lastAssistantId) {
         lastAssistantId = assistant.id;
         lastText = "";
+        lastReasoning = "";
         input.emit("text.delta", { delta: "", reset: true });
+      }
+      if (assistant.reasoning && assistant.reasoning !== lastReasoning) {
+        lastReasoning = assistant.reasoning;
+        lastProgressAt = Date.now();
+        input.emit("activity", {
+          id: "reasoning",
+          label: "Analisando o modelo e a referência",
+          status: "running",
+        });
       }
       if (assistant.text && assistant.text !== lastText) {
         const reset = !assistant.text.startsWith(lastText);
@@ -369,10 +437,18 @@ export async function runTemplateStudioTurn(input: {
   const hasChanges = changed;
   const hasVisibleText = Boolean(lastText.trim());
   const outputLimited = lastFinishReason === "length" && !hasChanges;
+  if (lastAssistantError && !input.signal.aborted) {
+    input.emit("turn.error", { message: lastAssistantError, retryable: true });
+    return;
+  }
+  const scannedReference = example?.kind === "pdf" && !example.text;
+  const emptyTurnMessage = scannedReference
+    ? "A IA terminou sem produzir alterações nesta tentativa. Tente novamente ou use um modelo com visão para referências digitalizadas."
+    : "A IA terminou sem produzir alterações nesta tentativa. Verifique o modelo escolhido e tente novamente.";
   const message = outputLimited
-    ? "O modelo atingiu o limite de saída antes de concluir. Tente novamente, reduza o pedido ou escolha um modelo com mais capacidade."
+    ? "O modelo atingiu o limite de saída antes de concluir. Tente novamente, reduza o pedido, diminua o esforço de raciocínio ou escolha um modelo com mais capacidade."
     : !hasChanges && !hasVisibleText
-      ? "A IA terminou sem produzir alterações nesta tentativa. Tente novamente ou use um modelo com visão para referências digitalizadas."
+      ? emptyTurnMessage
       : hasChanges && !hasVisibleText
         ? "Alterações aplicadas. Veja a pré-visualização."
         : undefined;
