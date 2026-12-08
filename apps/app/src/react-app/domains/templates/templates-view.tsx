@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ChevronLeft,
   CircleAlert,
+  Copy,
   FileText,
   Loader2,
   Plus,
@@ -12,6 +13,8 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/sonner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
 import type { Client } from "@/app/types";
 import type { OpenworkServerClient } from "@/app/lib/openwork-server";
@@ -19,6 +22,7 @@ import type { TemplateInventoryItem } from "@openwork/document-templates";
 
 import type { LibraryScope } from "../settings/library";
 import { ConfirmModal } from "../../design-system/modals/confirm-modal";
+import { DuplicateTemplateModal } from "./duplicate-template-modal";
 import { TemplateStudioDialog } from "./template-studio-dialog";
 
 export type TemplatesViewProps = {
@@ -55,6 +59,7 @@ export function TemplatesView(props: TemplatesViewProps) {
   const [studio, setStudio] = useState<StudioState>(null);
   const [deleteTarget, setDeleteTarget] = useState<TemplateInventoryItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [duplicateTarget, setDuplicateTarget] = useState<TemplateInventoryItem | null>(null);
 
   const refresh = useCallback(async () => {
     if (!props.client || !props.workspaceId) {
@@ -90,6 +95,17 @@ export function TemplatesView(props: TemplatesViewProps) {
     } finally {
       setDeleting(false);
     }
+  };
+
+  const handleDuplicate = async (name: string) => {
+    if (!props.client || !duplicateTarget) return;
+    const duplicated = await props.client.duplicateTemplate(props.workspaceId, duplicateTarget.slug, {
+      scope: props.scope,
+      name,
+    });
+    toast.success(t("templates.duplicate_success", { name: duplicated.item.name }));
+    await refresh();
+    props.onChanged?.();
   };
 
   const canCreate = props.canWrite
@@ -220,18 +236,44 @@ export function TemplatesView(props: TemplatesViewProps) {
                   >
                     {t("templates.edit")}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("templates.delete")}
-                    disabled={!props.canWrite || deleting}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setDeleteTarget(item);
-                    }}
-                  >
-                    <Trash2 size={15} />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={(
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={!canCreate}
+                          aria-label={t("templates.duplicate")}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setDuplicateTarget(item);
+                          }}
+                        >
+                          <Copy size={15} />
+                        </Button>
+                      )}
+                    />
+                    <TooltipContent>{t("templates.duplicate")}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={(
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("templates.delete")}
+                          disabled={!props.canWrite || deleting}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setDeleteTarget(item);
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </Button>
+                      )}
+                    />
+                    <TooltipContent>{t("templates.delete")}</TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
             );
@@ -259,6 +301,13 @@ export function TemplatesView(props: TemplatesViewProps) {
           }}
         />
       ) : null}
+
+      <DuplicateTemplateModal
+        open={Boolean(duplicateTarget)}
+        sourceName={duplicateTarget?.name ?? ""}
+        onClose={() => setDuplicateTarget(null)}
+        onDuplicate={handleDuplicate}
+      />
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
