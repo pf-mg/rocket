@@ -1320,6 +1320,7 @@ export default {
   "providers.still_connected_suffix": ", but the worker still reports it as connected. Clear any remaining API key or OAuth credentials and restart the worker to fully disconnect.",
   "providers.unknown_provider": "Unknown provider",
   "providers.use_api_key_suffix": "Use an API key instead.",
+  "question_modal.artifact_preview": "Artifact preview",
   "question_modal.custom_answer_label": "Or type a custom answer",
   "question_modal.custom_answer_placeholder": "Type your answer here...",
   "question_modal.custom_answer_send": "Send",

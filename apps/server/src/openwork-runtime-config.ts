@@ -70,6 +70,11 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
         temperature: 0.2,
         prompt: OPENWORK_AGENT_PROMPT,
         permission: {
+          // The engine denies the native question tool for custom agents. The
+          // default OpenWork agent must opt back in so it can pause a run and
+          // wait for a decision or an artifact review instead of ending the
+          // turn with a prose question.
+          question: "allow",
           skill: {
             // OpenWork supplies its own current skill routing and no longer
             // supports these engine or legacy workspace skills.

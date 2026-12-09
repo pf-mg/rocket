@@ -541,6 +541,7 @@ export default {
   "providers.still_connected_suffix": ", nhưng worker vẫn báo đã kết nối. Xóa API key hoặc thông tin OAuth còn lại và khởi động lại worker để ngắt hoàn toàn.",
   "providers.unknown_provider": "Provider không xác định",
   "providers.use_api_key_suffix": "Dùng API key thay thế.",
+  "question_modal.artifact_preview": "Xem trước hiện vật",
   "question_modal.custom_answer_label": "Hoặc nhập câu trả lời tùy chỉnh",
   "question_modal.custom_answer_placeholder": "Nhập câu trả lời của bạn...",
   "question_modal.question_counter": "Câu hỏi {current} / {total}",

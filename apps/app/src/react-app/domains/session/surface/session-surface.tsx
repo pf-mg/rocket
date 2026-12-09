@@ -3084,15 +3084,28 @@ export function SessionSurface(props: SessionSurfaceProps) {
                   />
                 ) : null}
                 {props.activeQuestion ? (
-                  <QuestionPanel
-                    questions={props.activeQuestion.questions}
-                    busy={props.questionReplyBusy ?? false}
-                    onReply={(answers) => {
-                      if (props.activeQuestion) {
-                        props.respondQuestion?.(props.activeQuestion.id, answers);
-                      }
-                    }}
-                  />
+                  <WorkspaceProvider
+                    client={null}
+                    opencodeBaseUrl={props.opencodeBaseUrl}
+                    openworkServerClient={props.client}
+                    workspaceId={props.workspaceId}
+                    selectedWorkspaceRoot={props.workspaceRoot}
+                  >
+                    <OpenTargetProvider
+                      openTargets={verifiedOpenTargets}
+                      onOpenTarget={handleOpenTarget}
+                    >
+                      <QuestionPanel
+                        questions={props.activeQuestion.questions}
+                        busy={props.questionReplyBusy ?? false}
+                        onReply={(answers) => {
+                          if (props.activeQuestion) {
+                            props.respondQuestion?.(props.activeQuestion.id, answers);
+                          }
+                        }}
+                      />
+                    </OpenTargetProvider>
+                  </WorkspaceProvider>
                 ) : (props.todos ?? []).some((todo) => todo.content.trim()) ? (
                   <TodoPanel todos={props.todos ?? []} />
                 ) : null}

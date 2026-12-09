@@ -548,6 +548,7 @@ export default {
   "providers.still_connected_suffix": ", mais le worker le signale toujours comme connecté. Effacez toute clé API ou identifiant OAuth restant et redémarrez le worker pour le déconnecter complètement.",
   "providers.unknown_provider": "Fournisseur inconnu",
   "providers.use_api_key_suffix": "Utilisez plutôt une clé API.",
+  "question_modal.artifact_preview": "Aperçu de l'artefact",
   "question_modal.custom_answer_label": "Ou saisissez une réponse personnalisée",
   "question_modal.custom_answer_placeholder": "Tapez votre réponse ici...",
   "question_modal.question_counter": "Question {current} sur {total}",

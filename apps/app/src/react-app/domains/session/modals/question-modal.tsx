@@ -1,8 +1,10 @@
 /** @jsxImportSource react */
-import { useEffect, useReducer } from "react";
+import { useEffect, useMemo, useReducer } from "react";
 import type { QuestionInfo } from "@opencode-ai/sdk/v2/client";
+import DOMPurify from "dompurify";
 import { Check, ChevronRight, HelpCircle } from "lucide-react";
 
+import { MarkdownBlock } from "@/components/markdown/markdown";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 
@@ -89,6 +91,72 @@ function questionReducer(state: QuestionState, action: QuestionAction): Question
   }
 }
 
+const PREVIEW_CSP =
+  "default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; font-src data:;";
+
+type QuestionBodySegment =
+  | { kind: "markdown"; text: string }
+  | { kind: "html"; html: string };
+
+/**
+ * A question may carry an artifact for review. Markdown is rendered in place;
+ * a fenced ```html block is rendered as a sandboxed preview so an email or
+ * document can be judged before the agent acts on it.
+ */
+export function splitQuestionBody(text: string): QuestionBodySegment[] {
+  const segments: QuestionBodySegment[] = [];
+  const pattern = /```html[^\n]*\n([\s\S]*?)```/gi;
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) {
+    if (match.index > cursor) {
+      segments.push({ kind: "markdown", text: text.slice(cursor, match.index) });
+    }
+    segments.push({ kind: "html", html: match[1] ?? "" });
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < text.length) {
+    segments.push({ kind: "markdown", text: text.slice(cursor) });
+  }
+  return segments.length > 0 ? segments : [{ kind: "markdown", text }];
+}
+
+export function sanitizeQuestionPreviewHtml(html: string): string {
+  if (typeof DOMPurify.sanitize !== "function") return "";
+  return DOMPurify.sanitize(html, {
+    ADD_TAGS: ["style"],
+    FORBID_TAGS: ["script", "iframe", "object", "embed", "form", "input", "button", "textarea", "select", "link", "meta", "base"],
+  });
+}
+
+export function questionPreviewDocument(html: string): string {
+  const sanitized = sanitizeQuestionPreviewHtml(html);
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}"><style>html,body{margin:0;padding:16px;background:#fff;color:#111827;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.6;}img{max-width:100%;height:auto;}a{color:#2563eb;}</style></head><body>${sanitized}</body></html>`;
+}
+
+function QuestionBody({ text }: { text: string }) {
+  const segments = useMemo(() => splitQuestionBody(text), [text]);
+  return (
+    <div className="mt-1 max-h-[50vh] space-y-3 overflow-auto pr-1 text-sm leading-6 text-gray-11">
+      {segments.map((segment, index) =>
+        segment.kind === "html" ? (
+          <div key={`html:${index}`} className="overflow-hidden rounded-xl border border-dls-border bg-white">
+            <iframe
+              title={t("question_modal.artifact_preview")}
+              className="h-72 w-full"
+              sandbox=""
+              referrerPolicy="no-referrer"
+              srcDoc={questionPreviewDocument(segment.html)}
+            />
+          </div>
+        ) : (
+          <MarkdownBlock key={`markdown:${index}`} text={segment.text} />
+        ),
+      )}
+    </div>
+  );
+}
+
 export function QuestionPanel(props: QuestionPanelProps) {
   const [state, dispatch] = useReducer(questionReducer, initialQuestionState);
 
@@ -165,9 +233,7 @@ export function QuestionPanel(props: QuestionPanelProps) {
                 })}
               </div>
             </div>
-            <div className="mt-1 text-sm leading-6 text-gray-11">
-              {currentQuestion.question}
-            </div>
+            <QuestionBody text={currentQuestion.question} />
           </div>
         </div>
       </div>

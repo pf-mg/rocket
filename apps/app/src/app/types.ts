@@ -398,6 +398,7 @@ export type PendingPermission = Omit<ApiPermissionRequest, "always"> & {
 
 export type PendingQuestion = QuestionRequest & {
   receivedAt: number;
+  protocol?: "legacy" | "v2";
 };
 
 export type TodoItem = {

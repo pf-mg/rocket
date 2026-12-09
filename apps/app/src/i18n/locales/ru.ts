@@ -457,6 +457,7 @@ export default {
   "providers.still_connected_suffix": ", но воркер по-прежнему сообщает, что подключен. Очистите оставшийся API key или OAuth-учетные данные и перезапустите воркер, чтобы полностью отключиться.",
   "providers.unknown_provider": "Неизвестный провайдер",
   "providers.use_api_key_suffix": "Используйте вместо этого API key.",
+  "question_modal.artifact_preview": "Предпросмотр артефакта",
   "question_modal.custom_answer_label": "Или введите свой ответ",
   "question_modal.custom_answer_placeholder": "Введите ваш ответ здесь...",
   "question_modal.question_counter": "Вопрос {current} из {total}",

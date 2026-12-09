@@ -18,6 +18,7 @@ Este registro contém apenas decisões que afetam o **harness Rocket**. O projet
 | 2026-12-03 | [DEC-006 — Escopo global opcional na Biblioteca](#dec-006) | Adotada |
 | 2026-12-07 | [DEC-007 — Proveniência da inferência e bloqueio de nuvem externa](#dec-007) | Adotada |
 | 2026-12-07 | [DEC-008 — Modelos de documentos na Biblioteca](#dec-008) | Adotada; Fases 0 e 1 implementadas |
+| 2026-12-09 | [DEC-009 — Pausas para perguntas e revisão de artefatos](#dec-009) | Adotada |
 
 ---
 
@@ -261,3 +262,39 @@ Dar consistência visual e estrutural aos documentos produzidos ao longo do temp
 - Catálogo de modelos no contexto do agente e ferramenta de renderização.
 - O Den precisará reconhecer `document-template` para o compartilhamento definitivo.
 - A implementação deve preservar as sessões e as seções atuais da Biblioteca sem regressão.
+
+## DEC-009
+
+**Pausas para perguntas e revisão de artefatos**
+
+- **Data:** 2026-12-09
+- **Status:** adotada
+- **Responsáveis:** desenvolvimento do harness
+- **Referência:** ferramenta nativa `question` do motor OpenCode; cartão `QuestionPanel` em `apps/app`
+
+### Contexto
+
+O motor OpenCode já oferece a ferramenta nativa `question`, que pausa a execução e retoma com as respostas do usuário, e o app já tinha o cartão e os eventos `question.*`. Porém, o agente `openwork` é um agente customizado e herdava o default `question: "deny"` do motor; ferramentas com regra `*` deny ficam ocultas. Na prática, o modelo não conseguia perguntar durante a execução e precisava encerrar o turno com a pergunta em prosa. Também não havia como exibir um artefato para revisão antes de uma ação.
+
+### Decisão
+
+Habilitar a ferramenta nativa `question` no agente `openwork` e usar o mesmo cartão como checkpoint de conteúdo, sem criar um fluxo de aprovação paralelo ao gate de permissão.
+
+- O agente `openwork` declara `permission.question: "allow"` e o prompt orienta a pausar para decidir, confirmar ou corrigir em vez de encerrar o turno.
+- O corpo da pergunta é renderizado como Markdown; um bloco cercado por ```` ```html ```` é exibido em `iframe` com `sandbox=""` e CSP restritiva, após sanitização.
+- O schema continua fechado: o modelo escolhe cabeçalho, pergunta, opções e se aceita resposta livre; não escolhe widgets, cores ou layout.
+- O checkpoint pergunta "o quê, exatamente?" e não substitui o gate de permissão: um artefato aprovado ainda passa pela permissão da ação.
+- Entregáveis visíveis (PDF, documento, planilha, apresentação, site, imagem ou rascunho de e-mail) são apresentados para revisão antes da resposta final, com opções "Aprovar" e "Ajustar", salvo quando o usuário pedir explicitamente para entregar sem revisão. Quando o usuário pede opções, o agente faz dois checkpoints: escolha e resultado.
+- A paridade V2 traduz `question.v2.asked/replied/rejected`, lista por `/api/question/request` e responde por `/api/session/{id}/question/{requestId}/reply`.
+
+### Motivo
+
+Reaproveitar o primitivo de pausa do motor e a UI existente, manter o delta pequeno sobre a base aberta e cobrir os dois casos de uso sem introduzir um novo subsistema de aprovação: perguntas durante a execução e revisão de um artefato antes de agir.
+
+### Impactos
+
+- O agente `openwork` passa a expor `question` em `tools`; diagnósticos e configuração efetiva refletem a regra `allow`.
+- Respostas de perguntas V2 passam por `client.v2.session.question.reply`; perguntas V1 continuam em `client.question.reply`.
+- Eventos V2 são traduzidos para o contrato legado `question.*`, com `protocol: "v2"` no pedido pendente.
+- O cartão de pergunta agora renderiza Markdown e pré-visualização HTML sanitizada; textos longos ficam em área rolável, e links para arquivos do workspace abrem o artefato no painel.
+- Não há execução headless, resposta por canal externo nem aprovação entre pessoas.

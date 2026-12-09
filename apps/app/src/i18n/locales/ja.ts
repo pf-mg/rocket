@@ -540,6 +540,7 @@ export default {
   "providers.still_connected_suffix": "、ワーカーはまだ接続済みと報告しています。残存するAPIキーまたはOAuth認証情報をクリアし、ワーカーを再起動して完全に切断してください。",
   "providers.unknown_provider": "不明なプロバイダー",
   "providers.use_api_key_suffix": "代わりにAPIキーを使用してください。",
+  "question_modal.artifact_preview": "成果物のプレビュー",
   "question_modal.custom_answer_label": "またはカスタム回答を入力",
   "question_modal.custom_answer_placeholder": "ここに回答を入力…",
   "question_modal.question_counter": "質問{current}/{total}",
