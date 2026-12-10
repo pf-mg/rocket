@@ -2,11 +2,12 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Agent } from "@opencode-ai/sdk/v2/client";
-import { AppWindowMac, Cloud, CloudOff, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Settings, Square, Terminal, X, Zap } from "lucide-react";
+import { AppWindowMac, Cloud, CloudOff, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, Square, Terminal, X, Zap } from "lucide-react";
 import fuzzysort from "fuzzysort";
 import { toast } from "@/components/ui/sonner";
 import type { CloudImportedPlugin, CloudImportedPluginFile } from "@/app/cloud/import-state";
 import type { ComposerAttachment, McpServerEntry, McpStatus, McpStatusMap, ModelOption, ModelRef, SkillCard, SlashCommandOption } from "@/app/types";
+import type { TemplateCatalogItem } from "@openwork/document-templates";
 import { t } from "@/i18n";
 import { attachmentIsAudio } from "../stt-guard";
 import { useComposerStateStore } from "../composer-state-store";
@@ -24,7 +25,7 @@ import {
   type ProviderOrigin,
 } from "@/app/lib/provider-origin";
 import { useProviderListQuery } from "@/react-app/infra/provider-list-query";
-import { useCheckDesktopRestrictionMaybe } from "@/react-app/domains/cloud/desktop-config-provider";
+import { useExternalProvidersAllowed } from "@/react-app/domains/settings/inference-policy-store";
 import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
 import { LexicalPromptEditor, syncAttachmentChipStatus, type LexicalPromptEditorHandle } from "./editor";
 import { listRunningAppsForMention } from "./app-mentions";
@@ -38,6 +39,7 @@ import {
   type ComposerSlashCommandOption,
 } from "./slash-command";
 import { encodeConnectSkillToken } from "./connect-skill-token";
+import { encodeDocumentTemplateToken } from "./document-template-token";
 import { FILE_URL_RE, HTTP_URL_RE, type PastedTextChip } from "./pasted-text";
 import { loadSessionConnectCapabilities } from "@/react-app/domains/connections/cloud-inventory-cache";
 import { useOrgMcpConnections } from "@/react-app/domains/connections/use-org-mcp-connections";
@@ -61,7 +63,7 @@ type MentionItem = {
   description?: string;
 };
 
-type ToolMenuSection = "agents" | "commands" | "prompts" | "skills" | "connections" | "plugins" | `plugin:${string}`;
+type ToolMenuSection = "agents" | "commands" | "prompts" | "skills" | "document-templates" | "connections" | "plugins" | `plugin:${string}`;
 
 type ComposerProps = {
   draft: string;
@@ -110,6 +112,8 @@ type ComposerProps = {
   skills?: SkillCard[];
   listMcp?: () => Promise<{ servers: McpServerEntry[]; statuses: McpStatusMap; status: string | null }>;
   mcpServers?: McpServerEntry[];
+  listDocumentTemplates?: () => Promise<TemplateCatalogItem[]>;
+  documentTemplates?: TemplateCatalogItem[];
   mcpStatus?: string | null;
   mcpStatuses?: McpStatusMap;
   listImportedPlugins?: () => Promise<CloudImportedPlugin[]>;
@@ -357,7 +361,7 @@ function ProviderOriginNote(props: {
 export const ReactSessionComposer = memo(function ReactSessionComposer(props: ComposerProps) {
   let fileInput: HTMLInputElement | undefined;
   const orgMcp = useOrgMcpConnections();
-  const checkDesktopRestriction = useCheckDesktopRestrictionMaybe();
+  const allowExternalProviders = useExternalProvidersAllowed();
   const workspace = useWorkspaceMaybe();
   const providerListQuery = useProviderListQuery({
     client: workspace?.client ?? null,
@@ -398,8 +402,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     }
     previousProviderOriginRef.current = providerOrigin;
   }, [providerOrigin]);
-  const externalProvidersBlocked = providerOrigin === "external"
-    && !checkDesktopRestriction({ restriction: "allowExternalProviders" });
+  const externalProvidersBlocked = providerOrigin === "external" && !allowExternalProviders;
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [refreshingOrganizationModels, setRefreshingOrganizationModels] = useState(false);
@@ -407,6 +410,11 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
   const [commandsLoading, setCommandsLoading] = useState(false);
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [skills, setSkills] = useState<SkillCard[]>(props.skills ?? []);
+  const [documentTemplates, setDocumentTemplates] = useState<TemplateCatalogItem[]>(props.documentTemplates ?? []);
+  const [documentTemplatesQuery, setDocumentTemplatesQuery] = useState("");
+  const [documentTemplatesLoading, setDocumentTemplatesLoading] = useState(false);
+  const [documentTemplatesLoaded, setDocumentTemplatesLoaded] = useState(Boolean(props.documentTemplates?.length));
+  const documentTemplatesRequestRef = useRef<Promise<TemplateCatalogItem[]> | null>(null);
   const [importedPlugins, setImportedPlugins] = useState<CloudImportedPlugin[]>(props.importedPlugins ?? []);
   const [pluginsLoading, setPluginsLoading] = useState(false);
   const [slashOpen, setSlashOpen] = useState(false);
@@ -418,8 +426,44 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
   const [promptEditorInitial, setPromptEditorInitial] = useState<Partial<SavedPrompt> | null>(null);
   const [pendingPrompt, setPendingPrompt] = useState<SavedPrompt | null>(null);
   useEffect(() => {
-    if (!toolMenuOpen) setPromptQuery("");
+    if (!toolMenuOpen) {
+      setPromptQuery("");
+      setDocumentTemplatesQuery("");
+    }
   }, [toolMenuOpen]);
+  useEffect(() => {
+    if (!toolMenuOpen || toolMenuSection !== "document-templates") return;
+    if (documentTemplatesLoaded) return;
+    const loader = props.listDocumentTemplates;
+    if (!loader) {
+      setDocumentTemplatesLoaded(true);
+      return;
+    }
+    if (documentTemplatesRequestRef.current) return;
+    setDocumentTemplatesLoading(true);
+    const request = loader();
+    documentTemplatesRequestRef.current = request;
+    void request
+      .then((items) => {
+        if (documentTemplatesRequestRef.current !== request) return;
+        setDocumentTemplates(items);
+        setDocumentTemplatesLoaded(true);
+      })
+      .catch(() => {
+        if (documentTemplatesRequestRef.current !== request) return;
+        setDocumentTemplatesLoaded(true);
+      })
+      .finally(() => {
+        if (documentTemplatesRequestRef.current !== request) return;
+        documentTemplatesRequestRef.current = null;
+        setDocumentTemplatesLoading(false);
+      });
+  }, [
+    documentTemplatesLoaded,
+    props.listDocumentTemplates,
+    toolMenuOpen,
+    toolMenuSection,
+  ]);
   const prompts = usePromptLibraryStore((state) => state.prompts);
   const createPrompt = usePromptLibraryStore((state) => state.createPrompt);
   const togglePromptFavorite = usePromptLibraryStore((state) => state.toggleFavorite);
@@ -930,6 +974,18 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
       skill.origin === "openwork-connect" || !localCommandSkillNames.has(skill.name)
     ),
   ];
+  const documentTemplateItems = useMemo(() => {
+    const query = documentTemplatesQuery.trim().toLowerCase();
+    const items = query
+      ? documentTemplates.filter((template) => (
+          `${template.name} ${template.slug} ${template.description} ${template.tags.join(" ")} ${template.whenToUse}`
+            .toLowerCase()
+            .includes(query)
+        ))
+      : documentTemplates;
+    return [...items].sort((left, right) => left.name.localeCompare(right.name));
+  }, [documentTemplates, documentTemplatesQuery]);
+
   const connectionInventory = useMemo(
     () => mergeComposerConnectionInventory({
       mcpServers: props.mcpServers ?? [],
@@ -1094,6 +1150,24 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
 
   const applyPromptSelection = (prompt: SavedPrompt) => {
     setPendingPrompt(prompt);
+    setToolMenuOpen(false);
+  };
+
+  const applyDocumentTemplateSelection = (template: TemplateCatalogItem) => {
+    const token = {
+      slug: template.slug,
+      name: template.name,
+      kind: template.kind,
+      path: template.path,
+    };
+    const editor = editorRef.current;
+    if (editor) {
+      editor.insertDocumentTemplateAtSelection(token);
+    } else {
+      const separator = props.draft.length > 0 && !/\s$/.test(props.draft) ? " " : "";
+      props.onDraftChange(`${props.draft}${separator}${encodeDocumentTemplateToken(token)} `);
+    }
+    setDocumentTemplatesQuery("");
     setToolMenuOpen(false);
   };
 
@@ -1711,6 +1785,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                             ["commands", t("dashboard.commands")],
                             ["prompts", t("composer.prompts_label")],
                             ["skills", t("dashboard.skills")],
+                            ["document-templates", t("composer.document_templates_label")],
                             ["connections", t("composer.connections_mcps_label")],
                             ["plugins", t("extensions.filter_plugins")],
                           ] as const).map(([section, label]) => {
@@ -1850,6 +1925,64 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                                 {(!skillsLoaded && skillsLoading) || (!commandsLoaded && commandsLoading) ? t("composer.loading_commands") : t("context_panel.no_skills")}
                               </div>
                             )
+                          ) : null}
+                          {toolMenuSection === "document-templates" ? (
+                            <div className="flex h-full min-h-0 flex-col">
+                              <div className="relative mb-2 flex items-center px-1">
+                                <Search size={14} className="absolute left-3 text-gray-9" />
+                                <input
+                                  type="text"
+                                  value={documentTemplatesQuery}
+                                  onChange={(event) => setDocumentTemplatesQuery(event.currentTarget.value)}
+                                  placeholder={t("composer.document_templates_search")}
+                                  autoComplete="off"
+                                  autoCapitalize="off"
+                                  spellCheck={false}
+                                  className="w-full rounded-xl border border-gray-6/60 bg-gray-2 px-8 py-2 text-[12px] text-gray-12 placeholder:text-gray-9 focus:border-gray-8 focus:bg-gray-1 focus:outline-none"
+                                />
+                              </div>
+                              <div className="min-h-0 flex-1 overflow-y-auto">
+                                {documentTemplateItems.length > 0 ? (
+                                  <div className="grid gap-1">
+                                    {documentTemplateItems.map((template) => (
+                                      <button
+                                        key={`${template.slug}:${template.revision}`}
+                                        type="button"
+                                        className="flex w-full items-start gap-3 rounded-[16px] px-3 py-2.5 text-left text-gray-11 transition-colors hover:bg-gray-2/70"
+                                        onClick={() => applyDocumentTemplateSelection(template)}
+                                      >
+                                        <FileText size={14} className="mt-0.5 shrink-0 text-gray-9" />
+                                        <div className="min-w-0 flex-1">
+                                          <div className="truncate text-xs font-semibold text-gray-11">{template.name}</div>
+                                          <div className="truncate text-[11px] text-gray-10">
+                                            {template.description || template.whenToUse}
+                                          </div>
+                                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                                            <span className="rounded-full bg-gray-3 px-2 py-0.5 text-[10px] font-medium text-gray-11">
+                                              {template.kind === "presentation" ? t("templates.kind_presentation") : t("templates.kind_document")}
+                                            </span>
+                                            {template.tags.slice(0, 3).map((tag) => (
+                                              <span key={tag} className="rounded-full bg-gray-2 px-2 py-0.5 text-[10px] text-gray-10">
+                                                {tag}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        </div>
+                                        <ChevronRight size={14} className="mt-0.5 shrink-0 text-gray-9" />
+                                      </button>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <div className="px-3 py-2 text-xs text-gray-10">
+                                    {documentTemplatesLoading && !documentTemplatesLoaded
+                                      ? t("composer.loading_commands")
+                                      : documentTemplatesQuery.trim()
+                                        ? t("composer.no_document_templates_match")
+                                        : t("composer.no_document_templates")}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
                           ) : null}
                           {toolMenuSection === "connections" ? renderConnectionRows() : null}
                           {toolMenuSection === "plugins" ? (

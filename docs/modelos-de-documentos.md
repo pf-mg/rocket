@@ -4,8 +4,8 @@ up:
 ---
 # Modelos de documentos e apresentações
 
-**Status:** decisões de produto aceitas; implementação pendente  
-**Versão:** 0.2  
+**Status:** decisões de produto aceitas; Fases 0 e 1 implementadas; fases 2–4 pendentes<br>
+**Versão:** 0.4<br>
 **Data:** 2026-12-07
 
 ## 1. Resumo executivo
@@ -825,6 +825,10 @@ emitReloadEvent(ctx.reloadEvents, workspace, "templates", {
 });
 ```
 
+O app trata `templates` como invalidação de dados, **não** como pedido de
+reconstrução do motor: templates são lidos pelo servidor, não pelo OpenCode.
+Isso evita interromper sessões ao salvar um modelo.
+
 ### 8.7 Cliente do app
 
 Adicionar métodos em `apps/app/src/app/lib/openwork-server.ts`:
@@ -1109,12 +1113,13 @@ SSE de volta para o Estúdio
 
 ### 10.2 Sessão interna
 
-- Criar uma sessão OpenCode com `parentID` sentinela
-  (`openwork-template-studio`), para que ela seja tratada como sessão filha e
-  nunca apareça na lista principal.
-- Validar em spike se o motor aceita um `parentID` sem sessão-pai existente.
-  Se não aceitar, criar uma sessão-âncora oculta ou adicionar um marcador
-  interno de sessão filtrável pela UI.
+- Criar a sessão do Estúdio como **sessão filha de uma sessão real** do
+  workspace. O motor rejeita `parentID` sem sessão-pai existente.
+- Reutilizar uma sessão raiz existente como âncora. Se o workspace não tiver
+  nenhuma, criar uma âncora `OpenWork Template Studio`, nunca acionada por
+  prompt, e ocultá-la na UI pelo título.
+- A sessão filha continua oculta porque a interface já não lista sessões com
+  `parentID`.
 - Persistir o vínculo `draftId ↔ sessionId` no runtime DB ou em
   `.draft.json`.
 - Título interno: `Template Studio: <slug>`.
@@ -1634,6 +1639,22 @@ App:
 
 ### 16.1 Fase 0 — Fundações
 
+**Status:** concluída.
+
+Entregue:
+
+- `packages/document-templates` com tipos, validação de manifesto, validação
+  de dados, geração de exemplo, Markdown, sanitização e renderizador.
+- Caminhos de templates e rascunhos em `apps/server/src/workspace-files.ts`.
+- `templates` nas capacidades do servidor e no vocabulário de reload.
+- `apps/server/src/templates.ts` e `apps/server/src/routes/templates.ts` com
+  inventário, leitura, atualização de metadados, duplicação, exclusão, catálogo
+  e render.
+- Métodos de cliente em `apps/app/src/app/lib/openwork-server.ts`.
+- Testes unitários e e2e do pacote e da API.
+
+Roteiro original:
+
 1. Criar `packages/document-templates` com:
    - tipos;
    - schema;
@@ -1649,6 +1670,23 @@ App:
 6. Adicionar métodos ao cliente `apps/app/src/app/lib/openwork-server.ts`.
 
 ### 16.2 Fase 1 — Estúdio MVP
+
+**Status:** concluída.
+
+Entregue:
+
+- Ciclo de rascunho no servidor: criar, ler, editar arquivos, upload de exemplo,
+  validar, pré-visualizar, desfazer, aplicar e descartar.
+- Sessão interna oculta com o agente `template-designer`, fence de ferramentas
+  e caminhos, streaming SSE por polling do motor.
+- Extração de referência de exemplo para texto, PDF e Office.
+- Seção **Modelos** na Biblioteca, com filtro, lista, criação, edição e exclusão.
+- Estúdio modal com conversa, seletor de modelo, pré-visualização, variantes,
+  zoom, gaveta de arquivos e upload de exemplo.
+- Testes unitários, e2e do estúdio com motor simulado, teste do fence e teste
+  de renderização da Biblioteca.
+
+Roteiro original:
 
 1. Adicionar `"template"` à taxonomia, filtros, seções e rotas.
 2. Criar `apps/app/src/react-app/domains/templates/`:
@@ -1742,9 +1780,9 @@ App:
    CSS/HTML avançado agora.
 5. **PDF no desktop via `printToPDF`.** A impressão do navegador é apenas
    fallback para web.
-6. **A sessão interna pode usar `parentID` sentinela**, com spike para validar
-   o comportamento do motor; se não funcionar, usar sessão-âncora oculta ou
-   marcador interno filtrável.
+6. **A sessão interna usa uma sessão real como pai**; se não houver nenhuma,
+   cria uma âncora oculta `OpenWork Template Studio`. O motor não aceita
+   `parentID` sem sessão-pai existente.
 7. **Aprovar apenas aplicar/excluir/importar**; escritas no rascunho não pedem
    aprovação por arquivo.
 8. **Usar a sessão interna do OpenCode com agente restrito**, para reutilizar

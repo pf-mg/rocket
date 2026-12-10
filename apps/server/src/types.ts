@@ -117,6 +117,7 @@ export interface Capabilities {
   mcp: { read: boolean; write: boolean };
   commands: { read: boolean; write: boolean };
   config: { read: boolean; write: boolean };
+  templates: { read: boolean; write: boolean; scopes: Array<"workspace" | "global">; studio: boolean };
   engine: { rollover: boolean };
 
   approvals: { mode: ApprovalMode; timeoutMs: number };
@@ -141,10 +142,10 @@ export interface Capabilities {
   };
 }
 
-export type ReloadReason = "plugins" | "skills" | "mcp" | "config" | "agents" | "commands";
+export type ReloadReason = "plugins" | "skills" | "mcp" | "config" | "agents" | "commands" | "templates";
 
 export type ReloadTrigger = {
-  type: "skill" | "plugin" | "config" | "mcp" | "agent" | "command";
+  type: "skill" | "plugin" | "config" | "mcp" | "agent" | "command" | "template";
   name?: string;
   action?: "added" | "removed" | "updated";
   path?: string;

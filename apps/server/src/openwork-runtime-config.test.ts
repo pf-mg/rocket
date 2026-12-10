@@ -82,6 +82,7 @@ describe("openwork runtime config file", () => {
     expect(parsed.agent).toMatchObject({
       openwork: {
         permission: {
+          question: "allow",
           skill: {
             "customize-opencode": "deny",
             "get-started": "deny",
@@ -89,6 +90,13 @@ describe("openwork runtime config file", () => {
             "agent-creator": "deny",
             "plugin-creator": "deny",
           },
+        },
+      },
+      "template-designer": {
+        permission: {
+          external_directory: "allow",
+          read: { "**/template-drafts/**": "allow", "*": "deny" },
+          edit: { "**/template-drafts/**": "allow", "*": "deny" },
         },
       },
     });
@@ -119,6 +127,13 @@ describe("openwork runtime config file", () => {
     expect(prompt.startsWith("You are OpenWork.")).toBe(true);
     expect(prompt).toContain("## Memory\n");
     expect(prompt).toContain("## OpenWork Artifacts");
+    expect(prompt).toContain("## Pauses, questions and confirmations");
+    expect(prompt).toContain("native `question` tool");
+    expect(prompt).toContain("content checkpoint, not a replacement for the engine's permission gate");
+    expect(prompt).toContain("use two checkpoints");
+    expect(prompt).toContain("Before finishing a user-visible deliverable");
+    expect(prompt).toContain("as a Markdown link so the person can open it from the card");
+    expect(prompt).toContain("unless the person explicitly asked to skip review");
     expect(prompt).toContain("## Connected work");
     // Den removed the Memory Bank; the prompt must not teach capabilities that
     // the live catalog can no longer return.

@@ -18,7 +18,57 @@ import {
 import { computerMentionInstruction } from "../surface/composer/computer-mentions";
 import { appMentionInstruction } from "../surface/composer/app-mentions";
 import { connectSkillPrompt, parseConnectSkillToken } from "../surface/composer/connect-skill-token";
+import { documentTemplatePathPrompt, documentTemplatePrompt, parseDocumentTemplateToken, type DocumentTemplateToken } from "../surface/composer/document-template-token";
 import { decodeComposerMentionValue } from "../surface/composer/mention-encoding";
+
+const MAX_DOCUMENT_TEMPLATE_CONTEXT_CHARS = 200_000;
+
+function expandDocumentTemplateTokens(text: string) {
+  return text.replace(/\[document-template [^\]]+\]/g, (match) => {
+    const token = parseDocumentTemplateToken(match);
+    return token ? documentTemplatePrompt(token) : match;
+  });
+}
+
+/**
+ * Inline the package so the model does not have to read a filesystem path.
+ * Template dirs can sit outside the workspace (global scope), and their paths
+ * may contain spaces; injecting the text keeps generation permission-free and
+ * avoids path-splitting mistakes.
+ */
+async function documentTemplateContextPart(
+  token: DocumentTemplateToken,
+  endpoint: ChatAttachmentWorkspaceEndpoint | null,
+) {
+  const loader = endpoint?.client.getTemplate;
+  if (!loader || !endpoint) {
+    return { type: "text" as const, text: documentTemplatePathPrompt(token) };
+  }
+  try {
+    const pkg = await loader.call(endpoint.client, endpoint.workspaceId, token.slug, { scope: "all" });
+    const files = (pkg.files ?? []).flatMap((file) => (
+      typeof file.text === "string" && file.text.length > 0
+        ? [{ path: file.path, text: file.text }]
+        : []
+    ));
+    if (files.length === 0) {
+      return { type: "text" as const, text: documentTemplatePathPrompt(token) };
+    }
+    let remaining = MAX_DOCUMENT_TEMPLATE_CONTEXT_CHARS;
+    const sections: string[] = [
+      `OpenWork document template: ${token.name} (${token.slug}, ${token.kind})`,
+    ];
+    for (const file of files) {
+      if (remaining <= 0) break;
+      const content = file.text.slice(0, remaining);
+      remaining -= content.length;
+      sections.push("", `### File: ${file.path}`, content);
+    }
+    return { type: "text" as const, synthetic: true, text: sections.join("\n") };
+  } catch {
+    return { type: "text" as const, text: documentTemplatePathPrompt(token) };
+  }
+}
 
 // All workspace-scoped server URLs/clients/tokens come from
 // `resolveWorkspaceEndpoint` in apps/app/src/app/lib/workspace-endpoint.ts.
@@ -69,14 +119,14 @@ export async function draftToParts(
 
   // Prefer draft.text token order so attachment chips stay inline with surrounding text
   // (same positions as the composer), instead of dumping every file part at the end.
-  const hasAttachmentTokens = /\[attachment [^\]]+\]/.test(draft.text);
-  if (hasAttachmentTokens || attachmentFileById.size > 0) {
+  const hasInlineTokens = /\[(?:attachment|document-template) [^\]]+\]/.test(draft.text);
+  if (hasInlineTokens || attachmentFileById.size > 0) {
     const pasteByLabel = new Map(
       draft.parts
         .filter((part): part is Extract<ComposerPart, { type: "paste" }> => part.type === "paste")
         .map((part) => [part.label, part.text] as const),
     );
-    const segments = draft.text.split(/(\[attachment [^\]]+\]|\[pasted text [^\]]+\]|\[connect-skill [^\]]+\]|\[skill [^\]]+\]|@[^\s@]+)/);
+    const segments = draft.text.split(/(\[attachment [^\]]+\]|\[pasted text [^\]]+\]|\[connect-skill [^\]]+\]|\[document-template [^\]]+\]|\[skill [^\]]+\]|@[^\s@]+)/);
     for (const [index, segment] of segments.entries()) {
       if (!segment) continue;
       const attachmentMatch = segment.match(/^\[attachment (.+)\]$/);
@@ -97,6 +147,12 @@ export async function draftToParts(
       const connectSkill = parseConnectSkillToken(segment);
       if (connectSkill) {
         parts.push({ type: "text", text: connectSkillPrompt(connectSkill) });
+        continue;
+      }
+      const documentTemplate = parseDocumentTemplateToken(segment);
+      if (documentTemplate) {
+        parts.push({ type: "text", text: documentTemplatePrompt(documentTemplate) });
+        parts.push(await documentTemplateContextPart(documentTemplate, endpoint));
         continue;
       }
       const skillMatch = segment.match(/^\[skill (.+)\]$/);
@@ -150,7 +206,7 @@ export async function draftToParts(
   } else {
     for (const part of draft.parts) {
       if (part.type === "text") {
-        parts.push({ type: "text", text: part.text });
+        parts.push({ type: "text", text: expandDocumentTemplateTokens(part.text) });
         continue;
       }
       if (part.type === "paste") {
@@ -191,7 +247,7 @@ export async function draftToParts(
     }
   }
 
-  parts.push(...firstLineLocalFileParts(draft.resolvedText ?? draft.text, root));
+  parts.push(...firstLineLocalFileParts(expandDocumentTemplateTokens(draft.resolvedText ?? draft.text), root));
 
   return parts;
 }

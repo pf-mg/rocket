@@ -2,6 +2,7 @@ import type { WorkspaceInfo } from "../../../../app/lib/desktop";
 import type { WorkspaceSessionGroup } from "../../../../app/types";
 import { isSandboxWorkspace } from "../../../../app/utils";
 import { t } from "../../../../i18n";
+import { isTemplateStudioSessionTitle } from "../../../../app/lib/template-studio-session";
 
 export const MAX_SESSIONS_PREVIEW = 6;
 
@@ -51,7 +52,10 @@ const normalizeSessionParentID = (session: SessionListItem) => {
  * limit). Children are only reached from the task card in their parent.
  */
 export const getRootSessions = (sessions: WorkspaceSessionGroup["sessions"]) =>
-  sessions.filter((session) => !normalizeSessionParentID(session));
+  sessions.filter((session) =>
+    !normalizeSessionParentID(session)
+    && !isTemplateStudioSessionTitle(session.title),
+  );
 
 /**
  * Return every descendant of a session in stable session-list order. The

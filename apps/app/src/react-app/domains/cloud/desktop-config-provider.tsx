@@ -515,7 +515,7 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
       checkRestriction,
       connectPolicySync,
     };
-  }, [checkRestriction, config, freshConfigStatus, loading, refresh, refreshFresh, connectPolicySync]);
+  }, [checkRestriction, config, connectPolicySync, freshConfigStatus, loading, refresh, refreshFresh]);
 
   return (
     <DesktopConfigContext.Provider value={value}>

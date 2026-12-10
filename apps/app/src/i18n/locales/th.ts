@@ -541,6 +541,7 @@ export default {
   "providers.still_connected_suffix": " แต่ worker ยังรายงานว่าเชื่อมต่ออยู่ ล้าง API key หรือข้อมูล OAuth ที่เหลือแล้วรีสตาร์ท worker เพื่อตัดการเชื่อมต่อทั้งหมด",
   "providers.unknown_provider": "ผู้ให้บริการที่ไม่รู้จัก",
   "providers.use_api_key_suffix": "ใช้ API key แทน",
+  "question_modal.artifact_preview": "ตัวอย่างอาร์ติแฟกต์",
   "question_modal.custom_answer_label": "หรือพิมพ์คำตอบเอง",
   "question_modal.custom_answer_placeholder": "พิมพ์คำตอบที่นี่...",
   "question_modal.question_counter": "คำถามที่ {current} จาก {total}",

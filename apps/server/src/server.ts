@@ -93,6 +93,8 @@ import { registerTranscribeRoutes } from "./routes/transcribe.js";
 import { registerOperationRoutes } from "./routes/operations.js";
 import { addRoute, matchRoute, type AuthMode, type RequestContext, type Route } from "./routes/registry.js";
 import { registerSessionGroupRoutes } from "./routes/session-groups.js";
+import { registerTemplateDraftRoutes } from "./routes/template-drafts.js";
+import { registerTemplateRoutes } from "./routes/templates.js";
 import { registerUiControlRoutes } from "./routes/ui-control.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
 import { registerCloudMcpRoutes } from "./routes/cloud-mcp.js";
@@ -2203,6 +2205,7 @@ function buildCapabilities(config: ServerConfig): Capabilities {
     mcp: { read: true, write: writeEnabled },
     commands: { read: true, write: writeEnabled },
     config: { read: true, write: writeEnabled },
+    templates: { read: true, write: writeEnabled, scopes: ["workspace", "global"], studio: true },
     engine: { rollover: enginePoolForConfig(config) !== null },
 
     approvals: { mode: config.approval.mode, timeoutMs: config.approval.timeoutMs },
@@ -3407,6 +3410,84 @@ function createRoutes(
     resolveOutboxEnabled,
     resolveInboxMaxBytes,
     scopeRank,
+  });
+
+  registerTemplateDraftRoutes({
+    routes,
+    config,
+    jsonResponse,
+    readJsonBody,
+    ensureWritable,
+    requireApproval,
+    requireClientScope,
+    resolveWorkspace,
+    createEngine: (workspace) => {
+      const opencode = createWorkspaceOpencodeClient(config, workspace);
+      return {
+        createSession: async (title, parentID) => {
+          const session = unwrapOpencodeResult(
+            await opencode.session.create({ title, ...(parentID ? { parentID } : {}) }),
+            "/session",
+          );
+          return session.id;
+        },
+        listSessions: async () => unwrapOpencodeResult(
+          await opencode.session.list({ limit: 200 }),
+          "/session",
+        ) as unknown[],
+        prompt: async (input) => {
+          const result = await opencode.session.promptAsync({
+            sessionID: input.sessionId,
+            parts: [{ type: "text", text: input.text }],
+            agent: "template-designer",
+            ...(input.system ? { system: input.system } : {}),
+            ...(input.model
+              ? {
+                  model: { providerID: input.model.providerID, modelID: input.model.modelID },
+                  ...(input.model.variant ? { variant: input.model.variant } : {}),
+                }
+              : {}),
+          });
+          if (result.error !== undefined) {
+            throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
+              path: "/session/prompt_async",
+              status: result.response?.status,
+              body: result.error,
+            });
+          }
+        },
+        status: async () => unwrapOpencodeResult(await opencode.session.status(), "/session/status") as Record<string, unknown>,
+        messages: async (sessionId) => unwrapOpencodeResult(
+          await opencode.session.messages({ sessionID: sessionId }),
+          "/session/message",
+        ) as unknown[],
+        abort: async (sessionId) => {
+          const result = await opencode.session.abort({ sessionID: sessionId });
+          if (result.error !== undefined) {
+            throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
+              path: "/session/abort",
+              status: result.response?.status,
+              body: result.error,
+            });
+          }
+        },
+      };
+    },
+    recordReload: (ctx, workspace, reason, trigger) =>
+      emitReloadEvent(ctx.reloadEvents, workspace, reason, trigger),
+  });
+
+  registerTemplateRoutes({
+    routes,
+    config,
+    jsonResponse,
+    readJsonBody,
+    ensureWritable,
+    requireApproval,
+    requireClientScope,
+    resolveWorkspace,
+    recordReload: (ctx, workspace, reason, trigger) =>
+      emitReloadEvent(ctx.reloadEvents, workspace, reason, trigger),
   });
 
   registerTranscribeRoutes({

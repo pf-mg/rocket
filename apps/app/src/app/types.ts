@@ -381,7 +381,7 @@ export type OpencodeConnectStatus = {
 };
 
 export type ReloadTrigger = {
-  type: "skill" | "plugin" | "config" | "mcp" | "agent" | "command";
+  type: "skill" | "plugin" | "config" | "mcp" | "agent" | "command" | "template";
   name?: string;
   action?: "added" | "removed" | "updated";
   path?: string;
@@ -398,6 +398,7 @@ export type PendingPermission = Omit<ApiPermissionRequest, "always"> & {
 
 export type PendingQuestion = QuestionRequest & {
   receivedAt: number;
+  protocol?: "legacy" | "v2";
 };
 
 export type TodoItem = {

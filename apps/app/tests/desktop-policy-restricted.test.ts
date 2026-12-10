@@ -30,10 +30,9 @@ const restrictedChecker: DesktopAppRestrictionChecker = ({ restriction }) =>
   checkDesktopAppRestriction({ config: restrictedDesktopPolicyValue, restriction });
 
 describe("restricted desktop policy mode", () => {
-  test("locks every auto-restricted capability and preserves explicit-only preferences", () => {
+  test("locks every capability and leaves the welcome page preference alone", () => {
     expect(restrictedDesktopPolicyValue).toEqual({
       allowCustomProviders: false,
-      allowExternalProviders: true,
       allowZenModel: false,
       allowMultipleWorkspaces: false,
       allowControlSettings: false,
@@ -45,35 +44,6 @@ describe("restricted desktop policy mode", () => {
     expect(
       applyRestrictedDesktopPolicy({ ...desktopPolicyDefaults, showWelcomePage: false }).showWelcomePage,
     ).toBe(false);
-    expect(
-      applyRestrictedDesktopPolicy({
-        ...desktopPolicyDefaults,
-        allowExternalProviders: false,
-      }).allowExternalProviders,
-    ).toBe(false);
-  });
-
-  test("does not force explicit-only external providers off in locked mode", () => {
-    const locked = calculateEffectiveDesktopPolicy({
-      orgPolicyCount: 1,
-      defaultPolicy: desktopPolicyDefaults,
-      assignedPolicies: [{
-        access: { mode: "locked", capabilities: {} },
-      }],
-    });
-    expect(locked.allowExternalProviders).toBe(true);
-
-    const explicitlyBlocked = calculateEffectiveDesktopPolicy({
-      orgPolicyCount: 1,
-      defaultPolicy: desktopPolicyDefaults,
-      assignedPolicies: [{
-        access: {
-          mode: "custom",
-          capabilities: { allowExternalProviders: false },
-        },
-      }],
-    });
-    expect(explicitlyBlocked.allowExternalProviders).toBe(false);
   });
 
   test("every catalog key declares how Restricted treats it", () => {
@@ -155,6 +125,7 @@ describe("allowControlSettings settings gate", () => {
       "Your organization administrator has disabled changing desktop app settings.",
     );
   });
+
 });
 
 

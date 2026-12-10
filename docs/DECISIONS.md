@@ -17,7 +17,8 @@ Este registro contém apenas decisões que afetam o **harness Rocket**. O projet
 | 2026-09-24 | [DEC-005 — Documentar somente o Rocket aqui](#dec-005) | Adotada |
 | 2026-12-03 | [DEC-006 — Escopo global opcional na Biblioteca](#dec-006) | Adotada |
 | 2026-12-07 | [DEC-007 — Proveniência da inferência e bloqueio de nuvem externa](#dec-007) | Adotada |
-| 2026-12-07 | [DEC-008 — Modelos de documentos na Biblioteca](#dec-008) | Adotada; implementação pendente |
+| 2026-12-07 | [DEC-008 — Modelos de documentos na Biblioteca](#dec-008) | Adotada; Fases 0 e 1 implementadas |
+| 2026-12-09 | [DEC-009 — Pausas para perguntas e revisão de artefatos](#dec-009) | Adotada |
 
 ---
 
@@ -203,24 +204,28 @@ Tratar a origem da inferência como um estado de primeira classe, com três valo
 - O compositor externo ganha o **Fio de Origem**: etiqueta `Nuvem externa`, linha pontilhada âmbar e nota de origem. Modelos locais e o Pleiades permanecem silenciosos.
 - O seletor de modelos agrupa por **Neste computador / Rede institucional / Nuvem externa**; o modal completo exibe a mesma origem como selo.
 - Mensagens de assistente guardam `providerID`/`modelID` nos metadados e exibem um `☁` discreto no rodapé quando a origem é externa.
-- A política de desktop `allowExternalProviders` (padrão `true`) é explícita: o modo Restricted e um access `locked` não a bloqueiam automaticamente. Quando bloqueada por uma capacidade explícita, ela filtra provedores externos do seletor e impede o envio quando um modelo externo já está selecionado, mantendo a troca de modelo disponível.
+- A autorização de nuvem externa é uma **política local de inferência do Rocket**, não uma política do Den/OpenWork Cloud. O Pleiades é a nuvem institucional e, quando publicar uma política, ela será a fonte padrão. O usuário pode sobrescrever a decisão nas configurações do App Pleiades.
+- O padrão sem política do Pleiades e sem override local é **permitir**, sempre sinalizando a origem. A nuvem externa é usada apenas para inferência: o Rocket não adota conta, organização, workers ou outros recursos da OpenWork Cloud.
+- O controle fica em **Biblioteca → Pleiades → Configuração → Política de inferência**, com as opções `Seguir o Pleiades`, `Permitir` e `Bloquear`. A escolha é persistida no `localStorage` do dispositivo.
+- Quando bloqueada, a política filtra provedores externos do seletor e impede o envio quando um modelo externo já está selecionado, mantendo a troca de modelo disponível.
 
 ### Motivo
 
-Dar transparência verificável sem punir o usuário: o estado local continua silencioso, o institucional continua discreto e apenas a nuvem externa recebe a assinatura âmbar. A política de admin permite que a instituição restrinja o uso externo sem duplicar a lógica visual. O bloqueio é explícito para que uma instalação em modo Restricted não perca provedores externos sem uma decisão deliberada do administrador.
+Dar transparência verificável sem punir o usuário: o estado local continua silencioso, o institucional continua discreto e apenas a nuvem externa recebe a assinatura âmbar. A política pertence ao domínio de inferência do Rocket/Pleiades, não ao domínio de conta ou organização da OpenWork Cloud.
 
 ### Impactos
 
-- O projeto externo que controla o Den precisa expor `allowExternalProviders` na edição de políticas e regenerar o snapshot do SDK; o schema compartilhado já reconhece a chave.
+- O contrato do Pleiades pode evoluir para publicar a política de nuvem externa; até lá, o padrão `follow` permite e o override local decide.
+- Remover o vínculo da política com `packages/types/src/den/desktop-policies.ts` e com a tela de Conta Cloud.
 - Heurísticas de origem devem ser revistas quando novos provedores ou padrões de endpoint forem adotados.
-- Testes cobrem classificação, filtro de política, agrupamento e extração de metadados de proveniência.
+- Testes cobrem classificação, política de inferência, filtro de modelos, agrupamento e extração de metadados de proveniência.
 
 ## DEC-008
 
 **Modelos de documentos na Biblioteca**
 
 - **Data:** 2026-12-07
-- **Status:** adotada; implementação pendente
+- **Status:** adotada; Fases 0 e 1 implementadas
 - **Responsáveis:** desenvolvimento do harness
 - **Referência:** [especificação de modelos de documentos](modelos-de-documentos.md)
 
@@ -247,9 +252,49 @@ Dar consistência visual e estrutural aos documentos produzidos ao longo do temp
 
 ### Impactos
 
+- Fase 0 entregue: pacote `@openwork/document-templates`, caminhos de
+  armazenamento, capacidades do servidor e API de inventário/render.
+- Fase 1 entregue: rascunhos, agente `template-designer`, fence de ferramentas,
+  streaming SSE, estúdio modal, seção Modelos na Biblioteca e pré-visualização.
 - Novas rotas, taxonomia, tipos, armazenamento e UI na Biblioteca.
 - Agente interno restrito para o Estúdio, com cerca de caminhos e sem shell/rede.
 - Renderizador compartilhado, sanitização e pré-visualização em sandbox.
 - Catálogo de modelos no contexto do agente e ferramenta de renderização.
 - O Den precisará reconhecer `document-template` para o compartilhamento definitivo.
 - A implementação deve preservar as sessões e as seções atuais da Biblioteca sem regressão.
+
+## DEC-009
+
+**Pausas para perguntas e revisão de artefatos**
+
+- **Data:** 2026-12-09
+- **Status:** adotada
+- **Responsáveis:** desenvolvimento do harness
+- **Referência:** ferramenta nativa `question` do motor OpenCode; cartão `QuestionPanel` em `apps/app`
+
+### Contexto
+
+O motor OpenCode já oferece a ferramenta nativa `question`, que pausa a execução e retoma com as respostas do usuário, e o app já tinha o cartão e os eventos `question.*`. Porém, o agente `openwork` é um agente customizado e herdava o default `question: "deny"` do motor; ferramentas com regra `*` deny ficam ocultas. Na prática, o modelo não conseguia perguntar durante a execução e precisava encerrar o turno com a pergunta em prosa. Também não havia como exibir um artefato para revisão antes de uma ação.
+
+### Decisão
+
+Habilitar a ferramenta nativa `question` no agente `openwork` e usar o mesmo cartão como checkpoint de conteúdo, sem criar um fluxo de aprovação paralelo ao gate de permissão.
+
+- O agente `openwork` declara `permission.question: "allow"` e o prompt orienta a pausar para decidir, confirmar ou corrigir em vez de encerrar o turno.
+- O corpo da pergunta é renderizado como Markdown; um bloco cercado por ```` ```html ```` é exibido em `iframe` com `sandbox=""` e CSP restritiva, após sanitização.
+- O schema continua fechado: o modelo escolhe cabeçalho, pergunta, opções e se aceita resposta livre; não escolhe widgets, cores ou layout.
+- O checkpoint pergunta "o quê, exatamente?" e não substitui o gate de permissão: um artefato aprovado ainda passa pela permissão da ação.
+- Entregáveis visíveis (PDF, documento, planilha, apresentação, site, imagem ou rascunho de e-mail) são apresentados para revisão antes da resposta final, com opções "Aprovar" e "Ajustar", salvo quando o usuário pedir explicitamente para entregar sem revisão. Quando o usuário pede opções, o agente faz dois checkpoints: escolha e resultado.
+- A paridade V2 traduz `question.v2.asked/replied/rejected`, lista por `/api/question/request` e responde por `/api/session/{id}/question/{requestId}/reply`.
+
+### Motivo
+
+Reaproveitar o primitivo de pausa do motor e a UI existente, manter o delta pequeno sobre a base aberta e cobrir os dois casos de uso sem introduzir um novo subsistema de aprovação: perguntas durante a execução e revisão de um artefato antes de agir.
+
+### Impactos
+
+- O agente `openwork` passa a expor `question` em `tools`; diagnósticos e configuração efetiva refletem a regra `allow`.
+- Respostas de perguntas V2 passam por `client.v2.session.question.reply`; perguntas V1 continuam em `client.question.reply`.
+- Eventos V2 são traduzidos para o contrato legado `question.*`, com `protocol: "v2"` no pedido pendente.
+- O cartão de pergunta agora renderiza Markdown e pré-visualização HTML sanitizada; textos longos ficam em área rolável, e links para arquivos do workspace abrem o artefato no painel.
+- Não há execução headless, resposta por canal externo nem aprovação entre pessoas.

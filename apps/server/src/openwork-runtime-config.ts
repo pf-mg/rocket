@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
   openworkExtensionsPreviewPluginPath,
+  openworkPathNormalizerPluginPath,
   openworkCapabilitiesKnowledgePluginPath,
   openworkAnthropicAdaptiveThinkingPluginPath,
   openworkAnthropicToolSchemaPluginPath,
@@ -24,6 +25,7 @@ import {
   openworkSpreadsheetsPluginPath,
   openworkChromeDevtoolsPluginPath,
   openworkPdfAttachmentsPluginPath,
+  openworkTemplateStudioPluginPath,
 } from "./openwork-extensions-plugin-path.js";
 import type { ServerConfig } from "./types.js";
 import { runtimeStorageDir } from "./runtime-db.js";
@@ -39,6 +41,7 @@ import {
 } from "./runtime-opencode-config-store.js";
 import { CONNECT_MCP_SERVER_NAME_PREFIX } from "./connect-mcp-server-catalog.js";
 import { OPENWORK_AGENT_PROMPT } from "./openwork-agent-prompt.js";
+import { TEMPLATE_DESIGNER_AGENT, TEMPLATE_DESIGNER_PROMPT } from "./template-studio-prompt.js";
 
 export async function buildOpenworkRuntimeConfigObject(
   config?: ServerConfig,
@@ -67,6 +70,11 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
         temperature: 0.2,
         prompt: OPENWORK_AGENT_PROMPT,
         permission: {
+          // The engine denies the native question tool for custom agents. The
+          // default OpenWork agent must opt back in so it can pause a run and
+          // wait for a decision or an artifact review instead of ending the
+          // turn with a prose question.
+          question: "allow",
           skill: {
             // OpenWork supplies its own current skill routing and no longer
             // supports these engine or legacy workspace skills.
@@ -78,8 +86,34 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
           },
         },
       },
+      [TEMPLATE_DESIGNER_AGENT]: {
+        description: "Designs document templates inside an isolated draft.",
+        mode: "primary",
+        hidden: true,
+        temperature: 0.2,
+        prompt: TEMPLATE_DESIGNER_PROMPT,
+        permission: {
+          bash: "deny",
+          webfetch: "deny",
+          task: "deny",
+          // Drafts live outside the workspace. The tool fence plugin and the
+          // read/edit rules below still restrict this agent to template-drafts;
+          // this only stops the engine from pausing every tool call on an
+          // approval prompt that the Studio cannot answer.
+          external_directory: "allow",
+          read: {
+            "**/template-drafts/**": "allow",
+            "*": "deny",
+          },
+          edit: {
+            "**/template-drafts/**": "allow",
+            "*": "deny",
+          },
+        },
+      },
     },
     plugin: [
+      openworkPathNormalizerPluginPath(),
       openworkChromeDevtoolsPluginPath(),
       // Registration order is prompt order: the knowledge plugin appends the
       // operating rules first, then the extensions plugin adds app-control
@@ -90,6 +124,7 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
       openworkOfficeAttachmentsPluginPath(),
       openworkSpreadsheetsPluginPath(),
       openworkPdfAttachmentsPluginPath(),
+      openworkTemplateStudioPluginPath(),
       openworkAnthropicAdaptiveThinkingPluginPath(),
       openworkAnthropicToolSchemaPluginPath(),
       ...runtimePluginList(runtimeConfig),

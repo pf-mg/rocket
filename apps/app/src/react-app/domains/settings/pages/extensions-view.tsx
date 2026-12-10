@@ -17,6 +17,7 @@ export type ExtensionsSection =
   | "commands"
   | "agents"
   | "plugins"
+  | "templates"
   | "needs-sign-in"
   | "needs-admin-setup"
   | "ready";
@@ -38,6 +39,8 @@ function filterForSection(section: ExtensionsSection | undefined): ExtensionInve
       return "agent";
     case "plugins":
       return "plugin";
+    case "templates":
+      return "template";
     default:
       return "all";
   }
@@ -59,6 +62,8 @@ function sectionForFilter(filter: ExtensionInventoryFilter): ExtensionsSection {
       return "agents";
     case "plugin":
       return "plugins";
+    case "template":
+      return "templates";
     case "all":
       return "all";
   }
@@ -96,8 +101,6 @@ type SuggestedPlugin = {
 
 export type ExtensionsViewProps = {
   busy: boolean;
-  /** Hide the view's own description line (the settings shell already shows the tab description in-pane). */
-  hideDescription?: boolean;
   selectedWorkspaceRoot: string;
   isRemoteWorkspace: boolean;
   canEditPlugins: boolean;
@@ -190,12 +193,6 @@ export function ExtensionsView(props: ExtensionsViewProps) {
           </div>
         </div>
       ) : null}
-      {detailId || props.hideDescription === true ? null : (
-        <p className="text-sm text-dls-secondary">
-          {t("extensions.inventory_description")}
-        </p>
-      )}
-
       {props.mcpView(mcpRouting)}
 
       {!detailId && pluginCount > 0 && initialState === "all" ? (

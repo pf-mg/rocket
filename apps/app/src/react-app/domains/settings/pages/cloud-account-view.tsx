@@ -14,7 +14,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useOrgRestrictions } from "../../cloud/desktop-config-provider";
+import { useDesktopConfig } from "../../cloud/desktop-config-provider";
 import {
   SettingsList,
   SettingsListItem,
@@ -180,29 +180,28 @@ function DenSignedOutPanel({
   );
 }
 
-const permissionLabels = {
-  allowCustomProviders: "Add AI providers",
-  allowExternalProviders: "Use external cloud providers",
-  allowZenModel: "Use OpenCode models",
-  allowMultipleWorkspaces: "Create more workspaces",
-  allowControlSettings: "Change app settings",
-  allowManageExtensions: "Add tools, skills & MCP servers",
-  allowBuiltInExtensions: "Use built-in extensions",
-  allowAlphaUpdates: "Try experimental updates",
-  showWelcomePage: "Show welcome page",
+const permissionLabelKeys: Record<string, string> = {
+  allowCustomProviders: "settings.permission_allow_custom_providers",
+  allowZenModel: "settings.permission_allow_zen_model",
+  allowMultipleWorkspaces: "settings.permission_allow_multiple_workspaces",
+  allowControlSettings: "settings.permission_allow_control_settings",
+  allowManageExtensions: "settings.permission_allow_manage_extensions",
+  allowBuiltInExtensions: "settings.permission_allow_builtin_extensions",
+  allowAlphaUpdates: "settings.permission_allow_alpha_updates",
+  showWelcomePage: "settings.permission_show_welcome_page",
 };
 
 function AppPermissionsView() {
-  const config = useOrgRestrictions();
+  const { config } = useDesktopConfig();
   return (
     <SettingsStack>
       <Separator />
       <SettingsSection>
         <SettingsSectionHeader>
           <SettingsSectionHeaderContent>
-            <SettingsSectionHeaderTitle>Your app permissions</SettingsSectionHeaderTitle>
+            <SettingsSectionHeaderTitle>{t("settings.cloud_permissions_title")}</SettingsSectionHeaderTitle>
             <SettingsSectionHeaderDescription>
-              These are your current permissions for this organization.
+              {t("settings.cloud_permissions_desc")}
             </SettingsSectionHeaderDescription>
           </SettingsSectionHeaderContent>
         </SettingsSectionHeader>
@@ -213,22 +212,30 @@ function AppPermissionsView() {
               <div key={entry.id} data-testid={`app-permission-${entry.id}`}>
                 <SettingsListItem>
                   <SettingsListItemContent>
-                    <SettingsListItemTitle>{permissionLabels[entry.id]}</SettingsListItemTitle>
+                    <SettingsListItemTitle>
+                      {t(permissionLabelKeys[entry.id] ?? entry.name)}
+                    </SettingsListItemTitle>
                   </SettingsListItemContent>
-                  <SettingsStatusBadge label={allowed ? "Allowed" : "Blocked"} tone={allowed ? "ready" : "neutral"} />
+                  <SettingsStatusBadge
+                    label={allowed
+                      ? t("settings.cloud_permission_allowed")
+                      : t("settings.cloud_permission_blocked")}
+                    tone={allowed ? "ready" : "neutral"}
+                  />
                 </SettingsListItem>
               </div>
             );
           })}
         </SettingsList>
         <SettingsSectionHeaderDescription>
-          Your administrator manages team permissions in Cloud → Team → Access.
-          Ask them if you need a change, including access to an MCP server or skill.
+          {t("settings.cloud_permissions_footer")}
         </SettingsSectionHeaderDescription>
       </SettingsSection>
     </SettingsStack>
   );
 }
+
+
 
 export function CloudAccountView({ developerMode, session }: CloudAccountViewProps) {
   const { activeOrganization, isSignedIn, statusMessage } = useCloudSession();
@@ -321,9 +328,9 @@ export function CloudAccountView({ developerMode, session }: CloudAccountViewPro
 
   return (
     <Tabs defaultValue="account" className="w-full max-w-3xl gap-y-6">
-      <TabsList variant="line" aria-label="Account pages">
-        <TabsTrigger value="account">Account</TabsTrigger>
-        <TabsTrigger value="permissions">App permissions</TabsTrigger>
+      <TabsList variant="line" aria-label={t("settings.tab_cloud_account")}>
+        <TabsTrigger value="account">{t("settings.cloud_tabs_account")}</TabsTrigger>
+        <TabsTrigger value="permissions">{t("settings.cloud_tabs_permissions")}</TabsTrigger>
       </TabsList>
       <TabsContent value="account">{accountContent}</TabsContent>
       <TabsContent value="permissions"><AppPermissionsView /></TabsContent>

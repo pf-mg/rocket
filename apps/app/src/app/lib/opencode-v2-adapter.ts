@@ -5,6 +5,8 @@ import type {
   PermissionV2Request,
   Provider,
   ProviderListResponse,
+  QuestionRequest,
+  QuestionV2Request,
   Session,
   SessionStatus,
   TextPart,
@@ -55,6 +57,17 @@ type PromptParameters = SessionParameters & {
 
 type SessionCreateParameters = DirectoryParameters & {
   model?: ModelBinding;
+};
+
+type QuestionReplyParameters = DirectoryParameters & {
+  requestID: string;
+  answers: string[][];
+};
+
+type QuestionV2ReplyParameters = SessionParameters & {
+  requestID: string;
+  answers?: string[][];
+  questionV2Reply?: { answers: string[][] };
 };
 
 type SessionUpdateParameters = SessionParameters & {
@@ -414,6 +427,69 @@ function mapV2PermissionToLegacy(permission: PermissionV2Request): PermissionReq
       ? { tool: { messageID: permission.source.messageID, callID: permission.source.callID } }
       : {}),
   };
+}
+
+function mapV2Question(value: unknown): QuestionV2Request | null {
+  if (!isRecord(value)) return null;
+  const id = readString(value, "id");
+  const sessionID = readSessionID(value);
+  if (!id || !sessionID || !Array.isArray(value.questions)) return null;
+  const questions = value.questions.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const question = readString(item, "question");
+    const header = readString(item, "header");
+    if (!question || !header) return [];
+    const options = Array.isArray(item.options)
+      ? item.options.flatMap((option) => {
+          if (!isRecord(option)) return [];
+          const label = readString(option, "label");
+          if (!label) return [];
+          return [{ label, description: readString(option, "description") ?? label }];
+        })
+      : [];
+    return [{
+      question,
+      header,
+      options,
+      ...(typeof item.multiple === "boolean" ? { multiple: item.multiple } : {}),
+      ...(typeof item.custom === "boolean" ? { custom: item.custom } : {}),
+    }];
+  });
+  const tool = readRecord(value, "tool");
+  const messageID = readString(tool, "messageID");
+  const callID = readString(tool, "callID");
+  return {
+    id,
+    sessionID,
+    questions,
+    ...(messageID && callID ? { tool: { messageID, callID } } : {}),
+  };
+}
+
+function mapV2QuestionToLegacy(question: QuestionV2Request): QuestionRequest & { protocol: "v2" } {
+  return {
+    id: question.id,
+    sessionID: question.sessionID,
+    questions: question.questions.map((item) => ({
+      question: item.question,
+      header: item.header,
+      options: item.options.map((option) => ({ label: option.label, description: option.description })),
+      ...(item.multiple === undefined ? {} : { multiple: item.multiple }),
+      ...(item.custom === undefined ? {} : { custom: item.custom }),
+    })),
+    ...(question.tool ? { tool: question.tool } : {}),
+    protocol: "v2",
+  };
+}
+
+function questionAnswers(value: unknown): string[][] {
+  return Array.isArray(value)
+    ? value.map((answer) =>
+        Array.isArray(answer)
+          ? answer.filter((item): item is string => typeof item === "string")
+          : [],
+      )
+    : [];
 }
 
 function modelStatus(value: unknown): Model["status"] {
@@ -894,6 +970,27 @@ export function translateV2Event(
     return [{ type: "permission.replied", properties: { sessionID, requestID, reply } }];
   }
 
+  if (type === "question.asked" || type === "question.v2.asked") {
+    const question = mapV2Question(properties);
+    if (!question) return null;
+    return [{ type: "question.asked", properties: mapV2QuestionToLegacy(question) }];
+  }
+
+  if (type === "question.replied" || type === "question.v2.replied") {
+    const requestID = readString(properties, "requestID");
+    if (!sessionID || !requestID) return null;
+    return [{
+      type: "question.replied",
+      properties: { sessionID, requestID, answers: questionAnswers(properties.answers) },
+    }];
+  }
+
+  if (type === "question.rejected" || type === "question.v2.rejected") {
+    const requestID = readString(properties, "requestID");
+    if (!sessionID || !requestID) return null;
+    return [{ type: "question.rejected", properties: { sessionID, requestID } }];
+  }
+
   if (type === "session.status") {
     if (!sessionID || !isRecord(properties.status)) return null;
     return [{ type: "session.status", properties: { sessionID, status: properties.status } }];
@@ -1124,6 +1221,7 @@ export function createClientV2(
   const compatibilityClient = createClient(baseUrl, directory, { mode: "openwork", token: auth.token });
   const injectedEventListeners = new Set<(event: OpencodeEvent) => void>();
   const permissionSessionByRequestID = new Map<string, string>();
+  const questionSessionByRequestID = new Map<string, string>();
 
   const emitInjectedEvent = (event: OpencodeEvent) => {
     for (const listener of injectedEventListeners) listener(event);
@@ -1240,6 +1338,118 @@ export function createClientV2(
       requestID: parameters.permissionID,
       reply: parameters.response,
     }, options);
+    if (result.error !== undefined) {
+      return { error: result.error, request: result.request, response: result.response };
+    }
+    return { data: true, request: result.request, response: result.response };
+  };
+
+  const listQuestions = async (
+    parameters: DirectoryParameters = {},
+    options?: RequestOptions,
+  ): Promise<FieldsResult<Array<QuestionRequest & { protocol: "v2" }>>> => {
+    const query = new URLSearchParams();
+    if (parameters.directory) query.set("location[directory]", parameters.directory);
+    if (parameters.workspace) query.set("location[workspace]", parameters.workspace);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    const result = await request("GET", `/api/question/request${suffix}`, undefined, options?.signal);
+    if (!result.response.ok) return failedResult(result);
+    const questions = responseItems(result.payload).flatMap((item) => {
+      const question = mapV2Question(item);
+      if (!question) return [];
+      questionSessionByRequestID.set(question.id, question.sessionID);
+      return [mapV2QuestionToLegacy(question)];
+    });
+    return successfulResult(result, questions);
+  };
+
+  const listSessionQuestions = async (
+    parameters: SessionParameters,
+    options?: RequestOptions,
+  ): Promise<FieldsResult<{ data: Array<QuestionRequest & { protocol: "v2" }> }>> => {
+    const result = await request(
+      "GET",
+      `/api/session/${encodeURIComponent(parameters.sessionID)}/question`,
+      undefined,
+      options?.signal,
+    );
+    if (!result.response.ok) return failedResult(result);
+    const data = responseItems(result.payload).flatMap((item) => {
+      const question = mapV2Question(item);
+      if (!question) return [];
+      questionSessionByRequestID.set(question.id, question.sessionID);
+      return [mapV2QuestionToLegacy(question)];
+    });
+    return successfulResult(result, { data });
+  };
+
+  const replySessionQuestion = async (
+    parameters: QuestionV2ReplyParameters,
+    options?: RequestOptions,
+  ): Promise<FieldsResult<void>> => {
+    const answers = parameters.answers ?? parameters.questionV2Reply?.answers ?? [];
+    const result = await request(
+      "POST",
+      `/api/session/${encodeURIComponent(parameters.sessionID)}/question/${encodeURIComponent(parameters.requestID)}/reply`,
+      { answers },
+      options?.signal,
+    );
+    if (!result.response.ok) return failedResult(result);
+    questionSessionByRequestID.delete(parameters.requestID);
+    return successfulResult(result, undefined);
+  };
+
+  const rejectSessionQuestion = async (
+    parameters: Pick<QuestionV2ReplyParameters, "sessionID" | "requestID">,
+    options?: RequestOptions,
+  ): Promise<FieldsResult<void>> => {
+    const result = await request(
+      "POST",
+      `/api/session/${encodeURIComponent(parameters.sessionID)}/question/${encodeURIComponent(parameters.requestID)}/reject`,
+      undefined,
+      options?.signal,
+    );
+    if (!result.response.ok) return failedResult(result);
+    questionSessionByRequestID.delete(parameters.requestID);
+    return successfulResult(result, undefined);
+  };
+
+  const replyQuestion = async (
+    parameters: QuestionReplyParameters,
+    options?: RequestOptions,
+  ): Promise<FieldsResult<boolean>> => {
+    const sessionID = questionSessionByRequestID.get(parameters.requestID);
+    if (!sessionID) {
+      return {
+        error: { name: "QuestionSessionUnknown", requestID: parameters.requestID },
+        request: new Request(`${baseUrl}/api/session/question/${encodeURIComponent(parameters.requestID)}/reply`),
+        response: new Response(null, { status: 404 }),
+      };
+    }
+    const result = await replySessionQuestion({
+      sessionID,
+      requestID: parameters.requestID,
+      answers: parameters.answers,
+    }, options);
+    if (result.error !== undefined) {
+      return { error: result.error, request: result.request, response: result.response };
+    }
+    return { data: true, request: result.request, response: result.response };
+  };
+
+  const rejectQuestion = async (
+    parameters: Pick<QuestionReplyParameters, "requestID">,
+    options?: RequestOptions,
+  ): Promise<FieldsResult<boolean>> => {
+    const sessionID = questionSessionByRequestID.get(parameters.requestID);
+    if (!sessionID) {
+      return {
+        error: { name: "QuestionSessionUnknown", requestID: parameters.requestID },
+        request: new Request(`${baseUrl}/api/session/question/${encodeURIComponent(parameters.requestID)}/reject`),
+        response: new Response(null, { status: 404 }),
+      };
+    }
+    const result = await rejectSessionQuestion({ sessionID, requestID: parameters.requestID }, options);
     if (result.error !== undefined) {
       return { error: result.error, request: result.request, response: result.response };
     }
@@ -1507,13 +1717,20 @@ export function createClientV2(
       respond: respondPermission,
     },
     question: {
-      list: async (): Promise<FieldsResult<never[]>> => localResult(baseUrl, "/api/question", []),
+      list: listQuestions,
+      reply: replyQuestion,
+      reject: rejectQuestion,
     },
     v2: {
       session: {
         permission: {
           list: listSessionPermissions,
           reply: replySessionPermission,
+        },
+        question: {
+          list: listSessionQuestions,
+          reply: replySessionQuestion,
+          reject: rejectSessionQuestion,
         },
       },
     },
@@ -1562,6 +1779,7 @@ export function createClientV2(
   Object.assign(compatibilityClient.permission, adapter.permission);
   Object.assign(compatibilityClient.question, adapter.question);
   Object.assign(compatibilityClient.v2.session.permission, adapter.v2.session.permission);
+  Object.assign(compatibilityClient.v2.session.question, adapter.v2.session.question);
   Object.assign(compatibilityClient.find, adapter.find);
   Object.assign(compatibilityClient.mcp, adapter.mcp);
   Object.assign(compatibilityClient.event, adapter.event);

@@ -27,6 +27,12 @@ type InboxUploadResult = {
 
 type ChatAttachmentUploadClient = {
   uploadInbox: (workspaceId: string, file: File, options?: { path?: string }) => Promise<InboxUploadResult>;
+  /** Optional: load a document-template package so the send path can inline it. */
+  getTemplate?: (
+    workspaceId: string,
+    slug: string,
+    options?: { scope?: "workspace" | "global" | "all" },
+  ) => Promise<{ files?: Array<{ path: string; text?: string | null }> }>;
   /**
    * True when the upload transport streams the original file from disk (for
    * example the Electron main-process transfer used for remote workspaces).

@@ -34,7 +34,19 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { t } from "@/i18n";
+import { normalizeExternalProviderPolicy } from "@/app/lib/inference-policy";
+import {
+  useExternalProvidersAllowed,
+  useInferencePolicyStore,
+} from "./inference-policy-store";
 import {
   PLEIADES_MODELS_PATH,
   PLEIADES_PROVIDER_ID,
@@ -118,6 +130,9 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
   const [appKey, setAppKey] = useState("");
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
   const [setDefault, setSetDefault] = useState(true);
+  const externalProviderPolicy = useInferencePolicyStore((state) => state.externalProviderPolicy);
+  const setExternalProviderPolicy = useInferencePolicyStore((state) => state.setExternalProviderPolicy);
+  const externalProvidersAllowed = useExternalProvidersAllowed();
 
   const { data, isFetching, refetch, status } = usePleiadesModels(baseUrl, appKey);
   const models = data?.status === "connected" ? data.models : [];
@@ -217,6 +232,65 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
               </FieldDescription>
             </Field>
           </FieldGroup>
+        </FieldSet>
+
+        <FieldSet className="gap-3">
+          <FieldLegend variant="label">{t("pleiades.inference_policy_section")}</FieldLegend>
+          <FieldDescription>{t("pleiades.inference_policy_desc")}</FieldDescription>
+          <Field>
+            <FieldLabel htmlFor="pleiades-external-policy">
+              {t("pleiades.external_policy_label")}
+            </FieldLabel>
+            <Select
+              value={externalProviderPolicy}
+              items={[
+                { value: "follow", label: t("pleiades.external_policy_follow") },
+                { value: "allow", label: t("pleiades.external_policy_allow") },
+                { value: "block", label: t("pleiades.external_policy_block") },
+              ]}
+              onValueChange={(value) => {
+                if (value) {
+                  setExternalProviderPolicy(normalizeExternalProviderPolicy(value));
+                }
+              }}
+            >
+              <SelectTrigger
+                id="pleiades-external-policy"
+                className="w-full"
+                aria-label={t("pleiades.external_policy_label")}
+              >
+                <SelectValue placeholder={t("pleiades.external_policy_follow")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="follow">{t("pleiades.external_policy_follow")}</SelectItem>
+                <SelectItem value="allow">{t("pleiades.external_policy_allow")}</SelectItem>
+                <SelectItem value="block">{t("pleiades.external_policy_block")}</SelectItem>
+              </SelectContent>
+            </Select>
+            <FieldDescription>
+              {externalProviderPolicy === "allow"
+                ? t("pleiades.external_policy_allow_desc")
+                : externalProviderPolicy === "block"
+                  ? t("pleiades.external_policy_block_desc")
+                  : t("pleiades.external_policy_follow_desc")}
+            </FieldDescription>
+          </Field>
+          <Alert>
+            {externalProvidersAllowed ? (
+              <CheckCircle2 className="text-green-11!" />
+            ) : (
+              <XCircle />
+            )}
+            <AlertDescription>
+              {externalProvidersAllowed
+                ? t("pleiades.external_policy_effective_allowed")
+                : t("pleiades.external_policy_effective_blocked")}
+              {externalProviderPolicy === "follow"
+                ? ` · ${t("pleiades.external_policy_pleiades_unavailable")}`
+                : ""}
+            </AlertDescription>
+          </Alert>
+          <FieldDescription>{t("pleiades.external_policy_note")}</FieldDescription>
         </FieldSet>
 
         <Alert>

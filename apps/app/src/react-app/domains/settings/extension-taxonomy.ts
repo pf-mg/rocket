@@ -9,7 +9,7 @@ import { t } from "../../../i18n";
  * - skill / command / agent: composer capabilities managed in Library
  * - plugin: organization bundles
  */
-export type ExtensionTaxonomy = "app" | "connection" | "mcp" | "skill" | "command" | "agent" | "plugin";
+export type ExtensionTaxonomy = "app" | "connection" | "mcp" | "skill" | "command" | "agent" | "plugin" | "template";
 
 export type ExtensionInventoryFilter = "all" | ExtensionTaxonomy;
 
@@ -26,6 +26,7 @@ export const extensionInventoryFilters: ExtensionInventoryFilter[] = [
   "command",
   "agent",
   "plugin",
+  "template",
 ];
 
 /** Built-ins ship with OpenWork and run here, so they are apps. Accounts arrive as org connections. */
@@ -60,6 +61,8 @@ export function extensionFilterLabel(filter: ExtensionInventoryFilter) {
       return t("extensions.filter_agents");
     case "plugin":
       return t("extensions.filter_plugins");
+    case "template":
+      return t("extensions.filter_templates");
   }
 }
 
@@ -79,5 +82,7 @@ export function extensionTaxonomyLabel(taxonomy: ExtensionTaxonomy) {
       return t("extensions.badge_agent");
     case "plugin":
       return t("extensions.badge_plugin");
+    case "template":
+      return t("extensions.badge_template");
   }
 }

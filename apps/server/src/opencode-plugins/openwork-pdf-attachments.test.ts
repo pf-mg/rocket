@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildOpenworkRuntimeConfigObject } from "../openwork-runtime-config.js";
 import { openworkPdfAttachmentsPluginPath } from "../openwork-extensions-plugin-path.js";
 import { resetDerivedPdfMemory } from "../pdf-attachments/derive.js";
+import { globalTemplateDraftsDir } from "../workspace-files.js";
 import { buildTestPdf, corruptTestPdf, pdfDataUrl } from "../pdf-attachments/pdf-fixture.test-helper.js";
 import { OpenWorkPdfAttachments } from "./openwork-pdf-attachments.js";
 
@@ -459,6 +460,55 @@ describe("OpenWork PDF attachments plugin", () => {
 
       await expect(tool.execute({ pdf_path: "../outside.pdf", pages: [1] }, { sessionID: "ses" })).rejects.toThrow("outside the active workspace");
     });
+  }, 30_000);
+
+  test("the page tool resolves the session model when no PDF is attached to the request", async () => {
+    await withWorkspace(async (root) => {
+      await mkdir(join(root, "docs"), { recursive: true });
+      await writeFile(join(root, "docs", "report.pdf"), buildTestPdf(["Direct page 1"]));
+      const plugin = await OpenWorkPdfAttachments({
+        directory: root,
+        client: {
+          provider: { list: async () => catalog },
+          session: {
+            messages: async () => ({ data: [userMessage(VISION, [question])] }),
+          },
+        },
+      });
+
+      const result = await plugin.tool.openwork_pdf_pages.execute(
+        { pdf_path: "docs/report.pdf", pages: [1] },
+        { sessionID: "ses-direct" },
+      );
+
+      if (typeof result === "string") throw new Error(`Expected attachments, got: ${result}`);
+      expect(result.attachments.map((attachment) => attachment.filename)).toEqual(["page-001.png"]);
+      expect(result.output).toContain("--- page 1 ---\nDirect page 1");
+    });
+  }, 30_000);
+
+  test("the page tool accepts absolute PDFs inside a template draft outside the workspace", async () => {
+    const externalHome = await mkdtemp(join(tmpdir(), "openwork-template-draft-home-"));
+    const previousXdg = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = externalHome;
+    try {
+      await withWorkspace(async (root) => {
+        const examplesDir = join(globalTemplateDraftsDir(), "tpl_test", "examples");
+        await mkdir(examplesDir, { recursive: true });
+        const pdfPath = join(examplesDir, "source.pdf");
+        await writeFile(pdfPath, buildTestPdf(["Draft page 1"]));
+        const plugin = await OpenWorkPdfAttachments({ directory: root, client: { provider: { list: async () => catalog } } });
+
+        const result = await plugin.tool.openwork_pdf_pages.execute({ pdf_path: pdfPath, pages: [1] }, { sessionID: "ses-external" });
+
+        expect(typeof result).toBe("string");
+        expect(String(result)).toContain("--- page 1 ---\nDraft page 1");
+      });
+    } finally {
+      if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = previousXdg;
+      await rm(externalHome, { recursive: true, force: true });
+    }
   }, 30_000);
 
   test("is registered in runtime config, bundled with its wasm runtime, and packaged by the desktop app", async () => {

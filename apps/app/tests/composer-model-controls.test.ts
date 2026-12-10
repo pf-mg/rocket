@@ -68,13 +68,16 @@ describe("composer model controls", () => {
     expect(composerSource).toContain('data-provider-origin-filament');
   });
 
-  test("blocks sending when the admin policy disables external providers", () => {
+  test("blocks sending when the local inference policy disables external providers", () => {
     const composerSource = readFileSync(composerPath, "utf8");
 
-    expect(composerSource).toContain('restriction: "allowExternalProviders"');
+    expect(composerSource).toContain("useExternalProvidersAllowed");
     expect(composerSource).toContain("externalProvidersBlocked");
     expect(composerSource).toContain('t("composer.external_blocked_body")');
     expect(composerSource).toContain("submitDisabled={props.disabled || externalProvidersBlocked}");
+    expect(composerSource).toContain(
+      'const externalProvidersBlocked = providerOrigin === "external" && !allowExternalProviders;',
+    );
   });
 
   test("updates the session cloud-provider snapshot after a manual retry", () => {

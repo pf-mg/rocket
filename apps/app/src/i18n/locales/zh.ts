@@ -544,6 +544,7 @@ export default {
   "providers.still_connected_suffix": "，但工作区仍报告为已连接。请清除残留的API密钥或OAuth凭据，然后重启工作区以完全断开。",
   "providers.unknown_provider": "未知提供商",
   "providers.use_api_key_suffix": "请改用API密钥。",
+  "question_modal.artifact_preview": "工件预览",
   "question_modal.custom_answer_label": "或输入自定义回答",
   "question_modal.custom_answer_placeholder": "在此输入你的回答…",
   "question_modal.question_counter": "问题{current} / {total}",

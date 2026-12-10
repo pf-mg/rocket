@@ -62,6 +62,7 @@ const taxonomyStyle: Record<ExtensionTaxonomy, string> = {
   command: "bg-orange-3 text-orange-11",
   agent: "bg-pink-3 text-pink-11",
   plugin: "bg-violet-3 text-violet-11",
+  template: "bg-cyan-3 text-cyan-11",
 };
 
 type ReadinessState = "ready" | "partial" | "none";

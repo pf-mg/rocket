@@ -31,6 +31,7 @@ describe("command palette settings", () => {
       "settings:extensions",
       "settings:advanced",
       "settings:ai",
+      "settings:prompts",
       "settings:appearance",
       "settings:environment",
       "settings:updates",
@@ -41,6 +42,7 @@ describe("command palette settings", () => {
       "settings:extensions/plugins",
       "settings:extensions/agents",
       "settings:extensions/commands",
+      "settings:extensions/templates",
     ]);
   });
 

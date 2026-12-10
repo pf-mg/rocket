@@ -548,6 +548,7 @@ export default {
   "providers.still_connected_suffix": ", però el worker encara informa que està connectat. Esborra qualsevol clau API o credencial OAuth que quedi i reinicia el worker per desconnectar-lo completament.",
   "providers.unknown_provider": "Proveïdor desconegut",
   "providers.use_api_key_suffix": "Fes servir una clau API.",
+  "question_modal.artifact_preview": "Previsualització de l'artefacte",
   "question_modal.custom_answer_label": "O escriviu una resposta personalitzada",
   "question_modal.custom_answer_placeholder": "Escriu la teva resposta aquí...",
   "question_modal.question_counter": "Pregunta {current} de {total}",

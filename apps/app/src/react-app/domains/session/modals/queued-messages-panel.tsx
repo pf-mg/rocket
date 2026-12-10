@@ -6,6 +6,7 @@ import { ImageAttachmentBadge } from "@/components/chat/image-attachment-badge";
 import { t } from "@/i18n";
 import type { ComposerAttachment, ComposerDraft, ComposerPart } from "@/app/types";
 import { parseConnectSkillToken } from "@/react-app/domains/session/surface/composer/connect-skill-token";
+import { parseDocumentTemplateToken } from "@/react-app/domains/session/surface/composer/document-template-token";
 import type { QueuedComposerItem } from "@/react-app/domains/session/surface/composer-state-store";
 
 export type QueuedMessagesPanelProps = {
@@ -17,7 +18,7 @@ export type QueuedMessagesPanelProps = {
   sending?: boolean;
 };
 
-const TOKEN_RE = /(\[attachment [^\]]+\]|\[pasted text [^\]]+\]|\[connect-skill [^\]]+\]|\[skill [^\]]+\])/;
+const TOKEN_RE = /(\[attachment [^\]]+\]|\[pasted text [^\]]+\]|\[connect-skill [^\]]+\]|\[document-template [^\]]+\]|\[skill [^\]]+\])/;
 
 function isImageAttachment(attachment: ComposerAttachment) {
   return attachment.kind === "image" || attachment.mimeType.startsWith("image/");
@@ -69,6 +70,20 @@ function QueuedDraftContent(props: { draft: ComposerDraft }) {
           title={`Pasted text · ${pasteMatch[1]}`}
         >
           {`Pasted · ${lines} line${lines === 1 ? "" : "s"}`}
+        </span>,
+      );
+      continue;
+    }
+
+    const documentTemplate = parseDocumentTemplateToken(segment);
+    if (documentTemplate) {
+      nodes.push(
+        <span
+          key={key}
+          className="mx-0.5 inline-block max-w-[240px] truncate rounded-full border border-emerald-6/35 bg-emerald-3/20 px-2.5 py-1 align-middle text-xs font-medium text-emerald-11"
+          title={t("composer.document_template_title", { name: documentTemplate.name, path: documentTemplate.path })}
+        >
+          {t("composer.document_template_pill", { name: documentTemplate.name })}
         </span>,
       );
       continue;

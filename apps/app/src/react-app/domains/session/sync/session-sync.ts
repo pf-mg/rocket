@@ -578,8 +578,10 @@ function permissionWithReceivedAt(permission: PermissionSeed, receivedAt: number
     : legacyPermissionWithReceivedAt(permission, receivedAt);
 }
 
-function questionWithReceivedAt(question: QuestionRequest, receivedAt: number): PendingQuestion {
-  return { ...question, receivedAt };
+type QuestionSeed = QuestionRequest & { protocol?: "legacy" | "v2" };
+
+function questionWithReceivedAt(question: QuestionSeed, receivedAt: number): PendingQuestion {
+  return { ...question, receivedAt, protocol: question.protocol ?? "legacy" };
 }
 
 function sortPermissions(a: PendingPermission, b: PendingPermission) {
@@ -627,7 +629,7 @@ export function seedPermissionState(
 export function seedQuestionState(
   workspaceId: string,
   sessionId: string,
-  questions: QuestionRequest[],
+  questions: QuestionSeed[],
   options: { snapshotStartedAt?: number } = {},
 ) {
   useSessionActivityStore.getState().replaceWaitingRequests(
@@ -962,7 +964,7 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
   }
 
   if (event.type === "question.asked") {
-    const question = event.properties as QuestionRequest;
+    const question = event.properties as QuestionSeed;
     if (!question?.id || !question.sessionID) return;
     notifyDesktopEvent({
       type: "question.asked",

@@ -154,6 +154,12 @@ export function useEngineReload(input: UseEngineReloadInput) {
         // agent while the session page is open.
         if (currentCursor === undefined || currentCursor === null) return;
         for (const event of response.items ?? []) {
+          // Templates are read by the server, not by the OpenCode engine.
+          // Rebuilding the engine would interrupt sessions for no reason.
+          if (event.reason === "templates") {
+            window.dispatchEvent(new CustomEvent("openwork-templates-changed", { detail: event }));
+            continue;
+          }
           reloadCoordinator.markReloadRequired(event.reason, event.trigger);
         }
       } catch {

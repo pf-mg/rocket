@@ -20,6 +20,7 @@ import { createClient, unwrap } from "@/app/lib/opencode";
 import { abortSessionSafe, forkSession, listCommands, revertSession, setSessionArchived, shellInSession, unrevertSession } from "@/app/lib/opencode-session";
 import { deleteNativeSession, getNativeSessionMessages } from "@/app/lib/opencode-session-native";
 import { resolveProviderOriginFromProvider } from "@/app/lib/provider-origin";
+import { useExternalProvidersAllowed } from "@/react-app/domains/settings/inference-policy-store";
 import { useSessionManagementStore as sessionManagementStore } from "@/react-app/domains/session/sidebar/session-management-store";
 import { getSessionDescendantIds } from "@/react-app/domains/session/sidebar/utils";
 import {
@@ -880,7 +881,7 @@ export function SessionRoute() {
     return new URL("/dashboard/custom-llm-providers", readDenSettings().baseUrl).toString();
   }, [activeOrganizationRole, denSessionVersion]);
   const restrictToCloudProviders = checkDesktopRestriction({ restriction: "allowCustomProviders" });
-  const allowExternalProviders = !checkDesktopRestriction({ restriction: "allowExternalProviders" });
+  const allowExternalProviders = useExternalProvidersAllowed();
   const entitledModelOptions = useMemo(() => {
     const runtimeOptions = providerListModelEntitlementOptions(
       cloudProviderList ?? providerListQuery.data,

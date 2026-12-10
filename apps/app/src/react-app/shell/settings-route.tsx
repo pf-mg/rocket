@@ -108,6 +108,7 @@ import { DebugView } from "@/react-app/domains/settings/pages/debug-view";
 import { EnvironmentView } from "@/react-app/domains/settings/pages/environment-view";
 import { ExtensionsView, type ExtensionsSection } from "@/react-app/domains/settings/pages/extensions-view";
 import { McpView } from "@/react-app/domains/settings/pages/mcp-view";
+import { TemplatesView } from "@/react-app/domains/templates/templates-view";
 import { RecoveryView } from "@/react-app/domains/settings/pages/recovery-view";
 import { UpdatesView } from "@/react-app/domains/settings/pages/updates-view";
 import { useDebugViewModel } from "@/react-app/domains/settings/state/debug-view-model";
@@ -228,6 +229,7 @@ const ROUTE_OPENWORK_CAPABILITIES: OpenworkServerCapabilities = {
   mcp: { read: true, write: true },
   commands: { read: true, write: true },
   config: { read: true, write: true },
+  templates: { read: true, write: true, scopes: ["workspace", "global"], studio: true },
 };
 
 async function reloadEngineOrRestartDesktop(
@@ -343,6 +345,7 @@ export function parseSettingsPath(pathname: string): {
         || tail === "commands"
         || tail === "agents"
         || tail === "plugins"
+        || tail === "templates"
         || tail === "needs-sign-in"
         || tail === "needs-admin-setup"
         || tail === "ready"
@@ -2642,7 +2645,6 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
         return (
           <ExtensionsView
             busy={busy}
-            hideDescription={props.standaloneExtensions !== true}
             selectedWorkspaceRoot={selectedWorkspaceRoot}
             isRemoteWorkspace={isRemoteWorkspace}
             canEditPlugins={canWriteWorkspacePlugins && allowManageExtensions}
@@ -2738,6 +2740,19 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 detailId={detailId}
                 onDetailIdChange={onDetailIdChange}
                 onRefresh={onRefresh}
+                templatesView={(
+                  <TemplatesView
+                    workspaceId={runtimeWorkspaceId || selectedWorkspaceId}
+                    workspaceRoot={selectedWorkspaceRoot}
+                    scope={extensionsStore.libraryScope}
+                    client={openworkClient}
+                    opencodeClient={activeClient}
+                    baseUrl={baseUrl}
+                    canWrite={canWriteWorkspacePlugins && allowManageExtensions}
+                    isRemoteWorkspace={isRemoteWorkspace}
+                    onShowAll={() => onFilterChange?.("all")}
+                  />
+                )}
               />
             )}
 

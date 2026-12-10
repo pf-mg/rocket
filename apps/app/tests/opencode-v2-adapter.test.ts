@@ -31,6 +31,33 @@ const capturedPermissionReplied = {
   data: { sessionID: "ses_child", requestID: "per_child", reply: "once" },
 };
 
+const capturedQuestionAsked = {
+  id: "evt_question_asked",
+  created: 1_788_548_737_280,
+  type: "question.v2.asked",
+  location: { directory: "/workspace" },
+  data: {
+    id: "que_child",
+    sessionID: "ses_child",
+    questions: [{
+      question: "Send **this draft**?",
+      header: "Review",
+      options: [{ label: "Send", description: "Deliver it" }],
+      multiple: false,
+      custom: true,
+    }],
+    tool: { messageID: "msg_child", callID: "call_child" },
+  },
+};
+
+const capturedQuestionReplied = {
+  id: "evt_question_replied",
+  created: 1_788_548_737_300,
+  type: "question.v2.replied",
+  location: { directory: "/workspace" },
+  data: { sessionID: "ses_child", requestID: "que_child", answers: [["Send"]] },
+};
+
 // Captured from 0.0.0-beta-19086 after approving one shell call with `once`.
 const capturedV2ToolMessage = {
   id: "msg_06e0e76b900178zSuF55n4XEPY",
@@ -461,6 +488,35 @@ describe("OpenCode v2 event translation", () => {
   });
 });
 
+test("translates captured v2 question events to the legacy question contract", () => {
+  const state = createV2EventTranslationState();
+  const translated = [capturedQuestionAsked, capturedQuestionReplied]
+    .flatMap((event) => translateV2Event(event, state) ?? []);
+
+  expect(translated).toEqual([
+    {
+      type: "question.asked",
+      properties: {
+        id: "que_child",
+        sessionID: "ses_child",
+        questions: [{
+          question: "Send **this draft**?",
+          header: "Review",
+          options: [{ label: "Send", description: "Deliver it" }],
+          multiple: false,
+          custom: true,
+        }],
+        tool: { messageID: "msg_child", callID: "call_child" },
+        protocol: "v2",
+      },
+    },
+    {
+      type: "question.replied",
+      properties: { sessionID: "ses_child", requestID: "que_child", answers: [["Send"]] },
+    },
+  ]);
+});
+
 describe("OpenCode v2 client compatibility", () => {
   test("maps active v2 sessions to busy compatibility statuses", async () => {
     const originalFetch = globalThis.fetch;
@@ -691,6 +747,64 @@ describe("OpenCode v2 client compatibility", () => {
       expect(reply.error).toBeUndefined();
       expect(reply.response.status).toBe(204);
       expect(replyBodies).toEqual([{ reply: "always" }, { reply: "once" }]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("lists and replies to captured v2 question requests", async () => {
+    const originalFetch = globalThis.fetch;
+    const replyBodies: unknown[] = [];
+    globalThis.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (request.method === "GET" && request.url.includes("/api/question/request")) {
+        return jsonResponse({ data: [capturedQuestionAsked.data] });
+      }
+      if (request.method === "GET" && request.url.endsWith("/api/session/ses_child/question")) {
+        return jsonResponse({ data: [capturedQuestionAsked.data] });
+      }
+      if (request.method === "POST" && request.url.endsWith("/api/session/ses_child/question/que_child/reply")) {
+        replyBodies.push(await request.json());
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected request: ${request.method} ${request.url}`);
+    };
+
+    try {
+      const client = createClientV2("http://opencode.test/opencode2", "/workspace", {});
+      const listed = await client.question.list({ directory: "/workspace" });
+      const expectedQuestion = {
+        id: "que_child",
+        sessionID: "ses_child",
+        questions: [{
+          question: "Send **this draft**?",
+          header: "Review",
+          options: [{ label: "Send", description: "Deliver it" }],
+          multiple: false,
+          custom: true,
+        }],
+        tool: { messageID: "msg_child", callID: "call_child" },
+        protocol: "v2",
+      };
+      expect(listed.data).toEqual([expectedQuestion]);
+
+      const sessionList = await client.v2.session.question.list({ sessionID: "ses_child" });
+      expect(sessionList.data).toEqual({ data: [expectedQuestion] });
+
+      const legacyReply = await client.question.reply({
+        requestID: "que_child",
+        answers: [["Send"]],
+      });
+      expect(legacyReply.data).toBe(true);
+
+      const reply = await client.v2.session.question.reply({
+        sessionID: "ses_child",
+        requestID: "que_child",
+        questionV2Reply: { answers: [["Send"]] },
+      });
+      expect(reply.error).toBeUndefined();
+      expect(reply.response.status).toBe(204);
+      expect(replyBodies).toEqual([{ answers: [["Send"]] }, { answers: [["Send"]] }]);
     } finally {
       globalThis.fetch = originalFetch;
     }

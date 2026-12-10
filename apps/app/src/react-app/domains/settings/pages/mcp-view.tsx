@@ -234,6 +234,8 @@ export type McpViewProps = {
   ) => Promise<string>;
   /** Reload composer command and agent lists after a Library create. */
   onLibraryListsRefresh?: () => Promise<void> | void;
+  /** Modelos section rendered when the template filter is selected. */
+  templatesView?: ReactNode;
   onRefresh?: () => void;
 };
 
@@ -1330,6 +1332,14 @@ export function McpView(props: McpViewProps) {
       })() : null}
     </>
   );
+
+  if (filter === "template" && props.templatesView) {
+    return (
+      <section className="w-full max-w-3xl animate-in fade-in duration-300">
+        {props.templatesView}
+      </section>
+    );
+  }
 
   if (useRoutedDetail && props.detailId) {
     if (activeTarget) {

@@ -202,13 +202,23 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
       questionReplyBusyRef.current = true;
       setQuestionReplyBusy(true);
       try {
-        unwrap(
-          await client.question.reply({
+        const pendingQuestion = pendingQuestions.find((question) => question.id === requestID);
+        if (pendingQuestion?.protocol === "v2") {
+          const result = await client.v2.session.question.reply({
+            sessionID: pendingQuestion.sessionID,
             requestID,
-            answers,
-            directory: workspaceRoot || undefined,
-          }),
-        );
+            questionV2Reply: { answers },
+          });
+          if (result.error !== undefined) unwrap(result);
+        } else {
+          unwrap(
+            await client.question.reply({
+              requestID,
+              answers,
+              directory: workspaceRoot || undefined,
+            }),
+          );
+        }
         getReactQueryClient().setQueryData<PendingQuestion[]>(
           questionKey(workspaceId, sessionId),
           (current = []) => current.filter((question) => question.id !== requestID),
@@ -222,7 +232,7 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
         setQuestionReplyBusy(false);
       }
     },
-    [client, sessionId, workspaceId, workspaceRoot],
+    [client, pendingQuestions, sessionId, workspaceId, workspaceRoot],
   );
 
   return {
