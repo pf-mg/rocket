@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import JSZip from "jszip";
 
-import { extractSkillArchive } from "./skill-archive.mjs";
+import { extractSkillArchive, setSkillFrontmatterName } from "./skill-archive.mjs";
 
 const roots = [];
 
@@ -80,5 +80,18 @@ describe("skill archive extraction", () => {
       "two/SKILL.md": "two",
     });
     await assert.rejects(() => extractSkillArchive({ archivePath }), /more than one skill/);
+  });
+
+  it("keeps the frontmatter name aligned with the installed folder name", () => {
+    const content = "---\nname: old-name\ndescription: Test\n---\n\n# Body\n";
+    assert.equal(
+      setSkillFrontmatterName(content, "new-name"),
+      "---\nname: new-name\ndescription: Test\n---\n\n# Body\n",
+    );
+    assert.equal(
+      setSkillFrontmatterName("---\ndescription: Test\n---\nBody\n", "new-name"),
+      "---\nname: new-name\ndescription: Test\n---\nBody\n",
+    );
+    assert.equal(setSkillFrontmatterName("Body only\n", "new-name"), "Body only\n");
   });
 });

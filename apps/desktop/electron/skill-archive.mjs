@@ -18,6 +18,7 @@ function invalidArchive(message, details) {
 function isIgnoredArchiveFile(name) {
   const normalized = name.replace(/\\/g, "/");
   if (normalized === "__MACOSX" || normalized.startsWith("__MACOSX/")) return true;
+  if (normalized.startsWith(".git/") || normalized.startsWith("node_modules/")) return true;
   const base = normalized.split("/").pop() ?? "";
   return base === ".DS_Store" || base === "Thumbs.db" || base === "desktop.ini";
 }
@@ -44,6 +45,26 @@ function declaredSize(entry) {
   const data = entry?._data;
   const size = data?.uncompressedSize;
   return typeof size === "number" && Number.isFinite(size) ? size : null;
+}
+
+/**
+ * Keep the frontmatter name aligned with the installed folder name. The skill
+ * loader ignores a skill when the two differ.
+ */
+export function setSkillFrontmatterName(content, name) {
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!match) return content;
+  const lines = (match[1] ?? "").split(/\r?\n/);
+  let replaced = false;
+  const next = lines.map((line) => {
+    if (/^name\s*:/.test(line)) {
+      replaced = true;
+      return `name: ${name}`;
+    }
+    return line;
+  });
+  if (!replaced) next.unshift(`name: ${name}`);
+  return `---\n${next.join("\n")}\n---\n${content.slice(match[0].length)}`;
 }
 
 /**

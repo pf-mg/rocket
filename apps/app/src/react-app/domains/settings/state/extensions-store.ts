@@ -2264,7 +2264,7 @@ export function createExtensionsStore(options: {
       return { ok: false, message: t("skills.import_source_required") };
     }
     const name = input.name.trim();
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+    if (name.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
       return { ok: false, message: t("skills.import_name_invalid") };
     }
 

@@ -68,7 +68,7 @@ export function ImportSkillModal(props: ImportSkillModalProps) {
   }, [props.open]);
 
   const trimmedName = name.trim();
-  const nameInvalid = Boolean(trimmedName) && !SKILL_NAME_RE.test(trimmedName);
+  const nameInvalid = Boolean(trimmedName) && (!SKILL_NAME_RE.test(trimmedName) || trimmedName.length > 64);
   const nameConflict = Boolean(trimmedName) && props.existingNames.some(
     (existing) => existing.toLowerCase() === trimmedName.toLowerCase(),
   );
@@ -119,7 +119,7 @@ export function ImportSkillModal(props: ImportSkillModalProps) {
       setError(t("skills.import_name_required"));
       return;
     }
-    if (!SKILL_NAME_RE.test(trimmedName)) {
+    if (!SKILL_NAME_RE.test(trimmedName) || trimmedName.length > 64) {
       setError(t("skills.import_name_invalid"));
       return;
     }
@@ -237,6 +237,7 @@ export function ImportSkillModal(props: ImportSkillModalProps) {
           <TextInput
             label={t("skills.import_name_label")}
             hint={t("skills.import_name_hint")}
+            maxLength={64}
             value={name}
             disabled={busy}
             onChange={(event) => {

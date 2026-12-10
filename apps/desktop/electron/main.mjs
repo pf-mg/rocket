@@ -36,7 +36,7 @@ import { applyBrandAppName } from "./brand-app-name.mjs";
 import { createBrowserPanel } from "./browser-panel.mjs";
 import { deferBrowserStop } from "./browser-navigation.mjs";
 import { createWorkspaceStore } from "./workspace-store.mjs";
-import { extractSkillArchive } from "./skill-archive.mjs";
+import { extractSkillArchive, setSkillFrontmatterName } from "./skill-archive.mjs";
 import {
   buildNukeManifest,
   executeNukeFreshStart,
@@ -1310,6 +1310,17 @@ function slugifySkillName(raw) {
     .replace(/-+$/g, "");
 }
 
+async function syncSkillFrontmatterName(destination, name) {
+  const skillFile = path.join(destination, "SKILL.md");
+  try {
+    const content = await readFile(skillFile, "utf8");
+    const next = setSkillFrontmatterName(content, name);
+    if (next !== content) await writeFile(skillFile, next, "utf8");
+  } catch {
+    // The skill loader surfaces missing or malformed SKILL.md files.
+  }
+}
+
 let systemProxyRelay;
 let systemProxyRelayStart;
 const engineSystemProxyEnv = async (env) => {
@@ -2176,6 +2187,7 @@ const desktopCommandHandlers = {
         await rm(destination, { recursive: true, force: true });
       }
       await cp(sourceDir, destination, { recursive: true });
+      await syncSkillFrontmatterName(destination, name);
       return execResult(true, `Imported skill to ${destination}`);
   },
   "importSkillArchive": async (event, ...args) => {
@@ -2198,6 +2210,7 @@ const desktopCommandHandlers = {
           await rm(destination, { recursive: true, force: true });
         }
         await cp(extracted.tempDir, destination, { recursive: true });
+        await syncSkillFrontmatterName(destination, name);
         return execResult(true, `Imported skill to ${destination}`);
       } finally {
         await rm(extracted.tempDir, { recursive: true, force: true });
