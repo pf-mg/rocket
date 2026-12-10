@@ -1974,6 +1974,7 @@ export default {
   "extensions.update_available": "Atualização disponível",
   "extensions.update_button": "Atualizar",
   "extensions.updating": "Atualizando...",
+  "extensions.view_details": "Ver detalhes",
   "extensions.view_in_extensions": "Ver na Biblioteca",
   "connect.connected_to_cloud": "Conectado ao OpenWork Cloud",
   "connect.connected_to_org": "Conectado a {name}",

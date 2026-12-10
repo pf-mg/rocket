@@ -2033,7 +2033,7 @@ function McpQuickConnectSection(props: {
           disabledReason={disabledReason}
           disabled={props.busy}
           meta={t("extensions.surface_this_device")}
-          actionLabel={configured ? "View details" : t("mcp.tap_to_connect")}
+          actionLabel={configured ? t("extensions.view_details") : t("mcp.tap_to_connect")}
           nextActionLabel={configured || disabledReason ? undefined : t("connect.row_action_connect")}
           onClick={() => props.onDetail(entry)}
         />
@@ -2057,7 +2057,7 @@ function McpQuickConnectSection(props: {
           connectedLabel={fromOrg ? t("connect.row_chip_ready") : undefined}
           hidden={hidden}
           meta={fromOrg ? orgMeta : t("extensions.surface_this_device")}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           onClick={() => props.onSkillDetail?.(skill)}
         />
       ),
@@ -2076,7 +2076,7 @@ function McpQuickConnectSection(props: {
           taxonomy="command"
           connected={true}
           meta={t("extensions.surface_this_device")}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           onClick={() => props.onCommandDetail?.(command)}
         />
       ),
@@ -2095,7 +2095,7 @@ function McpQuickConnectSection(props: {
           taxonomy="agent"
           connected={true}
           meta={t("extensions.surface_this_device")}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           onClick={() => props.onAgentDetail?.(agent)}
         />
       ),
@@ -2123,7 +2123,7 @@ function McpQuickConnectSection(props: {
           connected={ready}
           connectedLabel={ready ? t("connect.row_chip_ready") : undefined}
           meta={orgMeta}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           nextActionLabel={ready ? undefined : t("mcp.login_action")}
           onClick={() => props.onConnectMcpDetail?.(entry)}
         />
@@ -2152,7 +2152,7 @@ function McpQuickConnectSection(props: {
           connected={true}
           hidden={hidden}
           meta={isWorkspacePlugin ? t("extensions.surface_this_device") : orgMeta}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           onClick={() => props.onPluginDetail?.(plugin)}
         />
       ),
@@ -2179,7 +2179,7 @@ function McpQuickConnectSection(props: {
             connectedLabel={orgMcpConnectionActionLabel(connection)}
             beta
             meta={orgMeta}
-            actionLabel={disconnecting ? t("mcp.org_connection_disconnecting_action") : "View details"}
+            actionLabel={disconnecting ? t("mcp.org_connection_disconnecting_action") : t("extensions.view_details")}
             nextActionLabel={group === "needs_signin" ? t("mcp.login_action") : undefined}
             onClick={() => props.onOrgMcpDetail?.(item)}
           />
