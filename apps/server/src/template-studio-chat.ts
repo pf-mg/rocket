@@ -16,6 +16,14 @@ export const TEMPLATE_STUDIO_SYSTEM_MARKER = "Rocket document-template designer"
 export const TEMPLATE_STUDIO_TURN_TIMEOUT_MS = 30 * 60 * 1000;
 export const TEMPLATE_STUDIO_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 const POLL_INTERVAL_MS = 500;
+/**
+ * OpenCode removes a session from the busy map for a few milliseconds between
+ * steps (after `step-finish: tool-calls` and before the next step starts).
+ * Requiring several consecutive idle polls avoids ending the turn after the
+ * first tool batch, which used to surface an immediate "no changes" message.
+ */
+const IDLE_CONFIRM_POLLS = 4;
+const IDLE_CONFIRM_POLLS_WITH_PENDING_STEP = 12;
 
 export type TemplateStudioEmit = (event: string, data: unknown) => void;
 
@@ -341,7 +349,10 @@ export async function runTemplateStudioTurn(input: {
   let lastAssistantError: string | null = null;
   let lastAssistantId: string | null = null;
   let observedAssistant = false;
+  let anyText = "";
   let lastProgressAt = Date.now();
+  let idlePolls = 0;
+  let lastMessageSignature = "";
   const deadline = Date.now() + TEMPLATE_STUDIO_TURN_TIMEOUT_MS;
 
   try {
@@ -360,11 +371,13 @@ export async function runTemplateStudioTurn(input: {
   }
 
   while (!input.signal.aborted && Date.now() < deadline) {
-    const [statuses, rawMessages] = await Promise.all([
-      input.engine.status().catch(() => ({})),
-      input.engine.messages(sessionId).catch(() => []),
+    const [statusResult, messagesResult] = await Promise.allSettled([
+      input.engine.status(),
+      input.engine.messages(sessionId),
     ]);
-    const messages = parseMessages(rawMessages);
+    const statuses = statusResult.status === "fulfilled" ? statusResult.value : null;
+    const rawMessages = messagesResult.status === "fulfilled" ? messagesResult.value : null;
+    const messages = parseMessages(rawMessages ?? []);
     const assistant = assistantAfter(messages, messageCountBefore);
     if (assistant) {
       observedAssistant = true;
@@ -389,6 +402,7 @@ export async function runTemplateStudioTurn(input: {
         const reset = !assistant.text.startsWith(lastText);
         const delta = reset ? assistant.text : assistant.text.slice(lastText.length);
         lastText = assistant.text;
+        anyText = assistant.text;
         lastProgressAt = Date.now();
         if (delta) input.emit("text.delta", { delta, reset });
       }
@@ -399,9 +413,29 @@ export async function runTemplateStudioTurn(input: {
         input.emit("tools", { tools: assistant.tools });
         for (const tool of assistant.tools) input.emit("activity", tool);
       }
-      if (assistant.completed && !isRunning(statuses, sessionId)) break;
     }
-    if (!isRunning(statuses, sessionId) && observedAssistant) break;
+
+    const running = statuses ? isRunning(statuses, sessionId) : true;
+    const lastMessage = messages[messages.length - 1] ?? null;
+    const signature = [
+      messages.length,
+      lastMessage?.id ?? "",
+      String(lastMessage?.completed ?? false),
+      lastText.length,
+      String(lastFinishReason ?? ""),
+      String(lastToolSignature.length),
+    ].join(":");
+    const stable = signature === lastMessageSignature;
+    lastMessageSignature = signature;
+    const stepPending = Boolean(assistant && (!assistant.completed || assistant.finishReason === "tool-calls"));
+    if (statuses && rawMessages && !running && observedAssistant && stable) {
+      idlePolls += 1;
+      const required = stepPending ? IDLE_CONFIRM_POLLS_WITH_PENDING_STEP : IDLE_CONFIRM_POLLS;
+      if (idlePolls >= required) break;
+    } else {
+      idlePolls = 0;
+    }
+
     if (Date.now() - lastProgressAt > TEMPLATE_STUDIO_IDLE_TIMEOUT_MS) {
       await input.engine.abort(sessionId).catch(() => undefined);
       input.emit("turn.error", {
@@ -447,7 +481,7 @@ export async function runTemplateStudioTurn(input: {
   }
 
   const hasChanges = changed;
-  const hasVisibleText = Boolean(lastText.trim());
+  const hasVisibleText = Boolean(anyText.trim());
   const outputLimited = lastFinishReason === "length" && !hasChanges;
   if (lastAssistantError && !input.signal.aborted) {
     input.emit("turn.error", { message: lastAssistantError, retryable: true });

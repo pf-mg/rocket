@@ -411,10 +411,21 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
           }
           if (event.event === "text.delta") {
             const data = event.data as { delta?: string; reset?: boolean };
-            const next = data.reset ? (data.delta ?? "") : streamingRef.current + (data.delta ?? "");
-            streamingRef.current = next;
-            finalText = next;
-            setStreamingText(next);
+            if (data.reset) {
+              const previous = streamingRef.current;
+              if (previous.trim()) {
+                setMessages((current) => [...current, {
+                  id: `assistant-${Date.now()}-${current.length}`,
+                  role: "assistant",
+                  text: previous,
+                }]);
+              }
+              streamingRef.current = data.delta ?? "";
+            } else {
+              streamingRef.current += data.delta ?? "";
+            }
+            finalText = streamingRef.current;
+            setStreamingText(streamingRef.current);
             return;
           }
           if (event.event === "preview.updated") {

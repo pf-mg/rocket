@@ -22,8 +22,9 @@ afterEach(async () => {
   while (roots.length) await rm(roots.pop()!, { recursive: true, force: true });
 });
 
-async function startMockEngine(options: { assistantError?: Record<string, unknown> } = {}) {
+async function startMockEngine(options: { assistantError?: Record<string, unknown>; multiStep?: boolean } = {}) {
   let prompted = false;
+  let messageFetches = 0;
   const assistant = options.assistantError
     ? {
         info: {
@@ -50,6 +51,36 @@ async function startMockEngine(options: { assistantError?: Record<string, unknow
           },
         ],
       };
+  const stepOne = {
+    info: {
+      id: "msg_step_1",
+      role: "assistant",
+      sessionID: "ses_studio",
+      time: { created: 2, completed: 3 },
+    },
+    parts: [
+      { type: "text", text: "Vou examinar o modelo." },
+      {
+        type: "tool",
+        callID: "call_read",
+        tool: "read",
+        state: { status: "completed", input: { filePath: ".opencode/openwork/template-drafts/tpl_1/template.json" } },
+      },
+      { type: "step-finish", reason: "tool-calls" },
+    ],
+  };
+  const stepTwo = {
+    info: {
+      id: "msg_step_2",
+      role: "assistant",
+      sessionID: "ses_studio",
+      time: { created: 4, completed: 5 },
+    },
+    parts: [
+      { type: "text", text: "Layout atualizado com a capa azul." },
+      { type: "step-finish", reason: "stop" },
+    ],
+  };
   const server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     response.setHeader("content-type", "application/json");
@@ -71,7 +102,16 @@ async function startMockEngine(options: { assistantError?: Record<string, unknow
       return;
     }
     if (request.method === "GET" && /^\/session\/[^/]+\/message$/.test(url.pathname)) {
-      response.end(JSON.stringify(prompted ? [assistant] : []));
+      if (!prompted) {
+        response.end("[]");
+        return;
+      }
+      messageFetches += 1;
+      if (options.multiStep) {
+        response.end(JSON.stringify(messageFetches <= 2 ? [stepOne] : [stepOne, stepTwo]));
+        return;
+      }
+      response.end(JSON.stringify([assistant]));
       return;
     }
     if (request.method === "POST" && /^\/session\/[^/]+\/abort$/.test(url.pathname)) {
@@ -183,6 +223,35 @@ describe("template studio route", () => {
     const previewBody = await preview.json() as { html: string; pages: number };
     expect(previewBody.pages).toBeGreaterThan(0);
     expect(previewBody.html).toContain("ow-page");
+  });
+
+  test("keeps polling while OpenCode reports idle between steps", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "openwork-template-studio-"));
+    roots.push(workspace);
+    await mkdir(join(workspace, ".git"), { recursive: true });
+    const engineBaseUrl = await startMockEngine({ multiStep: true });
+    const { base, token } = await startOpenworkServer(workspace, engineBaseUrl);
+
+    const create = await fetch(`${base}/workspace/ws_1/templates/drafts`, {
+      method: "POST",
+      headers: auth(token),
+      body: JSON.stringify({ name: "Modelo em etapas" }),
+    });
+    expect(create.status).toBe(201);
+    const draft = await create.json() as { draft: { id: string } };
+
+    const chat = await fetch(`${base}/workspace/ws_1/templates/drafts/${draft.draft.id}/chat`, {
+      method: "POST",
+      headers: { ...auth(token), Accept: "text/event-stream" },
+      body: JSON.stringify({
+        message: "Refaça o layout.",
+        model: { providerID: "test", modelID: "vision" },
+      }),
+    });
+    expect(chat.status).toBe(200);
+    const stream = await chat.text();
+    expect(stream).toContain("Layout atualizado com a capa azul.");
+    expect(stream).not.toContain("sem produzir alterações");
   });
 
   test("surfaces provider errors instead of the empty-turn message", async () => {
