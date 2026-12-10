@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
+  Github,
   Globe,
   LayoutGrid,
   List,
@@ -493,6 +494,7 @@ export function McpView(props: McpViewProps) {
   const [showHidden, setShowHidden] = useState(false);
   const [layout, setLayout] = useState<ExtensionLayout>(readExtensionLayout);
   const [claudeImportOpen, setClaudeImportOpen] = useState(false);
+  const [claudeImportMode, setClaudeImportMode] = useState<"plugin" | "skill">("plugin");
   const [importSkillOpen, setImportSkillOpen] = useState(false);
   const [addAuthorableKind, setAddAuthorableKind] = useState<LibraryAuthorableKind | null>(null);
   const [connectorPresets, setConnectorPresets] = useState<DenExternalMcpPreset[]>([]);
@@ -657,17 +659,33 @@ export function McpView(props: McpViewProps) {
     && !props.isRemoteWorkspace
     && props.allowManageExtensions
     && matchesExtensionFilter(filter, "skill");
-  const showLibraryActions = showLibraryAddControl || canImportLocalSkill;
-  const libraryActionControls = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+  const canImportSkillFromGithub = Boolean(props.previewClaudePlugin && props.installClaudePlugin)
+    && props.allowManageExtensions
+    && matchesExtensionFilter(filter, "skill");
+  const hasSkillImportActions = canImportLocalSkill || canImportSkillFromGithub;
+  const showLibraryActions = showLibraryAddControl;
+  const libraryActionControls = showLibraryAddControl ? libraryAddControl : null;
+  const skillImportControls = (
+    <>
       {canImportLocalSkill ? (
         <Button variant="outline" onClick={() => setImportSkillOpen(true)}>
           <Upload size={14} />
           {t("skills.import_local_skill")}
         </Button>
       ) : null}
-      {showLibraryAddControl ? libraryAddControl : null}
-    </div>
+      {canImportSkillFromGithub ? (
+        <Button
+          variant="outline"
+          onClick={() => {
+            setClaudeImportMode("skill");
+            setClaudeImportOpen(true);
+          }}
+        >
+          <Github size={14} />
+          {t("skills.import_github_skill")}
+        </Button>
+      ) : null}
+    </>
   );
   const handleCreateLibraryItem = async (input: CreateLibraryItemInput) => {
     if (!addAuthorableKind || !props.createLibraryItem) {
@@ -1428,7 +1446,7 @@ export function McpView(props: McpViewProps) {
         </div>
       )}
 
-      {!moveLibraryAddControl && showLibraryActions ? (
+      {!moveLibraryAddControl && filter !== "skill" && showLibraryActions ? (
         <div className="mb-5 flex justify-end">{libraryActionControls}</div>
       ) : null}
 
@@ -1510,6 +1528,19 @@ export function McpView(props: McpViewProps) {
           ) : null}
         </div>
       </div>
+
+      {filter === "skill" && (showLibraryAddControl || hasSkillImportActions) ? (
+        <div className="mb-5 flex flex-wrap items-center justify-end gap-2">
+          {skillImportControls}
+          {showLibraryAddControl ? libraryAddControl : null}
+        </div>
+      ) : null}
+
+      {filter === "all" && hasSkillImportActions ? (
+        <div className="-mt-3 mb-5 flex flex-wrap items-center justify-end gap-2">
+          {skillImportControls}
+        </div>
+      ) : null}
 
       <McpQuickConnectSection
         skillCount={skillCount}
@@ -1695,25 +1726,30 @@ export function McpView(props: McpViewProps) {
         <div className="mt-5 mb-4 flex justify-end">{libraryActionControls}</div>
       ) : null}
 
-      <McpAdvancedConfigSection
-        open={showAdvanced}
-        configScope={configScope}
-        activeConfig={activeConfig}
-        canRevealConfig={canRevealConfig}
-        revealBusy={revealBusy}
-        revealLabel={revealLabel}
-        configError={configError}
-        onToggle={() => setShowAdvanced((current) => !current)}
-        onScopeChange={setConfigScope}
-        onReveal={revealConfig}
-        onAddMcp={props.allowManageExtensions ? () => setAddMcpModalOpen(true) : undefined}
-        onImportFromGithub={
-          props.allowManageExtensions && props.previewClaudePlugin && props.installClaudePlugin
-            ? () => setClaudeImportOpen(true)
-            : undefined
-        }
-        importFromGithubNeedsWorkspace={props.githubImportNeedsWorkspace}
-      />
+      {filter === "all" || filter === "app" || filter === "mcp" || filter === "plugin" ? (
+        <McpAdvancedConfigSection
+          open={showAdvanced}
+          configScope={configScope}
+          activeConfig={activeConfig}
+          canRevealConfig={canRevealConfig}
+          revealBusy={revealBusy}
+          revealLabel={revealLabel}
+          configError={configError}
+          onToggle={() => setShowAdvanced((current) => !current)}
+          onScopeChange={setConfigScope}
+          onReveal={revealConfig}
+          onAddMcp={props.allowManageExtensions ? () => setAddMcpModalOpen(true) : undefined}
+          onImportFromGithub={
+            props.allowManageExtensions && props.previewClaudePlugin && props.installClaudePlugin
+              ? () => {
+                  setClaudeImportMode("plugin");
+                  setClaudeImportOpen(true);
+                }
+              : undefined
+          }
+          importFromGithubNeedsWorkspace={props.githubImportNeedsWorkspace}
+        />
+      ) : null}
 
       <AddMcpModal
         open={addMcpModalOpen}
@@ -1748,6 +1784,8 @@ export function McpView(props: McpViewProps) {
           onClose={() => setClaudeImportOpen(false)}
           onPreview={props.previewClaudePlugin}
           onInstall={props.installClaudePlugin}
+          title={claudeImportMode === "skill" ? t("skills.import_github_title") : undefined}
+          description={claudeImportMode === "skill" ? t("skills.import_github_desc") : undefined}
           onInstalled={() => props.onClaudePluginInstalled?.()}
           needsWorkspace={props.githubImportNeedsWorkspace}
         />
