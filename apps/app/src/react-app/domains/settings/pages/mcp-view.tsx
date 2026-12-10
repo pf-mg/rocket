@@ -157,6 +157,8 @@ export type McpViewProps = {
   busy: boolean;
   selectedWorkspaceRoot: string;
   isRemoteWorkspace: boolean;
+  /** Global config is host-only: web builds and remote workspaces stay project-scoped. */
+  canUseGlobalScope?: boolean;
   /** Installed skills to render alongside MCPs in the grid. */
   installedSkills?: SkillItem[];
   /** Composer slash commands to render in Library. */
@@ -487,9 +489,15 @@ export function McpView(props: McpViewProps) {
   const [connectorPresets, setConnectorPresets] = useState<DenExternalMcpPreset[]>([]);
   const [, setExtensionStateVersion] = useState(0);
 
+  // Library config is global-only for now; keep the project scope as a safe
+  // fallback where the host config directory is unavailable.
+  const initialLocalState: McpViewLocalState =
+    props.canUseGlobalScope === false
+      ? initialMcpViewLocalState
+      : { ...initialMcpViewLocalState, configScope: "global" };
   const [localState, dispatchLocal] = useReducer(
     mcpViewLocalReducer,
-    initialMcpViewLocalState,
+    initialLocalState,
   );
   const {
     logoutOpen,
@@ -2479,10 +2487,6 @@ function McpAdvancedConfigSection(props: {
               ) : null}
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <McpConfigScopeButton scope="project" activeScope={props.configScope} onScopeChange={props.onScopeChange} />
-            <McpConfigScopeButton scope="global" activeScope={props.configScope} onScopeChange={props.onScopeChange} />
-          </div>
           <div className="flex flex-col gap-1 text-xs">
             <div className="text-dls-secondary">{t("mcp.config_file")}</div>
             <div className="truncate font-mono text-[11px] text-dls-secondary/80">
@@ -2515,26 +2519,6 @@ function McpAdvancedConfigSection(props: {
         </div>
       ) : null}
     </div>
-  );
-}
-
-function McpConfigScopeButton(props: {
-  scope: ConfigScope;
-  activeScope: ConfigScope;
-  onScopeChange: (scope: ConfigScope) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-        props.activeScope === props.scope
-          ? "bg-dls-active text-dls-text"
-          : "text-dls-secondary hover:bg-dls-hover hover:text-dls-text"
-      }`}
-      onClick={() => props.onScopeChange(props.scope)}
-    >
-      {props.scope === "project" ? t("mcp.scope_project") : t("mcp.scope_global")}
-    </button>
   );
 }
 

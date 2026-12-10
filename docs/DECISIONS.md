@@ -183,6 +183,15 @@ O OpenCode já mescla configuração global e de projeto; faltava expor essa sep
 - Plugins do GitHub podem ser instalados globalmente via preparo em um workspace local.
 - Serviços de nuvem e o marketplace sincronizado pelo servidor continuam escopados por workspace.
 
+### Ajuste posterior (2026-12-10)
+
+Os seletores de escopo da Biblioteca (incluindo os de plugins e da configuração
+avançada de MCP) foram escondidos e as instalações/edições passaram a usar
+**Todos os workspaces** por padrão nas duas superfícies. A preferência guardada
+no dispositivo é ignorada, e web/workspaces remotos mantêm o fallback para o
+escopo do workspace. A implementação interna do escopo foi preservada para
+permitir a limpeza futura caso a escolha por workspace não faça falta.
+
 ## DEC-007
 
 **Proveniência da inferência e bloqueio de nuvem externa**

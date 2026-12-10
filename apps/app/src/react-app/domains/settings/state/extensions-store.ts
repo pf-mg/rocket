@@ -80,7 +80,6 @@ import type { OpenworkServerStore } from "../../connections/openwork-server-stor
 import { clearCloudInventoryCache } from "../../connections/cloud-inventory-cache";
 import {
   denLibraryPluginCreateRequest,
-  readStoredLibraryScope,
   waitForListedLibraryPlugin,
   writeStoredLibraryScope,
   type CreateLibraryItemInput,
@@ -422,10 +421,11 @@ export function createExtensionsStore(options: {
    *  "new extension available" notifications across sync cycles. */
   const seenMarketplacePluginIds = new Set<string>();
 
-  const initialLibraryScope =
-    readStoredLibraryScope(options.libraryScopeStorageKey) ??
-    options.defaultLibraryScope ??
-    "workspace";
+  // Library installs/edits are global by default on every surface. The
+  // persisted per-device preference is deliberately ignored so existing
+  // "this workspace" choices do not keep overriding the new behavior.
+  // TODO(cleanup): drop the workspace scope path once global-only is settled.
+  const initialLibraryScope = options.defaultLibraryScope ?? "workspace";
 
   let state: MutableState = {
     skillsContextKey: "",

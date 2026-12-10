@@ -63,7 +63,6 @@ export type PluginsViewProps = {
 
 export function PluginsView(props: PluginsViewProps) {
   const { extensions } = props;
-  const scope = extensions.pluginScope;
   return (
     <section className="space-y-6 max-w-3xl w-full">
       <div className="bg-gray-2/30 border border-gray-6/50 rounded-2xl p-5 space-y-4">
@@ -75,28 +74,6 @@ export function PluginsView(props: PluginsViewProps) {
             <div className="text-xs text-gray-10">{t("plugins.desc")}</div>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              variant={scope === "project" ? "secondary" : "outline"}
-              size="xs"
-              onClick={() => {
-                extensions.setPluginScope("project");
-                void extensions.refreshPlugins("project");
-              }}
-            >
-              {t("plugins.scope_project")}
-            </Button>
-            <Button
-              variant={scope === "global" ? "secondary" : "outline"}
-              size="xs"
-              disabled={!props.canUseGlobalScope}
-              onClick={() => {
-                if (!props.canUseGlobalScope) return;
-                extensions.setPluginScope("global");
-                void extensions.refreshPlugins("global");
-              }}
-            >
-              {t("plugins.scope_global")}
-            </Button>
             <Button
               variant="outline"
               onClick={() => void extensions.refreshPlugins()}
@@ -173,7 +150,7 @@ export function PluginsView(props: PluginsViewProps) {
                           props.busy ||
                           isInstalled ||
                           !props.canEditPlugins ||
-                          (scope === "project" &&
+                          (extensions.pluginScope === "project" &&
                             !props.selectedWorkspaceRoot.trim())
                         }
                       >

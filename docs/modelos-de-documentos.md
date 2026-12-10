@@ -1772,8 +1772,9 @@ Roteiro original:
 
 1. **Modelos são um filtro/seção da Biblioteca**, ao lado dos componentes
    existentes.
-2. **Escopo padrão: workspace.** O escopo global continua disponível para
-   modelos reutilizáveis em todos os workspaces locais.
+2. **Escopo padrão: todos os workspaces.** Os modelos são criados e editados no
+   escopo global por padrão; o escopo por workspace segue disponível internamente
+   como fallback para web e workspaces remotos.
 3. **O arquivo de exemplo pode ser guardado** no pacote, com aviso de
    privacidade e opção de remover.
 4. **A gaveta de arquivos é somente leitura no MVP.** Não haverá editor de
