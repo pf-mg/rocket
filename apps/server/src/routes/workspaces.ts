@@ -201,6 +201,7 @@ function serializeWorkspaceConfigEntry(workspace: WorkspaceInfo): Record<string,
     ...(!isLocalWorkspace && workspace.baseUrl ? { baseUrl: workspace.baseUrl } : {}),
     ...(!isLocalWorkspace && workspace.directory ? { directory: workspace.directory } : {}),
     ...(workspace.displayName ? { displayName: workspace.displayName } : {}),
+    ...(workspace.archivedAt ? { archivedAt: workspace.archivedAt } : {}),
     ...(workspace.openworkHostUrl ? { openworkHostUrl: workspace.openworkHostUrl } : {}),
     ...(workspace.openworkToken ? { openworkToken: workspace.openworkToken } : {}),
     ...(workspace.openworkWorkspaceId ? { openworkWorkspaceId: workspace.openworkWorkspaceId } : {}),
@@ -446,6 +447,37 @@ export function registerWorkspaceRoutes(options: RegisterWorkspaceRoutesOptions)
       action: "workspace.rename",
       target: workspace.path || workspace.baseUrl || "workspace",
       summary: `Updated workspace display name${nextDisplayName ? ` to ${nextDisplayName}` : ""}`,
+      timestamp: Date.now(),
+    });
+
+    return jsonResponse({
+      activeId: config.workspaces[0]?.id ?? null,
+      workspaces: config.workspaces.map(serializeWorkspace),
+      persisted,
+    });
+  });
+
+  addRoute(routes, "PATCH", "/workspaces/:id/archived", "host", async (ctx) => {
+    ensureWritable(config);
+    const workspace = await resolveWorkspaceForRegistry(ctx.params.id);
+    const body = await readJsonBody(ctx.request);
+    const archived = body.archived === true;
+    const archivedAt = archived ? Date.now() : undefined;
+
+    config.workspaces = config.workspaces.map((entry) =>
+      entry.id === workspace.id ? { ...entry, archivedAt } : entry,
+    );
+
+    const persisted = await persistServerWorkspaceState(config);
+    onWorkspacesChanged();
+
+    await recordAudit(workspace.path, {
+      id: shortId(),
+      workspaceId: workspace.id,
+      actor: ctx.actor ?? { type: "host" },
+      action: archived ? "workspace.archive" : "workspace.unarchive",
+      target: workspace.path || workspace.baseUrl || "workspace",
+      summary: archived ? "Archived workspace" : "Unarchived workspace",
       timestamp: Date.now(),
     });
 

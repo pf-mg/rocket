@@ -419,6 +419,10 @@ export type DesktopCommandMap = {
     result: WorkspaceList;
   };
   workspaceForget: { args: [workspaceId: string]; result: WorkspaceList };
+  workspaceSetArchived: {
+    args: [input: { workspaceId: string; archived: boolean }];
+    result: WorkspaceList;
+  };
   workspaceAddAuthorizedRoot: {
     args: [input: { workspacePath: string; folderPath?: string; authorizedRoot?: string }];
     result: unknown;
@@ -559,7 +563,11 @@ export type DesktopCommandMap = {
 
   // Skills
   importSkill: {
-    args: [projectDir: string, sourceDir: string, options?: { overwrite?: boolean; scope?: SkillsScope }];
+    args: [projectDir: string, sourceDir: string, options?: { overwrite?: boolean; scope?: SkillsScope; name?: string }];
+    result: ExecResult;
+  };
+  importSkillArchive: {
+    args: [projectDir: string, archivePath: string, options?: { overwrite?: boolean; scope?: SkillsScope; name?: string }];
     result: ExecResult;
   };
   installSkillTemplate: {

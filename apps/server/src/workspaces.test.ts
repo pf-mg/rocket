@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { findManagedEngineWorkspace } from "./workspaces.js";
+import { buildWorkspaceInfos, findManagedEngineWorkspace } from "./workspaces.js";
 import type { WorkspaceInfo } from "./types.js";
 
 function ws(fields: {
@@ -63,5 +63,15 @@ describe("findManagedEngineWorkspace", () => {
 
   test("returns undefined for an empty workspace list", () => {
     expect(findManagedEngineWorkspace([])).toBeUndefined();
+  });
+});
+
+describe("buildWorkspaceInfos", () => {
+  test("preserves the archived timestamp from the persisted config", () => {
+    const [workspace] = buildWorkspaceInfos(
+      [{ id: "ws_archived", path: "/home/user/archived", archivedAt: 1234 }],
+      "/home/user",
+    );
+    expect(workspace.archivedAt).toBe(1234);
   });
 });

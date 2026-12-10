@@ -129,6 +129,7 @@ import {
   isActiveWorkSessionStatus,
   isNeedsAttentionSessionStatus,
   isSessionArchived,
+  isWorkspaceArchived,
   partitionArchivedSessions,
   workspaceKindLabel,
   workspaceLabel,
@@ -692,6 +693,20 @@ function WorkspaceActionsMenu({ workspace, isConnectionActionBusy, canRecover, c
           <FolderPlus className="size-4" />
           {t("session_management.new_group")}
         </DropdownMenuItem>
+        {ctx.onSetWorkspaceArchived ? (
+          <DropdownMenuItem
+            onClick={() => ctx.onSetWorkspaceArchived?.(workspace.id, !isWorkspaceArchived(workspace))}
+          >
+            {isWorkspaceArchived(workspace) ? (
+              <ArchiveRestore className="size-4" />
+            ) : (
+              <Archive className="size-4" />
+            )}
+            {isWorkspaceArchived(workspace)
+              ? t("workspace_list.unarchive_workspace")
+              : t("workspace_list.archive_workspace")}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
@@ -922,6 +937,7 @@ export type AppSidebarProps = {
   onTestWorkspaceConnection: (workspaceId: string) => Promise<boolean> | boolean | void;
   onEditWorkspaceConnection: (workspaceId: string) => void;
   onForgetWorkspace: (workspaceId: string) => void;
+  onSetWorkspaceArchived?: (workspaceId: string, archived: boolean) => void;
   onOpenCreateWorkspace: () => void;
   automationsActive?: boolean;
   automationsNeedAttention?: boolean;
@@ -1062,6 +1078,7 @@ export function AppSidebar(props: AppSidebarProps) {
     onTestWorkspaceConnection: props.onTestWorkspaceConnection,
     onEditWorkspaceConnection: props.onEditWorkspaceConnection,
     onForgetWorkspace: props.onForgetWorkspace,
+    onSetWorkspaceArchived: props.onSetWorkspaceArchived,
     expandWorkspace,
     toggleWorkspaceExpanded,
     expandedWorkspaceIds,
@@ -1093,6 +1110,14 @@ export function AppSidebar(props: AppSidebarProps) {
       }
     }
     return entries;
+  }, [props.workspaceSessionGroups]);
+  const { active: activeWorkspaceGroups, archived: archivedWorkspaceGroups } = React.useMemo(() => {
+    const active: WorkspaceSessionGroup[] = [];
+    const archived: WorkspaceSessionGroup[] = [];
+    for (const group of props.workspaceSessionGroups) {
+      (isWorkspaceArchived(group.workspace) ? archived : active).push(group);
+    }
+    return { active, archived };
   }, [props.workspaceSessionGroups]);
 
   return (
@@ -1270,11 +1295,11 @@ export function AppSidebar(props: AppSidebarProps) {
             <Reorder.Group
               as="div"
               axis="y"
-              values={props.workspaceSessionGroups.map((group) => group.workspace.id)}
+              values={activeWorkspaceGroups.map((group) => group.workspace.id)}
               onReorder={(workspaceIds) => props.onReorderWorkspaces?.(workspaceIds)}
               className="flex flex-col gap-0.5"
             >
-              {props.workspaceSessionGroups.map((group, index) => (
+              {activeWorkspaceGroups.map((group, index) => (
                 <WorkspaceReorderItem
                   key={group.workspace.id}
                   group={group}
@@ -1284,6 +1309,13 @@ export function AppSidebar(props: AppSidebarProps) {
                 />
               ))}
             </Reorder.Group>
+            {archivedWorkspaceGroups.length > 0 ? (
+              <GlobalArchivedWorkspaces
+                groups={archivedWorkspaceGroups}
+                previewCount={previewCount}
+                showMoreSessions={showMoreSessions}
+              />
+            ) : null}
             {archivedSessions.length > 0 ? (
               <GlobalArchivedSessions entries={archivedSessions} />
             ) : null}
@@ -1333,6 +1365,58 @@ function GlobalPinnedSessions({ entries }: { entries: GlobalPinnedSessionEntry[]
             </SidebarMenuSub>
           </SidebarMenuItem>
         </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
+
+function GlobalArchivedWorkspaces({
+  groups,
+  previewCount,
+  showMoreSessions,
+}: {
+  groups: WorkspaceSessionGroup[];
+  previewCount: (workspaceId: string) => number;
+  showMoreSessions: (workspaceId: string, totalRoots: number) => void;
+}) {
+  const [expanded, setExpanded] = React.useState(false);
+
+  return (
+    <SidebarGroup data-global-archived-workspaces className="mt-4 pb-1 pt-0">
+      <SidebarGroupContent>
+        <Collapsible open={expanded} onOpenChange={setExpanded} className="group/archived-workspaces">
+          <CollapsibleTrigger
+            render={
+              <button
+                type="button"
+                className={cn("group/separator flex h-6 w-full cursor-pointer items-center gap-2 rounded-md pe-2 transition-colors hover:bg-sidebar-accent/50", SIDEBAR_ROW_LANE)}
+              >
+                <SidebarGlyphSlot>
+                  <Archive className="size-3.5 text-muted-foreground" />
+                </SidebarGlyphSlot>
+                <span className={SIDEBAR_SECTION_LABEL}>
+                  {t("workspace_list.archived_label")}
+                </span>
+                <span className="text-[10px] tabular-nums text-muted-foreground/70">{groups.length}</span>
+                <ChevronRight className="ml-auto size-3.5 text-muted-foreground transition-transform duration-200 group-data-open/archived-workspaces:rotate-90" />
+              </button>
+            }
+          />
+          <CollapsibleContent>
+            <div className="flex flex-col gap-0.5">
+              {groups.map((group) => (
+                <WorkspaceSidebarGroup
+                  key={group.workspace.id}
+                  className=""
+                  group={group}
+                  previewCount={previewCount(group.workspace.id)}
+                  showMoreSessions={showMoreSessions}
+                  onWorkspaceTitlePointerDown={() => {}}
+                />
+              ))}
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
       </SidebarGroupContent>
     </SidebarGroup>
   );

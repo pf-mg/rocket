@@ -1706,6 +1706,14 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         body: { displayName },
         timeoutMs: timeouts.activateWorkspace,
       }),
+    setWorkspaceArchived: (workspaceId: string, archived: boolean) =>
+      requestJson<WorkspaceList>(baseUrl, `/workspaces/${encodeURIComponent(workspaceId)}/archived`, {
+        token,
+        hostToken,
+        method: "PATCH",
+        body: { archived },
+        timeoutMs: timeouts.activateWorkspace,
+      }),
     activateWorkspace: (workspaceId: string, options?: { persist?: boolean }) => {
       const query = options?.persist ? "?persist=true" : "";
       return requestJson<{ activeId: string; workspace: OpenworkWorkspaceInfo; persisted: boolean }>(

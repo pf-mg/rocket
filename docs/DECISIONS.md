@@ -307,3 +307,32 @@ Reaproveitar o primitivo de pausa do motor e a UI existente, manter o delta pequ
 - Eventos V2 são traduzidos para o contrato legado `question.*`, com `protocol: "v2"` no pedido pendente.
 - O cartão de pergunta agora renderiza Markdown e pré-visualização HTML sanitizada; textos longos ficam em área rolável, e links para arquivos do workspace abrem o artefato no painel.
 - Não há execução headless, resposta por canal externo nem aprovação entre pessoas.
+
+## DEC-010
+
+**Workspace arquivado**
+
+- **Data:** 2026-12-10
+- **Status:** adotada
+- **Responsáveis:** desenvolvimento do harness
+
+### Contexto
+
+A sidebar permitia arquivar apenas sessões (`session.time.archived` do OpenCode). Um workspace acumula sessões, arquivos e configurações, mas só podia ser removido da sidebar — não havia uma forma não destrutiva de tirá-lo da lista principal sem perder o acesso.
+
+### Decisão
+
+Adicionar `archivedAt` ao `WorkspaceWire` e ao `WorkspaceInfo` do servidor. Arquivar preenche o timestamp com `Date.now()`; desarquivar remove o campo. A ação fica no menu `...` do workspace ("Arquivar workspace" / "Desarquivar workspace") e usa o mesmo par ícone/texto das sessões. Workspaces arquivados saem da lista reordernável e aparecem em uma seção colapsável "Arquivados" no fim da sidebar, com o mesmo `WorkspaceSidebarGroup` dos ativos.
+
+A mutação é gravada nos dois lugares de origem que existem hoje: `PATCH /workspaces/:id/archived` no openwork-server (persistido em `configPath`, com auditoria) e o IPC `workspaceSetArchived` no desktop (persistido em `openwork-workspaces.json`). O handler do app tolera a ausência do workspace em uma das origens, porque workspaces remotos são gerenciados apenas pelo desktop.
+
+### Motivo
+
+Espelhar o modelo já aceito para sessões: arquivar é não destrutivo, preserva sessões e arquivos em disco e permite desfazer. Manter o campo no registro do workspace (em vez de um índice local separado) evita que a mesclagem entre servidor e desktop ressuscite o estado anterior.
+
+### Impactos
+
+- Workspaces arquivados não aparecem na lista principal nem entram na reordenação; a seção "Arquivados" começa fechada, como a de sessões.
+- A sessão selecionada em um workspace arquivado continua acessível — arquivar não muda a seleção nem descarrega a engine.
+- O campo `archivedAt` é opcional e retrocompatível: registros antigos são tratados como ativos.
+- Novas chaves i18n `workspace_list.archive_workspace`, `unarchive_workspace`, `archived_label`, `archive_failed` e `unarchive_failed` foram adicionadas a todos os idiomas.

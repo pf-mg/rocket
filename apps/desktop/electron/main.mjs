@@ -36,6 +36,7 @@ import { applyBrandAppName } from "./brand-app-name.mjs";
 import { createBrowserPanel } from "./browser-panel.mjs";
 import { deferBrowserStop } from "./browser-navigation.mjs";
 import { createWorkspaceStore } from "./workspace-store.mjs";
+import { extractSkillArchive } from "./skill-archive.mjs";
 import {
   buildNukeManifest,
   executeNukeFreshStart,
@@ -1299,6 +1300,16 @@ function validateSkillName(raw) {
   return trimmed;
 }
 
+function slugifySkillName(raw) {
+  return String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64)
+    .replace(/-+$/g, "");
+}
+
 let systemProxyRelay;
 let systemProxyRelayStart;
 const engineSystemProxyEnv = async (env) => {
@@ -1834,6 +1845,9 @@ const desktopCommandHandlers = {
   "workspaceForget": async (event, ...args) => {
       return workspaceStore.forgetWorkspace(String(args[0] ?? "").trim());
   },
+  "workspaceSetArchived": async (event, ...args) => {
+      return workspaceStore.setWorkspaceArchived(args[0] ?? {});
+  },
   "workspaceAddAuthorizedRoot": async (event, ...args) => {
       return workspaceStore.addAuthorizedRoot(args[0] ?? {});
   },
@@ -2149,8 +2163,11 @@ const desktopCommandHandlers = {
       if ((!projectDir && scope !== "global") || !sourceDir) {
         throw new Error("projectDir and sourceDir are required");
       }
+      if (!(await pathExists(path.join(sourceDir, "SKILL.md")))) {
+        return execResult(false, "", "The selected folder does not contain SKILL.md");
+      }
       const skillRoot = await resolveSkillTargetRoot(projectDir, { scope });
-      const name = validateSkillName(path.basename(sourceDir));
+      const name = validateSkillName(args[2]?.name || slugifySkillName(path.basename(sourceDir)));
       const destination = path.join(skillRoot, name);
       if (await pathExists(destination)) {
         if (!overwrite) {
@@ -2160,6 +2177,31 @@ const desktopCommandHandlers = {
       }
       await cp(sourceDir, destination, { recursive: true });
       return execResult(true, `Imported skill to ${destination}`);
+  },
+  "importSkillArchive": async (event, ...args) => {
+      const projectDir = String(args[0] ?? "").trim();
+      const archivePath = String(args[1] ?? "").trim();
+      const overwrite = args[2]?.overwrite === true;
+      const scope = args[2]?.scope === "global" ? "global" : "workspace";
+      if ((!projectDir && scope !== "global") || !archivePath) {
+        throw new Error("projectDir and archivePath are required");
+      }
+      const skillRoot = await resolveSkillTargetRoot(projectDir, { scope });
+      const extracted = await extractSkillArchive({ archivePath });
+      try {
+        const name = validateSkillName(args[2]?.name || slugifySkillName(extracted.folderName));
+        const destination = path.join(skillRoot, name);
+        if (await pathExists(destination)) {
+          if (!overwrite) {
+            return execResult(false, "", `Skill already exists at ${destination}`);
+          }
+          await rm(destination, { recursive: true, force: true });
+        }
+        await cp(extracted.tempDir, destination, { recursive: true });
+        return execResult(true, `Imported skill to ${destination}`);
+      } finally {
+        await rm(extracted.tempDir, { recursive: true, force: true });
+      }
   },
   "installSkillTemplate": async (event, ...args) => {
       const projectDir = String(args[0] ?? "").trim();

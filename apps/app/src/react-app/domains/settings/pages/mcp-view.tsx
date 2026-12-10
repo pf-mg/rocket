@@ -25,6 +25,7 @@ import {
   Power,
   Settings2,
   Unplug,
+  Upload,
   Zap,
 } from "lucide-react";
 
@@ -122,6 +123,7 @@ import {
   type LibraryCommandItem,
 } from "../library";
 import { AddLibraryItemModal } from "./add-library-item-modal";
+import { ImportSkillModal } from "../modals/import-skill-modal";
 import { LibraryAddControl } from "./library-add-control";
 import { libraryConnectorCues } from "../library-connector-cues";
 import {
@@ -236,6 +238,12 @@ export type McpViewProps = {
   ) => Promise<string>;
   /** Reload composer command and agent lists after a Library create. */
   onLibraryListsRefresh?: () => Promise<void> | void;
+  /** Import a local skill folder or ZIP into the current Library scope. */
+  onImportLocalSkill?: (input: {
+    sourceKind: "folder" | "archive";
+    sourcePath: string;
+    name: string;
+  }) => Promise<{ ok: boolean; message: string }>;
   /** Modelos section rendered when the template filter is selected. */
   templatesView?: ReactNode;
   onRefresh?: () => void;
@@ -485,6 +493,7 @@ export function McpView(props: McpViewProps) {
   const [showHidden, setShowHidden] = useState(false);
   const [layout, setLayout] = useState<ExtensionLayout>(readExtensionLayout);
   const [claudeImportOpen, setClaudeImportOpen] = useState(false);
+  const [importSkillOpen, setImportSkillOpen] = useState(false);
   const [addAuthorableKind, setAddAuthorableKind] = useState<LibraryAuthorableKind | null>(null);
   const [connectorPresets, setConnectorPresets] = useState<DenExternalMcpPreset[]>([]);
   const [, setExtensionStateVersion] = useState(0);
@@ -642,6 +651,23 @@ export function McpView(props: McpViewProps) {
       pending={skillAddPending}
       onSelect={handleAddKind}
     />
+  );
+  const canImportLocalSkill = Boolean(props.onImportLocalSkill)
+    && isDesktopRuntime()
+    && !props.isRemoteWorkspace
+    && props.allowManageExtensions
+    && matchesExtensionFilter(filter, "skill");
+  const showLibraryActions = showLibraryAddControl || canImportLocalSkill;
+  const libraryActionControls = (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {canImportLocalSkill ? (
+        <Button variant="outline" onClick={() => setImportSkillOpen(true)}>
+          <Upload size={14} />
+          {t("skills.import_local_skill")}
+        </Button>
+      ) : null}
+      {showLibraryAddControl ? libraryAddControl : null}
+    </div>
   );
   const handleCreateLibraryItem = async (input: CreateLibraryItemInput) => {
     if (!addAuthorableKind || !props.createLibraryItem) {
@@ -1402,8 +1428,8 @@ export function McpView(props: McpViewProps) {
         </div>
       )}
 
-      {!moveLibraryAddControl && showLibraryAddControl ? (
-        <div className="mb-5 flex justify-end">{libraryAddControl}</div>
+      {!moveLibraryAddControl && showLibraryActions ? (
+        <div className="mb-5 flex justify-end">{libraryActionControls}</div>
       ) : null}
 
       <div className="mb-5">
@@ -1665,8 +1691,8 @@ export function McpView(props: McpViewProps) {
         }}
       />
 
-      {moveLibraryAddControl && showLibraryAddControl ? (
-        <div className="mt-5 mb-4 flex justify-end">{libraryAddControl}</div>
+      {moveLibraryAddControl && showLibraryActions ? (
+        <div className="mt-5 mb-4 flex justify-end">{libraryActionControls}</div>
       ) : null}
 
       <McpAdvancedConfigSection
@@ -1706,6 +1732,15 @@ export function McpView(props: McpViewProps) {
         onClose={() => setAddAuthorableKind(null)}
         onCreate={handleCreateLibraryItem}
       />
+
+      {props.onImportLocalSkill ? (
+        <ImportSkillModal
+          open={importSkillOpen}
+          existingNames={installedSkills.map((skill) => skill.name)}
+          onClose={() => setImportSkillOpen(false)}
+          onImport={props.onImportLocalSkill}
+        />
+      ) : null}
 
       {props.allowManageExtensions && props.previewClaudePlugin && props.installClaudePlugin ? (
         <ClaudePluginImportModal

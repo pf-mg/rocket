@@ -2733,6 +2733,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 onClaudePluginInstalled={handleClaudePluginInstalled}
                 createLibraryItem={(kind, input) => extensionsStore.createLibraryItem(kind, input)}
                 onLibraryListsRefresh={loadLibraryLists}
+                onImportLocalSkill={(input) => extensionsStore.importLocalSkillPackage(input)}
                 initialFilter={initialFilter}
                 onFilterChange={onFilterChange}
                 initialState={initialState}

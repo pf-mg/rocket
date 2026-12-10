@@ -24,6 +24,10 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 - **Exportação e importação de modelos de documentos em ZIP.** A Biblioteca ganhou exportação por card e importação por arquivo `.zip`, no escopo selecionado. O pacote exportado usa uma pasta com o slug, inclui o arquivo de referência e não inclui `preview/`. A importação valida manifesto e caminhos, rejeita symlinks, ZIP criptografado, travessia de diretório e compressão suspeita, e resolve conflitos de slug com sufixo `-2`, `-3`.
 
+- **Importação local de skills.** A seção **Skills** da Biblioteca ganhou a ação **Importar skill local**, que aceita uma pasta ou um `.zip` com `SKILL.md` e arquivos de apoio. O nome é editável antes da importação, conflitos pedem outro nome, e a importação é feita no escopo atual da Biblioteca (workspace ou global). O ZIP é validado no processo principal, com limites de tamanho e rejeição de caminhos inseguros e symlinks.
+
+- **Workspace arquivado.** O menu `...` do workspace ganhou **Arquivar workspace** e **Desarquivar workspace**. Arquivar é não destrutivo: o workspace sai da lista principal e aparece em uma seção **Arquivados** colapsável no fim da sidebar, com sessões e ações disponíveis. O timestamp `archivedAt` é persistido no servidor e no desktop, e o campo é opcional, portanto workspaces antigos seguem ativos.
+
 - **Visualizador de JSON e XML em árvore nos artefatos.** Arquivos `.json`, `.jsonc` e `.xml` podem alternar entre **Árvore** e **Código**. A árvore expande e recolhe nós, busca chaves/valores, copia caminhos JSONPath/XML e valores, e cai para o modo Código quando o arquivo é inválido ou grande demais.
 
 - **Painéis laterais mais largos.** Biblioteca, artefatos e navegador passam a abrir com 480 px por padrão e largura mínima de 420 px, alinhados à largura mínima já usada pela Biblioteca.

@@ -24,6 +24,7 @@ export interface WorkspaceConfig {
   baseUrl?: string;
   directory?: string;
   displayName?: string;
+  archivedAt?: number;
   openworkHostUrl?: string;
   openworkToken?: string;
   openworkWorkspaceId?: string;
@@ -45,6 +46,7 @@ export interface WorkspaceInfo {
   baseUrl?: string;
   directory?: string;
   displayName?: string;
+  archivedAt?: number;
   openworkHostUrl?: string;
   openworkToken?: string;
   openworkWorkspaceId?: string;

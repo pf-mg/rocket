@@ -41,6 +41,7 @@ import {
   workspaceBootstrap,
   workspaceCreateRemote,
   workspaceForget,
+  workspaceSetArchived,
   workspaceSetRuntimeActive,
   workspaceSetSelected,
   type OpenworkServerInfo,
@@ -2073,6 +2074,39 @@ export function SessionRoute() {
     [client, navigate, refreshRouteState, selectedWorkspaceId],
   );
 
+  const handleSetWorkspaceArchived = useCallback(
+    async (workspaceId: string, archived: boolean) => {
+      // A workspace can live in the server registry, the desktop store, or
+      // both. Write to every available store so the next merge can't resurrect
+      // the previous state, but don't fail when one of them doesn't own it.
+      let persisted = false;
+      if (client) {
+        try {
+          await client.setWorkspaceArchived(workspaceId, archived);
+          persisted = true;
+        } catch {
+          // Remote workspaces are desktop-managed and may be absent server-side.
+        }
+      }
+      if (isDesktopRuntime()) {
+        try {
+          await workspaceSetArchived({ workspaceId, archived });
+          persisted = true;
+        } catch {
+          // Web/headless sessions rely on the server store alone.
+        }
+      }
+      if (!persisted) {
+        toast.error(
+          archived ? t("workspace_list.archive_failed") : t("workspace_list.unarchive_failed"),
+        );
+        return;
+      }
+      await refreshRouteState();
+    },
+    [client, refreshRouteState],
+  );
+
 
   const applyLastUsedModelToSession = useCallback((sessionId: string) => {
     const previous = selectedSessionId ? getSessionModelSelection(selectedSessionId) : null;
@@ -3463,6 +3497,7 @@ export function SessionRoute() {
         onTestWorkspaceConnection: (workspaceId) => runRemoteWorkspaceConnectionCheck(workspaceId, "test"),
         onEditWorkspaceConnection: remoteWorkspaceConnectionEditor.open,
         onForgetWorkspace: (id) => void handleForgetWorkspace(id),
+        onSetWorkspaceArchived: (id, archived) => void handleSetWorkspaceArchived(id, archived),
         onOpenCreateWorkspace: handleOpenCreateWorkspace,
         onOpenSessionSearch: () => setSessionSearchOpen(true),
         onReorderWorkspaces: handleReorderWorkspaces,
