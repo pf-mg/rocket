@@ -1144,6 +1144,8 @@ export default {
   "workspace_list.archive_workspace": "ワークスペースをアーカイブ",
   "workspace_list.unarchive_workspace": "ワークスペースのアーカイブを解除",
   "workspace_list.archived_label": "アーカイブ済み",
+  "workspace_list.archived_workspaces": "アーカイブ済みワークスペース",
+  "workspace_list.archived_sessions": "アーカイブ済みセッション",
   "workspace_list.archive_failed": "ワークスペースをアーカイブできませんでした",
   "workspace_list.unarchive_failed": "ワークスペースのアーカイブを解除できませんでした",
   "workspace_list.rename_session": "セッション名を変更",

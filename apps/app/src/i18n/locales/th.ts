@@ -1145,6 +1145,8 @@ export default {
   "workspace_list.archive_workspace": "จัดเก็บ workspace",
   "workspace_list.unarchive_workspace": "ยกเลิกการจัดเก็บ workspace",
   "workspace_list.archived_label": "ที่จัดเก็บแล้ว",
+  "workspace_list.archived_workspaces": "Workspace ที่จัดเก็บแล้ว",
+  "workspace_list.archived_sessions": "เซสชันที่จัดเก็บแล้ว",
   "workspace_list.archive_failed": "ไม่สามารถจัดเก็บ workspace",
   "workspace_list.unarchive_failed": "ไม่สามารถยกเลิกการจัดเก็บ workspace",
   "workspace_list.rename_session": "เปลี่ยนชื่อเซสชัน",

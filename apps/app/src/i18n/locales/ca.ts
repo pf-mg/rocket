@@ -1160,6 +1160,8 @@ export default {
   "workspace_list.archive_workspace": "Arxiva l'espai de treball",
   "workspace_list.unarchive_workspace": "Desarxiva l'espai de treball",
   "workspace_list.archived_label": "Arxivats",
+  "workspace_list.archived_workspaces": "Espais de treball arxivats",
+  "workspace_list.archived_sessions": "Sessions arxivades",
   "workspace_list.archive_failed": "No s'ha pogut arxivar l'espai de treball",
   "workspace_list.unarchive_failed": "No s'ha pogut desarxivar l'espai de treball",
   "workspace_list.rename_session": "Canvia el nom de la sessió",

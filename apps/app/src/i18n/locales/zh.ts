@@ -1146,6 +1146,8 @@ export default {
   "workspace_list.archive_workspace": "归档工作区",
   "workspace_list.unarchive_workspace": "取消归档工作区",
   "workspace_list.archived_label": "已归档",
+  "workspace_list.archived_workspaces": "已归档的工作区",
+  "workspace_list.archived_sessions": "已归档的会话",
   "workspace_list.archive_failed": "无法归档工作区",
   "workspace_list.unarchive_failed": "无法取消归档工作区",
   "workspace_list.rename_session": "重命名会话",

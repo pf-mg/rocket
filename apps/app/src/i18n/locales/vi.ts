@@ -1145,6 +1145,8 @@ export default {
   "workspace_list.archive_workspace": "Lưu trữ workspace",
   "workspace_list.unarchive_workspace": "Bỏ lưu trữ workspace",
   "workspace_list.archived_label": "Đã lưu trữ",
+  "workspace_list.archived_workspaces": "Workspace đã lưu trữ",
+  "workspace_list.archived_sessions": "Phiên đã lưu trữ",
   "workspace_list.archive_failed": "Không thể lưu trữ workspace",
   "workspace_list.unarchive_failed": "Không thể bỏ lưu trữ workspace",
   "workspace_list.rename_session": "Đổi tên phiên",

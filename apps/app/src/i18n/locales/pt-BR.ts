@@ -1298,6 +1298,8 @@ export default {
   "workspace_list.archive_workspace": "Arquivar workspace",
   "workspace_list.unarchive_workspace": "Desarquivar workspace",
   "workspace_list.archived_label": "Arquivados",
+  "workspace_list.archived_workspaces": "Workspaces arquivados",
+  "workspace_list.archived_sessions": "Sessões arquivadas",
   "workspace_list.archive_failed": "Não foi possível arquivar o workspace",
   "workspace_list.unarchive_failed": "Não foi possível desarquivar o workspace",
   "workspace_list.rename_session": "Renomear sessão",

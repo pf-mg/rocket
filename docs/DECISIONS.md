@@ -322,7 +322,7 @@ A sidebar permitia arquivar apenas sessões (`session.time.archived` do OpenCode
 
 ### Decisão
 
-Adicionar `archivedAt` ao `WorkspaceWire` e ao `WorkspaceInfo` do servidor. Arquivar preenche o timestamp com `Date.now()`; desarquivar remove o campo. A ação fica no menu `...` do workspace ("Arquivar workspace" / "Desarquivar workspace") e usa o mesmo par ícone/texto das sessões. Workspaces arquivados saem da lista reordernável e aparecem em uma seção colapsável "Arquivados" no fim da sidebar, com o mesmo `WorkspaceSidebarGroup` dos ativos.
+Adicionar `archivedAt` ao `WorkspaceWire` e ao `WorkspaceInfo` do servidor. Arquivar preenche o timestamp com `Date.now()`; desarquivar remove o campo. A ação fica no menu `...` do workspace ("Arquivar workspace" / "Desarquivar workspace") e usa o mesmo par ícone/texto das sessões. Workspaces arquivados saem da lista reordernável e aparecem em uma única seção colapsável "Arquivados" no fim da sidebar, junto com as sessões arquivadas. O mesmo `WorkspaceSidebarGroup` dos ativos é reaproveitado, e ícones de pasta (`FolderClosed`) e de conversa (`MessageSquareText`) identificam cada tipo, com contagens separadas no cabeçalho. Cada workspace arquivado começa recolhido — inclusive o selecionado — e abre apenas quando o usuário expande, usando um estado local que não interfere no estado de expansão dos workspaces ativos.
 
 A mutação é gravada nos dois lugares de origem que existem hoje: `PATCH /workspaces/:id/archived` no openwork-server (persistido em `configPath`, com auditoria) e o IPC `workspaceSetArchived` no desktop (persistido em `openwork-workspaces.json`). O handler do app tolera a ausência do workspace em uma das origens, porque workspaces remotos são gerenciados apenas pelo desktop.
 

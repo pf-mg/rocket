@@ -786,6 +786,8 @@ export default {
   "workspace_list.archive_workspace": "Архивировать рабочее пространство",
   "workspace_list.unarchive_workspace": "Разархивировать рабочее пространство",
   "workspace_list.archived_label": "Архивированные",
+  "workspace_list.archived_workspaces": "Архивированные рабочие пространства",
+  "workspace_list.archived_sessions": "Архивированные сессии",
   "workspace_list.archive_failed": "Не удалось архивировать рабочее пространство",
   "workspace_list.unarchive_failed": "Не удалось разархивировать рабочее пространство",
   "workspace_list.rename_session": "Переименовать сеанс",
