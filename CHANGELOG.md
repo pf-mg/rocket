@@ -137,6 +137,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Corrigido
 
+- O botão **X** das notificações (toasts) volta a fechar o cartão. O botão agora é nativo, interrompe o gesto de swipe do Sonner e tem um fallback que remove o nó visual caso o Sonner limpe o estado mas deixe o toast montado.
+
 - As mensagens de erro do visualizador JSON/XML foram localizadas em pt-BR e inglês, incluindo os detalhes de sintaxe do JSON e os casos de XML inválido, vazio ou sem raiz.
 
 - O controle **Mostrar ocultos** da Biblioteca foi movido para a direita, ao lado dos botões de visualização em cartões e lista, e passou a ser um botão somente com ícone e tooltip. Os toggles de cartões/lista também passaram a usar o tooltip padrão, acima do botão e com abertura rápida.
