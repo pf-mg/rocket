@@ -7,6 +7,9 @@ import {
   buildConnectorToolIdentities,
   resolveConnectorToolIdentity,
 } from "../src/react-app/domains/connections/connector-tool-identity";
+import { setLocale } from "../src/i18n";
+
+setLocale("en");
 
 test("renders a connector logo beside a human-readable completed tool call", () => {
   const part: DynamicToolUIPart = {

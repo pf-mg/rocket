@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import type { DynamicToolUIPart } from "ai";
 
 import { getCapabilityCallQuote, getCapabilityCallSentence } from "@/lib/capability-call";
+import { setLocale } from "@/i18n";
+
+setLocale("en");
 
 function executeCapability(input: unknown): DynamicToolUIPart {
   return {

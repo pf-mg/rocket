@@ -6,6 +6,9 @@ import {
   chatMcpReconnectRecord,
   useChatMcpReconnectStore,
 } from "../src/components/tools/mcp-reconnect-state"
+import { setLocale } from "../src/i18n"
+
+setLocale("en")
 
 const action = {
   connectionId: "emc_research",

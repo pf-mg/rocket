@@ -8,6 +8,7 @@ import {
   type ChatToolReconnectProgress,
   type ChatToolReconnectResult,
 } from "@/components/tools/error-attribution"
+import { t } from "@/i18n"
 import {
   chatMcpReconnectKey,
   chatMcpReconnectPresentation,
@@ -70,7 +71,7 @@ export function useChatToolReconnect(
       if (!reconnectAuthorizeUrl) {
         setReconnectRecord(reconnectKey, {
           phase: "failed",
-          error: `${reconnectAction.connectionName} sign-in is no longer pending. Try reconnecting again.`,
+          error: t("capability.reconnect.signin_expired", { name: reconnectAction.connectionName }),
           authorizeUrl: null,
         })
         return
@@ -85,7 +86,7 @@ export function useChatToolReconnect(
       } catch (error) {
         setReconnectRecord(reconnectKey, {
           phase: "failed",
-          error: error instanceof Error ? error.message : "Could not reopen sign-in.",
+          error: error instanceof Error ? error.message : t("capability.reconnect.reopen_failed"),
           authorizeUrl: null,
         })
       }
@@ -105,7 +106,7 @@ export function useChatToolReconnect(
     } catch (error) {
       setReconnectRecord(reconnectKey, {
         phase: "failed",
-        error: error instanceof Error ? error.message : "Could not reconnect this account.",
+        error: error instanceof Error ? error.message : t("capability.reconnect.reconnect_failed"),
         authorizeUrl: null,
       })
     }

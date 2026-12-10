@@ -3,6 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server"
 import type { DynamicToolUIPart } from "ai"
 
 import { Tool } from "../src/components/ui/tool"
+import { setLocale } from "../src/i18n"
+
+setLocale("en")
 
 test("renders compact MCP attribution in a failed chat tool row", () => {
   const toolPart: DynamicToolUIPart = {

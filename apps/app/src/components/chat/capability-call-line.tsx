@@ -15,6 +15,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
+import { t } from "@/i18n"
 import { getCapabilityCallQuote, getCapabilityCallSentence, parseRecord } from "@/lib/capability-call"
 import { normalizeErrorText } from "@/lib/error-text"
 import { trackToolCallDuration } from "@/lib/tool-call-duration"
@@ -72,7 +73,7 @@ function formatTechnicalValue(value: unknown): string {
 /** One human sentence explaining what to do about a failed call. */
 function failureInstruction(part: DynamicToolUIPart, reconnectName: string | null): string {
   if (reconnectName) {
-    return `${reconnectName} needs a fresh sign-in — reconnect it, then retry.`
+    return t("capability.failure.reconnect", { name: reconnectName })
   }
   const errorText = part.state === "output-error" ? part.errorText : null
   const attribution = errorText ? attributeChatToolError(errorText) : null
@@ -90,7 +91,7 @@ function failureInstruction(part: DynamicToolUIPart, reconnectName: string | nul
       : null
     const message = detailMessage ?? (typeof record.message === "string" ? record.message : null)
     const summary = [code?.replace(/_/g, " "), message].filter(Boolean).join(" — ")
-    if (summary) return `The provider rejected the call: ${summary}.`
+    if (summary) return t("capability.failure.provider_rejected", { summary })
   }
 
   const firstLine = errorText?.split("\n")[0]?.trim()
@@ -99,7 +100,7 @@ function failureInstruction(part: DynamicToolUIPart, reconnectName: string | nul
     const normalizedFirstLine = normalizeErrorText(errorText, { cap: 500 }).display.split("\n")[0]?.trim()
     if (normalizedFirstLine && !normalizedFirstLine.startsWith("<")) return normalizedFirstLine
   }
-  return "The call failed. Full error is under Technical details."
+  return t("capability.failure.generic")
 }
 
 function TechnicalDetailsPanel({ part }: { part: DynamicToolUIPart }) {
@@ -174,11 +175,13 @@ export function CapabilityCallLine({
       >
         <CollapsibleTrigger
           className="group flex min-w-0 max-w-full cursor-pointer items-center gap-2 text-start text-sm text-muted-foreground transition-colors hover:text-foreground"
-          aria-label={open ? `${sentence.past}. Hide failure details` : `${sentence.past} failed. Show what to do next`}
+          aria-label={open
+            ? t("capability.hide_failure_details", { line: sentence.past })
+            : t("capability.failed_show_next", { line: sentence.past })}
         >
           {connector ? <ConnectorMark connector={connector} /> : null}
           <span className="min-w-0 truncate">{sentence.past}</span>
-          <span className="shrink-0 text-xs font-medium text-destructive">failed</span>
+          <span className="shrink-0 text-xs font-medium text-destructive">{t("capability.failed")}</span>
           {duration ? (
             <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70">{duration}</span>
           ) : null}
@@ -246,9 +249,9 @@ export function CapabilityCallLine({
                   aria-hidden="true"
                   className={cn("size-3 shrink-0 transition-transform duration-150", detailsOpen && "rotate-90")}
                 />
-                <span className="shrink-0">Technical details</span>
+                <span className="shrink-0">{t("capability.technical_details")}</span>
                 <span className="min-w-0 truncate text-muted-foreground/60">
-                  capability name · arguments · schema digest
+                  {t("capability.technical_details_hint")}
                 </span>
               </button>
               {detailsOpen ? <TechnicalDetailsPanel part={part} /> : null}
@@ -266,7 +269,9 @@ export function CapabilityCallLine({
       <div className="flex min-w-0 items-center gap-2">
         <CollapsibleTrigger
           className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-start text-sm text-muted-foreground transition-colors hover:text-foreground"
-          aria-label={open ? `${line}. Hide technical details` : `${line}. Show technical details`}
+          aria-label={open
+            ? t("capability.hide_technical_details", { line })
+            : t("capability.show_technical_details", { line })}
         >
           {connector ? (
             <ConnectorMark connector={connector} />

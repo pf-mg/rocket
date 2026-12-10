@@ -5,6 +5,9 @@ import {
   reconnectActionFromChatToolResult,
 } from "../src/components/tools/error-attribution"
 import { normalizeErrorText } from "../src/lib/error-text"
+import { setLocale } from "../src/i18n"
+
+setLocale("en")
 
 function reconnectStatus(connectionId = "emc_knowledge", connectionName = "Knowledge Hub") {
   return {

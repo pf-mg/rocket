@@ -1,5 +1,6 @@
 import { create } from "zustand"
 
+import { t } from "@/i18n"
 import type { ChatToolReconnectAction } from "./error-attribution"
 
 export type ChatMcpReconnectPhase =
@@ -49,16 +50,17 @@ export function chatMcpReconnectPresentation(
   action: ChatToolReconnectAction,
   phase: ChatMcpReconnectPhase,
 ): ChatMcpReconnectPresentation {
+  const required = t("capability.reconnect.required")
   switch (phase) {
     case "opening":
-      return { badgeLabel: "Reconnect required", buttonLabel: "Opening sign-in…", disabled: true }
+      return { badgeLabel: required, buttonLabel: t("capability.reconnect.opening"), disabled: true }
     case "authorization_opened":
-      return { badgeLabel: "Reconnect required", buttonLabel: "Open sign-in again", disabled: false }
+      return { badgeLabel: required, buttonLabel: t("capability.reconnect.open_again"), disabled: false }
     case "connected":
-      return { badgeLabel: "Reconnected", buttonLabel: "Try again", disabled: false }
+      return { badgeLabel: t("capability.reconnect.connected"), buttonLabel: t("capability.reconnect.try_again"), disabled: false }
     case "failed":
-      return { badgeLabel: "Reconnect failed", buttonLabel: "Try reconnecting", disabled: false }
+      return { badgeLabel: t("capability.reconnect.failed"), buttonLabel: t("capability.reconnect.try_reconnecting"), disabled: false }
     default:
-      return { badgeLabel: "Reconnect required", buttonLabel: action.label, disabled: false }
+      return { badgeLabel: required, buttonLabel: action.label, disabled: false }
   }
 }
