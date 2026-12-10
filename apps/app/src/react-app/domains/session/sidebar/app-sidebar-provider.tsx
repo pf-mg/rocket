@@ -28,6 +28,7 @@ export type SidebarContextValue = {
   onTestWorkspaceConnection: (workspaceId: string) => Promise<boolean> | boolean | void;
   onEditWorkspaceConnection: (workspaceId: string) => void;
   onForgetWorkspace: (workspaceId: string) => void;
+  onSetWorkspaceArchived?: (workspaceId: string, archived: boolean) => void;
   expandWorkspace: (workspaceId: string) => void;
   toggleWorkspaceExpanded: (workspaceId: string) => void;
   expandedWorkspaceIds: Set<string>;

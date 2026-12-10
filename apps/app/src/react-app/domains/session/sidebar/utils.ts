@@ -12,6 +12,10 @@ export type FlattenedSessionRow = { session: SessionListItem };
 export const isSessionArchived = (session: SessionListItem): boolean =>
   typeof session.time?.archived === "number" && session.time.archived > 0;
 
+/** Archived workspaces leave the main list and live in the Archived section. */
+export const isWorkspaceArchived = (workspace: WorkspaceInfo): boolean =>
+  typeof workspace.archivedAt === "number" && workspace.archivedAt > 0;
+
 /** Active agent work shown as the left-lane loader (never a completion / unread state). */
 export const isActiveWorkSessionStatus = (status: string | undefined) =>
   status === "running" ||

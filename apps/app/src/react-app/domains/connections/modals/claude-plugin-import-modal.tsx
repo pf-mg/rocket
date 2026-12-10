@@ -21,6 +21,9 @@ export type ClaudePluginImportModalProps = {
   onClose: () => void;
   onPreview: (url: string) => Promise<OpenworkClaudePluginPreview>;
   onInstall: (url: string) => Promise<{ ok: boolean; message: string }>;
+  /** Optional copy override for skill-focused entry points. */
+  title?: string;
+  description?: string;
   /** Called after a successful install so the host view can refresh. */
   onInstalled?: () => void;
   /** True when no workspace is open: preview works, install is blocked. */
@@ -143,9 +146,9 @@ export function ClaudePluginImportModal(props: ClaudePluginImportModalProps) {
     >
       <DialogContent className="flex max-h-[90vh] min-h-0 w-full max-w-lg flex-col overflow-hidden sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t("plugin.import_title")}</DialogTitle>
+          <DialogTitle>{props.title ?? t("plugin.import_title")}</DialogTitle>
           <DialogDescription>
-            {t("plugin.import_desc")}
+            {props.description ?? t("plugin.import_desc")}
           </DialogDescription>
         </DialogHeader>
 

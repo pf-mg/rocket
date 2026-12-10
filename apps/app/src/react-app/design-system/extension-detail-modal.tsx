@@ -719,7 +719,6 @@ export function ExtensionDetailModal({
         {hidden && onShow ? (
           <Button
             variant="outline"
-            size="sm"
             onClick={() => {
               onShow();
               onClose();
@@ -730,7 +729,6 @@ export function ExtensionDetailModal({
         ) : !hidden && onHide ? (
           <Button
             variant="outline"
-            size="sm"
             onClick={() => {
               onHide();
               onClose();
@@ -753,7 +751,6 @@ export function ExtensionDetailModal({
         {connected && onReconnect ? (
           <Button
             variant="outline"
-            size="sm"
             onClick={onReconnect}
             disabled={connecting}
           >
@@ -770,7 +767,6 @@ export function ExtensionDetailModal({
         {connected && onUninstall ? (
           <Button
             variant="destructive"
-            size="sm"
             disabled={connecting}
             onClick={() => {
               onUninstall();

@@ -216,7 +216,6 @@ import {
   type LocalProviderInstallInput,
 } from "@/react-app/domains/settings/openai-image-extension";
 import {
-  GLOBAL_NAV_LIBRARY_SCOPE_STORAGE_KEY,
   libraryAgentsFromOpencode,
   libraryCommandsFromSlashOptions,
   type LibraryAgentItem,
@@ -825,13 +824,13 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
           openworkServerCapabilities: routeStateRef.current.openworkServerCapabilities,
         }),
         runtimeWorkspaceId: () => routeStateRef.current.runtimeWorkspaceId,
-        // The left-rail Library is the cross-workspace inventory; the settings
-        // tab stays scoped to the workspace unless the person changed it.
-        // Web builds have no host config directory, so they stay workspace-scoped.
-        defaultLibraryScope: props.standaloneExtensions && isDesktopRuntime() ? "global" : "workspace",
-        libraryScopeStorageKey: props.standaloneExtensions && isDesktopRuntime()
-          ? GLOBAL_NAV_LIBRARY_SCOPE_STORAGE_KEY
-          : undefined,
+        // Library installs/edits are global by default on both surfaces.
+        // Web builds and remote workspaces have no host config directory, so
+        // they keep the workspace-scoped fallback.
+        defaultLibraryScope:
+          routeStateRef.current.selectedWorkspaceType !== "remote" && isDesktopRuntime()
+            ? "global"
+            : "workspace",
         ensureRuntimeWorkspaceId: async () =>
           routeStateRef.current.runtimeWorkspaceId?.trim() ||
           routeStateRef.current.selectedWorkspaceId.trim() ||
@@ -846,7 +845,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
         },
         markReloadRequired: reloadCoordinator.markReloadRequired,
       }),
-    [openworkServerStore, props.standaloneExtensions, reloadCoordinator.markReloadRequired],
+    [openworkServerStore, reloadCoordinator.markReloadRequired],
   );
   const openworkServerSnapshot = useOpenworkServerStoreSnapshot(openworkServerStore);
   const connectionsSnapshot = useConnectionsStoreSnapshot(connectionsStore);
@@ -2679,6 +2678,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 busy={busy}
                 selectedWorkspaceRoot={selectedWorkspaceRoot}
                 isRemoteWorkspace={isRemoteWorkspace}
+                canUseGlobalScope={!isRemoteWorkspace && isDesktopRuntime()}
                 mcpServers={connectionsSnapshot.mcpServers}
                 mcpStatus={connectionsSnapshot.mcpStatus}
                 mcpLastUpdatedAt={connectionsSnapshot.mcpLastUpdatedAt}
@@ -2733,6 +2733,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 onClaudePluginInstalled={handleClaudePluginInstalled}
                 createLibraryItem={(kind, input) => extensionsStore.createLibraryItem(kind, input)}
                 onLibraryListsRefresh={loadLibraryLists}
+                onImportLocalSkill={(input) => extensionsStore.importLocalSkillPackage(input)}
                 initialFilter={initialFilter}
                 onFilterChange={onFilterChange}
                 initialState={initialState}

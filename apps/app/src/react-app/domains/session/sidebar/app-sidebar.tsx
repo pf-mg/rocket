@@ -11,8 +11,10 @@ import {
   Clock3,
   ChevronRight,
   Columns2,
+  FolderClosed,
   FolderPlus,
   LayoutGrid,
+  MessageSquareText,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -129,6 +131,7 @@ import {
   isActiveWorkSessionStatus,
   isNeedsAttentionSessionStatus,
   isSessionArchived,
+  isWorkspaceArchived,
   partitionArchivedSessions,
   workspaceKindLabel,
   workspaceLabel,
@@ -692,6 +695,20 @@ function WorkspaceActionsMenu({ workspace, isConnectionActionBusy, canRecover, c
           <FolderPlus className="size-4" />
           {t("session_management.new_group")}
         </DropdownMenuItem>
+        {ctx.onSetWorkspaceArchived ? (
+          <DropdownMenuItem
+            onClick={() => ctx.onSetWorkspaceArchived?.(workspace.id, !isWorkspaceArchived(workspace))}
+          >
+            {isWorkspaceArchived(workspace) ? (
+              <ArchiveRestore className="size-4" />
+            ) : (
+              <Archive className="size-4" />
+            )}
+            {isWorkspaceArchived(workspace)
+              ? t("workspace_list.unarchive_workspace")
+              : t("workspace_list.archive_workspace")}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
@@ -922,6 +939,7 @@ export type AppSidebarProps = {
   onTestWorkspaceConnection: (workspaceId: string) => Promise<boolean> | boolean | void;
   onEditWorkspaceConnection: (workspaceId: string) => void;
   onForgetWorkspace: (workspaceId: string) => void;
+  onSetWorkspaceArchived?: (workspaceId: string, archived: boolean) => void;
   onOpenCreateWorkspace: () => void;
   automationsActive?: boolean;
   automationsNeedAttention?: boolean;
@@ -1062,6 +1080,7 @@ export function AppSidebar(props: AppSidebarProps) {
     onTestWorkspaceConnection: props.onTestWorkspaceConnection,
     onEditWorkspaceConnection: props.onEditWorkspaceConnection,
     onForgetWorkspace: props.onForgetWorkspace,
+    onSetWorkspaceArchived: props.onSetWorkspaceArchived,
     expandWorkspace,
     toggleWorkspaceExpanded,
     expandedWorkspaceIds,
@@ -1093,6 +1112,14 @@ export function AppSidebar(props: AppSidebarProps) {
       }
     }
     return entries;
+  }, [props.workspaceSessionGroups]);
+  const { active: activeWorkspaceGroups, archived: archivedWorkspaceGroups } = React.useMemo(() => {
+    const active: WorkspaceSessionGroup[] = [];
+    const archived: WorkspaceSessionGroup[] = [];
+    for (const group of props.workspaceSessionGroups) {
+      (isWorkspaceArchived(group.workspace) ? archived : active).push(group);
+    }
+    return { active, archived };
   }, [props.workspaceSessionGroups]);
 
   return (
@@ -1270,11 +1297,11 @@ export function AppSidebar(props: AppSidebarProps) {
             <Reorder.Group
               as="div"
               axis="y"
-              values={props.workspaceSessionGroups.map((group) => group.workspace.id)}
+              values={activeWorkspaceGroups.map((group) => group.workspace.id)}
               onReorder={(workspaceIds) => props.onReorderWorkspaces?.(workspaceIds)}
               className="flex flex-col gap-0.5"
             >
-              {props.workspaceSessionGroups.map((group, index) => (
+              {activeWorkspaceGroups.map((group, index) => (
                 <WorkspaceReorderItem
                   key={group.workspace.id}
                   group={group}
@@ -1284,8 +1311,13 @@ export function AppSidebar(props: AppSidebarProps) {
                 />
               ))}
             </Reorder.Group>
-            {archivedSessions.length > 0 ? (
-              <GlobalArchivedSessions entries={archivedSessions} />
+            {archivedWorkspaceGroups.length > 0 || archivedSessions.length > 0 ? (
+              <GlobalArchivedItems
+                groups={archivedWorkspaceGroups}
+                sessions={archivedSessions}
+                previewCount={previewCount}
+                showMoreSessions={showMoreSessions}
+              />
             ) : null}
           </m.div>
         </LazyMotion>
@@ -1343,11 +1375,30 @@ type GlobalArchivedSessionEntry = {
   session: SessionListItem;
 };
 
-function GlobalArchivedSessions({ entries }: { entries: GlobalArchivedSessionEntry[] }) {
+function ArchivedKindLabel({ icon, label }: { icon: React.ReactNode; label: string }) {
+  return (
+    <div className={cn("flex h-6 items-center gap-2 pe-2 text-muted-foreground/70", SIDEBAR_ROW_LANE)}>
+      <SidebarGlyphSlot>{icon}</SidebarGlyphSlot>
+      <span className="text-[10px] uppercase tracking-wide">{label}</span>
+    </div>
+  );
+}
+
+function GlobalArchivedItems({
+  groups,
+  sessions,
+  previewCount,
+  showMoreSessions,
+}: {
+  groups: WorkspaceSessionGroup[];
+  sessions: GlobalArchivedSessionEntry[];
+  previewCount: (workspaceId: string) => number;
+  showMoreSessions: (workspaceId: string, totalRoots: number) => void;
+}) {
   const [expanded, setExpanded] = React.useState(false);
 
   return (
-    <SidebarGroup data-global-archived-sessions className="mt-4 pb-1 pt-0">
+    <SidebarGroup data-global-archived-items className="mt-4 pb-1 pt-0">
       <SidebarGroupContent>
         <Collapsible open={expanded} onOpenChange={setExpanded} className="group/archived">
           <CollapsibleTrigger
@@ -1360,27 +1411,67 @@ function GlobalArchivedSessions({ entries }: { entries: GlobalArchivedSessionEnt
                   <Archive className="size-3.5 text-muted-foreground" />
                 </SidebarGlyphSlot>
                 <span className={SIDEBAR_SECTION_LABEL}>
-                  {t("session_management.archived_label")}
+                  {t("workspace_list.archived_label")}
                 </span>
-                <span className="text-[10px] tabular-nums text-muted-foreground/70">{entries.length}</span>
+                <span
+                  className="ml-1 flex shrink-0 items-center gap-1 text-[10px] tabular-nums text-muted-foreground/60"
+                  title={t("workspace_list.archived_workspaces")}
+                >
+                  <FolderClosed className="size-3" />
+                  {groups.length}
+                </span>
+                <span
+                  className="flex shrink-0 items-center gap-1 text-[10px] tabular-nums text-muted-foreground/60"
+                  title={t("workspace_list.archived_sessions")}
+                >
+                  <MessageSquareText className="size-3" />
+                  {sessions.length}
+                </span>
                 <ChevronRight className="ml-auto size-3.5 text-muted-foreground transition-transform duration-200 group-data-open/archived:rotate-90" />
               </button>
             }
           />
           <CollapsibleContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuSub>
-                  {entries.map((entry) => (
-                    <GlobalArchivedSessionItem
-                      key={`${entry.group.workspace.id}:${entry.session.id}`}
-                      group={entry.group}
-                      session={entry.session}
-                    />
-                  ))}
-                </SidebarMenuSub>
-              </SidebarMenuItem>
-            </SidebarMenu>
+            {groups.length > 0 ? (
+              <div className="space-y-0.5">
+                <ArchivedKindLabel
+                  icon={<FolderClosed className="size-3.5 text-muted-foreground" />}
+                  label={t("workspace_list.archived_workspaces")}
+                />
+                {groups.map((group) => (
+                  <WorkspaceSidebarGroup
+                    key={group.workspace.id}
+                    className=""
+                    group={group}
+                    previewCount={previewCount(group.workspace.id)}
+                    showMoreSessions={showMoreSessions}
+                    onWorkspaceTitlePointerDown={() => {}}
+                    forceCollapsed
+                  />
+                ))}
+              </div>
+            ) : null}
+            {sessions.length > 0 ? (
+              <div className="space-y-0.5">
+                <ArchivedKindLabel
+                  icon={<MessageSquareText className="size-3.5 text-muted-foreground" />}
+                  label={t("workspace_list.archived_sessions")}
+                />
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuSub>
+                      {sessions.map((entry) => (
+                        <GlobalArchivedSessionItem
+                          key={`${entry.group.workspace.id}:${entry.session.id}`}
+                          group={entry.group}
+                          session={entry.session}
+                        />
+                      ))}
+                    </SidebarMenuSub>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </div>
+            ) : null}
           </CollapsibleContent>
         </Collapsible>
       </SidebarGroupContent>
@@ -1397,6 +1488,11 @@ function GlobalArchivedSessionItem({ group, session }: GlobalArchivedSessionEntr
       workspaceId={group.workspace.id}
       isPinned={pinnedIds.has(session.id)}
       workspaceName={workspaceLabel(group.workspace)}
+      leadingIcon={
+        <SidebarGlyphSlot>
+          <MessageSquareText className="size-3.5 text-muted-foreground" />
+        </SidebarGlyphSlot>
+      }
     />
   );
 }
@@ -1551,6 +1647,8 @@ type WorkspaceSidebarGroupProps = {
   previewCount: number;
   showMoreSessions: (workspaceId: string, totalRoots: number) => void;
   onWorkspaceTitlePointerDown: React.PointerEventHandler<HTMLButtonElement>;
+  /** Archived workspaces start closed, even when selected, and expand on demand. */
+  forceCollapsed?: boolean;
 };
 
 function WorkspaceSidebarGroup({
@@ -1559,9 +1657,15 @@ function WorkspaceSidebarGroup({
   previewCount,
   showMoreSessions,
   onWorkspaceTitlePointerDown,
+  forceCollapsed = false,
 }: WorkspaceSidebarGroupProps) {
   const ctx = useSidebarContext();
   const workspace = group.workspace;
+  const [archivedExpanded, setArchivedExpanded] = React.useState(false);
+  const toggleExpanded = () => {
+    if (forceCollapsed) setArchivedExpanded((current) => !current);
+    else ctx.toggleWorkspaceExpanded(workspace.id);
+  };
 
   const isConnecting = ctx.connectingWorkspaceId === workspace.id;
   const connectionState: WorkspaceConnectionState = ctx.workspaceConnectionStateById[workspace.id] ?? {
@@ -1579,7 +1683,9 @@ function WorkspaceSidebarGroup({
     (isRemoteWorkspace || isRemoteConnectionErrorMessage(connectionIssueMessage)) &&
     Boolean(connectionIssueMessage) &&
     (connectionState.status === "error" || group.status === "error");
-  const isExpanded = ctx.expandedWorkspaceIds.has(workspace.id);
+  const isExpanded = forceCollapsed
+    ? archivedExpanded
+    : ctx.expandedWorkspaceIds.has(workspace.id);
   const isSelected = ctx.selectedWorkspaceId === workspace.id;
 
   const statusLabel = (() => {
@@ -1631,7 +1737,7 @@ function WorkspaceSidebarGroup({
           <Collapsible
             render={<SidebarMenuItem />}
             open={isExpanded}
-            onOpenChange={() => ctx.toggleWorkspaceExpanded(workspace.id)}
+            onOpenChange={() => toggleExpanded()}
             className="group/collapsible"
           >
             <div className="group/workspace-header relative max-md:hidden">
@@ -1675,7 +1781,7 @@ function WorkspaceSidebarGroup({
                 aria-expanded={isExpanded}
                 onClick={(e) => {
                   e.stopPropagation();
-                  ctx.toggleWorkspaceExpanded(workspace.id);
+                  toggleExpanded();
                 }}
               >
                 <ChevronRight className={cn("size-4 transition-transform duration-200 text-muted-foreground group-hover/expand-collapse-button:text-foreground", isExpanded && "rotate-90")} />
@@ -2239,6 +2345,8 @@ type SessionMenuItemProps = {
   isPinned?: boolean;
   draggable?: boolean;
   workspaceName?: string;
+  /** Replaces the default glyph (e.g. a conversation icon in Archived). */
+  leadingIcon?: React.ReactNode;
 };
 
 function SessionNumberShortcutSlot({ digit }: { digit: number | undefined }) {
@@ -2272,6 +2380,7 @@ function SessionMenuItem({
   isPinned = false,
   draggable = false,
   workspaceName,
+  leadingIcon,
 }: SessionMenuItemProps) {
   const ctx = useSidebarContext();
   const [isTitleHovered, setIsTitleHovered] = React.useState(false);
@@ -2340,8 +2449,9 @@ function SessionMenuItem({
   } as const;
 
   // Pinned/archived rows identify their workspace via the tooltip title
-  // only — no workspace color dot in these sections.
-  const leading = (
+  // only — no workspace color dot in these sections. Archived rows use a
+  // conversation glyph so they can be told apart from archived workspaces.
+  const leading = leadingIcon ?? (
     <SessionLoadingIndicator status={sessionActivityStatus} isActiveWork={resolvedActiveWork} />
   );
 

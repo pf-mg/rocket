@@ -88,6 +88,15 @@ export function isTemplateSlug(value: unknown): value is string {
     && TEMPLATE_SLUG_PATTERN.test(value);
 }
 
+/**
+ * The optional reference file (`examples/source.pdf` etc.) is an authoring aid,
+ * not part of the renderable package. It should not count against the package
+ * byte/file limits so that a large PDF/DOCX can travel with a template export.
+ */
+export function isTemplateReferencePath(path: string): boolean {
+  return /^examples\/source\.[^/]+$/.test(path);
+}
+
 export function mimeTypeForTemplatePath(path: string): string {
   const extension = path.trim().toLowerCase().split(".").pop() ?? "";
   switch (extension) {

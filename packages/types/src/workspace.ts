@@ -26,6 +26,8 @@ export type WorkspaceWire = {
   baseUrl?: string | null;
   directory?: string | null;
   displayName?: string | null;
+  /** Timestamp set when the workspace is archived; unset/null when active. */
+  archivedAt?: number | null;
   openworkHostUrl?: string | null;
   openworkToken?: string | null;
   /** Desktop IPC only: tokens for desktop-managed remote workspaces. */

@@ -766,6 +766,7 @@ export function createWorkspaceStore({
       baseUrl: input.baseUrl ?? null,
       directory: input.directory ?? null,
       displayName: input.displayName ?? null,
+      archivedAt: input.archivedAt ?? null,
       openworkHostUrl: input.openworkHostUrl ?? null,
       openworkToken: input.openworkToken ?? null,
       openworkClientToken: input.openworkClientToken ?? null,
@@ -1141,6 +1142,18 @@ export function createWorkspaceStore({
     });
   }
 
+  async function setWorkspaceArchived(input = {}) {
+    const workspaceId = String(input.workspaceId ?? "").trim();
+    if (!workspaceId) throw new Error("workspaceId is required");
+    const archivedAt = input.archived === true ? Date.now() : null;
+    return mutateWorkspaceState((state) => {
+      state.workspaces = state.workspaces.map((entry) =>
+        entry.id === workspaceId ? { ...entry, archivedAt } : entry,
+      );
+      return state;
+    });
+  }
+
   async function forgetWorkspace(workspaceId) {
     if (!workspaceId) throw new Error("workspaceId is required");
     let workspacePath = "";
@@ -1243,6 +1256,7 @@ export function createWorkspaceStore({
     setDesktopBootstrapConfig,
     setRuntimeActiveWorkspace,
     setSelectedWorkspace,
+    setWorkspaceArchived,
     updateRemoteWorkspace,
     updateWorkspaceDisplayName,
     writeWorkspaceOpenworkConfig,

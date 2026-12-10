@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
+  Github,
   Globe,
   LayoutGrid,
   List,
@@ -25,6 +26,7 @@ import {
   Power,
   Settings2,
   Unplug,
+  Upload,
   Zap,
 } from "lucide-react";
 
@@ -122,6 +124,7 @@ import {
   type LibraryCommandItem,
 } from "../library";
 import { AddLibraryItemModal } from "./add-library-item-modal";
+import { ImportSkillModal } from "../modals/import-skill-modal";
 import { LibraryAddControl } from "./library-add-control";
 import { libraryConnectorCues } from "../library-connector-cues";
 import {
@@ -157,6 +160,8 @@ export type McpViewProps = {
   busy: boolean;
   selectedWorkspaceRoot: string;
   isRemoteWorkspace: boolean;
+  /** Global config is host-only: web builds and remote workspaces stay project-scoped. */
+  canUseGlobalScope?: boolean;
   /** Installed skills to render alongside MCPs in the grid. */
   installedSkills?: SkillItem[];
   /** Composer slash commands to render in Library. */
@@ -234,6 +239,12 @@ export type McpViewProps = {
   ) => Promise<string>;
   /** Reload composer command and agent lists after a Library create. */
   onLibraryListsRefresh?: () => Promise<void> | void;
+  /** Import a local skill folder or ZIP into the current Library scope. */
+  onImportLocalSkill?: (input: {
+    sourceKind: "folder" | "archive";
+    sourcePath: string;
+    name: string;
+  }) => Promise<{ ok: boolean; message: string }>;
   /** Modelos section rendered when the template filter is selected. */
   templatesView?: ReactNode;
   onRefresh?: () => void;
@@ -483,13 +494,21 @@ export function McpView(props: McpViewProps) {
   const [showHidden, setShowHidden] = useState(false);
   const [layout, setLayout] = useState<ExtensionLayout>(readExtensionLayout);
   const [claudeImportOpen, setClaudeImportOpen] = useState(false);
+  const [claudeImportMode, setClaudeImportMode] = useState<"plugin" | "skill">("plugin");
+  const [importSkillOpen, setImportSkillOpen] = useState(false);
   const [addAuthorableKind, setAddAuthorableKind] = useState<LibraryAuthorableKind | null>(null);
   const [connectorPresets, setConnectorPresets] = useState<DenExternalMcpPreset[]>([]);
   const [, setExtensionStateVersion] = useState(0);
 
+  // Library config is global-only for now; keep the project scope as a safe
+  // fallback where the host config directory is unavailable.
+  const initialLocalState: McpViewLocalState =
+    props.canUseGlobalScope === false
+      ? initialMcpViewLocalState
+      : { ...initialMcpViewLocalState, configScope: "global" };
   const [localState, dispatchLocal] = useReducer(
     mcpViewLocalReducer,
-    initialMcpViewLocalState,
+    initialLocalState,
   );
   const {
     logoutOpen,
@@ -634,6 +653,39 @@ export function McpView(props: McpViewProps) {
       pending={skillAddPending}
       onSelect={handleAddKind}
     />
+  );
+  const canImportLocalSkill = Boolean(props.onImportLocalSkill)
+    && isDesktopRuntime()
+    && !props.isRemoteWorkspace
+    && props.allowManageExtensions
+    && matchesExtensionFilter(filter, "skill");
+  const canImportSkillFromGithub = Boolean(props.previewClaudePlugin && props.installClaudePlugin)
+    && props.allowManageExtensions
+    && matchesExtensionFilter(filter, "skill");
+  const hasSkillImportActions = canImportLocalSkill || canImportSkillFromGithub;
+  const showLibraryActions = showLibraryAddControl;
+  const libraryActionControls = showLibraryAddControl ? libraryAddControl : null;
+  const skillImportControls = (
+    <>
+      {canImportLocalSkill ? (
+        <Button variant="outline" onClick={() => setImportSkillOpen(true)}>
+          <Upload size={14} />
+          {t("skills.import_local_skill")}
+        </Button>
+      ) : null}
+      {canImportSkillFromGithub ? (
+        <Button
+          variant="outline"
+          onClick={() => {
+            setClaudeImportMode("skill");
+            setClaudeImportOpen(true);
+          }}
+        >
+          <Github size={14} />
+          {t("skills.import_github_skill")}
+        </Button>
+      ) : null}
+    </>
   );
   const handleCreateLibraryItem = async (input: CreateLibraryItemInput) => {
     if (!addAuthorableKind || !props.createLibraryItem) {
@@ -1394,8 +1446,8 @@ export function McpView(props: McpViewProps) {
         </div>
       )}
 
-      {!moveLibraryAddControl && showLibraryAddControl ? (
-        <div className="mb-5 flex justify-end">{libraryAddControl}</div>
+      {!moveLibraryAddControl && filter !== "skill" && showLibraryActions ? (
+        <div className="mb-5 flex justify-end">{libraryActionControls}</div>
       ) : null}
 
       <div className="mb-5">
@@ -1476,6 +1528,19 @@ export function McpView(props: McpViewProps) {
           ) : null}
         </div>
       </div>
+
+      {filter === "skill" && (showLibraryAddControl || hasSkillImportActions) ? (
+        <div className="mb-5 flex flex-wrap items-center justify-end gap-2">
+          {skillImportControls}
+          {showLibraryAddControl ? libraryAddControl : null}
+        </div>
+      ) : null}
+
+      {filter === "all" && hasSkillImportActions ? (
+        <div className="-mt-3 mb-5 flex flex-wrap items-center justify-end gap-2">
+          {skillImportControls}
+        </div>
+      ) : null}
 
       <McpQuickConnectSection
         skillCount={skillCount}
@@ -1657,29 +1722,34 @@ export function McpView(props: McpViewProps) {
         }}
       />
 
-      {moveLibraryAddControl && showLibraryAddControl ? (
-        <div className="mt-5 mb-4 flex justify-end">{libraryAddControl}</div>
+      {moveLibraryAddControl && showLibraryActions ? (
+        <div className="mt-5 mb-4 flex justify-end">{libraryActionControls}</div>
       ) : null}
 
-      <McpAdvancedConfigSection
-        open={showAdvanced}
-        configScope={configScope}
-        activeConfig={activeConfig}
-        canRevealConfig={canRevealConfig}
-        revealBusy={revealBusy}
-        revealLabel={revealLabel}
-        configError={configError}
-        onToggle={() => setShowAdvanced((current) => !current)}
-        onScopeChange={setConfigScope}
-        onReveal={revealConfig}
-        onAddMcp={props.allowManageExtensions ? () => setAddMcpModalOpen(true) : undefined}
-        onImportFromGithub={
-          props.allowManageExtensions && props.previewClaudePlugin && props.installClaudePlugin
-            ? () => setClaudeImportOpen(true)
-            : undefined
-        }
-        importFromGithubNeedsWorkspace={props.githubImportNeedsWorkspace}
-      />
+      {filter === "all" || filter === "app" || filter === "mcp" || filter === "plugin" ? (
+        <McpAdvancedConfigSection
+          open={showAdvanced}
+          configScope={configScope}
+          activeConfig={activeConfig}
+          canRevealConfig={canRevealConfig}
+          revealBusy={revealBusy}
+          revealLabel={revealLabel}
+          configError={configError}
+          onToggle={() => setShowAdvanced((current) => !current)}
+          onScopeChange={setConfigScope}
+          onReveal={revealConfig}
+          onAddMcp={props.allowManageExtensions ? () => setAddMcpModalOpen(true) : undefined}
+          onImportFromGithub={
+            props.allowManageExtensions && props.previewClaudePlugin && props.installClaudePlugin
+              ? () => {
+                  setClaudeImportMode("plugin");
+                  setClaudeImportOpen(true);
+                }
+              : undefined
+          }
+          importFromGithubNeedsWorkspace={props.githubImportNeedsWorkspace}
+        />
+      ) : null}
 
       <AddMcpModal
         open={addMcpModalOpen}
@@ -1699,12 +1769,23 @@ export function McpView(props: McpViewProps) {
         onCreate={handleCreateLibraryItem}
       />
 
+      {props.onImportLocalSkill ? (
+        <ImportSkillModal
+          open={importSkillOpen}
+          existingNames={installedSkills.map((skill) => skill.name)}
+          onClose={() => setImportSkillOpen(false)}
+          onImport={props.onImportLocalSkill}
+        />
+      ) : null}
+
       {props.allowManageExtensions && props.previewClaudePlugin && props.installClaudePlugin ? (
         <ClaudePluginImportModal
           open={claudeImportOpen}
           onClose={() => setClaudeImportOpen(false)}
           onPreview={props.previewClaudePlugin}
           onInstall={props.installClaudePlugin}
+          title={claudeImportMode === "skill" ? t("skills.import_github_title") : undefined}
+          description={claudeImportMode === "skill" ? t("skills.import_github_desc") : undefined}
           onInstalled={() => props.onClaudePluginInstalled?.()}
           needsWorkspace={props.githubImportNeedsWorkspace}
         />
@@ -1952,7 +2033,7 @@ function McpQuickConnectSection(props: {
           disabledReason={disabledReason}
           disabled={props.busy}
           meta={t("extensions.surface_this_device")}
-          actionLabel={configured ? "View details" : t("mcp.tap_to_connect")}
+          actionLabel={configured ? t("extensions.view_details") : t("mcp.tap_to_connect")}
           nextActionLabel={configured || disabledReason ? undefined : t("connect.row_action_connect")}
           onClick={() => props.onDetail(entry)}
         />
@@ -1976,7 +2057,7 @@ function McpQuickConnectSection(props: {
           connectedLabel={fromOrg ? t("connect.row_chip_ready") : undefined}
           hidden={hidden}
           meta={fromOrg ? orgMeta : t("extensions.surface_this_device")}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           onClick={() => props.onSkillDetail?.(skill)}
         />
       ),
@@ -1995,7 +2076,7 @@ function McpQuickConnectSection(props: {
           taxonomy="command"
           connected={true}
           meta={t("extensions.surface_this_device")}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           onClick={() => props.onCommandDetail?.(command)}
         />
       ),
@@ -2014,7 +2095,7 @@ function McpQuickConnectSection(props: {
           taxonomy="agent"
           connected={true}
           meta={t("extensions.surface_this_device")}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           onClick={() => props.onAgentDetail?.(agent)}
         />
       ),
@@ -2042,7 +2123,7 @@ function McpQuickConnectSection(props: {
           connected={ready}
           connectedLabel={ready ? t("connect.row_chip_ready") : undefined}
           meta={orgMeta}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           nextActionLabel={ready ? undefined : t("mcp.login_action")}
           onClick={() => props.onConnectMcpDetail?.(entry)}
         />
@@ -2071,7 +2152,7 @@ function McpQuickConnectSection(props: {
           connected={true}
           hidden={hidden}
           meta={isWorkspacePlugin ? t("extensions.surface_this_device") : orgMeta}
-          actionLabel="View details"
+          actionLabel={t("extensions.view_details")}
           onClick={() => props.onPluginDetail?.(plugin)}
         />
       ),
@@ -2098,7 +2179,7 @@ function McpQuickConnectSection(props: {
             connectedLabel={orgMcpConnectionActionLabel(connection)}
             beta
             meta={orgMeta}
-            actionLabel={disconnecting ? t("mcp.org_connection_disconnecting_action") : "View details"}
+            actionLabel={disconnecting ? t("mcp.org_connection_disconnecting_action") : t("extensions.view_details")}
             nextActionLabel={group === "needs_signin" ? t("mcp.login_action") : undefined}
             onClick={() => props.onOrgMcpDetail?.(item)}
           />
@@ -2479,10 +2560,6 @@ function McpAdvancedConfigSection(props: {
               ) : null}
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <McpConfigScopeButton scope="project" activeScope={props.configScope} onScopeChange={props.onScopeChange} />
-            <McpConfigScopeButton scope="global" activeScope={props.configScope} onScopeChange={props.onScopeChange} />
-          </div>
           <div className="flex flex-col gap-1 text-xs">
             <div className="text-dls-secondary">{t("mcp.config_file")}</div>
             <div className="truncate font-mono text-[11px] text-dls-secondary/80">
@@ -2515,26 +2592,6 @@ function McpAdvancedConfigSection(props: {
         </div>
       ) : null}
     </div>
-  );
-}
-
-function McpConfigScopeButton(props: {
-  scope: ConfigScope;
-  activeScope: ConfigScope;
-  onScopeChange: (scope: ConfigScope) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-        props.activeScope === props.scope
-          ? "bg-dls-active text-dls-text"
-          : "text-dls-secondary hover:bg-dls-hover hover:text-dls-text"
-      }`}
-      onClick={() => props.onScopeChange(props.scope)}
-    >
-      {props.scope === "project" ? t("mcp.scope_project") : t("mcp.scope_global")}
-    </button>
   );
 }
 

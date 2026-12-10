@@ -642,3 +642,28 @@ test("clearDesktopBootstrapConfig removes bootstrap files without deleting works
     assert.equal(config.fromFile, false);
   });
 });
+
+test("archives and unarchives a workspace persistently", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "openwork-workspace-archive-"));
+  const userData = path.join(root, "userData");
+  const folder = path.join(root, "workspace");
+  await mkdir(userData, { recursive: true });
+  await mkdir(folder, { recursive: true });
+  const store = createWorkspaceStore({
+    app: { getPath: (name) => name === "userData" ? userData : root },
+    defaultDenBaseUrl: "https://example.test",
+    defaultRequireSignin: false,
+    forceRequireSignin: false,
+  });
+  const created = await store.createWorkspace({ folderPath: folder, name: "Archive me" });
+  const id = created.workspaces[0].id;
+  assert.equal(created.workspaces[0].archivedAt, null);
+
+  const archived = await store.setWorkspaceArchived({ workspaceId: id, archived: true });
+  assert.equal(typeof archived.workspaces.find((entry) => entry.id === id).archivedAt, "number");
+  const persisted = JSON.parse(await readFile(path.join(userData, "openwork-workspaces.json"), "utf8"));
+  assert.equal(typeof persisted.workspaces.find((entry) => entry.id === id).archivedAt, "number");
+
+  const restored = await store.setWorkspaceArchived({ workspaceId: id, archived: false });
+  assert.equal(restored.workspaces.find((entry) => entry.id === id).archivedAt, null);
+});

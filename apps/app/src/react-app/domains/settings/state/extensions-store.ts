@@ -23,6 +23,7 @@ import {
 import {
   deleteGlobalConfigPath,
   importSkill,
+  importSkillArchive,
   installSkillTemplate,
   joinDesktopPath,
   listLocalSkills,
@@ -80,7 +81,6 @@ import type { OpenworkServerStore } from "../../connections/openwork-server-stor
 import { clearCloudInventoryCache } from "../../connections/cloud-inventory-cache";
 import {
   denLibraryPluginCreateRequest,
-  readStoredLibraryScope,
   waitForListedLibraryPlugin,
   writeStoredLibraryScope,
   type CreateLibraryItemInput,
@@ -422,10 +422,11 @@ export function createExtensionsStore(options: {
    *  "new extension available" notifications across sync cycles. */
   const seenMarketplacePluginIds = new Set<string>();
 
-  const initialLibraryScope =
-    readStoredLibraryScope(options.libraryScopeStorageKey) ??
-    options.defaultLibraryScope ??
-    "workspace";
+  // Library installs/edits are global by default on every surface. The
+  // persisted per-device preference is deliberately ignored so existing
+  // "this workspace" choices do not keep overriding the new behavior.
+  // TODO(cleanup): drop the workspace scope path once global-only is settled.
+  const initialLibraryScope = options.defaultLibraryScope ?? "workspace";
 
   let state: MutableState = {
     skillsContextKey: "",
@@ -2239,6 +2240,60 @@ export function createExtensionsStore(options: {
     }
   }
 
+  async function importLocalSkillPackage(input: {
+    sourceKind: "folder" | "archive";
+    sourcePath: string;
+    name: string;
+  }): Promise<{ ok: boolean; message: string }> {
+    if (extensionMutationDenied()) {
+      return { ok: false, message: desktopRestrictionNotice("allowManageExtensions") };
+    }
+    if (!isDesktopRuntime()) {
+      return { ok: false, message: t("skills.desktop_required") };
+    }
+    if (options.workspaceType() !== "local") {
+      return { ok: false, message: "Local workers are required to import skills." };
+    }
+    const scope = state.libraryScope;
+    const targetDir = scope === "global" ? "" : options.projectDir().trim();
+    if (scope !== "global" && !targetDir) {
+      return { ok: false, message: t("skills.pick_project_first") };
+    }
+    const sourcePath = input.sourcePath.trim();
+    if (!sourcePath) {
+      return { ok: false, message: t("skills.import_source_required") };
+    }
+    const name = input.name.trim();
+    if (name.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+      return { ok: false, message: t("skills.import_name_invalid") };
+    }
+
+    options.setBusy(true);
+    options.setError(null);
+    setStateField("skillsStatus", null);
+    try {
+      const result = input.sourceKind === "archive"
+        ? await importSkillArchive(targetDir, sourcePath, { overwrite: false, scope, name })
+        : await importSkill(targetDir, sourcePath, { overwrite: false, scope, name });
+      if (!result.ok) {
+        const message = result.stderr || result.stdout || t("skills.import_failed").replace("{status}", String(result.status ?? ""));
+        setStateField("skillsStatus", message);
+        return { ok: false, message };
+      }
+      const message = result.stdout || t("skills.imported");
+      setStateField("skillsStatus", message);
+      options.markReloadRequired?.("skills", { type: "skill", name, action: "added" });
+      await refreshSkills({ force: true });
+      return { ok: true, message };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : t("skills.unknown_error");
+      setStateField("skillsStatus", message);
+      return { ok: false, message };
+    } finally {
+      options.setBusy(false);
+    }
+  }
+
   async function installSkillCreator(): Promise<{ ok: boolean; message: string }> {
     if (extensionMutationDenied()) return { ok: false, message: desktopRestrictionNotice("allowManageExtensions") };
     const scope = state.libraryScope;
@@ -2784,6 +2839,7 @@ export function createExtensionsStore(options: {
     addPlugin,
     removePlugin,
     importLocalSkill,
+    importLocalSkillPackage,
     installSkillCreator,
     importCloudOrgPlugin,
     removeCloudOrgPlugin,

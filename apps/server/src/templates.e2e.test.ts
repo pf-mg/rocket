@@ -160,6 +160,46 @@ describe("template routes", () => {
     expect(afterBody.items.map((item) => item.slug)).toEqual(["relatorio-mensal-copy"]);
   });
 
+  test("exports and imports a template ZIP over HTTP", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "openwork-templates-archive-"));
+    roots.push(workspace);
+    await writeTemplate(workspace);
+    const { base, token } = await startOpenworkServer(workspace);
+    const authOnly = { Authorization: `Bearer ${token}`, Connection: "close" };
+
+    const exported = await fetch(`${base}/workspace/ws_1/templates/relatorio-mensal/export`, {
+      headers: auth(token),
+    });
+    expect(exported.status).toBe(200);
+    expect(exported.headers.get("content-type")).toBe("application/zip");
+    expect(exported.headers.get("content-disposition")).toContain("relatorio-mensal.zip");
+    const bytes = new Uint8Array(await exported.arrayBuffer());
+    expect(bytes.byteLength).toBeGreaterThan(0);
+
+    const remove = await fetch(`${base}/workspace/ws_1/templates/relatorio-mensal`, {
+      method: "DELETE",
+      headers: auth(token),
+    });
+    expect(remove.status).toBe(200);
+
+    const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const form = new FormData();
+    form.append("file", new File([body], "relatorio-mensal.zip", { type: "application/zip" }));
+    form.append("scope", "workspace");
+    const imported = await fetch(`${base}/workspace/ws_1/templates/import`, {
+      method: "POST",
+      headers: authOnly,
+      body: form,
+    });
+    expect(imported.status).toBe(201);
+    const importedBody = await imported.json() as { item: { slug: string } };
+    expect(importedBody.item.slug).toBe("relatorio-mensal");
+
+    const list = await fetch(`${base}/workspace/ws_1/templates`, { headers: auth(token) });
+    const listed = await list.json() as { items: Array<{ slug: string }> };
+    expect(listed.items.map((item) => item.slug)).toEqual(["relatorio-mensal"]);
+  });
+
   test("rejects writes when the server is read-only", async () => {
     const workspace = await mkdtemp(join(tmpdir(), "openwork-templates-readonly-"));
     roots.push(workspace);

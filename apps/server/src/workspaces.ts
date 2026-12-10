@@ -58,6 +58,7 @@ export function buildWorkspaceInfos(
       baseUrl: workspace.baseUrl,
       directory: workspace.directory,
       displayName: workspace.displayName,
+      archivedAt: workspace.archivedAt,
       openworkHostUrl: workspace.openworkHostUrl,
       openworkToken: workspace.openworkToken,
       openworkWorkspaceId: workspace.openworkWorkspaceId,

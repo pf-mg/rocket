@@ -319,6 +319,13 @@ export type DesktopFetchResult = {
   body: string;
 };
 
+export type DesktopFetchBinaryResult = {
+  status: number;
+  statusText: string;
+  headers: [string, string][];
+  bodyBase64: string;
+};
+
 export type DesktopMultipartUploadInput = {
   transferId: string;
   url: string;
@@ -412,6 +419,10 @@ export type DesktopCommandMap = {
     result: WorkspaceList;
   };
   workspaceForget: { args: [workspaceId: string]; result: WorkspaceList };
+  workspaceSetArchived: {
+    args: [input: { workspaceId: string; archived: boolean }];
+    result: WorkspaceList;
+  };
   workspaceAddAuthorizedRoot: {
     args: [input: { workspacePath: string; folderPath?: string; authorizedRoot?: string }];
     result: unknown;
@@ -545,10 +556,18 @@ export type DesktopCommandMap = {
     args: [input: { path: string; content: string }];
     result: ExecResult;
   };
+  writeBinaryFile: {
+    args: [input: { path: string; bytes: ArrayBuffer }];
+    result: ExecResult;
+  };
 
   // Skills
   importSkill: {
-    args: [projectDir: string, sourceDir: string, options?: { overwrite?: boolean; scope?: SkillsScope }];
+    args: [projectDir: string, sourceDir: string, options?: { overwrite?: boolean; scope?: SkillsScope; name?: string }];
+    result: ExecResult;
+  };
+  importSkillArchive: {
+    args: [projectDir: string, archivePath: string, options?: { overwrite?: boolean; scope?: SkillsScope; name?: string }];
     result: ExecResult;
   };
   installSkillTemplate: {
@@ -610,6 +629,7 @@ export type DesktopCommandMap = {
   __getApplicationsForFile: { args: [target: string]; result: { name: string; appPath: string; icon: string | null }[] };
   __openWithApp: { args: [target: string, appPath: string]; result: unknown };
   __fetch: { args: [url: string, init?: DesktopFetchInit]; result: DesktopFetchResult };
+  __fetchBinary: { args: [url: string, init?: DesktopFetchInit]; result: DesktopFetchBinaryResult };
   __uploadMultipart: { args: [input: DesktopMultipartUploadInput]; result: DesktopFetchResult };
   __downloadBinary: { args: [input: DesktopBinaryDownloadInput]; result: DesktopBinaryDownloadResult };
   __cancelTransfer: { args: [transferId: string]; result: boolean };

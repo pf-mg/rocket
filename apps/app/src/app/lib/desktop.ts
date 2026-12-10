@@ -40,6 +40,7 @@ import type {
   DesktopCommandResult,
   DesktopBinaryDownloadInput,
   DesktopBinaryDownloadResult,
+  DesktopFetchBinaryResult,
   DesktopFetchResult,
   DesktopMultipartUploadInput,
   EvalRelaunchResult,
@@ -454,6 +455,23 @@ export async function desktopFetchViaMain(input: RequestInfo | URL, init?: Reque
   return desktopFetchThroughMain(input, init, { timeoutMs });
 }
 
+export async function desktopFetchBinary(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const url = typeof input === "string" ? input : input.toString();
+  const headers = init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : undefined;
+  const result: DesktopFetchBinaryResult = await invokeElectronHelper("__fetchBinary", url, {
+    method: init.method,
+    headers,
+  });
+  const bytes = result.bodyBase64
+    ? Uint8Array.from(atob(result.bodyBase64), (char) => char.charCodeAt(0))
+    : new Uint8Array(0);
+  return new Response(bytes, {
+    status: result.status,
+    statusText: result.statusText,
+    headers: result.headers,
+  });
+}
+
 export async function desktopFetchAgentContextDiagnostics(
   input: RequestInfo | URL,
   init: RequestInit,
@@ -626,6 +644,7 @@ const {
   workspaceUpdateRemote,
   workspaceUpdateDisplayName,
   workspaceForget,
+  workspaceSetArchived,
   workspaceAddAuthorizedRoot,
   workspaceExportConfig,
   workspaceImportConfig,
@@ -655,9 +674,11 @@ const {
   pickFile,
   saveFile,
   writeTextFile,
+  writeBinaryFile,
   engineInstall,
   desktopNotificationShow,
   importSkill,
+  importSkillArchive,
   installSkillTemplate,
   listLocalSkills,
   readLocalSkill,
@@ -685,6 +706,7 @@ export {
   workspaceUpdateRemote,
   workspaceUpdateDisplayName,
   workspaceForget,
+  workspaceSetArchived,
   workspaceAddAuthorizedRoot,
   workspaceExportConfig,
   workspaceImportConfig,
@@ -714,9 +736,11 @@ export {
   pickFile,
   saveFile,
   writeTextFile,
+  writeBinaryFile,
   engineInstall,
   desktopNotificationShow,
   importSkill,
+  importSkillArchive,
   installSkillTemplate,
   listLocalSkills,
   readLocalSkill,

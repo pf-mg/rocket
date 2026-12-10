@@ -93,6 +93,36 @@ function openTargetForHref(href: string, openTargets: OpenTarget[]) {
   return openTargets.find((target) => target.kind === "file" && filePathMatchesTarget(path, target.value)) ?? null;
 }
 
+/**
+ * A markdown link may point at a workspace file that never showed up in the
+ * open-target list (an agent-authored report, for example). Those links must
+ * not fall through to the browser default: inside the app window that means
+ * navigating — or spawning a second window — at a path the server answers with
+ * the app itself, so the user sees another instance instead of the file.
+ */
+function localFilePathFromHref(href: string) {
+  const trimmed = href.trim();
+
+  if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("//")) {
+    return "";
+  }
+
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)?.[1]?.toLowerCase();
+  const windowsDrivePath = /^[a-z]:[\\/]/i.test(trimmed);
+
+  if (scheme && scheme !== "file" && !(windowsDrivePath && scheme.length === 1)) {
+    return "";
+  }
+
+  const path = localPathFromHref(trimmed);
+
+  if (!path || !/\.[a-z][a-z0-9]{0,9}$/i.test(path)) {
+    return "";
+  }
+
+  return path;
+}
+
 type MarkdownBlockInnerProps = {
   className?: string;
   text: string;
@@ -394,6 +424,14 @@ function MarkdownBlockInner({
         if (target && onOpenTarget) {
           event.preventDefault();
           onOpenTarget(target);
+          return;
+        }
+
+        const filePath = localFilePathFromHref(href);
+        if (filePath) {
+          event.preventDefault();
+          event.stopPropagation();
+          openArtifactPath(filePath);
           return;
         }
       }

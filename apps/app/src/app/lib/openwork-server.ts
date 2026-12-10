@@ -23,7 +23,13 @@ import {
   AGENT_CONTEXT_DIAGNOSTICS_REQUEST_TIMEOUT_MS,
   requestAgentContextDiagnosticsPayload,
 } from "./agent-context-diagnostics-transport";
-import { desktopFetch, desktopFetchAgentContextDiagnostics, desktopUploadMultipart, electronLocalPathForFile } from "./desktop";
+import {
+  desktopFetch,
+  desktopFetchAgentContextDiagnostics,
+  desktopFetchBinary,
+  desktopUploadMultipart,
+  electronLocalPathForFile,
+} from "./desktop";
 import { isOpenworkGatewayRuntime } from "./gateway-runtime";
 import { isDesktopRuntime } from "./runtime-env";
 import type { ExecResult, OpencodeConfigFile, WorkspaceInfo, WorkspaceList } from "./desktop";
@@ -62,6 +68,12 @@ export type OpenworkTemplatePackage = {
   manifest: TemplateManifest | null;
   files: TemplateFile[];
   issues: TemplateValidationIssue[];
+};
+
+export type OpenworkTemplateArchive = {
+  data: ArrayBuffer;
+  contentType: string | null;
+  filename: string | null;
 };
 
 export type OpenworkTemplateRenderResponse = TemplateRenderResult & { revision: string };
@@ -1537,7 +1549,9 @@ async function requestBinary(
   options: { method?: string; token?: string; hostToken?: string; timeoutMs?: number } = {},
 ): Promise<{ data: ArrayBuffer; contentType: string | null; filename: string | null }>{
   const url = `${baseUrl}${path}`;
-  const fetchImpl = resolveFetch(url);
+  const fetchImpl = isDesktopRuntime() && !isLoopbackUrl(url)
+    ? desktopFetchBinary
+    : resolveFetch(url);
   const response = await fetchWithTimeout(
     fetchImpl,
     url,
@@ -1690,6 +1704,14 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         hostToken,
         method: "PATCH",
         body: { displayName },
+        timeoutMs: timeouts.activateWorkspace,
+      }),
+    setWorkspaceArchived: (workspaceId: string, archived: boolean) =>
+      requestJson<WorkspaceList>(baseUrl, `/workspaces/${encodeURIComponent(workspaceId)}/archived`, {
+        token,
+        hostToken,
+        method: "PATCH",
+        body: { archived },
         timeoutMs: timeouts.activateWorkspace,
       }),
     activateWorkspace: (workspaceId: string, options?: { persist?: boolean }) => {
@@ -2044,6 +2066,65 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         `/workspace/${encodeURIComponent(workspaceId)}/templates/${encodeURIComponent(slug)}/duplicate`,
         { token, hostToken, method: "POST", body: payload },
       ),
+    exportTemplate: (workspaceId: string, slug: string, options?: { scope?: TemplateScope }) => {
+      const query = options?.scope ? `?scope=${encodeURIComponent(options.scope)}` : "";
+      return requestBinary(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/templates/${encodeURIComponent(slug)}/export${query}`,
+        { token, hostToken, timeoutMs: timeouts.binary },
+      ) as Promise<OpenworkTemplateArchive>;
+    },
+    importTemplate: async (
+      workspaceId: string,
+      file: File,
+      options?: { scope?: TemplateScope },
+    ): Promise<OpenworkTemplatePackage> => {
+      const id = workspaceId.trim();
+      if (!id) throw new Error("workspaceId is required");
+      if (!file) throw new Error("file is required");
+      const importPath = `/workspace/${encodeURIComponent(id)}/templates/import`;
+      let result: { ok: boolean; status: number; text: string };
+      if (isDesktopRuntime() && !isLoopbackUrl(baseUrl) && electronLocalPathForFile(file) !== null) {
+        const response = await desktopUploadMultipart(file, {
+          url: `${baseUrl}${importPath}`,
+          method: "POST",
+          headers: buildAuthHeaders(token, hostToken),
+          fields: options?.scope ? { scope: options.scope } : undefined,
+          timeoutMs: timeouts.binary,
+        });
+        result = {
+          ok: response.status >= 200 && response.status < 300,
+          status: response.status,
+          text: response.body,
+        };
+      } else {
+        const form = new FormData();
+        form.append("file", file);
+        if (options?.scope) form.append("scope", options.scope);
+        result = await requestMultipartRaw(baseUrl, importPath, {
+          token,
+          hostToken,
+          body: form,
+          timeoutMs: timeouts.binary,
+        });
+      }
+
+      if (!result.ok) {
+        let message = result.text.trim();
+        let code = "request_failed";
+        try {
+          const json = message ? JSON.parse(message) : null;
+          if (json && typeof json.code === "string") code = json.code;
+          if (json && typeof json.message === "string") message = json.message;
+        } catch {
+          // Keep the raw response body.
+        }
+        throw new OpenworkServerError(result.status, code, message || "Template import failed");
+      }
+
+      const text = result.text.trim();
+      return (text ? JSON.parse(text) : null) as OpenworkTemplatePackage;
+    },
     renderTemplate: (
       workspaceId: string,
       slug: string,

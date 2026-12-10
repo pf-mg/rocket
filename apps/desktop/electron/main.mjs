@@ -36,6 +36,7 @@ import { applyBrandAppName } from "./brand-app-name.mjs";
 import { createBrowserPanel } from "./browser-panel.mjs";
 import { deferBrowserStop } from "./browser-navigation.mjs";
 import { createWorkspaceStore } from "./workspace-store.mjs";
+import { extractSkillArchive, setSkillFrontmatterName } from "./skill-archive.mjs";
 import {
   buildNukeManifest,
   executeNukeFreshStart,
@@ -1299,6 +1300,27 @@ function validateSkillName(raw) {
   return trimmed;
 }
 
+function slugifySkillName(raw) {
+  return String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64)
+    .replace(/-+$/g, "");
+}
+
+async function syncSkillFrontmatterName(destination, name) {
+  const skillFile = path.join(destination, "SKILL.md");
+  try {
+    const content = await readFile(skillFile, "utf8");
+    const next = setSkillFrontmatterName(content, name);
+    if (next !== content) await writeFile(skillFile, next, "utf8");
+  } catch {
+    // The skill loader surfaces missing or malformed SKILL.md files.
+  }
+}
+
 let systemProxyRelay;
 let systemProxyRelayStart;
 const engineSystemProxyEnv = async (env) => {
@@ -1834,6 +1856,9 @@ const desktopCommandHandlers = {
   "workspaceForget": async (event, ...args) => {
       return workspaceStore.forgetWorkspace(String(args[0] ?? "").trim());
   },
+  "workspaceSetArchived": async (event, ...args) => {
+      return workspaceStore.setWorkspaceArchived(args[0] ?? {});
+  },
   "workspaceAddAuthorizedRoot": async (event, ...args) => {
       return workspaceStore.addAuthorizedRoot(args[0] ?? {});
   },
@@ -2122,6 +2147,25 @@ const desktopCommandHandlers = {
       await writeFile(targetPath, content, "utf8");
       return execResult(true, `Wrote ${targetPath}`);
   },
+  "writeBinaryFile": async (event, ...args) => {
+      const targetPath = String(args[0]?.path ?? "").trim();
+      const bytes = args[0]?.bytes;
+      if (!targetPath) {
+        throw new Error("path is required");
+      }
+      let data = null;
+      if (bytes instanceof ArrayBuffer) {
+        data = new Uint8Array(bytes);
+      } else if (ArrayBuffer.isView(bytes)) {
+        data = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      }
+      if (!data) {
+        throw new Error("bytes must be an ArrayBuffer or typed array");
+      }
+      await mkdir(path.dirname(targetPath), { recursive: true });
+      await writeFile(targetPath, Buffer.from(data));
+      return execResult(true, `Wrote ${targetPath}`);
+  },
   "importSkill": async (event, ...args) => {
       const projectDir = String(args[0] ?? "").trim();
       const sourceDir = String(args[1] ?? "").trim();
@@ -2130,8 +2174,11 @@ const desktopCommandHandlers = {
       if ((!projectDir && scope !== "global") || !sourceDir) {
         throw new Error("projectDir and sourceDir are required");
       }
+      if (!(await pathExists(path.join(sourceDir, "SKILL.md")))) {
+        return execResult(false, "", "The selected folder does not contain SKILL.md");
+      }
       const skillRoot = await resolveSkillTargetRoot(projectDir, { scope });
-      const name = validateSkillName(path.basename(sourceDir));
+      const name = validateSkillName(args[2]?.name || slugifySkillName(path.basename(sourceDir)));
       const destination = path.join(skillRoot, name);
       if (await pathExists(destination)) {
         if (!overwrite) {
@@ -2140,7 +2187,34 @@ const desktopCommandHandlers = {
         await rm(destination, { recursive: true, force: true });
       }
       await cp(sourceDir, destination, { recursive: true });
+      await syncSkillFrontmatterName(destination, name);
       return execResult(true, `Imported skill to ${destination}`);
+  },
+  "importSkillArchive": async (event, ...args) => {
+      const projectDir = String(args[0] ?? "").trim();
+      const archivePath = String(args[1] ?? "").trim();
+      const overwrite = args[2]?.overwrite === true;
+      const scope = args[2]?.scope === "global" ? "global" : "workspace";
+      if ((!projectDir && scope !== "global") || !archivePath) {
+        throw new Error("projectDir and archivePath are required");
+      }
+      const skillRoot = await resolveSkillTargetRoot(projectDir, { scope });
+      const extracted = await extractSkillArchive({ archivePath });
+      try {
+        const name = validateSkillName(args[2]?.name || slugifySkillName(extracted.folderName));
+        const destination = path.join(skillRoot, name);
+        if (await pathExists(destination)) {
+          if (!overwrite) {
+            return execResult(false, "", `Skill already exists at ${destination}`);
+          }
+          await rm(destination, { recursive: true, force: true });
+        }
+        await cp(extracted.tempDir, destination, { recursive: true });
+        await syncSkillFrontmatterName(destination, name);
+        return execResult(true, `Imported skill to ${destination}`);
+      } finally {
+        await rm(extracted.tempDir, { recursive: true, force: true });
+      }
   },
   "installSkillTemplate": async (event, ...args) => {
       const projectDir = String(args[0] ?? "").trim();
@@ -2421,6 +2495,30 @@ const desktopCommandHandlers = {
         statusText: response.statusText,
         headers: Array.from(response.headers.entries()),
         body: await response.text(),
+      };
+  },
+  "__fetchBinary": async (event, ...args) => {
+      const url = String(args[0] ?? "").trim();
+      const init = args[1] ?? {};
+      if (!url) throw new Error("URL is required.");
+      /** @type {RequestInit} */
+      const requestInit = {
+        method: typeof init.method === "string" ? init.method : undefined,
+        headers: init.headers && typeof init.headers === "object" ? init.headers : undefined,
+        body: typeof init.body === "string" ? init.body : undefined,
+        credentials: "omit",
+        cache: "no-store",
+      };
+      const timeoutMs = Number(init.timeoutMs);
+      const response = await electronNet.fetch(url, {
+        ...requestInit,
+        signal: Number.isFinite(timeoutMs) && timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined,
+      });
+      return {
+        status: response.status,
+        statusText: response.statusText,
+        headers: Array.from(response.headers.entries()),
+        bodyBase64: Buffer.from(await response.arrayBuffer()).toString("base64"),
       };
   },
   "__uploadMultipart": async (event, ...args) => {

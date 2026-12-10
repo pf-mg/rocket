@@ -3,6 +3,7 @@ import { Toaster as Sonner, toast as sonnerToast, type ToasterProps } from "sonn
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon, type LucideIcon, XIcon } from "lucide-react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { getResolvedThemeMode, subscribeToTheme } from "@/app/theme"
+import { t } from "@/i18n"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -134,6 +135,33 @@ interface ToastCardProps {
 }
 
 function ToastCard({ id, type, title, description, action, cancel, notification }: ToastCardProps) {
+  const closeToast = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    const toastElement = event.currentTarget.closest("[data-sonner-toast]")
+    sonnerToast.dismiss(id)
+    // Sonner 2.0.x can clear the toast state but leave a custom toast node
+    // mounted. Hide it after the normal exit animation if it is still around.
+    if (toastElement instanceof HTMLElement) {
+      window.setTimeout(() => {
+        if (toastElement.isConnected) {
+          toastElement.style.display = "none"
+        }
+      }, 350)
+    }
+  }
+
+  const closeButton = (
+    <button
+      type="button"
+      aria-label={t("common.close")}
+      className="ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={closeToast}
+    >
+      <XIcon className="size-4" />
+    </button>
+  )
+
   if (notification) {
     return (
       <div className={cn("flex w-full gap-3 rounded-2xl border border-border bg-popover/95 backdrop-blur-sm p-4 text-popover-foreground shadow-md md:max-w-sm ring-1 ring-popover-border/20 items-center")}>
@@ -141,9 +169,7 @@ function ToastCard({ id, type, title, description, action, cancel, notification 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-center gap-2">
             <p className="text-sm font-medium">{title}</p>
-            <Button variant="ghost" size="sm" onClick={() => sonnerToast.dismiss(id)}>
-              <XIcon className="size-4" />
-            </Button>
+            {closeButton}
           </div>
           {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
         </div>
@@ -157,9 +183,7 @@ function ToastCard({ id, type, title, description, action, cancel, notification 
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center gap-2">
          <p className="text-sm font-medium">{title}</p>
-         <Button variant="ghost" size="sm" onClick={() => sonnerToast.dismiss(id)}>
-          <XIcon className="size-4" />
-          </Button>
+         {closeButton}
         </div>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
         {action || cancel ? (

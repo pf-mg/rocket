@@ -726,4 +726,47 @@ describe("workspace lifecycle registry", () => {
     expect(workspaceIdsFromConfig(persisted)).toEqual(["rem_ws_two"]);
     expect(authorizedRootsFromConfig(persisted)).toEqual([]);
   });
+
+  test("archives and unarchives a workspace without removing it", async () => {
+    const workspaceRoot = await createWorkspaceRoot();
+    const configPath = join(workspaceRoot, "server.json");
+    const workspaces: ServerConfig["workspaces"] = [
+      {
+        id: "ws_one",
+        name: "One",
+        path: workspaceRoot,
+        preset: "starter",
+        workspaceType: "local",
+      },
+    ];
+    await writeFile(configPath, `${JSON.stringify({ workspaces, authorizedRoots: [] }, null, 2)}\n`, "utf8");
+    const openwork = await startOpenworkServerWithWorkspaces({
+      configPath,
+      workspaces,
+      authorizedRoots: [workspaceRoot],
+    });
+    const base = `http://127.0.0.1:${openwork.server.port}`;
+
+    const archiveResponse = await fetch(`${base}/workspaces/ws_one/archived`, {
+      method: "PATCH",
+      headers: { ...hostAuth(openwork.hostToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ archived: true }),
+    });
+    expect(archiveResponse.status).toBe(200);
+    const archiveBody = await archiveResponse.json();
+    expect(archiveBody.workspaces[0].archivedAt).toBeGreaterThan(0);
+    let persisted = await readPersistedConfig(configPath);
+    expect(typeof workspacesFromConfig(persisted)[0]?.archivedAt).toBe("number");
+    expect(workspaceIdsFromConfig(persisted)).toEqual(["ws_one"]);
+
+    const unarchiveResponse = await fetch(`${base}/workspaces/ws_one/archived`, {
+      method: "PATCH",
+      headers: { ...hostAuth(openwork.hostToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ archived: false }),
+    });
+    expect(unarchiveResponse.status).toBe(200);
+    persisted = await readPersistedConfig(configPath);
+    expect(workspacesFromConfig(persisted)[0]?.archivedAt).toBeUndefined();
+    expect(workspaceIdsFromConfig(persisted)).toEqual(["ws_one"]);
+  });
 });

@@ -22,6 +22,12 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 - **Estúdio de modelos de documentos.** A Biblioteca ganhou a seção **Modelos**, com criação e edição por prompt em uma janela flutuante própria. O servidor mantém rascunhos isolados, faz upload de arquivo de exemplo, extrai referência de texto/PDF/Office, valida, pré-visualiza com dados genéricos e aplica de forma atômica. A edição usa o agente oculto `template-designer`, com fence de ferramentas e caminhos, streaming SSE e seletor de modelo. O build do app, o typecheck e os testes de estúdio, fence, renderização e core passaram.
 
+- **Exportação e importação de modelos de documentos em ZIP.** A Biblioteca ganhou exportação por card e importação por arquivo `.zip`, no escopo selecionado. O pacote exportado usa uma pasta com o slug, inclui o arquivo de referência e não inclui `preview/`. A importação valida manifesto e caminhos, rejeita symlinks, ZIP criptografado, travessia de diretório e compressão suspeita, e resolve conflitos de slug com sufixo `-2`, `-3`.
+
+- **Importação local de skills.** A seção **Skills** da Biblioteca ganhou a ação **Importar skill local**, que aceita uma pasta ou um `.zip` com `SKILL.md` e arquivos de apoio. O nome é editável antes da importação, conflitos pedem outro nome, e a importação é feita no escopo atual da Biblioteca (workspace ou global). O ZIP é validado no processo principal, com limites de tamanho e rejeição de caminhos inseguros e symlinks.
+
+- **Workspace arquivado.** O menu `...` do workspace ganhou **Arquivar workspace** e **Desarquivar workspace**. Arquivar é não destrutivo: o workspace sai da lista principal e aparece em uma única seção **Arquivados** colapsável no fim da sidebar, junto com as sessões arquivadas. Ícones de pasta e de conversa diferenciam os dois tipos, e o cabeçalho mostra a contagem de cada um. Os workspaces arquivados entram recolhidos, mesmo quando selecionados, e podem ser expandidos individualmente. O timestamp `archivedAt` é persistido no servidor e no desktop, e o campo é opcional, portanto workspaces antigos seguem ativos.
+
 - **Visualizador de JSON e XML em árvore nos artefatos.** Arquivos `.json`, `.jsonc` e `.xml` podem alternar entre **Árvore** e **Código**. A árvore expande e recolhe nós, busca chaves/valores, copia caminhos JSONPath/XML e valores, e cai para o modo Código quando o arquivo é inválido ou grande demais.
 
 - **Painéis laterais mais largos.** Biblioteca, artefatos e navegador passam a abrir com 480 px por padrão e largura mínima de 420 px, alinhados à largura mínima já usada pela Biblioteca.
@@ -134,6 +140,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 - Lockfile recalculado para o novo conjunto de pacotes.
 
 ### Corrigido
+
+- O botão **X** das notificações (toasts) volta a fechar o cartão. O botão agora é nativo, interrompe o gesto de swipe do Sonner e tem um fallback que remove o nó visual caso o Sonner limpe o estado mas deixe o toast montado.
 
 - As mensagens de erro do visualizador JSON/XML foram localizadas em pt-BR e inglês, incluindo os detalhes de sintaxe do JSON e os casos de XML inválido, vazio ou sem raiz.
 
