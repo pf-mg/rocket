@@ -1,15 +1,18 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 import {
   generateSampleData,
+  isTemplateReferencePath,
   isTemplateSlug,
   isTextTemplateMime,
   mimeTypeForTemplatePath,
   normalizeTemplateRelativePath,
   parseTemplateManifest,
   renderTemplate,
+  TEMPLATE_MAX_NAME_LENGTH,
+  TEMPLATE_SLUG_MAX_LENGTH,
   type TemplateAsset,
   type TemplateCatalogItem,
   type TemplateFile,
@@ -20,6 +23,7 @@ import {
   type TemplateValidationIssue,
   validateTemplateFiles,
 } from "@openwork/document-templates";
+import JSZip from "jszip";
 
 import { ApiError } from "./errors.js";
 import { globalTemplatesDir, projectTemplatesDir } from "./workspace-files.js";
@@ -39,6 +43,17 @@ const TEMPLATE_MAX_PACKAGE_BYTES = 10_000_000;
 const TEMPLATE_MAX_TEXT_FILE_BYTES = 2_000_000;
 const TEMPLATE_MAX_FILES = 64;
 const IGNORED_DIRECTORIES = new Set([".git", ".snapshots", "node_modules", "preview"]);
+const IMPORT_STAGING_PREFIX = ".import-";
+const TEMPLATE_IMPORT_MAX_ARCHIVE_BYTES = 80_000_000;
+const TEMPLATE_IMPORT_MAX_UNCOMPRESSED_BYTES = 80_000_000;
+const TEMPLATE_IMPORT_MAX_FILE_BYTES = 50_000_000;
+const TEMPLATE_IMPORT_MAX_FILES = 128;
+const TEMPLATE_IMPORT_MAX_RATIO = 500;
+const TEMPLATE_IMPORT_RATIO_MIN_BYTES = 5_000_000;
+
+function isIgnoredDirectoryName(name: string): boolean {
+  return IGNORED_DIRECTORIES.has(name) || name.startsWith(IMPORT_STAGING_PREFIX);
+}
 
 export type TemplateFileEntry = {
   path: string;
@@ -113,7 +128,7 @@ export async function walkTemplateFiles(root: string): Promise<TemplateFileEntry
       if (entry.isSymbolicLink()) continue;
       const absolutePath = join(directory, entry.name);
       if (entry.isDirectory()) {
-        if (IGNORED_DIRECTORIES.has(entry.name)) continue;
+        if (isIgnoredDirectoryName(entry.name)) continue;
         await visit(absolutePath);
         continue;
       }
@@ -141,7 +156,7 @@ async function collectTemplateDirs(root: string): Promise<string[]> {
   }
 
   for (const entry of entries) {
-    if (!entry.isDirectory() || entry.isSymbolicLink() || IGNORED_DIRECTORIES.has(entry.name)) continue;
+    if (!entry.isDirectory() || entry.isSymbolicLink() || isIgnoredDirectoryName(entry.name)) continue;
     const direct = join(root, entry.name);
     if (await isFile(join(direct, "template.json"))) {
       if (!seen.has(direct)) {
@@ -158,7 +173,7 @@ async function collectTemplateDirs(root: string): Promise<string[]> {
       continue;
     }
     for (const child of nested) {
-      if (!child.isDirectory() || child.isSymbolicLink() || IGNORED_DIRECTORIES.has(child.name)) continue;
+      if (!child.isDirectory() || child.isSymbolicLink() || isIgnoredDirectoryName(child.name)) continue;
       const candidate = join(direct, child.name);
       if (!(await isFile(join(candidate, "template.json")))) continue;
       if (seen.has(candidate)) continue;
@@ -189,14 +204,18 @@ function latestMtime(files: TemplateFileEntry[]): number | null {
 
 function packageLimitIssues(files: TemplateFileEntry[]): TemplateValidationIssue[] {
   const issues: TemplateValidationIssue[] = [];
-  if (files.length > TEMPLATE_MAX_FILES) {
+  // The optional authoring reference (examples/source.*) is not part of the
+  // renderable package, so it must not block a template that carries a large
+  // PDF/DOCX reference file.
+  const packaged = files.filter((file) => !isTemplateReferencePath(file.path));
+  if (packaged.length > TEMPLATE_MAX_FILES) {
     issues.push({
       severity: "error",
       code: "package_too_many_files",
-      message: `Template package has ${files.length} files; the limit is ${TEMPLATE_MAX_FILES}`,
+      message: `Template package has ${packaged.length} files; the limit is ${TEMPLATE_MAX_FILES}`,
     });
   }
-  const totalBytes = files.reduce((total, file) => total + file.size, 0);
+  const totalBytes = packaged.reduce((total, file) => total + file.size, 0);
   if (totalBytes > TEMPLATE_MAX_PACKAGE_BYTES) {
     issues.push({
       severity: "error",
@@ -534,6 +553,312 @@ export async function duplicateTemplate(input: {
   }
   await writeFile(manifestPath, `${JSON.stringify(parsed.manifest, null, 2)}\n`, "utf8");
   return await readPackage(targetRoot, targetDir, targetScope);
+}
+
+async function availableSlugWithIndex(
+  root: string,
+  requested: string,
+): Promise<{ slug: string; copyIndex: number }> {
+  let slug = requested;
+  let copyIndex = 1;
+  while (await pathExists(join(root, slug))) {
+    copyIndex += 1;
+    if (copyIndex > 100) {
+      throw new ApiError(409, "template_slug_limit", "Could not find an available template slug");
+    }
+    const suffix = `-${copyIndex}`;
+    const base = requested
+      .slice(0, Math.max(1, TEMPLATE_SLUG_MAX_LENGTH - suffix.length))
+      .replace(/-+$/g, "");
+    slug = `${base || "template"}${suffix}`;
+  }
+  return { slug, copyIndex };
+}
+
+export type TemplateArchiveExport = {
+  fileName: string;
+  data: Uint8Array;
+};
+
+function invalidTemplateArchive(message: string, details?: unknown): ApiError {
+  return new ApiError(400, "invalid_template_archive", message, details);
+}
+
+function archiveEntryMode(entry: JSZip.JSZipObject): number | null {
+  const raw = entry.unixPermissions;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string" && raw.trim()) {
+    const parsed = Number.parseInt(raw, 8);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function archiveEntryIsSymlink(entry: JSZip.JSZipObject): boolean {
+  const mode = archiveEntryMode(entry);
+  return mode !== null && (mode & 0o170000) === 0o120000;
+}
+
+function archiveEntryDeclaredSize(entry: JSZip.JSZipObject): number | null {
+  const data = (entry as unknown as { _data?: { uncompressedSize?: unknown } })._data;
+  const size = data?.uncompressedSize;
+  return typeof size === "number" && Number.isFinite(size) ? size : null;
+}
+
+function isIgnoredArchiveFile(name: string): boolean {
+  const normalized = name.replace(/\\/g, "/");
+  if (normalized === "__MACOSX" || normalized.startsWith("__MACOSX/")) return true;
+  const base = normalized.split("/").pop() ?? "";
+  return base === ".DS_Store" || base === "Thumbs.db" || base === "desktop.ini";
+}
+
+export async function exportTemplateArchive(input: {
+  workspaceRoot: string;
+  scope: TemplateScope;
+  slug: string;
+}): Promise<TemplateArchiveExport> {
+  const root = templatesRootForScope(input.scope, input.workspaceRoot);
+  const directory = await findTemplateDir(root, input.slug);
+  const parsed = await readPackage(root, directory, input.scope);
+  if (!parsed.manifest || parsed.issues.some((entry) => entry.severity === "error")) {
+    throw invalidTemplateError("Only a valid template can be exported", { issues: parsed.issues });
+  }
+
+  const archive = new JSZip();
+  const folder = archive.folder(parsed.manifest.slug);
+  if (!folder) throw new ApiError(500, "template_export_failed", "Could not create the ZIP folder");
+  for (const file of await walkTemplateFiles(directory)) {
+    folder.file(file.path, await readFile(file.absolutePath));
+  }
+  const data = await archive.generateAsync({
+    type: "uint8array",
+    compression: "DEFLATE",
+    compressionOptions: { level: 6 },
+    platform: "UNIX",
+  });
+  return { fileName: `${parsed.manifest.slug}.zip`, data };
+}
+
+export async function importTemplateArchive(input: {
+  workspaceRoot: string;
+  scope: TemplateScope;
+  file: File;
+}): Promise<TemplatePackage> {
+  const fileName = input.file.name || "template.zip";
+  if (!/\.zip$/i.test(fileName)) {
+    throw invalidTemplateArchive("Import expects a .zip file");
+  }
+  if (input.file.size <= 0) {
+    throw invalidTemplateArchive("The ZIP archive is empty");
+  }
+  if (input.file.size > TEMPLATE_IMPORT_MAX_ARCHIVE_BYTES) {
+    throw new ApiError(
+      413,
+      "template_archive_too_large",
+      `The ZIP archive is larger than ${TEMPLATE_IMPORT_MAX_ARCHIVE_BYTES} bytes`,
+    );
+  }
+
+  const bytes = new Uint8Array(await input.file.arrayBuffer());
+  let archive: JSZip;
+  try {
+    archive = await JSZip.loadAsync(bytes);
+  } catch (error) {
+    throw invalidTemplateArchive("The file is not a valid ZIP archive", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  const usable = Object.values(archive.files)
+    .filter((entry) => !entry.dir && !isIgnoredArchiveFile(entry.name));
+  for (const entry of usable) {
+    const unsafe = entry.unsafeOriginalName ?? entry.name;
+    if (
+      unsafe !== entry.name
+      || unsafe.includes("\\")
+      || unsafe.startsWith("/")
+      || /^[a-zA-Z]:/.test(unsafe)
+      || unsafe.split("/").includes("..")
+    ) {
+      throw invalidTemplateArchive("The ZIP archive contains an unsafe path", { path: unsafe });
+    }
+    if (archiveEntryIsSymlink(entry)) {
+      throw invalidTemplateArchive("The ZIP archive contains a symbolic link", { path: entry.name });
+    }
+  }
+
+  const templateEntries = usable.filter(
+    (entry) => !entry.name.startsWith("preview/")
+      && (entry.name === "template.json" || /^[^/]+\/template\.json$/.test(entry.name)),
+  );
+  if (templateEntries.length === 0) {
+    throw invalidTemplateArchive("The ZIP archive does not contain template.json");
+  }
+  if (templateEntries.length > 1) {
+    throw invalidTemplateArchive("The ZIP archive contains more than one template");
+  }
+  const templateEntry = templateEntries[0]!;
+  const rootPrefix = templateEntry.name === "template.json"
+    ? ""
+    : `${templateEntry.name.split("/")[0]}/`;
+
+  const files: Array<{ entry: JSZip.JSZipObject; path: string }> = [];
+  for (const entry of usable) {
+    if (!entry.name.startsWith(rootPrefix)) {
+      throw invalidTemplateArchive("The ZIP archive contains files outside the template folder", {
+        path: entry.name,
+      });
+    }
+    const relativePath = rootPrefix ? entry.name.slice(rootPrefix.length) : entry.name;
+    if (!relativePath) continue;
+    if (
+      relativePath === ".draft.json"
+      || relativePath.startsWith("preview/")
+      || relativePath.startsWith(".snapshots/")
+      || relativePath.startsWith(".git/")
+      || relativePath.startsWith("node_modules/")
+    ) {
+      continue;
+    }
+    try {
+      files.push({ entry, path: normalizeTemplateRelativePath(relativePath) });
+    } catch (error) {
+      throw invalidTemplateArchive(error instanceof Error ? error.message : "Invalid archive path", {
+        path: relativePath,
+      });
+    }
+  }
+  if (files.length === 0) {
+    throw invalidTemplateArchive("The ZIP archive does not contain template files");
+  }
+  if (files.length > TEMPLATE_IMPORT_MAX_FILES) {
+    throw new ApiError(
+      413,
+      "template_archive_too_many_files",
+      `The ZIP archive contains more than ${TEMPLATE_IMPORT_MAX_FILES} files`,
+    );
+  }
+
+  const seen = new Set<string>();
+  for (const file of files) {
+    const key = file.path.toLowerCase();
+    if (seen.has(key)) {
+      throw invalidTemplateArchive(`The ZIP archive contains a duplicate path: ${file.path}`);
+    }
+    seen.add(key);
+  }
+
+  let declaredTotal = 0;
+  for (const file of files) {
+    const declared = archiveEntryDeclaredSize(file.entry);
+    if (declared !== null && declared > TEMPLATE_IMPORT_MAX_FILE_BYTES) {
+      throw new ApiError(
+        413,
+        "template_archive_file_too_large",
+        `A file in the ZIP archive is larger than ${TEMPLATE_IMPORT_MAX_FILE_BYTES} bytes`,
+        { path: file.path },
+      );
+    }
+    declaredTotal += declared ?? 0;
+  }
+  if (declaredTotal > TEMPLATE_IMPORT_MAX_UNCOMPRESSED_BYTES) {
+    throw new ApiError(
+      413,
+      "template_archive_too_large",
+      `The ZIP archive expands to more than ${TEMPLATE_IMPORT_MAX_UNCOMPRESSED_BYTES} bytes`,
+    );
+  }
+  if (
+    declaredTotal > TEMPLATE_IMPORT_RATIO_MIN_BYTES
+    && declaredTotal / Math.max(bytes.byteLength, 1) > TEMPLATE_IMPORT_MAX_RATIO
+  ) {
+    throw new ApiError(
+      413,
+      "template_archive_suspicious_compression",
+      "The ZIP archive has an unsafe compression ratio",
+    );
+  }
+
+  const root = templatesRootForScope(input.scope, input.workspaceRoot);
+  await mkdir(root, { recursive: true });
+  const staging = join(root, `${IMPORT_STAGING_PREFIX}${randomUUID()}`);
+  try {
+    let actualTotal = 0;
+    for (const file of files) {
+      let data: Uint8Array;
+      try {
+        data = await file.entry.async("uint8array");
+      } catch (error) {
+        throw invalidTemplateArchive("The ZIP archive could not be read", {
+          path: file.path,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+      if (data.byteLength > TEMPLATE_IMPORT_MAX_FILE_BYTES) {
+        throw new ApiError(
+          413,
+          "template_archive_file_too_large",
+          `A file in the ZIP archive is larger than ${TEMPLATE_IMPORT_MAX_FILE_BYTES} bytes`,
+          { path: file.path },
+        );
+      }
+      actualTotal += data.byteLength;
+      if (actualTotal > TEMPLATE_IMPORT_MAX_UNCOMPRESSED_BYTES) {
+        throw new ApiError(
+          413,
+          "template_archive_too_large",
+          `The ZIP archive expands to more than ${TEMPLATE_IMPORT_MAX_UNCOMPRESSED_BYTES} bytes`,
+        );
+      }
+      const targetPath = join(staging, file.path);
+      await mkdir(dirname(targetPath), { recursive: true });
+      await writeFile(targetPath, data);
+    }
+
+    const staged = await readPackage(staging, staging, input.scope, { allowSlugMismatch: true });
+    const firstError = staged.issues.find((entry) => entry.severity === "error");
+    if (!staged.manifest) {
+      throw invalidTemplateError(
+        `The imported template has no valid manifest${firstError ? `: ${firstError.message}` : ""}`,
+        { issues: staged.issues },
+      );
+    }
+    if (firstError) {
+      throw invalidTemplateError(`The imported template is invalid: ${firstError.message}`, {
+        issues: staged.issues,
+      });
+    }
+
+    const requestedSlug = assertTemplateSlug(staged.manifest.slug);
+    const { slug: targetSlug, copyIndex } = await availableSlugWithIndex(root, requestedSlug);
+    const nameSuffix = copyIndex > 1 ? ` (${copyIndex})` : "";
+    const importedManifest = {
+      ...staged.manifest,
+      slug: targetSlug,
+      ...(nameSuffix
+        ? {
+            name: `${staged.manifest.name
+              .slice(0, Math.max(1, TEMPLATE_MAX_NAME_LENGTH - nameSuffix.length))
+              .trimEnd()}${nameSuffix}`,
+          }
+        : {}),
+    };
+    const parsed = parseTemplateManifest(importedManifest);
+    if (!parsed.manifest) {
+      throw invalidTemplateError("The imported template metadata is invalid", { issues: parsed.issues });
+    }
+    await writeFile(join(staging, "template.json"), `${JSON.stringify(parsed.manifest, null, 2)}\n`, "utf8");
+
+    const targetDirectory = join(root, targetSlug);
+    if (await pathExists(targetDirectory)) {
+      throw new ApiError(409, "template_import_conflict", "A template with this slug already exists");
+    }
+    await rename(staging, targetDirectory);
+    return await readTemplate(input.workspaceRoot, input.scope, targetSlug);
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 async function safeFilePath(root: string, relativePath: string): Promise<string> {

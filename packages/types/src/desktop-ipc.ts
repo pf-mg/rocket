@@ -319,6 +319,13 @@ export type DesktopFetchResult = {
   body: string;
 };
 
+export type DesktopFetchBinaryResult = {
+  status: number;
+  statusText: string;
+  headers: [string, string][];
+  bodyBase64: string;
+};
+
 export type DesktopMultipartUploadInput = {
   transferId: string;
   url: string;
@@ -545,6 +552,10 @@ export type DesktopCommandMap = {
     args: [input: { path: string; content: string }];
     result: ExecResult;
   };
+  writeBinaryFile: {
+    args: [input: { path: string; bytes: ArrayBuffer }];
+    result: ExecResult;
+  };
 
   // Skills
   importSkill: {
@@ -610,6 +621,7 @@ export type DesktopCommandMap = {
   __getApplicationsForFile: { args: [target: string]; result: { name: string; appPath: string; icon: string | null }[] };
   __openWithApp: { args: [target: string, appPath: string]; result: unknown };
   __fetch: { args: [url: string, init?: DesktopFetchInit]; result: DesktopFetchResult };
+  __fetchBinary: { args: [url: string, init?: DesktopFetchInit]; result: DesktopFetchBinaryResult };
   __uploadMultipart: { args: [input: DesktopMultipartUploadInput]; result: DesktopFetchResult };
   __downloadBinary: { args: [input: DesktopBinaryDownloadInput]; result: DesktopBinaryDownloadResult };
   __cancelTransfer: { args: [transferId: string]; result: boolean };

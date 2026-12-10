@@ -22,6 +22,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 - **Estúdio de modelos de documentos.** A Biblioteca ganhou a seção **Modelos**, com criação e edição por prompt em uma janela flutuante própria. O servidor mantém rascunhos isolados, faz upload de arquivo de exemplo, extrai referência de texto/PDF/Office, valida, pré-visualiza com dados genéricos e aplica de forma atômica. A edição usa o agente oculto `template-designer`, com fence de ferramentas e caminhos, streaming SSE e seletor de modelo. O build do app, o typecheck e os testes de estúdio, fence, renderização e core passaram.
 
+- **Exportação e importação de modelos de documentos em ZIP.** A Biblioteca ganhou exportação por card e importação por arquivo `.zip`, no escopo selecionado. O pacote exportado usa uma pasta com o slug, inclui o arquivo de referência e não inclui `preview/`. A importação valida manifesto e caminhos, rejeita symlinks, ZIP criptografado, travessia de diretório e compressão suspeita, e resolve conflitos de slug com sufixo `-2`, `-3`.
+
 - **Visualizador de JSON e XML em árvore nos artefatos.** Arquivos `.json`, `.jsonc` e `.xml` podem alternar entre **Árvore** e **Código**. A árvore expande e recolhe nós, busca chaves/valores, copia caminhos JSONPath/XML e valores, e cai para o modo Código quando o arquivo é inválido ou grande demais.
 
 - **Painéis laterais mais largos.** Biblioteca, artefatos e navegador passam a abrir com 480 px por padrão e largura mínima de 420 px, alinhados à largura mínima já usada pela Biblioteca.

@@ -2122,6 +2122,25 @@ const desktopCommandHandlers = {
       await writeFile(targetPath, content, "utf8");
       return execResult(true, `Wrote ${targetPath}`);
   },
+  "writeBinaryFile": async (event, ...args) => {
+      const targetPath = String(args[0]?.path ?? "").trim();
+      const bytes = args[0]?.bytes;
+      if (!targetPath) {
+        throw new Error("path is required");
+      }
+      let data = null;
+      if (bytes instanceof ArrayBuffer) {
+        data = new Uint8Array(bytes);
+      } else if (ArrayBuffer.isView(bytes)) {
+        data = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      }
+      if (!data) {
+        throw new Error("bytes must be an ArrayBuffer or typed array");
+      }
+      await mkdir(path.dirname(targetPath), { recursive: true });
+      await writeFile(targetPath, Buffer.from(data));
+      return execResult(true, `Wrote ${targetPath}`);
+  },
   "importSkill": async (event, ...args) => {
       const projectDir = String(args[0] ?? "").trim();
       const sourceDir = String(args[1] ?? "").trim();
@@ -2421,6 +2440,30 @@ const desktopCommandHandlers = {
         statusText: response.statusText,
         headers: Array.from(response.headers.entries()),
         body: await response.text(),
+      };
+  },
+  "__fetchBinary": async (event, ...args) => {
+      const url = String(args[0] ?? "").trim();
+      const init = args[1] ?? {};
+      if (!url) throw new Error("URL is required.");
+      /** @type {RequestInit} */
+      const requestInit = {
+        method: typeof init.method === "string" ? init.method : undefined,
+        headers: init.headers && typeof init.headers === "object" ? init.headers : undefined,
+        body: typeof init.body === "string" ? init.body : undefined,
+        credentials: "omit",
+        cache: "no-store",
+      };
+      const timeoutMs = Number(init.timeoutMs);
+      const response = await electronNet.fetch(url, {
+        ...requestInit,
+        signal: Number.isFinite(timeoutMs) && timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined,
+      });
+      return {
+        status: response.status,
+        statusText: response.statusText,
+        headers: Array.from(response.headers.entries()),
+        bodyBase64: Buffer.from(await response.arrayBuffer()).toString("base64"),
       };
   },
   "__uploadMultipart": async (event, ...args) => {

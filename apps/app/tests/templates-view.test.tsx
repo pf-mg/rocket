@@ -26,5 +26,6 @@ describe("TemplatesView", () => {
     expect(html).toContain("No templates yet");
     expect(html).toContain("This workspace is read-only");
     expect(html).toContain("New document template");
+    expect(html).toContain("Import template (.zip)");
   });
 });

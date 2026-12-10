@@ -22,6 +22,7 @@ export type {
   DesktopCommandResult,
   DesktopBinaryDownloadInput,
   DesktopBinaryDownloadResult,
+  DesktopFetchBinaryResult,
   DesktopFetchInit,
   DesktopFetchResult,
   DesktopMultipartUploadInput,

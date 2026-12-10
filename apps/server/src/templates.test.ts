@@ -3,9 +3,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import JSZip from "jszip";
+
 import {
   deleteTemplate,
   duplicateTemplate,
+  exportTemplateArchive,
+  importTemplateArchive,
   listTemplates,
   readTemplate,
   readTemplateCatalog,
@@ -198,6 +202,139 @@ describe("template rendering", () => {
     });
     expect(rendered.html).toContain("Título");
     expect(rendered.html).toContain("Uma seção");
+  });
+});
+
+function archiveFile(bytes: Uint8Array, name = "template.zip"): File {
+  const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  return new File([body], name, { type: "application/zip" });
+}
+
+async function templateArchiveBytes(directory: string, prefix = "relatorio-mensal"): Promise<Uint8Array> {
+  const zip = new JSZip();
+  const folder = zip.folder(prefix)!;
+  folder.file("template.json", await readFile(join(directory, "template.json")));
+  folder.file("layout.html", await readFile(join(directory, "layout.html")));
+  folder.file("instructions.md", await readFile(join(directory, "instructions.md")));
+  folder.file("styles/template.css", await readFile(join(directory, "styles", "template.css")));
+  folder.file("assets/logo.svg", await readFile(join(directory, "assets", "logo.svg")));
+  folder.file("examples/sample.json", await readFile(join(directory, "examples", "sample.json")));
+  try {
+    folder.file("examples/source.pdf", await readFile(join(directory, "examples", "source.pdf")));
+  } catch {
+    // The reference file is optional.
+  }
+  return await zip.generateAsync({ type: "uint8array" });
+}
+
+describe("template archive export and import", () => {
+  test("exports a template with a top-level slug folder and includes the reference file", async () => {
+    const directory = await writeTemplate(workspace, "relatorio-mensal");
+    await writeFile(join(directory, "examples", "source.pdf"), "reference", "utf8");
+
+    const archive = await exportTemplateArchive({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      slug: "relatorio-mensal",
+    });
+    expect(archive.fileName).toBe("relatorio-mensal.zip");
+
+    const zip = await JSZip.loadAsync(archive.data);
+    const names = Object.keys(zip.files);
+    expect(names).toContain("relatorio-mensal/template.json");
+    expect(names).toContain("relatorio-mensal/examples/source.pdf");
+    expect(names.some((name) => name.startsWith("relatorio-mensal/preview/"))).toBe(false);
+  });
+
+  test("imports an exported archive and validates the package", async () => {
+    const directory = await writeTemplate(workspace, "relatorio-mensal");
+    await writeFile(join(directory, "examples", "source.pdf"), "reference", "utf8");
+    const bytes = await templateArchiveBytes(directory);
+    await deleteTemplate(workspace, "workspace", "relatorio-mensal");
+
+    const imported = await importTemplateArchive({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      file: archiveFile(bytes),
+    });
+    expect(imported.item.slug).toBe("relatorio-mensal");
+    expect(imported.manifest?.name).toBe("Relatório Mensal");
+    expect(imported.issues.filter((entry) => entry.severity === "error")).toEqual([]);
+    expect(await readFile(join(imported.item.path, "examples", "source.pdf"), "utf8")).toBe("reference");
+    expect((await listTemplates(workspace, "workspace")).map((item) => item.slug)).toEqual(["relatorio-mensal"]);
+  });
+
+  test("suffixes the slug and name when the imported template already exists", async () => {
+    const directory = await writeTemplate(workspace, "relatorio-mensal");
+    const bytes = await templateArchiveBytes(directory);
+
+    const first = await importTemplateArchive({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      file: archiveFile(bytes),
+    });
+    expect(first.item.slug).toBe("relatorio-mensal-2");
+    expect(first.manifest?.name).toBe("Relatório Mensal (2)");
+
+    const second = await importTemplateArchive({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      file: archiveFile(bytes),
+    });
+    expect(second.item.slug).toBe("relatorio-mensal-3");
+    expect(second.manifest?.name).toBe("Relatório Mensal (3)");
+  });
+
+  test("accepts a zip with template.json at the root", async () => {
+    const directory = await writeTemplate(workspace, "relatorio-mensal");
+    const bytes = await templateArchiveBytes(directory, "relatorio-mensal");
+    const zip = await JSZip.loadAsync(bytes);
+    const flat = new JSZip();
+    for (const [name, entry] of Object.entries(zip.files)) {
+      if (entry.dir || !name.startsWith("relatorio-mensal/")) continue;
+      flat.file(name.slice("relatorio-mensal/".length), await entry.async("uint8array"));
+    }
+    const flatBytes = await flat.generateAsync({ type: "uint8array" });
+    await deleteTemplate(workspace, "workspace", "relatorio-mensal");
+
+    const imported = await importTemplateArchive({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      file: archiveFile(flatBytes),
+    });
+    expect(imported.item.slug).toBe("relatorio-mensal");
+  });
+
+  test("rejects unsafe paths, symlinks and archives without a manifest", async () => {
+    const directory = await writeTemplate(workspace, "relatorio-mensal");
+    const validBytes = await templateArchiveBytes(directory);
+
+    const traversal = new JSZip();
+    traversal.file("../evil.txt", "x");
+    const traversalBytes = await traversal.generateAsync({ type: "uint8array" });
+    await expect(importTemplateArchive({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      file: archiveFile(traversalBytes),
+    })).rejects.toThrow();
+
+    const symlink = await JSZip.loadAsync(validBytes);
+    symlink.file("relatorio-mensal/link", "target", { unixPermissions: 0o120777 });
+    const symlinkBytes = await symlink.generateAsync({ type: "uint8array", platform: "UNIX" });
+    await expect(importTemplateArchive({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      file: archiveFile(symlinkBytes),
+    })).rejects.toThrow();
+
+    const missing = new JSZip();
+    missing.file("relatorio-mensal/layout.html", "<section></section>");
+    const missingBytes = await missing.generateAsync({ type: "uint8array" });
+    await expect(importTemplateArchive({
+      workspaceRoot: workspace,
+      scope: "workspace",
+      file: archiveFile(missingBytes),
+    })).rejects.toThrow();
   });
 });
 

@@ -3,10 +3,13 @@ import { ApiError } from "../errors.js";
 import {
   deleteTemplate,
   duplicateTemplate,
+  exportTemplateArchive,
+  importTemplateArchive,
   listTemplates,
   readTemplate,
   readTemplateCatalog,
   renderTemplatePackage,
+  templatesRootForScope,
   updateTemplateMetadata,
   type TemplateInventoryScope,
   type TemplatePackage,
@@ -41,6 +44,12 @@ interface RegisterTemplateRoutesOptions {
 function readScope(value: unknown, fallback: TemplateInventoryScope): TemplateInventoryScope {
   if (value === "workspace" || value === "global" || value === "all") return value;
   return fallback;
+}
+
+function contentDisposition(filename: string): string {
+  const asciiName = filename.replace(/[^\x20-\x7E]/g, "_");
+  const encodedName = encodeURIComponent(filename);
+  return `attachment; filename="${asciiName}"; filename*=UTF-8''${encodedName}`;
 }
 
 function isNotFound(error: unknown): boolean {
@@ -139,6 +148,92 @@ export function registerTemplateRoutes(options: RegisterTemplateRoutesOptions): 
     const scope = resolveRequestScope(ctx, workspace, requested, options);
     const items = await readTemplateCatalog(workspace.path, scope);
     return options.jsonResponse({ items, scope });
+  });
+
+  addRoute(routes, "POST", "/workspace/:id/templates/import", "client", async (ctx) => {
+    options.ensureWritable(config);
+    options.requireClientScope(ctx, "collaborator");
+    const workspace = await options.resolveWorkspace(config, ctx.params.id);
+    const contentType = ctx.request.headers.get("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("multipart/form-data")) {
+      throw new ApiError(400, "invalid_multipart", "Expected multipart/form-data");
+    }
+    let form: FormData;
+    try {
+      form = await ctx.request.formData();
+    } catch {
+      throw new ApiError(400, "invalid_multipart", "Malformed multipart/form-data");
+    }
+    const requested = readScope(form.get("scope"), "workspace");
+    if (requested === "all") {
+      throw new ApiError(400, "invalid_template_scope", "Choose workspace or global to import a template");
+    }
+    const scope = resolveRequestScope(ctx, workspace, requested, options);
+    const file = form.get("file");
+    if (!(file instanceof File)) {
+      throw new ApiError(400, "missing_template_archive", "Import requires a file field");
+    }
+    await options.requireApproval(ctx, {
+      workspaceId: workspace.id,
+      action: "templates.import",
+      summary: `Import document template ${file.name}`,
+      paths: [templatesRootForScope(scope, workspace.path)],
+    });
+    const imported = await importTemplateArchive({
+      workspaceRoot: workspace.path,
+      scope,
+      file,
+    });
+    await recordAudit(workspace.path, {
+      id: shortId(),
+      workspaceId: workspace.id,
+      actor: ctx.actor ?? { type: "remote" },
+      action: "templates.import",
+      target: imported.item.path,
+      summary: `Imported template ${imported.item.slug}`,
+      timestamp: Date.now(),
+    });
+    options.recordReload(ctx, workspace, "templates", {
+      type: "template",
+      name: imported.item.slug,
+      action: "added",
+      path: imported.item.path,
+    });
+    return options.jsonResponse(imported, 201);
+  });
+
+  addRoute(routes, "GET", "/workspace/:id/templates/:slug/export", "client", async (ctx) => {
+    const workspace = await options.resolveWorkspace(config, ctx.params.id);
+    const requested = readScope(ctx.url.searchParams.get("scope"), "workspace");
+    if (requested === "all") {
+      throw new ApiError(400, "invalid_template_scope", "Choose workspace or global to export a template");
+    }
+    const scope = resolveRequestScope(ctx, workspace, requested, options);
+    const archive = await exportTemplateArchive({
+      workspaceRoot: workspace.path,
+      scope,
+      slug: ctx.params.slug,
+    });
+    await recordAudit(workspace.path, {
+      id: shortId(),
+      workspaceId: workspace.id,
+      actor: ctx.actor ?? { type: "remote" },
+      action: "templates.export",
+      target: archive.fileName,
+      summary: `Exported template ${ctx.params.slug}`,
+      timestamp: Date.now(),
+    });
+    const headers = new Headers();
+    headers.set("Content-Type", "application/zip");
+    headers.set("Content-Disposition", contentDisposition(archive.fileName));
+    headers.set("Content-Length", String(archive.data.byteLength));
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Cache-Control", "no-store");
+    const body = archive.data.buffer.slice(
+      archive.data.byteOffset,
+      archive.data.byteOffset + archive.data.byteLength,
+    ) as ArrayBuffer;
+    return new Response(body, { status: 200, headers });
   });
 
   addRoute(routes, "GET", "/workspace/:id/templates/:slug", "client", async (ctx) => {

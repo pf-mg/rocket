@@ -1,21 +1,24 @@
 /** @jsxImportSource react */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   CircleAlert,
   Copy,
+  Download,
   FileText,
   Loader2,
   Plus,
   Presentation,
   RefreshCw,
   Trash2,
+  Upload,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
+import { saveBinaryFile } from "@/app/lib/save-binary-file";
 import type { Client } from "@/app/types";
 import type { OpenworkServerClient } from "@/app/lib/openwork-server";
 import type { TemplateInventoryItem } from "@openwork/document-templates";
@@ -60,6 +63,9 @@ export function TemplatesView(props: TemplatesViewProps) {
   const [deleteTarget, setDeleteTarget] = useState<TemplateInventoryItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [duplicateTarget, setDuplicateTarget] = useState<TemplateInventoryItem | null>(null);
+  const [exportingId, setExportingId] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
     if (!props.client || !props.workspaceId) {
@@ -108,6 +114,47 @@ export function TemplatesView(props: TemplatesViewProps) {
     props.onChanged?.();
   };
 
+  const handleExport = async (item: TemplateInventoryItem) => {
+    if (!props.client || exportingId) return;
+    setExportingId(item.id);
+    try {
+      const archive = await props.client.exportTemplate(props.workspaceId, item.slug, {
+        scope: props.scope,
+      });
+      const saved = await saveBinaryFile({
+        filename: archive.filename ?? `${item.slug}.zip`,
+        data: archive.data,
+        mimeType: "application/zip",
+        title: t("templates.export"),
+        filters: [{ name: t("templates.zip_filter"), extensions: ["zip"] }],
+      });
+      if (!saved) return;
+      toast.success(t("templates.export_success", { name: item.name }));
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : t("templates.export_failed"));
+    } finally {
+      setExportingId(null);
+    }
+  };
+
+  const handleImport = async (file: File | undefined) => {
+    if (!file || !props.client || importing) return;
+    setImporting(true);
+    try {
+      const imported = await props.client.importTemplate(props.workspaceId, file, {
+        scope: props.scope,
+      });
+      await refresh();
+      props.onChanged?.();
+      toast.success(t("templates.import_success", { name: imported.item.name }));
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : t("templates.import_failed"));
+    } finally {
+      setImporting(false);
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
+  };
+
   const canCreate = props.canWrite
     && Boolean(props.client)
     && Boolean(props.workspaceId)
@@ -131,11 +178,34 @@ export function TemplatesView(props: TemplatesViewProps) {
             {props.scope === "global" ? t("templates.scope_global") : t("templates.scope_workspace")}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="ghost" size="sm" onClick={() => void refresh()} disabled={loading || !props.client}>
             {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
             {t("common.refresh")}
           </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={(
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={t("templates.import_tooltip")}
+                  disabled={!canCreate || importing}
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  {importing ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+                </Button>
+              )}
+            />
+            <TooltipContent>{t("templates.import_tooltip")}</TooltipContent>
+          </Tooltip>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".zip,application/zip,application/x-zip-compressed"
+            className="hidden"
+            onChange={(event) => void handleImport(event.target.files?.[0])}
+          />
           <Button size="sm" onClick={() => setStudio({ mode: "create" })} disabled={!canCreate}>
             <Plus size={14} />
             {t("templates.new")}
@@ -189,7 +259,7 @@ export function TemplatesView(props: TemplatesViewProps) {
                 key={item.id}
                 role="button"
                 tabIndex={0}
-                className="group flex w-full items-start gap-3 rounded-xl border border-dls-border bg-dls-surface px-4 py-3 text-left transition-colors hover:bg-dls-hover"
+                className="group w-full rounded-xl border border-dls-border bg-dls-surface px-4 py-3 text-left transition-colors hover:bg-dls-hover"
                 onClick={() => setStudio({ mode: "edit", template: item })}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -198,33 +268,37 @@ export function TemplatesView(props: TemplatesViewProps) {
                   }
                 }}
               >
-                <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-dls-hover text-dls-secondary group-hover:bg-dls-surface">
-                  <Icon size={17} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-dls-text">{item.name}</span>
-                    <span className="rounded-full bg-dls-hover px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-dls-secondary">
-                      {item.kind === "presentation" ? t("templates.kind_presentation") : t("templates.kind_document")}
-                    </span>
-                    {item.error ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-red-3 px-2 py-0.5 text-[10px] font-medium text-red-11">
-                        <CircleAlert size={11} />
-                        {t("templates.error_load")}
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-dls-hover text-dls-secondary group-hover:bg-dls-surface">
+                    <Icon size={17} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="break-words text-sm font-semibold leading-5 text-dls-text">{item.name}</span>
+                      <span className="shrink-0 rounded-full bg-dls-hover px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-dls-secondary">
+                        {item.kind === "presentation" ? t("templates.kind_presentation") : t("templates.kind_document")}
                       </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-dls-secondary">
-                    {item.error ?? item.description}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-dls-secondary">
-                    {item.tags.slice(0, 4).map((tag) => (
-                      <span key={tag} className="rounded-full bg-dls-hover px-2 py-0.5">{tag}</span>
-                    ))}
-                    {item.updatedAt ? <span>{t("templates.updated", { date: formatUpdatedAt(item.updatedAt) })}</span> : null}
+                      {item.error ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-3 px-2 py-0.5 text-[10px] font-medium text-red-11">
+                          <CircleAlert size={11} />
+                          {t("templates.error_load")}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-xs text-dls-secondary">
+                      {item.error ?? item.description}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-dls-secondary">
+                      {item.tags.slice(0, 4).map((tag) => (
+                        <span key={tag} className="whitespace-nowrap rounded-full bg-dls-hover px-2 py-0.5">{tag}</span>
+                      ))}
+                      {item.updatedAt ? (
+                        <span className="whitespace-nowrap">{t("templates.updated", { date: formatUpdatedAt(item.updatedAt) })}</span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-dls-border pt-2.5">
                   <Button
                     variant="outline"
                     size="sm"
@@ -254,6 +328,27 @@ export function TemplatesView(props: TemplatesViewProps) {
                       )}
                     />
                     <TooltipContent>{t("templates.duplicate")}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={(
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("templates.export_tooltip")}
+                          disabled={!props.client || Boolean(item.error) || exportingId !== null}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void handleExport(item);
+                          }}
+                        >
+                          {exportingId === item.id
+                            ? <Loader2 size={15} className="animate-spin" />
+                            : <Download size={15} />}
+                        </Button>
+                      )}
+                    />
+                    <TooltipContent>{t("templates.export_tooltip")}</TooltipContent>
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger
