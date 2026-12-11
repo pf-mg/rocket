@@ -1100,6 +1100,7 @@ export function SessionRoute() {
     todos,
   } = useSessionInteractions({
     client: opencodeClient,
+    openworkServerClient: selectedWorkspaceEndpoint?.client ?? null,
     // Match ReactSessionRuntime and SessionSurface: remote route IDs can carry
     // a client-only prefix, while interaction caches use the server workspace.
     workspaceId: selectedWorkspaceEndpoint?.workspaceId ?? selectedWorkspaceId,

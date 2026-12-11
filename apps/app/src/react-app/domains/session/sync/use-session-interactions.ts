@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { unwrap } from "@/app/lib/opencode";
+import type { OpenworkServerClient } from "@/app/lib/openwork-server";
 import type { Client, PendingPermission, PendingQuestion, TodoItem } from "@/app/types";
 import { t } from "@/i18n";
 import { getReactQueryClient } from "@/react-app/infra/query-client";
@@ -31,12 +32,13 @@ export type UseSessionInteractionsInput = {
   sessionId: string | null;
   permissionSessionIds?: string[];
   workspaceRoot: string;
+  openworkServerClient?: OpenworkServerClient | null;
 };
 
 export function useSessionInteractions(input: UseSessionInteractionsInput) {
   const { client, workspaceId, sessionId, workspaceRoot } = input;
   const workspaceContext = useWorkspaceMaybe();
-  const openworkServerClient = workspaceContext?.openworkServerClient ?? null;
+  const openworkServerClient = input.openworkServerClient ?? workspaceContext?.openworkServerClient ?? null;
 
   const [permissionReplyBusy, setPermissionReplyBusy] = useState(false);
   const permissionReplyBusyRef = useRef(false);
