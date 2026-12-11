@@ -11,6 +11,7 @@
  */
 import {
   appendAutonomyJournalLine,
+  autoQuestionAnswers,
   evaluateAutonomyPermission,
   readAutonomySessionPolicy,
 } from "../autonomy-policy.js";
@@ -37,6 +38,15 @@ type QuestionEventProperties = {
   questions?: unknown;
 };
 
+type PermissionV2EventProperties = {
+  id?: unknown;
+  sessionID?: unknown;
+  action?: unknown;
+  resources?: unknown;
+  metadata?: unknown;
+  message?: unknown;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -58,35 +68,16 @@ async function policyForSession(
   return null;
 }
 
-/**
- * Pick the recommended answer for every question. The question tool presents
- * the recommended option first, so autonomous runs use that label.
- */
-export function autoQuestionAnswers(questions: unknown): string[][] {
-  if (!Array.isArray(questions)) return [];
-  return questions.flatMap((question) => {
-    if (!isRecord(question) || !Array.isArray(question.options)) return [];
-    const first = question.options.find((option) => isRecord(option) && typeof option.label === "string" && option.label.trim());
-    if (!isRecord(first) || typeof first.label !== "string") return [];
-    return [[first.label.trim()]];
-  });
-}
-
-async function replyToQuestion(input: {
+async function postEngineJson(input: {
   serverUrl: URL | string | undefined;
-  eventType: string;
-  sessionID: string;
-  requestID: string;
-  answers: string[][];
+  path: string;
+  body: unknown;
   directory?: string;
 }): Promise<boolean> {
   if (!input.serverUrl) return false;
   try {
     const base = new URL(input.serverUrl.toString());
-    const path = input.eventType.includes(".v2.")
-      ? `/api/session/${encodeURIComponent(input.sessionID)}/question/${encodeURIComponent(input.requestID)}/reply`
-      : `/question/${encodeURIComponent(input.requestID)}/reply`;
-    const url = new URL(path, base);
+    const url = new URL(input.path, base);
     if (input.directory) url.searchParams.set("directory", input.directory);
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (url.username || url.password) {
@@ -97,12 +88,46 @@ async function replyToQuestion(input: {
     const response = await fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify({ answers: input.answers }),
+      body: JSON.stringify(input.body),
     });
     return response.ok;
   } catch {
     return false;
   }
+}
+
+async function replyToQuestion(input: {
+  serverUrl: URL | string | undefined;
+  eventType: string;
+  sessionID: string;
+  requestID: string;
+  answers: string[][];
+  directory?: string;
+}): Promise<boolean> {
+  const path = input.eventType.includes(".v2.")
+    ? `/api/session/${encodeURIComponent(input.sessionID)}/question/${encodeURIComponent(input.requestID)}/reply`
+    : `/question/${encodeURIComponent(input.requestID)}/reply`;
+  return await postEngineJson({
+    serverUrl: input.serverUrl,
+    path,
+    body: { answers: input.answers },
+    directory: input.directory,
+  });
+}
+
+async function replyToV2Permission(input: {
+  serverUrl: URL | string | undefined;
+  sessionID: string;
+  requestID: string;
+  reply: "once" | "always" | "reject";
+  directory?: string;
+}): Promise<boolean> {
+  return await postEngineJson({
+    serverUrl: input.serverUrl,
+    path: `/api/session/${encodeURIComponent(input.sessionID)}/permission/${encodeURIComponent(input.requestID)}/reply`,
+    body: { reply: input.reply },
+    directory: input.directory,
+  });
 }
 
 export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
@@ -148,8 +173,64 @@ export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
 
     event: async ({ event }: { event?: { type?: string; properties?: unknown } }): Promise<void> => {
       const type = event?.type ?? "";
-      if (type !== "question.asked" && type !== "question.v2.asked") return;
       if (!isRecord(event?.properties)) return;
+
+      if (type === "permission.asked" || type === "permission.v2.asked") {
+        const properties = event.properties as PermissionV2EventProperties;
+        const sessionID = typeof properties.sessionID === "string" ? properties.sessionID.trim() : "";
+        const requestID = typeof properties.id === "string" ? properties.id.trim() : "";
+        const action = typeof properties.action === "string" ? properties.action.trim() : "";
+        if (!sessionID || !requestID || !action) return;
+        const policy = await policyForSession(roots, sessionID);
+        if (!policy || policy.mode === "supervised") return;
+        const resources = Array.isArray(properties.resources)
+          ? properties.resources.flatMap((entry) => (typeof entry === "string" && entry.trim() ? [entry.trim()] : []))
+          : [];
+        const metadata = isRecord(properties.metadata) ? properties.metadata : {};
+        const root = roots[0] ?? "";
+        let decision;
+        try {
+          decision = evaluateAutonomyPermission(policy, {
+            type: action,
+            pattern: resources,
+            ...(typeof properties.message === "string" ? { title: properties.message } : {}),
+            metadata: {
+              ...metadata,
+              ...(resources.length ? { resources, patterns: resources, directories: resources } : {}),
+            },
+          }, root);
+        } catch {
+          return;
+        }
+        if (decision.action === "ask") return;
+        const replied = await replyToV2Permission({
+          serverUrl: factoryInput?.serverUrl,
+          sessionID,
+          requestID,
+          reply: decision.action === "allow" ? "once" : "reject",
+          directory: root || undefined,
+        });
+        if (policy.executionId) {
+          await appendAutonomyJournalLine(root, policy.executionId, {
+            at: Date.now(),
+            executionId: policy.executionId,
+            type: "permission.decision",
+            ...(policy.taskId ? { taskId: policy.taskId } : {}),
+            data: {
+              sessionID,
+              permission: action,
+              operation: decision.operation,
+              decision: decision.action,
+              reason: decision.reason,
+              paths: decision.paths,
+              replied,
+            },
+          });
+        }
+        return;
+      }
+
+      if (type !== "question.asked" && type !== "question.v2.asked") return;
       const properties = event.properties as QuestionEventProperties;
       const sessionID = typeof properties.sessionID === "string" ? properties.sessionID.trim() : "";
       const requestID = typeof properties.id === "string" ? properties.id.trim() : "";
@@ -212,4 +293,3 @@ export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
   };
 };
 
-export default OpenWorkAutonomy;

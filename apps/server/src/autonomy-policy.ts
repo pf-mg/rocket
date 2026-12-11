@@ -405,6 +405,12 @@ export function artifactTypeAllowed(policy: Pick<AutonomyPolicy, "artifactTypes"
 
 export function operationForPermission(type: string): string {
   const normalized = type.trim().toLowerCase();
+  if (normalized === "external_directory"
+    || normalized === "external-directory"
+    || normalized.endsWith(".external_directory")
+    || normalized.endsWith(".external.directory")) {
+    return "external_directory";
+  }
   switch (normalized) {
     case "bash":
     case "shell":
@@ -432,9 +438,6 @@ export function operationForPermission(type: string): string {
     case "browser_tool":
     case "web_search":
       return "browser";
-    case "external_directory":
-    case "external-directory":
-      return "external_directory";
     case "question":
       return "question";
     default:
@@ -458,6 +461,11 @@ export function permissionPaths(permission: PermissionLike): string[] {
   const metadata = permission.metadata ?? {};
   for (const key of ["filepath", "filePath", "path", "file", "target", "directory", "cwd"]) {
     push(metadata[key]);
+  }
+  for (const key of ["directories", "patterns", "resources"]) {
+    const value = metadata[key];
+    if (!Array.isArray(value)) continue;
+    for (const entry of value) push(entry);
   }
   const files = metadata.files;
   if (Array.isArray(files)) {
@@ -645,6 +653,20 @@ async function writeJsonAtomic(path: string, value: unknown): Promise<void> {
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
   await writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, "utf8");
   await rename(tmp, path);
+}
+
+/**
+ * Pick the recommended answer for every question. The question tool presents
+ * the recommended option first, so autonomous runs use that label.
+ */
+export function autoQuestionAnswers(questions: unknown): string[][] {
+  if (!Array.isArray(questions)) return [];
+  return questions.flatMap((question) => {
+    if (!isRecord(question) || !Array.isArray(question.options)) return [];
+    const first = question.options.find((option) => isRecord(option) && typeof option.label === "string" && option.label.trim());
+    if (!isRecord(first) || typeof first.label !== "string") return [];
+    return [[first.label.trim()]];
+  });
 }
 
 export async function writeAutonomySessionPolicy(

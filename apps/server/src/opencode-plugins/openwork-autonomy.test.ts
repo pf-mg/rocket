@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  autoQuestionAnswers,
   defaultAutonomyPolicy,
   writeAutonomySessionPolicy,
 } from "../autonomy-policy.js";
-import { autoQuestionAnswers, OpenWorkAutonomy } from "./openwork-autonomy.js";
+import { OpenWorkAutonomy } from "./openwork-autonomy.js";
 
 const roots: string[] = [];
 
@@ -22,6 +23,11 @@ afterEach(async () => {
 });
 
 describe("autonomy plugin", () => {
+  test("exports only the plugin factory", async () => {
+    const module = await import("./openwork-autonomy.js");
+    expect(Object.keys(module)).toEqual(["OpenWorkAutonomy"]);
+  });
+
   test("allows an authorized permission ask", async () => {
     const root = await workspace();
     const policy = defaultAutonomyPolicy("fully", root, {
@@ -178,6 +184,86 @@ describe("autonomy question auto-answer", () => {
       expect(replyUrl.pathname).toBe("/api/session/ses_q/question/que_1/reply");
       expect(replyUrl.searchParams.get("directory")).toBe(root);
       expect(calls[0]?.body).toEqual({ answers: [["Recomendado"]] });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("auto-rejects an unauthorized v2 permission in fully autonomous mode", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_p", defaultAutonomyPolicy("fully", root, {
+      executionId: "exe_p",
+      taskId: "task-p",
+      operations: ["read", "write"],
+      allowedDirectories: [join(root, "reports")],
+      artifactTypes: ["pdf"],
+    }));
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: unknown }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), body: init?.body ? JSON.parse(String(init.body)) : null });
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const hooks = await OpenWorkAutonomy({ directory: root, serverUrl: "http://engine.test" });
+      await hooks.event({
+        event: {
+          type: "permission.v2.asked",
+          properties: {
+            id: "per_1",
+            sessionID: "ses_p",
+            action: "external_directory",
+            resources: [join(root, "outside/*")],
+            metadata: {
+              command: "cat outside/file.txt",
+              directories: [join(root, "outside")],
+              patterns: [join(root, "outside/*")],
+            },
+          },
+        },
+      });
+      expect(calls).toHaveLength(1);
+      const replyUrl = new URL(calls[0]!.url);
+      expect(replyUrl.pathname).toBe("/api/session/ses_p/permission/per_1/reply");
+      expect(calls[0]?.body).toEqual({ reply: "reject" });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("auto-allows a v2 permission inside internal Rocket folders", async () => {
+    const root = await workspace();
+    const templates = join(root, "xdg", "openwork", "templates");
+    await writeAutonomySessionPolicy(root, "ses_p2", defaultAutonomyPolicy("fully", root, {
+      operations: ["read", "write"],
+      allowedDirectories: [templates],
+      artifactTypes: ["pdf"],
+    }));
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: unknown }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), body: init?.body ? JSON.parse(String(init.body)) : null });
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const hooks = await OpenWorkAutonomy({ directory: root, serverUrl: "http://engine.test" });
+      await hooks.event({
+        event: {
+          type: "permission.v2.asked",
+          properties: {
+            id: "per_2",
+            sessionID: "ses_p2",
+            action: "external_directory",
+            resources: [join(templates, "relatorio/*")],
+            metadata: {
+              directories: [join(templates, "relatorio")],
+              patterns: [join(templates, "relatorio/*")],
+            },
+          },
+        },
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.body).toEqual({ reply: "once" });
     } finally {
       globalThis.fetch = originalFetch;
     }
