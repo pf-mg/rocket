@@ -90,6 +90,7 @@ Esses comandos passaram em 2026-09-24 no macOS. O build também compila o helper
 - [Entregas deste repositório](CHANGELOG.md)
 - [Decisões do projeto](docs/DECISIONS.md)
 - [Memória operacional de skills](docs/skill-memory.md)
+- [Execução autônoma e batch](docs/execucao-autonoma.md)
 - [Biblioteca de prompts e variáveis](docs/biblioteca-de-prompts.md)
 - [Especificação de modelos de documentos e apresentações](docs/modelos-de-documentos.md)
 - [Histórico do Rocket no repositório antigo](docs/historico/README.md)

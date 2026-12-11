@@ -418,6 +418,147 @@ export type OpenworkAuthorizedFoldersUpdateResponse = {
   updatedAt: number;
 };
 
+export type OpenworkAutonomyMode = "supervised" | "semi" | "fully";
+export type OpenworkAutonomyTaskStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "completed_with_warnings"
+  | "failed"
+  | "blocked"
+  | "cancelled";
+export type OpenworkAutonomyExecutionStatus =
+  | "pending"
+  | "planning"
+  | "running"
+  | "paused"
+  | "completed"
+  | "completed_with_warnings"
+  | "failed"
+  | "cancelled";
+export type OpenworkAutonomyUnauthorizedBehavior = "ask" | "block" | "fail-task";
+
+export type OpenworkAutonomyConfig = {
+  version: 1;
+  defaultMode: OpenworkAutonomyMode;
+  operations: string[];
+  allowedDirectories: string[];
+  artifactTypes: string[];
+  onUnauthorized: OpenworkAutonomyUnauthorizedBehavior;
+  allowQuestions: boolean;
+  allowedCommands: string[];
+  maxAttempts: number;
+  maxConcurrency: number;
+  retentionDays: number;
+};
+
+export type OpenworkAutonomyArtifact = {
+  path: string;
+  type: string;
+  exists: boolean;
+  bytes: number;
+  status: "validated" | "completed_with_warnings" | "failed";
+  issues: Array<{ severity: "error" | "warning"; code: string; message: string }>;
+  textSample?: string;
+  taskId: string;
+};
+
+export type OpenworkAutonomyTask = {
+  id: string;
+  title: string;
+  prompt: string;
+  dependsOn: string[];
+  expectedArtifacts: Array<Record<string, unknown>>;
+  status: OpenworkAutonomyTaskStatus;
+  attempts: number;
+  sessionId?: string;
+  startedAt?: number;
+  finishedAt?: number;
+  error?: string;
+  blockedReason?: string;
+  warnings: string[];
+  artifacts: OpenworkAutonomyArtifact[];
+  validationStatus?: "validated" | "completed_with_warnings" | "failed";
+};
+
+export type OpenworkAutonomyExecution = {
+  version: 1;
+  id: string;
+  workspaceId: string;
+  name: string;
+  prompt: string;
+  mode: OpenworkAutonomyMode;
+  status: OpenworkAutonomyExecutionStatus;
+  createdAt: number;
+  updatedAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+  destination?: string;
+  operations: string[];
+  allowedDirectories: string[];
+  artifactTypes: string[];
+  onUnauthorized: OpenworkAutonomyUnauthorizedBehavior;
+  allowQuestions: boolean;
+  allowedCommands: string[];
+  maxAttempts: number;
+  maxConcurrency: number;
+  skills: Array<{ name: string; path?: string; version?: string; used?: boolean }>;
+  tasks: OpenworkAutonomyTask[];
+  warnings: string[];
+  error?: string;
+  cancelledAt?: number;
+  resumedAt?: number;
+  interrupted?: boolean;
+};
+
+export type OpenworkAutonomyJournalEntry = {
+  at: number;
+  executionId: string;
+  type: string;
+  taskId?: string;
+  data?: unknown;
+};
+
+export type OpenworkAutonomyResponse = {
+  config: OpenworkAutonomyConfig;
+  workspaceId: string;
+  storagePath: string;
+};
+
+export type OpenworkAutonomySessionResponse = {
+  mode: OpenworkAutonomyMode;
+  sessionId: string;
+  policy?: {
+    mode: OpenworkAutonomyMode;
+    operations: string[];
+    allowedDirectories: string[];
+    artifactTypes: string[];
+    onUnauthorized: OpenworkAutonomyUnauthorizedBehavior;
+    expiresAt?: number;
+  };
+};
+
+export type OpenworkAutonomyExecutionResponse = {
+  execution: OpenworkAutonomyExecution;
+  journal: OpenworkAutonomyJournalEntry[];
+};
+
+export type OpenworkAutonomyCreateInput = {
+  name?: string;
+  prompt: string;
+  mode?: OpenworkAutonomyMode;
+  destination?: string;
+  operations?: string[];
+  allowedDirectories?: string[];
+  artifactTypes?: string[];
+  onUnauthorized?: OpenworkAutonomyUnauthorizedBehavior;
+  allowQuestions?: boolean;
+  allowedCommands?: string[];
+  maxAttempts?: number;
+  maxConcurrency?: number;
+  model?: { providerID: string; modelID: string; variant?: string | null };
+};
+
 export type OpenworkRuntimeDisabledProvidersResult = {
   ok: true;
   disabledProviders: string[];
@@ -1846,6 +1987,82 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
           hostToken,
           method: "PUT",
           body: { folders },
+          timeoutMs: timeouts.config,
+        },
+      ),
+    getAutonomy: (workspaceId: string) =>
+      requestJson<OpenworkAutonomyResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    updateAutonomyConfig: (workspaceId: string, config: Partial<OpenworkAutonomyConfig>) =>
+      requestJson<OpenworkAutonomyResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/config`,
+        {
+          token,
+          hostToken,
+          method: "PUT",
+          body: config,
+          timeoutMs: timeouts.config,
+        },
+      ),
+    setSessionAutonomy: (workspaceId: string, sessionId: string, mode: OpenworkAutonomyMode) =>
+      requestJson<OpenworkAutonomySessionResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/sessions/${encodeURIComponent(sessionId)}`,
+        {
+          token,
+          hostToken,
+          method: "PUT",
+          body: { mode },
+          timeoutMs: timeouts.config,
+        },
+      ),
+    listAutonomyExecutions: (workspaceId: string) =>
+      requestJson<{ executions: OpenworkAutonomyExecution[] }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    createAutonomyExecution: (workspaceId: string, input: OpenworkAutonomyCreateInput) =>
+      requestJson<OpenworkAutonomyExecutionResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          body: input,
+          timeoutMs: timeouts.config,
+        },
+      ),
+    getAutonomyExecution: (workspaceId: string, executionId: string) =>
+      requestJson<OpenworkAutonomyExecutionResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions/${encodeURIComponent(executionId)}`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    cancelAutonomyExecution: (workspaceId: string, executionId: string) =>
+      requestJson<{ execution: OpenworkAutonomyExecution }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions/${encodeURIComponent(executionId)}/cancel`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          timeoutMs: timeouts.config,
+        },
+      ),
+    resumeAutonomyExecution: (workspaceId: string, executionId: string) =>
+      requestJson<{ execution: OpenworkAutonomyExecution }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions/${encodeURIComponent(executionId)}/resume`,
+        {
+          token,
+          hostToken,
+          method: "POST",
           timeoutMs: timeouts.config,
         },
       ),

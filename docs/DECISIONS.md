@@ -19,6 +19,8 @@ Este registro contém apenas decisões que afetam o **harness Rocket**. O projet
 | 2026-12-07 | [DEC-007 — Proveniência da inferência e bloqueio de nuvem externa](#dec-007) | Adotada |
 | 2026-12-07 | [DEC-008 — Modelos de documentos na Biblioteca](#dec-008) | Adotada; Fases 0 e 1 implementadas |
 | 2026-12-09 | [DEC-009 — Pausas para perguntas e revisão de artefatos](#dec-009) | Adotada |
+| 2026-12-10 | [DEC-010 — Workspace arquivado](#dec-010) | Adotada |
+| 2026-12-11 | [DEC-011 — Autonomia separada das permissões](#dec-011) | Adotada |
 
 ---
 
@@ -336,3 +338,34 @@ Espelhar o modelo já aceito para sessões: arquivar é não destrutivo, preserv
 - A sessão selecionada em um workspace arquivado continua acessível — arquivar não muda a seleção nem descarrega a engine.
 - O campo `archivedAt` é opcional e retrocompatível: registros antigos são tratados como ativos.
 - Novas chaves i18n `workspace_list.archive_workspace`, `unarchive_workspace`, `archived_label`, `archive_failed` e `unarchive_failed` foram adicionadas a todos os idiomas.
+
+## DEC-011
+
+**Autonomia separada das permissões**
+
+- **Data:** 2026-12-11
+- **Status:** adotada
+- **Responsáveis:** desenvolvimento do harness
+- **Referência:** [Execução autônoma e batch](execucao-autonoma.md)
+
+### Contexto
+
+O Rocket já tinha sessões interativas, permissões avaliadas pelo OpenCode e plugins no runtime do engine. Faltava permitir lotes longos sem confirmar cada operação previamente autorizada, mantendo os bloqueios existentes e a possibilidade de acompanhar a execução depois.
+
+### Decisão
+
+Manter permissões e autonomia como camadas independentes. A permissão continua sendo do engine; a política de autonomia só responde a `permission.ask`, nunca converte um `deny` em `allow`. A autorização é registrada por execução e por tarefa em um arquivo transitório lido por um plugin no processo do engine.
+
+A execução em lote é local e persistida em `.opencode/autonomous-executions`, sem fila externa. O orquestrador usa tarefas com dependências, concorrência padrão 1, retry limitado, validação determinística de artefatos e journal JSONL sanitizado. A retomada após reinício do processo é explícita; execuções interrompidas são marcadas como pausadas.
+
+### Motivo
+
+Reutilizar o gate de permissão e o runtime de sessões existentes sem duplicar autorização, manter o delta pequeno e garantir que o comportamento supervisionado continue idêntico. A fila em memória + estado em disco é suficiente para o uso desktop e evita infraestrutura distribuída prematura.
+
+### Impactos
+
+- O plugin `openwork-autonomy` entra na configuração injetada do engine e depende do hook `permission.ask`.
+- Escritas autônomas exigem diretório e tipo de artefato previamente autorizados; diretórios amplos são recusados.
+- O modo supervisionado não cria execução em segundo plano.
+- O compositor ganhou o seletor de modo por sessão e uma pílula de aviso; **Configurações → Permissões** define apenas o padrão e a política pré-autorizada, sem iniciar execuções.
+- A validação de conteúdo por um segundo agente e a retomada automática após reinício ficam fora desta primeira versão.

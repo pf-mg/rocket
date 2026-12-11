@@ -27,6 +27,7 @@ import {
   openworkPdfAttachmentsPluginPath,
   openworkTemplateStudioPluginPath,
   openworkSkillMemoryPluginPath,
+  openworkAutonomyPluginPath,
 } from "./openwork-extensions-plugin-path.js";
 import type { ServerConfig } from "./types.js";
 import { runtimeStorageDir } from "./runtime-db.js";
@@ -129,6 +130,9 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
       // engine's native `skill` tool loads a SKILL.md. It never rewrites the
       // skill file and is a no-op for skills without memory.
       openworkSkillMemoryPluginPath(),
+      // Autonomy resolves only permission prompts authorized by a per-session
+      // policy written by the execution orchestrator. Engine denies stay denies.
+      openworkAutonomyPluginPath(),
       openworkTemplateStudioPluginPath(),
       openworkAnthropicAdaptiveThinkingPluginPath(),
       openworkAnthropicToolSchemaPluginPath(),

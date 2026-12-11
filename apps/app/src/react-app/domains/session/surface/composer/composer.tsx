@@ -2,7 +2,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Agent } from "@opencode-ai/sdk/v2/client";
-import { AppWindowMac, Cloud, CloudOff, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, Square, Terminal, X, Zap } from "lucide-react";
+import { AppWindowMac, Cloud, CloudOff, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, ShieldCheck, Square, Terminal, X, Zap } from "lucide-react";
 import fuzzysort from "fuzzysort";
 import { toast } from "@/components/ui/sonner";
 import type { CloudImportedPlugin, CloudImportedPluginFile } from "@/app/cloud/import-state";
@@ -27,6 +27,12 @@ import {
 import { useProviderListQuery } from "@/react-app/infra/provider-list-query";
 import { useExternalProvidersAllowed } from "@/react-app/domains/settings/inference-policy-store";
 import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
+import {
+  claimPendingAutonomyMode,
+  setAutonomyMode,
+  useEffectiveAutonomyMode,
+} from "@/react-app/domains/session/autonomy/session-autonomy-store";
+import type { OpenworkAutonomyMode } from "@/app/lib/openwork-server";
 import { LexicalPromptEditor, syncAttachmentChipStatus, type LexicalPromptEditorHandle } from "./editor";
 import { listRunningAppsForMention } from "./app-mentions";
 import { COMPUTER_MENTIONS } from "./computer-mentions";
@@ -403,6 +409,59 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     previousProviderOriginRef.current = providerOrigin;
   }, [providerOrigin]);
   const externalProvidersBlocked = providerOrigin === "external" && !allowExternalProviders;
+  const autonomyWorkspaceId = workspace?.workspaceId ?? "";
+  const autonomyClient = workspace?.openworkServerClient ?? null;
+  const autonomySessionId = props.sessionId ?? null;
+  const [autonomyDefaultMode, setAutonomyDefaultMode] = useState<OpenworkAutonomyMode>("supervised");
+  const [autonomyReady, setAutonomyReady] = useState(false);
+  const autonomyMode = useEffectiveAutonomyMode(autonomyWorkspaceId, autonomySessionId, autonomyDefaultMode);
+
+  useEffect(() => {
+    if (!autonomyClient || !autonomyWorkspaceId) {
+      setAutonomyReady(true);
+      return;
+    }
+    setAutonomyReady(false);
+    let cancelled = false;
+    const load = () => {
+      void autonomyClient.getAutonomy(autonomyWorkspaceId)
+        .then((response) => {
+          if (cancelled) return;
+          setAutonomyDefaultMode(response.config.defaultMode);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) setAutonomyReady(true);
+        });
+    };
+    load();
+    const onConfigChanged = () => load();
+    window.addEventListener("openwork-autonomy-config-changed", onConfigChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("openwork-autonomy-config-changed", onConfigChanged);
+    };
+  }, [autonomyClient, autonomyWorkspaceId]);
+
+  useEffect(() => {
+    if (!autonomyWorkspaceId || !autonomySessionId) return;
+    claimPendingAutonomyMode(autonomyWorkspaceId, autonomySessionId);
+  }, [autonomyWorkspaceId, autonomySessionId]);
+
+  useEffect(() => {
+    if (!autonomyReady || !autonomyClient || !autonomyWorkspaceId || !autonomySessionId) return;
+    void autonomyClient.setSessionAutonomy(autonomyWorkspaceId, autonomySessionId, autonomyMode).catch(() => undefined);
+  }, [autonomyClient, autonomyMode, autonomyReady, autonomySessionId, autonomyWorkspaceId]);
+
+  const changeAutonomyMode = (mode: OpenworkAutonomyMode) => {
+    if (!autonomyWorkspaceId) return;
+    setAutonomyMode(autonomyWorkspaceId, autonomySessionId, mode);
+  };
+  const autonomyLabel = autonomyMode === "fully"
+    ? t("autonomy.mode_fully")
+    : autonomyMode === "semi"
+      ? t("autonomy.mode_semi")
+      : t("autonomy.mode_supervised");
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [refreshingOrganizationModels, setRefreshingOrganizationModels] = useState(false);
@@ -2169,6 +2228,47 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                 />
                 {providerOrigin === "external" ? (
                   <ProviderOriginBadge providerName={providerOriginName} />
+                ) : null}
+                <div className="relative shrink-0" data-composer-autonomy-mode>
+                  <ShieldCheck
+                    size={12}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-9"
+                  />
+                  <select
+                    aria-label={t("composer.autonomy_mode")}
+                    title={`${t("composer.autonomy_mode")}: ${autonomyLabel}`}
+                    value={autonomyMode}
+                    disabled={props.steering || props.busy || !autonomyWorkspaceId}
+                    onChange={(event) => changeAutonomyMode(event.target.value as OpenworkAutonomyMode)}
+                    className="h-7 appearance-none rounded-full border border-dls-border bg-transparent py-0 pl-6 pr-6 text-[11px] font-medium text-gray-10 outline-none transition-colors hover:bg-gray-3 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <option value="supervised">{t("autonomy.mode_supervised")}</option>
+                    <option value="semi">{t("autonomy.mode_semi")}</option>
+                    <option value="fully">{t("autonomy.mode_fully")}</option>
+                  </select>
+                  <ChevronDown
+                    size={12}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-9"
+                  />
+                </div>
+                {autonomyMode !== "supervised" ? (
+                  <span
+                    data-composer-autonomy-pill={autonomyMode}
+                    title={autonomyMode === "fully"
+                      ? t("composer.autonomy_pill_fully_hint")
+                      : t("composer.autonomy_pill_semi_hint")}
+                    className={`inline-flex h-6 shrink-0 items-center rounded-full border px-2 text-[10px] font-semibold uppercase tracking-[0.14em] ${
+                      autonomyMode === "fully"
+                        ? "border-amber-7/50 bg-amber-2/50 text-amber-11"
+                        : "border-blue-7/50 bg-blue-2/50 text-blue-11"
+                    }`}
+                  >
+                    {autonomyMode === "fully"
+                      ? t("composer.autonomy_pill_fully")
+                      : t("composer.autonomy_pill_semi")}
+                  </span>
                 ) : null}
                 {props.modelUnavailable ? props.onRefreshOrganizationModels ? (
                   <button

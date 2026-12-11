@@ -1,0 +1,184 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  defaultAutonomyPolicy,
+  writeAutonomySessionPolicy,
+} from "../autonomy-policy.js";
+import { autoQuestionAnswers, OpenWorkAutonomy } from "./openwork-autonomy.js";
+
+const roots: string[] = [];
+
+async function workspace() {
+  const root = await mkdtemp(join(tmpdir(), "rocket-autonomy-plugin-"));
+  roots.push(root);
+  return root;
+}
+
+afterEach(async () => {
+  while (roots.length) await rm(roots.pop()!, { recursive: true, force: true });
+});
+
+describe("autonomy plugin", () => {
+  test("allows an authorized permission ask", async () => {
+    const root = await workspace();
+    const policy = defaultAutonomyPolicy("fully", root, {
+      executionId: "exe_plugin",
+      taskId: "task-1",
+      operations: ["read", "write"],
+      allowedDirectories: [join(root, "reports")],
+      artifactTypes: ["pdf"],
+    });
+    await writeAutonomySessionPolicy(root, "ses_1", policy);
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    const output: { status: "ask" | "deny" | "allow" } = { status: "ask" };
+    await hooks["permission.ask"]({
+      type: "edit",
+      sessionID: "ses_1",
+      metadata: { filepath: join(root, "reports", "2026-01.pdf") },
+    }, output);
+    expect(output.status).toBe("allow");
+  });
+
+  test("denies an unauthorized ask in fully autonomous mode", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_1", defaultAutonomyPolicy("fully", root, {
+      allowedDirectories: [join(root, "reports")],
+      artifactTypes: ["pdf"],
+    }));
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    const output: { status: "ask" | "deny" | "allow" } = { status: "ask" };
+    await hooks["permission.ask"]({
+      type: "edit",
+      sessionID: "ses_1",
+      metadata: { filepath: join(root, "outside.pdf") },
+    }, output);
+    expect(output.status).toBe("deny");
+  });
+
+  test("leaves an engine deny untouched", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_1", defaultAutonomyPolicy("fully", root, {
+      operations: ["write"],
+      allowedDirectories: [root],
+    }));
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    const output: { status: "ask" | "deny" | "allow" } = { status: "deny" };
+    await hooks["permission.ask"]({
+      type: "edit",
+      sessionID: "ses_1",
+      metadata: { filepath: join(root, "report.pdf") },
+    }, output);
+    expect(output.status).toBe("deny");
+  });
+
+  test("ignores sessions without a policy", async () => {
+    const root = await workspace();
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    const output: { status: "ask" | "deny" | "allow" } = { status: "ask" };
+    await hooks["permission.ask"]({ type: "webfetch", sessionID: "ses_other" }, output);
+    expect(output.status).toBe("ask");
+  });
+
+  test("journals tool starts without arguments", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_1", defaultAutonomyPolicy("fully", root, {
+      executionId: "exe_tool",
+      taskId: "task-9",
+    }));
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    await hooks["tool.execute.before"]({ tool: "write", sessionID: "ses_1" });
+    const raw = await readFile(join(root, ".opencode", "autonomous-executions", "exe_tool", "journal.jsonl"), "utf8");
+    expect(raw).toContain("\"tool\":\"write\"");
+    expect(raw).toContain("\"taskId\":\"task-9\"");
+  });
+
+  test("journals only the skill name for a skill load", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_1", defaultAutonomyPolicy("fully", root, {
+      executionId: "exe_skill",
+      taskId: "task-10",
+    }));
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    await hooks["tool.execute.before"](
+      { tool: "skill", sessionID: "ses_1" },
+      { args: { name: "portal-institucional", prompt: "conteúdo sensível" } },
+    );
+    const raw = await readFile(join(root, ".opencode", "autonomous-executions", "exe_skill", "journal.jsonl"), "utf8");
+    expect(raw).toContain("\"skill\":\"portal-institucional\"");
+    expect(raw).not.toContain("conteúdo sensível");
+  });
+});
+
+
+describe("autonomy question auto-answer", () => {
+  test("uses the first option of each question", () => {
+    expect(autoQuestionAnswers([
+      { options: [{ label: "Recomendado" }, { label: "Alternativa" }] },
+      { options: [{ label: "Sim" }] },
+    ])).toEqual([["Recomendado"], ["Sim"]]);
+    expect(autoQuestionAnswers([{ options: [] }])).toEqual([]);
+  });
+
+  test("replies to a v2 question when the policy allows questions", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_q", defaultAutonomyPolicy("fully", root, {
+      executionId: "exe_q",
+      taskId: "task-q",
+      allowQuestions: true,
+    }));
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: unknown }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), body: init?.body ? JSON.parse(String(init.body)) : null });
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const hooks = await OpenWorkAutonomy({ directory: root, serverUrl: "http://engine.test" });
+      await hooks.event({
+        event: {
+          type: "question.v2.asked",
+          properties: {
+            id: "que_1",
+            sessionID: "ses_q",
+            questions: [{ options: [{ label: "Recomendado" }, { label: "Outro" }] }],
+          },
+        },
+      });
+      expect(calls).toHaveLength(1);
+      const replyUrl = new URL(calls[0]!.url);
+      expect(replyUrl.pathname).toBe("/api/session/ses_q/question/que_1/reply");
+      expect(replyUrl.searchParams.get("directory")).toBe(root);
+      expect(calls[0]?.body).toEqual({ answers: [["Recomendado"]] });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("does not reply when questions are not authorized", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_q2", defaultAutonomyPolicy("fully", root, {
+      allowQuestions: false,
+    }));
+    const originalFetch = globalThis.fetch;
+    let called = 0;
+    globalThis.fetch = (async () => {
+      called += 1;
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const hooks = await OpenWorkAutonomy({ directory: root, serverUrl: "http://engine.test" });
+      await hooks.event({
+        event: {
+          type: "question.v2.asked",
+          properties: { id: "que_2", sessionID: "ses_q2", questions: [{ options: [{ label: "X" }] }] },
+        },
+      });
+      expect(called).toBe(0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

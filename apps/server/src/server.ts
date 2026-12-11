@@ -97,6 +97,7 @@ import { serve, type ServeResult } from "./serve-node.js";
 import { serveStaticUi } from "./static-ui.js";
 import { externalFetch, loopbackFetch } from "./server-fetch.js";
 import { registerCoreRoutes } from "./routes/core.js";
+import { registerAutonomyRoutes } from "./routes/autonomy.js";
 import { registerFileRoutes } from "./routes/files.js";
 import { registerTranscribeRoutes } from "./routes/transcribe.js";
 import { registerOperationRoutes } from "./routes/operations.js";
@@ -3497,6 +3498,64 @@ function createRoutes(
     resolveWorkspace,
     recordReload: (ctx, workspace, reason, trigger) =>
       emitReloadEvent(ctx.reloadEvents, workspace, reason, trigger),
+  });
+
+  registerAutonomyRoutes({
+    routes,
+    config,
+    jsonResponse,
+    readJsonBody,
+    ensureWritable,
+    requireClientScope,
+    resolveWorkspace,
+    createEngine: (workspace) => {
+      const opencode = createWorkspaceOpencodeClient(config, workspace);
+      return {
+        createSession: async (title, parentID) => {
+          const session = unwrapOpencodeResult(
+            await opencode.session.create({ title, ...(parentID ? { parentID } : {}) }),
+            "/session",
+          );
+          return session.id;
+        },
+        prompt: async (input) => {
+          const result = await opencode.session.promptAsync({
+            sessionID: input.sessionId,
+            parts: [{ type: "text", text: input.text }],
+            ...(input.agent ? { agent: input.agent } : {}),
+            ...(input.system ? { system: input.system } : {}),
+            ...(input.model
+              ? {
+                  model: { providerID: input.model.providerID, modelID: input.model.modelID },
+                  ...(input.model.variant ? { variant: input.model.variant } : {}),
+                }
+              : {}),
+          });
+          if (result.error !== undefined) {
+            throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
+              path: "/session/prompt_async",
+              status: result.response?.status,
+              body: result.error,
+            });
+          }
+        },
+        status: async () => unwrapOpencodeResult(await opencode.session.status(), "/session/status") as Record<string, unknown>,
+        messages: async (sessionId) => unwrapOpencodeResult(
+          await opencode.session.messages({ sessionID: sessionId }),
+          "/session/message",
+        ) as unknown[],
+        abort: async (sessionId) => {
+          const result = await opencode.session.abort({ sessionID: sessionId });
+          if (result.error !== undefined) {
+            throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
+              path: "/session/abort",
+              status: result.response?.status,
+              body: result.error,
+            });
+          }
+        },
+      };
+    },
   });
 
   registerTranscribeRoutes({
