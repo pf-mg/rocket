@@ -4,8 +4,10 @@ import { shortId } from "../utils.js";
 import {
   autonomyPolicyFromConfig,
   autonomyStoragePath,
+  evaluateAutonomyPermission,
   isAutonomyMode,
   readAutonomyConfig,
+  readAutonomySessionPolicy,
   removeAutonomySessionPolicy,
   writeAutonomyConfig,
   writeAutonomySessionPolicy,
@@ -216,6 +218,39 @@ export function registerAutonomyRoutes(options: RegisterAutonomyRoutesOptions): 
     const execution = await orchestrator.get(ctx.params.executionId);
     if (!execution) throw new ApiError(404, "autonomy_execution_not_found", "Autonomous execution not found");
     return options.jsonResponse({ journal: await orchestrator.journal(execution.id, 1000) });
+  });
+
+  addRoute(routes, "POST", "/workspace/:id/autonomy/sessions/:sessionId/permissions/:requestId/decide", "client", async (ctx) => {
+    const workspace = await options.resolveWorkspace(config, ctx.params.id);
+    const sessionId = ctx.params.sessionId?.trim();
+    if (!sessionId) throw new ApiError(400, "autonomy_session_required", "Session id is required");
+    const body = await options.readJsonBody(ctx.request);
+    const policy = await readAutonomySessionPolicy(workspace.path, sessionId);
+    if (!policy || policy.mode === "supervised") {
+      return options.jsonResponse({ decision: "ask", reason: "no autonomous policy for this session" });
+    }
+    const type = typeof body.type === "string" ? body.type.trim() : "";
+    if (!type) throw new ApiError(400, "autonomy_permission_type_required", "Permission type is required");
+    const patterns = Array.isArray(body.patterns)
+      ? body.patterns.flatMap((entry) => (typeof entry === "string" && entry.trim() ? [entry.trim()] : []))
+      : typeof body.pattern === "string" && body.pattern.trim()
+        ? [body.pattern.trim()]
+        : [];
+    const metadata = body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata)
+      ? body.metadata as Record<string, unknown>
+      : {};
+    const decision = evaluateAutonomyPermission(policy, {
+      type,
+      pattern: patterns,
+      metadata,
+    }, workspace.path);
+    return options.jsonResponse({
+      decision: decision.action,
+      reason: decision.reason,
+      operation: decision.operation,
+      paths: decision.paths,
+      requestId: ctx.params.requestId,
+    });
   });
 
   addRoute(routes, "POST", "/workspace/:id/autonomy/cleanup", "client", async (ctx) => {

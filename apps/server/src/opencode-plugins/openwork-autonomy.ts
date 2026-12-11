@@ -179,13 +179,17 @@ export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
         const properties = event.properties as PermissionV2EventProperties;
         const sessionID = typeof properties.sessionID === "string" ? properties.sessionID.trim() : "";
         const requestID = typeof properties.id === "string" ? properties.id.trim() : "";
-        const action = typeof properties.action === "string" ? properties.action.trim() : "";
+        const raw = properties as Record<string, unknown>;
+        const action = typeof raw.action === "string"
+          ? raw.action.trim()
+          : typeof raw.permission === "string"
+            ? raw.permission.trim()
+            : "";
         if (!sessionID || !requestID || !action) return;
         const policy = await policyForSession(roots, sessionID);
         if (!policy || policy.mode === "supervised") return;
-        const resources = Array.isArray(properties.resources)
-          ? properties.resources.flatMap((entry) => (typeof entry === "string" && entry.trim() ? [entry.trim()] : []))
-          : [];
+        const resourceValues = Array.isArray(raw.resources) ? raw.resources : Array.isArray(raw.patterns) ? raw.patterns : [];
+        const resources = resourceValues.flatMap((entry) => (typeof entry === "string" && entry.trim() ? [entry.trim()] : []));
         const metadata = isRecord(properties.metadata) ? properties.metadata : {};
         const root = roots[0] ?? "";
         let decision;

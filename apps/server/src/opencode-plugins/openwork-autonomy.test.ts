@@ -231,6 +231,44 @@ describe("autonomy question auto-answer", () => {
     }
   });
 
+  test("auto-rejects a legacy permission event in fully autonomous mode", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_legacy", defaultAutonomyPolicy("fully", root, {
+      operations: ["read", "write"],
+      allowedDirectories: [join(root, "reports")],
+      artifactTypes: ["pdf"],
+    }));
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: unknown }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), body: init?.body ? JSON.parse(String(init.body)) : null });
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const hooks = await OpenWorkAutonomy({ directory: root, serverUrl: "http://engine.test" });
+      await hooks.event({
+        event: {
+          type: "permission.asked",
+          properties: {
+            id: "per_legacy",
+            sessionID: "ses_legacy",
+            permission: "external_directory",
+            patterns: [join(root, "outside/*")],
+            metadata: {
+              directories: [join(root, "outside")],
+              patterns: [join(root, "outside/*")],
+            },
+          },
+        },
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toContain("/api/session/ses_legacy/permission/per_legacy/reply");
+      expect(calls[0]?.body).toEqual({ reply: "reject" });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   test("auto-allows a v2 permission inside internal Rocket folders", async () => {
     const root = await workspace();
     const templates = join(root, "xdg", "openwork", "templates");

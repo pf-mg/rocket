@@ -525,6 +525,14 @@ export type OpenworkAutonomyResponse = {
   storagePath: string;
 };
 
+export type OpenworkAutonomyPermissionDecision = {
+  decision: OpenworkPermissionAction;
+  reason: string;
+  operation?: string;
+  paths?: string[];
+  requestId?: string;
+};
+
 export type OpenworkAutonomySessionResponse = {
   mode: OpenworkAutonomyMode;
   sessionId: string;
@@ -2005,6 +2013,23 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
           hostToken,
           method: "PUT",
           body: config,
+          timeoutMs: timeouts.config,
+        },
+      ),
+    decideSessionPermission: (
+      workspaceId: string,
+      sessionId: string,
+      requestId: string,
+      input: { type: string; patterns?: string[]; metadata?: Record<string, unknown> },
+    ) =>
+      requestJson<OpenworkAutonomyPermissionDecision>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/sessions/${encodeURIComponent(sessionId)}/permissions/${encodeURIComponent(requestId)}/decide`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          body: input,
           timeoutMs: timeouts.config,
         },
       ),

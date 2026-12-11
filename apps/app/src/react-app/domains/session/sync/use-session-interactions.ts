@@ -12,6 +12,7 @@ import { getReactQueryClient } from "@/react-app/infra/query-client";
 import { useQueryCacheArrayState, useQueryCacheState } from "@/react-app/infra/query-cache-state";
 import { describeRouteError } from "@/react-app/shell/route-workspaces";
 import { useSessionActivityStore } from "../status/session-activity-store";
+import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
 import {
   permissionKey,
   questionKey,
@@ -34,6 +35,8 @@ export type UseSessionInteractionsInput = {
 
 export function useSessionInteractions(input: UseSessionInteractionsInput) {
   const { client, workspaceId, sessionId, workspaceRoot } = input;
+  const workspaceContext = useWorkspaceMaybe();
+  const openworkServerClient = workspaceContext?.openworkServerClient ?? null;
 
   const [permissionReplyBusy, setPermissionReplyBusy] = useState(false);
   const permissionReplyBusyRef = useRef(false);
@@ -193,6 +196,49 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
     },
     [client, pendingPermissions, permissionSessionIds, sessionId, workspaceId, workspaceRoot],
   );
+
+  // Safety net for autonomous chat modes: the engine plugin may not see a
+  // permission event (or may be running an older build). Ask the server to
+  // evaluate the session policy and resolve authorized/blocked asks without
+  // showing the approval card.
+  useEffect(() => {
+    if (!openworkServerClient || !workspaceId) return;
+    const candidate = pendingPermissions.find((permission) => !permission.evaluation);
+    if (!candidate) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const current = getReactQueryClient()
+          .getQueryData<PendingPermission[]>(permissionKey(workspaceId, candidate.sessionID))
+          ?.some((permission) => permission.id === candidate.id);
+        if (cancelled || !current) return;
+        try {
+          const result = await openworkServerClient.decideSessionPermission(
+            workspaceId,
+            candidate.sessionID,
+            candidate.id,
+            {
+              type: candidate.permission,
+              patterns: candidate.patterns,
+              metadata: candidate.metadata,
+            },
+          );
+          if (result.decision === "ask") return;
+          const stillPending = getReactQueryClient()
+            .getQueryData<PendingPermission[]>(permissionKey(workspaceId, candidate.sessionID))
+            ?.some((permission) => permission.id === candidate.id);
+          if (!stillPending) return;
+          await respondPermission(candidate.id, result.decision === "allow" ? "once" : "reject");
+        } catch {
+          // Leave the card for a manual decision when the evaluation fails.
+        }
+      })();
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [openworkServerClient, pendingPermissions, respondPermission, workspaceId]);
 
   const activeQuestion = pendingQuestions[0] ?? null;
   const respondQuestion = useCallback(
