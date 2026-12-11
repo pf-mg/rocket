@@ -462,6 +462,20 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     : autonomyMode === "semi"
       ? t("autonomy.mode_semi")
       : t("autonomy.mode_supervised");
+  const autonomyTone = autonomyMode === "fully"
+    ? {
+        select: "border-red-7/60 bg-red-2/60 text-red-11 hover:bg-red-3/60 focus-visible:border-red-8 focus-visible:ring-red-7/30",
+        icon: "text-red-10",
+      }
+    : autonomyMode === "semi"
+      ? {
+          select: "border-amber-7/60 bg-amber-2/60 text-amber-11 hover:bg-amber-3/60 focus-visible:border-amber-8 focus-visible:ring-amber-7/30",
+          icon: "text-amber-10",
+        }
+      : {
+          select: "border-dls-border bg-transparent text-gray-10 hover:bg-gray-3 focus-visible:border-ring focus-visible:ring-ring/30",
+          icon: "text-gray-9",
+        };
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [refreshingOrganizationModels, setRefreshingOrganizationModels] = useState(false);
@@ -2229,11 +2243,11 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                 {providerOrigin === "external" ? (
                   <ProviderOriginBadge providerName={providerOriginName} />
                 ) : null}
-                <div className="relative shrink-0" data-composer-autonomy-mode>
+                <div className="relative shrink-0" data-composer-autonomy-mode={autonomyMode}>
                   <ShieldCheck
                     size={12}
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-9"
+                    className={`pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 ${autonomyTone.icon}`}
                   />
                   <select
                     aria-label={t("composer.autonomy_mode")}
@@ -2241,7 +2255,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                     value={autonomyMode}
                     disabled={props.steering || props.busy || !autonomyWorkspaceId}
                     onChange={(event) => changeAutonomyMode(event.target.value as OpenworkAutonomyMode)}
-                    className="h-7 appearance-none rounded-full border border-dls-border bg-transparent py-0 pl-6 pr-6 text-[11px] font-medium text-gray-10 outline-none transition-colors hover:bg-gray-3 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60"
+                    className={`h-7 appearance-none rounded-full border py-0 pl-6 pr-6 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${autonomyTone.select}`}
                   >
                     <option value="supervised">{t("autonomy.mode_supervised")}</option>
                     <option value="semi">{t("autonomy.mode_semi")}</option>
@@ -2250,26 +2264,9 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                   <ChevronDown
                     size={12}
                     aria-hidden="true"
-                    className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-9"
+                    className={`pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 ${autonomyTone.icon}`}
                   />
                 </div>
-                {autonomyMode !== "supervised" ? (
-                  <span
-                    data-composer-autonomy-pill={autonomyMode}
-                    title={autonomyMode === "fully"
-                      ? t("composer.autonomy_pill_fully_hint")
-                      : t("composer.autonomy_pill_semi_hint")}
-                    className={`inline-flex h-6 shrink-0 items-center rounded-full border px-2 text-[10px] font-semibold uppercase tracking-[0.14em] ${
-                      autonomyMode === "fully"
-                        ? "border-amber-7/50 bg-amber-2/50 text-amber-11"
-                        : "border-blue-7/50 bg-blue-2/50 text-blue-11"
-                    }`}
-                  >
-                    {autonomyMode === "fully"
-                      ? t("composer.autonomy_pill_fully")
-                      : t("composer.autonomy_pill_semi")}
-                  </span>
-                ) : null}
                 {props.modelUnavailable ? props.onRefreshOrganizationModels ? (
                   <button
                     type="button"

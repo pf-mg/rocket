@@ -48,9 +48,9 @@ autorizadas.
 
 O modo é escolhido na caixa de prompt, ao lado do modelo, e vale para a sessão
 corrente. O padrão vem de **Configurações → Permissões**, mas mudar o seletor
-não altera esse padrão. Quando o modo não é `supervised`, aparece uma pílula
-compacta ao lado do seletor (`SEMIAUTÔNOMO` ou `AUTÔNOMO`) com uma explicação
-em tooltip.
+não altera esse padrão. Quando o modo não é `supervised`, o próprio seletor
+muda de cor: bege/ouro para `semi` e vermelho para `fully`. Em `supervised`,
+ele volta ao estilo neutro.
 
 **Configurações → Permissões** define apenas o padrão e a política
 pré-autorizada (diretórios, operações e tipos de artefato). A execução é
@@ -126,7 +126,7 @@ lida ao normalizar a configuração; um estado vazio volta ao padrão embutido.
 | Runner OpenCode | `apps/server/src/execution-runner.ts` | Planejamento por LLM, sessão por tarefa, coleta de artefatos. |
 | Plugin do engine | `apps/server/src/opencode-plugins/openwork-autonomy.ts` | Resolve apenas `permission.ask`; registra ferramentas usadas. |
 | API | `apps/server/src/routes/autonomy.ts` | Configuração, política por sessão, criação, listagem, detalhe, cancelamento e retomada. |
-| Compositor | `apps/app/src/react-app/domains/session/surface/composer/composer.tsx` | Seletor de modo e pílula de aviso por sessão. |
+| Compositor | `apps/app/src/react-app/domains/session/surface/composer/composer.tsx` | Seletor de modo com destaque visual por sessão. |
 | Estado do compositor | `apps/app/src/react-app/domains/session/autonomy/session-autonomy-store.ts` | Modo por sessão/workspace persistido localmente. |
 | Padrões | `apps/app/src/react-app/domains/settings/panels/autonomy-panel.tsx` | Modo padrão e política pré-autorizada, sem iniciar execuções. |
 
