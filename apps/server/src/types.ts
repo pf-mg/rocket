@@ -1,4 +1,5 @@
 import type { WorkspaceWire } from "@openwork/types/workspace";
+import type { SkillMemorySummary } from "./skills-memory.js";
 
 export type WorkspaceType = "local" | "remote";
 
@@ -195,6 +196,8 @@ export interface SkillItem {
   scope: "project" | "global";
   trigger?: string;
   error?: string;
+  /** Validated operational knowledge summary, when skill memory is enabled. */
+  memory?: SkillMemorySummary;
 }
 
 export interface CommandItem {

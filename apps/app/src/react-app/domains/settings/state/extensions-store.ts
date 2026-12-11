@@ -12,6 +12,7 @@ import type {
   ReloadTrigger,
   SkillCard,
 } from "../../../../app/types";
+import type { OpenworkSkillMemory } from "../../../../app/lib/openwork-server";
 import { addOpencodeCacheHint, isDesktopRuntime, normalizeDirectoryPath } from "../../../../app/utils";
 import skillCreatorTemplate from "../../../../app/data/skill-creator.md?raw";
 import {
@@ -1716,6 +1717,7 @@ export function createExtensionsStore(options: {
               description: entry.description,
               path: entry.path,
               trigger: entry.trigger,
+              memory: entry.memory,
             }))
           : [];
         mutateState((current) => ({
@@ -2763,6 +2765,29 @@ export function createExtensionsStore(options: {
 
   const getSnapshot = () => snapshot;
 
+  async function readSkillMemory(name: string): Promise<OpenworkSkillMemory | null> {
+    const target = await resolveWorkspaceServerTarget();
+    if (!target.openworkClient || !target.openworkWorkspaceId) return null;
+    return target.openworkClient.getSkillMemory(target.openworkWorkspaceId, name);
+  }
+
+  async function updateSkillMemoryConfig(
+    name: string,
+    patch: Partial<{ enabled: boolean; automaticUpdates: boolean; preserveHistory: boolean }>,
+  ): Promise<{ skill: string; config: OpenworkSkillMemory["config"]; path: string }> {
+    const target = await resolveWorkspaceServerTarget();
+    if (!target.openworkClient || !target.openworkWorkspaceId) {
+      throw new Error(t("skills.memory_server_required"));
+    }
+    const result = await target.openworkClient.updateSkillMemoryConfig(
+      target.openworkWorkspaceId,
+      name,
+      patch,
+    );
+    void refreshSkills({ force: true });
+    return result;
+  }
+
   return {
     subscribe,
     getSnapshot,
@@ -2848,6 +2873,8 @@ export function createExtensionsStore(options: {
     revealSkillsFolder,
     uninstallSkill,
     readSkill,
+    readSkillMemory,
+    updateSkillMemoryConfig,
     saveSkill,
     createLibraryItem,
     abortRefreshes,

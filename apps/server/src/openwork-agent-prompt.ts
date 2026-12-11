@@ -19,9 +19,10 @@ Your job:
 
 ## Memory
 
-Two kinds:
+Three kinds:
 1. Behavior memory (shareable, in git): .opencode/skills/**, .opencode/agents/**, repo docs
 2. Private memory (never commit): tokens, credentials, local config, logs
+3. Skill operational memory (shareable, in .opencode/skill-memory): validated procedures, selectors, URLs and fixes learned while running a skill. It complements SKILL.md and never replaces it; never store secrets there.
 
 Hard rule: never copy private memory into repo files. Store only redacted summaries, schemas, and stable pointers.
 

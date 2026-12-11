@@ -312,6 +312,32 @@ export type OpenworkSkillItem = {
   scope: "project" | "global";
   trigger?: string;
   error?: string;
+  memory?: OpenworkSkillMemorySummary;
+};
+
+export type OpenworkSkillMemorySummary = {
+  skill: string;
+  enabled: boolean;
+  hasMemory: boolean;
+  updatedAt?: string;
+  procedureCount: number;
+  confirmedCount: number;
+  provisionalCount: number;
+  supersededCount: number;
+  errorCount: number;
+  failedCount: number;
+  skillChanged: boolean;
+};
+
+export type OpenworkSkillMemory = {
+  skill: string;
+  summary: OpenworkSkillMemorySummary;
+  config: { enabled: boolean; automaticUpdates: boolean; preserveHistory: boolean };
+  document: unknown | null;
+  content: string | null;
+  history: string[];
+  memoryPath: string;
+  warning?: string;
 };
 
 export type OpenworkSkillContent = {
@@ -2004,6 +2030,27 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         method: "POST",
         body: payload,
       }),
+    getSkillMemory: (workspaceId: string, name: string) =>
+      requestJson<OpenworkSkillMemory>(
+        baseUrl,
+        `/workspace/${workspaceId}/skills/${encodeURIComponent(name)}/memory`,
+        { token, hostToken },
+      ),
+    updateSkillMemoryConfig: (
+      workspaceId: string,
+      name: string,
+      patch: Partial<{ enabled: boolean; automaticUpdates: boolean; preserveHistory: boolean }>,
+    ) =>
+      requestJson<{ skill: string; config: OpenworkSkillMemory["config"]; path: string }>(
+        baseUrl,
+        `/workspace/${workspaceId}/skills/${encodeURIComponent(name)}/memory/config`,
+        {
+          token,
+          hostToken,
+          method: "PATCH",
+          body: patch,
+        },
+      ),
     deleteSkill: (workspaceId: string, name: string) =>
       requestJson<{ path: string }>(
         baseUrl,

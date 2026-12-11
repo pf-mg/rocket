@@ -1,6 +1,6 @@
 import { readFile, realpath, writeFile, rm, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { createOpencodeClient } from "@opencode-ai/sdk/v2/client";
 import { resolveGlobalOpencodeConfigPath } from "@openwork/paths";
 import type { ApprovalRequest, Capabilities, ServerConfig, WorkspaceInfo, Actor, ReloadReason, ReloadTrigger, TokenScope } from "./types.js";
@@ -48,6 +48,15 @@ import {
   parseMcpAppSandboxCsp,
 } from "./mcp-app-sandbox.js";
 import { deleteSkill, listSkills, renderSkillContentForResponse, upsertSkill } from "./skills.js";
+import {
+  readSkillMemory,
+  readSkillMemoryHistory,
+  readSkillMemorySummary,
+  readWorkspaceSkillMemoryConfig,
+  skillMemoryDirectory,
+  writeSkillMemoryConfig,
+  type SkillMemoryConfig,
+} from "./skills-memory.js";
 import { deleteCommand, listCommands, repairCommands, upsertCommand } from "./commands.js";
 import { ApiError, formatError } from "./errors.js";
 import { readJsoncFile, updateJsoncTopLevel, writeJsoncFile } from "./jsonc.js";
@@ -3578,7 +3587,20 @@ function createRoutes(
     const workspace = await resolveWorkspace(config, ctx.params.id);
     const includeGlobal = ctx.url.searchParams.get("includeGlobal") === "true";
     const items = await listSkills(workspace.path, includeGlobal);
-    return jsonResponse({ items });
+    const workspaceMemoryConfig = await readWorkspaceSkillMemoryConfig(workspace.path);
+    const enriched = await Promise.all(items.map(async (item) => {
+      try {
+        const memory = await readSkillMemorySummary(workspace.path, item.name, {
+          workspaceConfig: workspaceMemoryConfig,
+          skillDir: dirname(item.path),
+        });
+        return { ...item, memory };
+      } catch {
+        // Memory metadata must never hide a skill from Library.
+        return item;
+      }
+    }));
+    return jsonResponse({ items: enriched });
   });
 
   addRoute(routes, "GET", "/workspace/:id/skills/:name", "client", async (ctx) => {
@@ -3589,13 +3611,25 @@ function createRoutes(
       throw new ApiError(400, "invalid_skill_name", "Skill name is required");
     }
     const items = await listSkills(workspace.path, includeGlobal);
-    const item = items.find((skill) => skill.name === name);
+    const normalizedName = name.toLowerCase();
+    const item = items.find((skill) =>
+      skill.name.toLowerCase() === normalizedName ||
+      basename(dirname(skill.path)).toLowerCase() === normalizedName,
+    );
     if (!item) {
       throw new ApiError(404, "skill_not_found", `Skill not found: ${name}`);
     }
     const rawContent = await readFile(item.path, "utf8");
     const content = renderSkillContentForResponse(item, rawContent);
-    return jsonResponse({ item, content });
+    const memory = await readSkillMemory(workspace.path, item.name, {
+      skillDir: dirname(item.path),
+      checkSkillSource: true,
+    }).catch(() => null);
+    return jsonResponse({
+      item: memory ? { ...item, memory: memory.summary } : item,
+      content,
+      ...(memory ? { memory: { summary: memory.summary, config: memory.config } } : {}),
+    });
   });
 
   addRoute(routes, "POST", "/workspace/:id/skills", "client", async (ctx) => {
@@ -3662,6 +3696,107 @@ function createRoutes(
       path: result.path,
     });
     return jsonResponse({ ok: true, name, path: result.path });
+  });
+
+  addRoute(routes, "GET", "/workspace/:id/skills/:name/memory", "client", async (ctx) => {
+    const workspace = await resolveWorkspace(config, ctx.params.id);
+    const name = String(ctx.params.name ?? "").trim();
+    if (!name) {
+      throw new ApiError(400, "invalid_skill_name", "Skill name is required");
+    }
+    const items = await listSkills(workspace.path, true);
+    const normalizedName = name.toLowerCase();
+    const item = items.find((skill) =>
+      skill.name.toLowerCase() === normalizedName ||
+      basename(dirname(skill.path)).toLowerCase() === normalizedName,
+    );
+    if (!item) {
+      throw new ApiError(404, "skill_not_found", `Skill not found: ${name}`);
+    }
+    const skillDir = dirname(item.path);
+    const memory = await readSkillMemory(workspace.path, item.name, { skillDir, checkSkillSource: true });
+    const history = await readSkillMemoryHistory(workspace.path, item.name, skillDir);
+    return jsonResponse({
+      skill: memory.skill,
+      summary: memory.summary,
+      config: memory.config,
+      document: memory.document,
+      content: memory.markdown,
+      history,
+      memoryPath: memory.memoryPath,
+      ...(memory.warning ? { warning: memory.warning } : {}),
+    });
+  });
+
+  addRoute(routes, "PATCH", "/workspace/:id/skills/:name/memory/config", "client", async (ctx) => {
+    ensureWritable(config);
+    requireClientScope(ctx, "collaborator");
+    const workspace = await resolveWorkspace(config, ctx.params.id);
+    const name = String(ctx.params.name ?? "").trim();
+    if (!name) {
+      throw new ApiError(400, "invalid_skill_name", "Skill name is required");
+    }
+    const items = await listSkills(workspace.path, true);
+    const normalizedName = name.toLowerCase();
+    const item = items.find((skill) =>
+      skill.name.toLowerCase() === normalizedName ||
+      basename(dirname(skill.path)).toLowerCase() === normalizedName,
+    );
+    if (!item) {
+      throw new ApiError(404, "skill_not_found", `Skill not found: ${name}`);
+    }
+    const skillDir = dirname(item.path);
+    const target = join(skillMemoryDirectory(workspace.path, item.name, skillDir), "config.json");
+
+    const body = await readJsonBody(ctx.request);
+    const patch: Partial<SkillMemoryConfig> = {};
+    for (const key of ["enabled", "automaticUpdates", "preserveHistory"] as const) {
+      if (typeof body[key] === "boolean") patch[key] = body[key];
+    }
+    if (Object.keys(patch).length === 0) {
+      throw new ApiError(
+        400,
+        "invalid_skill_memory_config",
+        "Provide at least one boolean field: enabled, automaticUpdates or preserveHistory",
+      );
+    }
+
+    await requireApproval(ctx, {
+      workspaceId: workspace.id,
+      action: "skills.memory.config",
+      summary: `Update skill memory settings for ${item.name}`,
+      paths: [target],
+    });
+    const next = await writeSkillMemoryConfig(workspace.path, item.name, patch, skillDir);
+    await recordAudit(workspace.path, {
+      id: shortId(),
+      workspaceId: workspace.id,
+      actor: ctx.actor ?? { type: "remote" },
+      action: "skills.memory.config",
+      target,
+      summary: `Updated skill memory settings for ${item.name}`,
+      timestamp: Date.now(),
+    });
+    return jsonResponse({ skill: item.name, config: next, path: target });
+  });
+
+  addRoute(routes, "GET", "/workspace/:id/skills/:name/memory/history", "client", async (ctx) => {
+    const workspace = await resolveWorkspace(config, ctx.params.id);
+    const name = String(ctx.params.name ?? "").trim();
+    if (!name) {
+      throw new ApiError(400, "invalid_skill_name", "Skill name is required");
+    }
+    const items = await listSkills(workspace.path, true);
+    const normalizedName = name.toLowerCase();
+    const item = items.find((skill) =>
+      skill.name.toLowerCase() === normalizedName ||
+      basename(dirname(skill.path)).toLowerCase() === normalizedName,
+    );
+    if (!item) {
+      throw new ApiError(404, "skill_not_found", `Skill not found: ${name}`);
+    }
+    const history = await readSkillMemoryHistory(workspace.path, item.name, dirname(item.path));
+    return jsonResponse({ skill: item.name, history });
   });
 
   addRoute(routes, "GET", "/workspace/:id/mcp", "client", async (ctx) => {

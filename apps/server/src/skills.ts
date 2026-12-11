@@ -1,6 +1,6 @@
 import { readdir, readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import type { Dirent } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import type { SkillItem } from "./types.js";
 import { parseFrontmatter, buildFrontmatter } from "./frontmatter.js";
@@ -10,6 +10,11 @@ import { ApiError } from "./errors.js";
 import { projectSkillsDir } from "./workspace-files.js";
 
 const INVALID_SKILL_DESCRIPTION = "ERROR: Invalid skill frontmatter";
+const DISCOVERED_SKILL_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
+
+function isDiscoverableSkillName(name: string): boolean {
+  return Boolean(name) && name.length <= 128 && DISCOVERED_SKILL_NAME_REGEX.test(name);
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -100,7 +105,7 @@ async function parseSkillEntry(
   } catch (error) {
     const message = errorMessage(error);
     try {
-      validateSkillName(entryName);
+      if (!isDiscoverableSkillName(entryName)) return null;
     } catch {
       return null;
     }
@@ -127,12 +132,11 @@ async function parseSkillEntry(
         ? data.when
         : extractTriggerFromBody(body);
   try {
-    validateSkillName(name);
     validateDescription(description);
   } catch {
     return null;
   }
-  if (name !== entryName) return null;
+  if (!isDiscoverableSkillName(name)) return null;
   return {
     name,
     description,
@@ -204,6 +208,19 @@ export async function listSkills(workspaceRoot: string, includeGlobal: boolean):
     dirs.push({ dir: globalClaude, scope: "global" });
     dirs.push({ dir: globalAgents, scope: "global" });
     dirs.push({ dir: globalAgentLegacy, scope: "global" });
+    // Dev and portable profiles redirect the OpenCode config root through
+    // XDG_CONFIG_HOME/OPENCODE_CONFIG_DIR. The engine honours those variables,
+    // so the server must scan the same locations to keep Library, skill
+    // memory and the native skill tool on the same set of skills.
+    const xdgConfigHome = process.env.XDG_CONFIG_HOME?.trim();
+    if (xdgConfigHome) {
+      dirs.push({ dir: join(xdgConfigHome, "opencode", "skills"), scope: "global" });
+    }
+    const opencodeConfigDir = process.env.OPENCODE_CONFIG_DIR?.trim();
+    if (opencodeConfigDir) {
+      dirs.push({ dir: join(opencodeConfigDir, "skills"), scope: "global" });
+      dirs.push({ dir: join(opencodeConfigDir, "opencode", "skills"), scope: "global" });
+    }
   }
 
   const groups = await Promise.all(dirs.map(({ dir, scope }) => listSkillsInDir(dir, scope)));
@@ -275,7 +292,9 @@ export async function upsertSkill(
 
 export async function deleteSkill(workspaceRoot: string, name: string): Promise<{ path: string }> {
   const trimmed = name.trim();
-  validateSkillName(trimmed);
+  if (!isDiscoverableSkillName(trimmed)) {
+    throw new ApiError(400, "invalid_skill_name", "Skill name is invalid");
+  }
   const baseDir = projectSkillsDir(workspaceRoot);
   const flatDir = join(baseDir, trimmed);
   if (await exists(join(flatDir, "SKILL.md"))) {
@@ -286,7 +305,12 @@ export async function deleteSkill(workspaceRoot: string, name: string): Promise<
   // marketplace plugin bundles are namespaced under a plugin folder). Listing
   // supports this layout, so deletion must resolve it the same way.
   const items = await listSkills(workspaceRoot, false);
-  const item = items.find((skill) => skill.name === trimmed && skill.scope === "project");
+  const normalizedName = trimmed.toLowerCase();
+  const item = items.find((skill) =>
+    skill.scope === "project" &&
+    (skill.name.toLowerCase() === normalizedName ||
+      basename(dirname(skill.path)).toLowerCase() === normalizedName),
+  );
   if (!item) {
     throw new ApiError(404, "skill_not_found", `Skill not found: ${trimmed}`);
   }

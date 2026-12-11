@@ -2727,6 +2727,8 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 orgMcpDisconnectingId={orgMcpConnections.disconnectingId}
                 disconnectOrgMcp={(connectionId) => { void orgMcpConnections.disconnect(connectionId); }}
                 readSkill={readLibrarySkill}
+                readSkillMemory={(name) => extensionsStore.readSkillMemory(name)}
+                updateSkillMemoryConfig={(name, patch) => extensionsStore.updateSkillMemoryConfig(name, patch)}
                 previewClaudePlugin={(url) => extensionsStore.previewClaudePlugin(url)}
                 installClaudePlugin={(url) => extensionsStore.installClaudePlugin(url)}
                 githubImportNeedsWorkspace={!runtimeWorkspaceId && !selectedWorkspaceId}

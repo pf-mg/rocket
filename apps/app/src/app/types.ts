@@ -292,6 +292,21 @@ export type SkillCard = {
   marketplaceName?: string;
   pluginName?: string;
   connectCapabilityName?: string;
+  memory?: SkillMemorySummary;
+};
+
+export type SkillMemorySummary = {
+  skill: string;
+  enabled: boolean;
+  hasMemory: boolean;
+  updatedAt?: string;
+  procedureCount: number;
+  confirmedCount: number;
+  provisionalCount: number;
+  supersededCount: number;
+  errorCount: number;
+  failedCount: number;
+  skillChanged: boolean;
 };
 
 export type PluginInstallStep = {

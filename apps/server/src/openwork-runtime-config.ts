@@ -26,6 +26,7 @@ import {
   openworkChromeDevtoolsPluginPath,
   openworkPdfAttachmentsPluginPath,
   openworkTemplateStudioPluginPath,
+  openworkSkillMemoryPluginPath,
 } from "./openwork-extensions-plugin-path.js";
 import type { ServerConfig } from "./types.js";
 import { runtimeStorageDir } from "./runtime-db.js";
@@ -124,6 +125,10 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
       openworkOfficeAttachmentsPluginPath(),
       openworkSpreadsheetsPluginPath(),
       openworkPdfAttachmentsPluginPath(),
+      // Skill memory attaches validated operational knowledge after the
+      // engine's native `skill` tool loads a SKILL.md. It never rewrites the
+      // skill file and is a no-op for skills without memory.
+      openworkSkillMemoryPluginPath(),
       openworkTemplateStudioPluginPath(),
       openworkAnthropicAdaptiveThinkingPluginPath(),
       openworkAnthropicToolSchemaPluginPath(),

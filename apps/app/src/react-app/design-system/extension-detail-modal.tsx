@@ -91,6 +91,8 @@ export type ExtensionDetailModalProps = {
   onReveal?: () => void;
   /** Skill content preview (first ~500 chars of the SKILL.md). */
   contentPreview?: string;
+  /** Validated operational memory (operational.md) for a skill. */
+  memoryPreview?: string;
   /** Connect handler. */
   onConnect?: () => void;
   connectLabel?: string;
@@ -325,6 +327,7 @@ export function ExtensionDetailModal({
   instructionsHint,
   openFileLabel,
   facts = [],
+  memoryPreview,
   contents,
   contentsTitle,
   contentsEmptyLabel,
@@ -558,6 +561,17 @@ export function ExtensionDetailModal({
               <ExternalLink data-icon="inline-end" />
             </Button>
           ) : null}
+        </div>
+      ) : null}
+
+      {composerCapability && memoryPreview ? (
+        <div className="flex flex-col gap-2">
+          <div className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+            {t("extensions.detail_memory")}
+          </div>
+          <div className="max-h-[320px] overflow-y-auto rounded-xl border border-border bg-card p-4 text-sm leading-relaxed text-card-foreground">
+            <MarkdownBlock text={memoryPreview} />
+          </div>
         </div>
       ) : null}
 
