@@ -272,6 +272,7 @@ export function registerTemplateDraftRoutes(options: RegisterTemplateDraftRoutes
           draftId: ctx.params.draftId,
           message,
           model,
+          highlightSlots: body.highlightSlots === true,
           engine,
           emit,
           signal: abortController.signal,

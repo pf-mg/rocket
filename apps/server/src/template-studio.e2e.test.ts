@@ -184,6 +184,7 @@ describe("template studio route", () => {
       body: JSON.stringify({
         message: "Deixe a capa azul e aumente o título.",
         model: { providerID: "test", modelID: "vision" },
+        highlightSlots: true,
       }),
     });
     expect(chat.status).toBe(200);
@@ -195,6 +196,7 @@ describe("template studio route", () => {
     expect(stream).toContain("event: text.delta");
     expect(stream).toContain("Capa azul aplicada");
     expect(stream).toContain("event: preview.updated");
+    expect(stream).toContain("data-ow-slot");
     expect(stream).toContain("event: turn.finished");
 
     const stored = await fetch(`${base}/workspace/ws_1/templates/drafts/${draft.draft.id}`, {

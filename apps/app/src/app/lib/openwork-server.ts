@@ -2234,7 +2234,7 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
     streamTemplateStudioChat: async (
       workspaceId: string,
       draftId: string,
-      payload: { scope?: TemplateScope; message: string; model?: TemplateDraftModel | null },
+      payload: { scope?: TemplateScope; message: string; model?: TemplateDraftModel | null; highlightSlots?: boolean },
       onEvent: (event: OpenworkTemplateStudioEvent) => void,
       options?: { signal?: AbortSignal },
     ) => {
