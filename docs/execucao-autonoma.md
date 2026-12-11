@@ -96,9 +96,10 @@ Regras de segurança:
   configuração compartilhada) são considerados internos e não geram pedido de
   pasta externa. Eles também entram como `allow` na configuração do agente do
   engine.
-- O app tem uma rede de segurança: permissões pendentes da sessão ativa são
-  avaliadas pelo servidor e resolvidas automaticamente quando a política da
-  sessão autoriza ou bloqueia.
+- O app tem uma rede de segurança: permissões e perguntas pendentes da sessão
+  ativa são avaliadas pelo servidor e resolvidas automaticamente quando a
+  política da sessão autoriza ou bloqueia. Perguntas usam a primeira opção,
+  que é a recomendada.
 - Diretórios amplos demais (`/`, raiz de volume e o próprio home) são rejeitados.
 - Em `fully`, uma operação fora da política vira `deny` e é registrada no journal.
 - `shell` só é autorizado quando listado. Os padrões de comando têm um conjunto

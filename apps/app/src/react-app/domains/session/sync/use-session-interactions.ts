@@ -281,6 +281,41 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
     [client, pendingQuestions, sessionId, workspaceId, workspaceRoot],
   );
 
+  useEffect(() => {
+    if (!openworkServerClient || !workspaceId) return;
+    const candidate = pendingQuestions[0];
+    if (!candidate) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const current = getReactQueryClient()
+          .getQueryData<PendingQuestion[]>(questionKey(workspaceId, candidate.sessionID))
+          ?.some((question) => question.id === candidate.id);
+        if (cancelled || !current) return;
+        try {
+          const result = await openworkServerClient.answerSessionQuestion(
+            workspaceId,
+            candidate.sessionID,
+            candidate.id,
+            { questions: candidate.questions },
+          );
+          if (!result.answers) return;
+          const stillPending = getReactQueryClient()
+            .getQueryData<PendingQuestion[]>(questionKey(workspaceId, candidate.sessionID))
+            ?.some((question) => question.id === candidate.id);
+          if (!stillPending) return;
+          await respondQuestion(candidate.id, result.answers);
+        } catch {
+          // Leave the question for a manual answer when evaluation fails.
+        }
+      })();
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [openworkServerClient, pendingQuestions, respondQuestion, workspaceId]);
+
   return {
     activePermission,
     permissionReplyBusy,

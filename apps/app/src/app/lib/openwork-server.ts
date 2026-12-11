@@ -525,6 +525,12 @@ export type OpenworkAutonomyResponse = {
   storagePath: string;
 };
 
+export type OpenworkAutonomyQuestionAnswer = {
+  answers: string[][] | null;
+  reason: string;
+  requestId?: string;
+};
+
 export type OpenworkAutonomyPermissionDecision = {
   decision: OpenworkPermissionAction;
   reason: string;
@@ -2025,6 +2031,23 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
       requestJson<OpenworkAutonomyPermissionDecision>(
         baseUrl,
         `/workspace/${encodeURIComponent(workspaceId)}/autonomy/sessions/${encodeURIComponent(sessionId)}/permissions/${encodeURIComponent(requestId)}/decide`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          body: input,
+          timeoutMs: timeouts.config,
+        },
+      ),
+    answerSessionQuestion: (
+      workspaceId: string,
+      sessionId: string,
+      requestId: string,
+      input: { questions: Array<{ header?: string; question?: string; options?: unknown }> },
+    ) =>
+      requestJson<OpenworkAutonomyQuestionAnswer>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(requestId)}/answer`,
         {
           token,
           hostToken,

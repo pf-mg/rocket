@@ -2,6 +2,7 @@ import { ApiError } from "../errors.js";
 import { recordAudit } from "../audit.js";
 import { shortId } from "../utils.js";
 import {
+  autoQuestionAnswers,
   autonomyPolicyFromConfig,
   autonomyStoragePath,
   evaluateAutonomyPermission,
@@ -249,6 +250,34 @@ export function registerAutonomyRoutes(options: RegisterAutonomyRoutesOptions): 
       reason: decision.reason,
       operation: decision.operation,
       paths: decision.paths,
+      requestId: ctx.params.requestId,
+    });
+  });
+
+  addRoute(routes, "POST", "/workspace/:id/autonomy/sessions/:sessionId/questions/:requestId/answer", "client", async (ctx) => {
+    const workspace = await options.resolveWorkspace(config, ctx.params.id);
+    const sessionId = ctx.params.sessionId?.trim();
+    if (!sessionId) throw new ApiError(400, "autonomy_session_required", "Session id is required");
+    const body = await options.readJsonBody(ctx.request);
+    const policy = await readAutonomySessionPolicy(workspace.path, sessionId);
+    if (!policy || policy.mode === "supervised" || !policy.allowQuestions) {
+      return options.jsonResponse({
+        answers: null,
+        reason: "questions are not auto-answered for this session",
+        requestId: ctx.params.requestId,
+      });
+    }
+    const answers = autoQuestionAnswers(body.questions);
+    if (answers.length === 0 || answers.some((answer) => answer.length === 0)) {
+      return options.jsonResponse({
+        answers: null,
+        reason: "question has no selectable option",
+        requestId: ctx.params.requestId,
+      });
+    }
+    return options.jsonResponse({
+      answers,
+      reason: "first recommended option",
       requestId: ctx.params.requestId,
     });
   });
