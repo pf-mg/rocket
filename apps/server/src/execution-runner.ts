@@ -418,7 +418,7 @@ export class OpenCodeExecutionPlanner implements ExecutionPlanner {
       executionId: execution.id,
       taskId: "planning",
     });
-    await writeAutonomySessionPolicy(this.options.workspaceRoot, sessionId, policy);
+    await writeAutonomySessionPolicy(this.options.workspaceRoot, sessionId, policy, { global: true });
     try {
       const system = [
         "Você é o planejador de execuções autônomas do Rocket.",
@@ -487,7 +487,7 @@ export class OpenCodeTaskExecutor implements ExecutionTaskExecutor {
     const { execution, task, signal, journal } = context;
     const sessionId = await this.options.engine.createSession(`Rocket Autonomia · ${execution.name} · ${task.title}`);
     const policy = this.policyFor(execution, task);
-    await writeAutonomySessionPolicy(this.options.workspaceRoot, sessionId, policy);
+    await writeAutonomySessionPolicy(this.options.workspaceRoot, sessionId, policy, { global: true });
     try {
       const prompt = this.taskPrompt(execution, task);
       const turn = await runAutonomyTurn(this.options.engine, {

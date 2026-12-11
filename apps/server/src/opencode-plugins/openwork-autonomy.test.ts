@@ -58,6 +58,32 @@ describe("autonomy plugin", () => {
     expect(output.status).toBe("deny");
   });
 
+  test("finds a global policy when the engine directory differs from the workspace", async () => {
+    const root = await workspace();
+    const other = await workspace();
+    const globalDir = await workspace();
+    const previous = process.env.OPENWORK_AUTONOMY_GLOBAL_DIR;
+    process.env.OPENWORK_AUTONOMY_GLOBAL_DIR = globalDir;
+    try {
+      await writeAutonomySessionPolicy(root, "ses_global", defaultAutonomyPolicy("fully", root, {
+        operations: ["read", "write"],
+        allowedDirectories: [root],
+        artifactTypes: ["pdf"],
+      }), { global: true });
+      const hooks = await OpenWorkAutonomy({ directory: other });
+      const output: { status: "ask" | "deny" | "allow" } = { status: "ask" };
+      await hooks["permission.ask"]({
+        type: "edit",
+        sessionID: "ses_global",
+        metadata: { filepath: join(root, "relatorio.pdf") },
+      }, output);
+      expect(output.status).toBe("allow");
+    } finally {
+      if (previous === undefined) delete process.env.OPENWORK_AUTONOMY_GLOBAL_DIR;
+      else process.env.OPENWORK_AUTONOMY_GLOBAL_DIR = previous;
+    }
+  });
+
   test("leaves an engine deny untouched", async () => {
     const root = await workspace();
     await writeAutonomySessionPolicy(root, "ses_1", defaultAutonomyPolicy("fully", root, {

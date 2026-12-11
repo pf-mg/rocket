@@ -130,7 +130,7 @@ export function registerAutonomyRoutes(options: RegisterAutonomyRoutesOptions): 
     const policy = autonomyPolicyFromConfig(autonomy, body.mode, workspace.path, {
       expiresAt: Date.now() + 24 * 60 * 60 * 1000,
     });
-    await writeAutonomySessionPolicy(workspace.path, sessionId, policy);
+    await writeAutonomySessionPolicy(workspace.path, sessionId, policy, { global: true });
     return options.jsonResponse({
       mode: body.mode,
       sessionId,

@@ -65,9 +65,11 @@ shell não são editáveis na interface.
 2. O usuário escolhe `Supervised`, `Semi-autonomous` ou `Fully autonomous`
    diretamente ao lado do modelo.
 3. A escolha é persistida por workspace/sessão no app e enviada ao servidor.
-4. O servidor grava ou remove a política da sessão em
-   `.opencode/autonomous-executions/policies/<session-id>.json`.
-5. O plugin aplica essa política no hook `permission.ask`.
+4. O servidor grava a política no workspace e também em uma cópia global
+   (`<config>/openwork/autonomy/policies/<session-id>.json`) para que o plugin
+   a encontre mesmo quando o diretório do engine não é o workspace.
+5. O plugin aplica essa política no hook `permission.ask`; em `fully`, uma
+   operação fora da política é negada, nunca transformada em pergunta.
 
 Em uma sessão nova, a escolha feita na tela inicial é reivindicada pela sessão
 criada. Ao remontar o compositor, a política da sessão é reaplicada, o que cobre
@@ -90,6 +92,9 @@ Regras de segurança:
 - O plugin só altera `ask`. Um `deny` ou `allow` do engine nunca é ampliado.
 - Escrita exige caminho dentro de um diretório autorizado e extensão de tipo
   autorizado.
+- Diretórios internos do Rocket/OpenCode (modelos, skills, apps, MCPs e
+  configuração compartilhada) são considerados internos e não geram pedido de
+  pasta externa.
 - Diretórios amplos demais (`/`, raiz de volume e o próprio home) são rejeitados.
 - Em `fully`, uma operação fora da política vira `deny` e é registrada no journal.
 - `shell` só é autorizado quando listado. Os padrões de comando têm um conjunto

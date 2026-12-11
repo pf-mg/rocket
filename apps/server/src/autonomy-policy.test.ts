@@ -151,6 +151,24 @@ describe("autonomy session policy files", () => {
     expect(config.maxConcurrency).toBe(1);
   });
 
+  test("internal Rocket and OpenCode folders are never external", async () => {
+    const root = await workspace();
+    const xdg = join(root, "xdg");
+    const previous = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = xdg;
+    try {
+      const policy = autonomyPolicyFromConfig(normalizeAutonomyConfig({}, root), "fully", root);
+      const template = join(xdg, "openwork", "templates", "relatorio", "instructions.md");
+      expect(evaluateAutonomyPermission(policy, {
+        type: "external_directory",
+        metadata: { filepath: template },
+      }, root).action).toBe("allow");
+    } finally {
+      if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = previous;
+    }
+  });
+
   test("session policies inherit config directories and mode behavior", async () => {
     const root = await workspace();
     const config = normalizeAutonomyConfig({
@@ -158,7 +176,7 @@ describe("autonomy session policy files", () => {
       artifactTypes: ["pdf"],
     }, root);
     const semi = autonomyPolicyFromConfig(config, "semi", root);
-    expect(semi.allowedDirectories).toEqual([join(root, "reports")]);
+    expect(semi.allowedDirectories).toContain(join(root, "reports"));
     expect(semi.onUnauthorized).toBe("ask");
     const fully = autonomyPolicyFromConfig(config, "fully", root);
     expect(fully.onUnauthorized).toBe("block");
@@ -177,6 +195,26 @@ describe("autonomy session policy files", () => {
     const raw = await readFile(join(root, ".opencode", "autonomous-executions", "policies", "ses_2.json"), "utf8");
     expect(raw).not.toContain("token");
     expect(raw).toContain("\"mode\": \"semi\"");
+  });
+
+  test("writes a global policy the engine can find from any directory", async () => {
+    const root = await workspace();
+    const other = await workspace();
+    const globalDir = await workspace();
+    const previous = process.env.OPENWORK_AUTONOMY_GLOBAL_DIR;
+    process.env.OPENWORK_AUTONOMY_GLOBAL_DIR = globalDir;
+    try {
+      await writeAutonomySessionPolicy(root, "ses_global", defaultAutonomyPolicy("fully", root, {
+        executionId: "exe_global",
+      }), { global: true });
+      const loaded = await readAutonomySessionPolicy(other, "ses_global");
+      expect(loaded?.executionId).toBe("exe_global");
+      await removeAutonomySessionPolicy(root, "ses_global");
+      expect(await readAutonomySessionPolicy(other, "ses_global")).toBeNull();
+    } finally {
+      if (previous === undefined) delete process.env.OPENWORK_AUTONOMY_GLOBAL_DIR;
+      else process.env.OPENWORK_AUTONOMY_GLOBAL_DIR = previous;
+    }
   });
 });
 

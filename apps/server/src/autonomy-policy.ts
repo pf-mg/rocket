@@ -298,7 +298,7 @@ export function defaultAutonomyPolicy(
     version: 1,
     mode,
     operations: ["read", "write", "web", "browser", "question"],
-    allowedDirectories: [resolve(workspaceRoot)],
+    allowedDirectories: unique([resolve(workspaceRoot), ...autonomyInternalDirectories()]),
     artifactTypes: ["pdf", "docx", "xlsx", "pptx", "csv", "html", "json", "image", "text"],
     onUnauthorized: mode === "fully" ? "block" : "ask",
     allowQuestions: overrides.allowQuestions ?? (overrides.operations ?? []).includes("question"),
@@ -318,7 +318,11 @@ export function autonomyPolicyFromConfig(
 ): AutonomyPolicy {
   return defaultAutonomyPolicy(mode, workspaceRoot, {
     operations: config.operations,
-    allowedDirectories: config.allowedDirectories.length ? config.allowedDirectories : [resolve(workspaceRoot)],
+    allowedDirectories: unique([
+      resolve(workspaceRoot),
+      ...config.allowedDirectories,
+      ...autonomyInternalDirectories(),
+    ]),
     artifactTypes: config.artifactTypes,
     onUnauthorized: mode === "fully" ? "block" : "ask",
     allowQuestions: config.operations.includes("question"),
@@ -563,6 +567,53 @@ export function evaluateAutonomyPermission(
 export const AUTONOMY_STORAGE_DIR = join(".opencode", "autonomous-executions");
 export const AUTONOMY_POLICIES_DIR = join(AUTONOMY_STORAGE_DIR, "policies");
 
+function envValue(key: string): string {
+  return process.env[key]?.trim() ?? "";
+}
+
+function openworkConfigRoot(): string {
+  const override = envValue("OPENWORK_SERVER_CONFIG");
+  if (override) return dirname(resolve(override));
+  if (process.platform === "win32") {
+    const appData = envValue("APPDATA") || join(homedir(), "AppData", "Roaming");
+    return join(appData, "openwork");
+  }
+  return join(envValue("XDG_CONFIG_HOME") || join(homedir(), ".config"), "openwork");
+}
+
+function opencodeConfigRoot(): string {
+  const override = envValue("OPENCODE_CONFIG_DIR");
+  if (override) return resolve(override);
+  return join(envValue("XDG_CONFIG_HOME") || join(homedir(), ".config"), "opencode");
+}
+
+/**
+ * Directories owned by Rocket/OpenCode. Templates, skills, apps and MCP
+ * configuration are product assets, not user "external folders".
+ */
+export function autonomyInternalDirectories(): string[] {
+  const home = homedir();
+  return unique([
+    openworkConfigRoot(),
+    opencodeConfigRoot(),
+    join(home, ".config", "opencode"),
+    join(home, ".claude"),
+    join(home, ".agents"),
+    join(home, ".agent"),
+    join(home, ".local", "share", "opencode"),
+    join(home, ".openwork", "openwork-server"),
+  ].map((entry) => resolve(entry)));
+}
+
+export function autonomyGlobalPoliciesDir(): string {
+  const override = envValue("OPENWORK_AUTONOMY_GLOBAL_DIR");
+  return override ? resolve(override) : join(openworkConfigRoot(), "autonomy", "policies");
+}
+
+export function globalAutonomySessionPolicyPath(sessionId: string): string {
+  return join(autonomyGlobalPoliciesDir(), `${sanitizeId(sessionId)}.json`);
+}
+
 export function autonomyStoragePath(workspaceRoot: string): string {
   return join(workspaceRoot, AUTONOMY_STORAGE_DIR);
 }
@@ -600,32 +651,41 @@ export async function writeAutonomySessionPolicy(
   workspaceRoot: string,
   sessionId: string,
   policy: AutonomyPolicy,
+  options: { global?: boolean } = {},
 ): Promise<string> {
   const path = autonomySessionPolicyPath(workspaceRoot, sessionId);
-  await writeJsonAtomic(path, {
+  const payload = {
     ...policy,
     expiresAt: policy.expiresAt ?? Date.now() + 24 * 60 * 60 * 1000,
-  });
+  };
+  await writeJsonAtomic(path, payload);
+  if (options.global) {
+    await writeJsonAtomic(globalAutonomySessionPolicyPath(sessionId), payload);
+  }
   return path;
 }
 
 export async function removeAutonomySessionPolicy(workspaceRoot: string, sessionId: string): Promise<void> {
-  await rm(autonomySessionPolicyPath(workspaceRoot, sessionId), { force: true });
+  await Promise.all([
+    rm(autonomySessionPolicyPath(workspaceRoot, sessionId), { force: true }),
+    rm(globalAutonomySessionPolicyPath(sessionId), { force: true }),
+  ]);
 }
 
 export async function readAutonomySessionPolicy(
   workspaceRoot: string,
   sessionId: string,
 ): Promise<AutonomyPolicy | null> {
+  let workspacePolicy: AutonomyPolicy | null = null;
   let directory = resolve(workspaceRoot);
   for (let depth = 0; depth < 6; depth += 1) {
     const path = autonomySessionPolicyPath(directory, sessionId);
     try {
       const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
-      if (!isRecord(parsed)) return null;
+      if (!isRecord(parsed)) break;
       const policy = normalizeAutonomyPolicy(parsed, directory, defaultAutonomyPolicy("fully", directory));
-      if (policy.expiresAt !== undefined && Date.now() > policy.expiresAt) return null;
-      return policy;
+      if (policy.expiresAt === undefined || Date.now() <= policy.expiresAt) workspacePolicy = policy;
+      break;
     } catch {
       // Try the parent directory: the engine may run at a worktree root while
       // the server wrote the policy into the selected workspace directory.
@@ -634,7 +694,21 @@ export async function readAutonomySessionPolicy(
     if (parent === directory) break;
     directory = parent;
   }
-  return null;
+
+  let globalPolicy: AutonomyPolicy | null = null;
+  try {
+    const parsed: unknown = JSON.parse(await readFile(globalAutonomySessionPolicyPath(sessionId), "utf8"));
+    if (isRecord(parsed)) {
+      const policy = normalizeAutonomyPolicy(parsed, process.cwd(), defaultAutonomyPolicy("fully", process.cwd()));
+      if (policy.expiresAt === undefined || Date.now() <= policy.expiresAt) globalPolicy = policy;
+    }
+  } catch {
+    // The workspace copy is the only source when no global policy exists.
+  }
+
+  if (!workspacePolicy) return globalPolicy;
+  if (!globalPolicy) return workspacePolicy;
+  return globalPolicy.createdAt >= workspacePolicy.createdAt ? globalPolicy : workspacePolicy;
 }
 
 export async function readAutonomyConfig(workspaceRoot: string): Promise<AutonomyConfig> {
