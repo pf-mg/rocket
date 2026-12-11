@@ -2,7 +2,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Agent } from "@opencode-ai/sdk/v2/client";
-import { AppWindowMac, Cloud, CloudOff, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, ShieldCheck, Square, Terminal, X, Zap } from "lucide-react";
+import { AppWindowMac, Cloud, CloudOff, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, HelpCircle, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, ShieldCheck, Square, Terminal, Zap } from "lucide-react";
 import fuzzysort from "fuzzysort";
 import { toast } from "@/components/ui/sonner";
 import type { CloudImportedPlugin, CloudImportedPluginFile } from "@/app/cloud/import-state";
@@ -256,109 +256,88 @@ function pluginSlashCommandName(file: CloudImportedPluginFile) {
   return null;
 }
 
-function ProviderOriginBadge({ providerName }: { providerName: string }) {
-  const label = t("composer.provenance_external_short");
-  const description = t("composer.provenance_external_tooltip", { provider: providerName });
-
-  return (
-    <span
-      role="img"
-      aria-label={description}
-      title={description}
-      className="inline-flex h-6 shrink-0 animate-in fade-in-0 zoom-in-95 items-center gap-1 rounded-full border border-amber-7/50 bg-amber-2/50 px-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-11 duration-150 dark:border-amber-7/30 dark:bg-amber-4/10 dark:text-amber-9"
-    >
-      <Cloud size={11} aria-hidden="true" />
-      <span className="hidden @min-[420px]/composer:inline">{label}</span>
-    </span>
-  );
-}
-
-function ProviderOriginNote(props: {
+function ProviderOriginBadge(props: {
   providerName: string;
-  expanded: boolean;
   blocked?: boolean;
-  onExpand: () => void;
-  onCollapse: () => void;
   onChangeModel: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const blocked = props.blocked === true;
-  const label = `${t("composer.provenance_external_short")} · ${props.providerName}`;
   const Icon = blocked ? CloudOff : Cloud;
+  const label = t("composer.provenance_external_short");
+  const description = t("composer.provenance_external_tooltip", { provider: props.providerName });
 
-  if (!props.expanded && !blocked) {
-    return (
-      <button
-        type="button"
-        onClick={props.onExpand}
-        aria-expanded={false}
-        title={t("composer.provenance_expand")}
-        className="mb-2 flex w-full animate-in fade-in slide-in-from-top-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[11px] font-medium text-amber-11 transition-colors duration-200 hover:bg-amber-2/40 dark:text-amber-9 dark:hover:bg-amber-4/10"
-      >
-        <Cloud size={12} aria-hidden="true" />
-        <span className="shrink-0 font-semibold uppercase tracking-[0.14em]">
-          {t("composer.provenance_label")}
-        </span>
-        <span className="min-w-0 truncate text-amber-11/80 dark:text-amber-9/80">{label}</span>
-        <ChevronRight size={12} className="ml-auto shrink-0 opacity-60" aria-hidden="true" />
-      </button>
-    );
-  }
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   return (
-    <div
-      data-provider-origin-note
-      data-provider-origin-blocked={blocked ? "true" : undefined}
-      className="mb-2 flex animate-in fade-in slide-in-from-top-1 items-start gap-2.5 rounded-r-xl border-l-2 border-amber-8/70 bg-amber-2/35 px-3 py-2 text-amber-11 duration-200 dark:bg-amber-4/10 dark:text-amber-9"
-    >
-      <Icon size={14} className="mt-0.5 shrink-0 opacity-80" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
-          <span>{t("composer.provenance_label")}</span>
-          <span aria-hidden="true" className="opacity-50">·</span>
-          <span className="normal-case tracking-normal text-[11px] font-medium">{label}</span>
-          {blocked ? (
-            <span className="rounded-full border border-amber-7/50 px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.12em]">
-              {t("composer.external_blocked_badge")}
-            </span>
-          ) : null}
-        </div>
-        <p
-          role="status"
-          aria-live="polite"
-          className="mt-1 text-[12px] leading-5 text-amber-11/90 dark:text-amber-9/90"
+    <div ref={rootRef} className="relative shrink-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={t("composer.provenance_help_aria")}
+        title={description}
+        onClick={() => setOpen((value) => !value)}
+        className={`inline-flex h-6 shrink-0 animate-in fade-in-0 zoom-in-95 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold uppercase tracking-[0.14em] transition-colors duration-150 ${
+          blocked
+            ? "border-red-7/50 bg-red-2/60 text-red-11 hover:bg-red-3/60 dark:border-red-7/30 dark:bg-red-4/10 dark:text-red-9"
+            : "border-amber-7/50 bg-amber-2/50 text-amber-11 hover:bg-amber-3/60 dark:border-amber-7/30 dark:bg-amber-4/10 dark:text-amber-9"
+        }`}
+      >
+        <Icon size={11} aria-hidden="true" />
+        <span className="hidden @min-[420px]/composer:inline">{label}</span>
+        <HelpCircle size={12} className="opacity-70" aria-hidden="true" />
+      </button>
+
+      {open ? (
+        <div
+          role="dialog"
+          aria-label={t("composer.provenance_help_aria")}
+          className={`absolute bottom-full left-1/2 z-[80] mb-1 w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border p-3 text-left shadow-[var(--dls-shell-shadow)] ${
+            blocked
+              ? "border-red-7/40 bg-red-2 text-red-11 dark:border-red-7/30 dark:bg-red-4/15 dark:text-red-9"
+              : "border-amber-7/40 bg-amber-2 text-amber-11 dark:border-amber-7/30 dark:bg-amber-4/15 dark:text-amber-9"
+          }`}
         >
-          {blocked
-            ? t("composer.external_blocked_body")
-            : t("composer.provenance_external_body")}
-        </p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium">
-          <button
-            type="button"
-            onClick={props.onChangeModel}
-            className="underline-offset-2 hover:underline"
-          >
-            {t("composer.provenance_change_model")}
-          </button>
-          {!blocked ? (
-            <button
-              type="button"
-              onClick={props.onCollapse}
-              className="text-amber-11/70 underline-offset-2 hover:underline dark:text-amber-9/70"
-            >
-              {t("composer.provenance_collapse")}
-            </button>
-          ) : null}
+          <div className="flex items-start gap-2">
+            <Icon size={14} className="mt-0.5 shrink-0 opacity-80" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">
+                {label} · {props.providerName}
+              </p>
+              <p role="status" className="mt-1 text-[12px] leading-5 opacity-90">
+                {blocked
+                  ? t("composer.external_blocked_body")
+                  : t("composer.provenance_external_body")}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  props.onChangeModel();
+                }}
+                className="mt-2 text-[11px] font-medium underline-offset-2 hover:underline"
+              >
+                {t("composer.provenance_change_model")}
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
-      {!blocked ? (
-        <button
-          type="button"
-          onClick={props.onCollapse}
-          aria-label={t("composer.provenance_collapse")}
-          className="-mr-1 -mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-amber-11/60 transition-colors hover:bg-amber-3/50 hover:text-amber-11 dark:text-amber-9/60 dark:hover:bg-amber-4/20 dark:hover:text-amber-9"
-        >
-          <X size={13} aria-hidden="true" />
-        </button>
       ) : null}
     </div>
   );
@@ -375,8 +354,6 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     directory: workspace?.selectedWorkspaceRoot || undefined,
     enabled: Boolean(workspace?.client),
   });
-  const [originNoteExpanded, setOriginNoteExpanded] = useState(true);
-  const previousProviderOriginRef = useRef<ProviderOrigin | null>(null);
   const selectedProvider = useMemo(
     () => providerListQuery.data?.all?.find(
       (provider) => provider.id === props.selectedModel.providerID,
@@ -402,12 +379,6 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     }),
     [props.modelOptions, props.selectedModel.providerID, selectedProvider],
   );
-  useEffect(() => {
-    if (providerOrigin === "external" && previousProviderOriginRef.current !== "external") {
-      setOriginNoteExpanded(true);
-    }
-    previousProviderOriginRef.current = providerOrigin;
-  }, [providerOrigin]);
   const externalProvidersBlocked = providerOrigin === "external" && !allowExternalProviders;
   const autonomyWorkspaceId = workspace?.workspaceId ?? "";
   const autonomyClient = workspace?.openworkServerClient ?? null;
@@ -1643,18 +1614,6 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
       }}
     >
       <div className={props.flush ? "" : "max-w-[800px] mx-auto"}>
-        {providerOrigin === "external" ? (
-          <ProviderOriginNote
-            providerName={providerOriginName}
-            expanded={externalProvidersBlocked || originNoteExpanded}
-            blocked={externalProvidersBlocked}
-            onExpand={() => setOriginNoteExpanded(true)}
-            onCollapse={() => setOriginNoteExpanded(false)}
-            onChangeModel={() => {
-              if (!props.steering) props.onModelPickerOpenChange(true);
-            }}
-          />
-        ) : null}
         {/* Main composer panel */}
         <div
           data-provider-origin={providerOrigin ?? undefined}
@@ -2241,7 +2200,13 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                   }}
                 />
                 {providerOrigin === "external" ? (
-                  <ProviderOriginBadge providerName={providerOriginName} />
+                  <ProviderOriginBadge
+                    providerName={providerOriginName}
+                    blocked={externalProvidersBlocked}
+                    onChangeModel={() => {
+                      if (!props.steering) props.onModelPickerOpenChange(true);
+                    }}
+                  />
                 ) : null}
                 <div className="relative shrink-0" data-composer-autonomy-mode={autonomyMode}>
                   <ShieldCheck
