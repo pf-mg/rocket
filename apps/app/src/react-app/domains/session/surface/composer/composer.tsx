@@ -5,6 +5,7 @@ import type { Agent } from "@opencode-ai/sdk/v2/client";
 import { AppWindowMac, Cloud, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, ShieldCheck, Square, Terminal, Zap } from "lucide-react";
 import fuzzysort from "fuzzysort";
 import { toast } from "@/components/ui/sonner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CloudImportedPlugin, CloudImportedPluginFile } from "@/app/cloud/import-state";
 import type { ComposerAttachment, McpServerEntry, McpStatus, McpStatusMap, ModelOption, ModelRef, SkillCard, SlashCommandOption } from "@/app/types";
 import type { TemplateCatalogItem } from "@openwork/document-templates";
@@ -346,6 +347,11 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     : autonomyMode === "semi"
       ? t("autonomy.mode_semi")
       : t("autonomy.mode_supervised");
+  const autonomyDescription = autonomyMode === "fully"
+    ? t("autonomy.mode_fully_body")
+    : autonomyMode === "semi"
+      ? t("autonomy.mode_semi_body")
+      : t("autonomy.mode_supervised_body");
   const autonomyTone = autonomyMode === "fully"
     ? {
         select: "border-red-7/60 bg-red-2/60 text-red-11 hover:bg-red-3/60 focus-visible:border-red-8 focus-visible:ring-red-7/30",
@@ -2121,18 +2127,29 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                     aria-hidden="true"
                     className={`pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 ${autonomyTone.icon}`}
                   />
-                  <select
-                    aria-label={t("composer.autonomy_mode")}
-                    title={`${t("composer.autonomy_mode")}: ${autonomyLabel}`}
-                    value={autonomyMode}
-                    disabled={props.steering || props.busy || !autonomyWorkspaceId}
-                    onChange={(event) => changeAutonomyMode(event.target.value as OpenworkAutonomyMode)}
-                    className={`h-7 appearance-none rounded-full border py-0 pl-6 pr-6 text-xs font-medium outline-none transition-colors focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${autonomyTone.select}`}
-                  >
-                    <option value="supervised">{t("autonomy.mode_supervised")}</option>
-                    <option value="semi">{t("autonomy.mode_semi")}</option>
-                    <option value="fully">{t("autonomy.mode_fully")}</option>
-                  </select>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <select
+                          aria-label={t("composer.autonomy_mode")}
+                          value={autonomyMode}
+                          disabled={props.steering || props.busy || !autonomyWorkspaceId}
+                          onChange={(event) => changeAutonomyMode(event.target.value as OpenworkAutonomyMode)}
+                          className={`h-7 appearance-none rounded-full border py-0 pl-6 pr-6 text-xs font-medium outline-none transition-colors focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${autonomyTone.select}`}
+                        />
+                      }
+                    >
+                      <option value="supervised">{t("autonomy.mode_supervised")}</option>
+                      <option value="semi">{t("autonomy.mode_semi")}</option>
+                      <option value="fully">{t("autonomy.mode_fully")}</option>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-64 text-left">
+                      <span className="flex flex-col gap-0.5">
+                        <span className="font-medium">{autonomyLabel}</span>
+                        <span className="opacity-80">{autonomyDescription}</span>
+                      </span>
+                    </TooltipContent>
+                  </Tooltip>
                   <ChevronDown
                     size={12}
                     aria-hidden="true"
