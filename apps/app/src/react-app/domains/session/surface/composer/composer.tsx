@@ -2,7 +2,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Agent } from "@opencode-ai/sdk/v2/client";
-import { AppWindowMac, Cloud, CloudOff, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, HelpCircle, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, ShieldCheck, Square, Terminal, Zap } from "lucide-react";
+import { AppWindowMac, Cloud, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, ShieldCheck, Square, Terminal, Zap } from "lucide-react";
 import fuzzysort from "fuzzysort";
 import { toast } from "@/components/ui/sonner";
 import type { CloudImportedPlugin, CloudImportedPluginFile } from "@/app/cloud/import-state";
@@ -254,93 +254,6 @@ function pluginSlashCommandName(file: CloudImportedPluginFile) {
     return skill?.trim() || null;
   }
   return null;
-}
-
-function ProviderOriginBadge(props: {
-  providerName: string;
-  blocked?: boolean;
-  onChangeModel: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const blocked = props.blocked === true;
-  const Icon = blocked ? CloudOff : Cloud;
-  const label = t("composer.provenance_external_short");
-  const description = t("composer.provenance_external_tooltip", { provider: props.providerName });
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={rootRef} className="relative shrink-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={t("composer.provenance_help_aria")}
-        title={description}
-        onClick={() => setOpen((value) => !value)}
-        className={`inline-flex h-6 shrink-0 animate-in fade-in-0 zoom-in-95 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold uppercase tracking-[0.14em] transition-colors duration-150 ${
-          blocked
-            ? "border-red-7/50 bg-red-2/60 text-red-11 hover:bg-red-3/60 dark:border-red-7/30 dark:bg-red-4/10 dark:text-red-9"
-            : "border-amber-7/50 bg-amber-2/50 text-amber-11 hover:bg-amber-3/60 dark:border-amber-7/30 dark:bg-amber-4/10 dark:text-amber-9"
-        }`}
-      >
-        <Icon size={11} aria-hidden="true" />
-        <span className="hidden @min-[420px]/composer:inline">{label}</span>
-        <HelpCircle size={12} className="opacity-70" aria-hidden="true" />
-      </button>
-
-      {open ? (
-        <div
-          role="dialog"
-          aria-label={t("composer.provenance_help_aria")}
-          className={`absolute bottom-full left-1/2 z-[80] mb-1 w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border p-3 text-left shadow-[var(--dls-shell-shadow)] ${
-            blocked
-              ? "border-red-7/40 bg-red-2 text-red-11 dark:border-red-7/30 dark:bg-red-4/15 dark:text-red-9"
-              : "border-amber-7/40 bg-amber-2 text-amber-11 dark:border-amber-7/30 dark:bg-amber-4/15 dark:text-amber-9"
-          }`}
-        >
-          <div className="flex items-start gap-2">
-            <Icon size={14} className="mt-0.5 shrink-0 opacity-80" aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">
-                {label} · {props.providerName}
-              </p>
-              <p role="status" className="mt-1 text-[12px] leading-5 opacity-90">
-                {blocked
-                  ? t("composer.external_blocked_body")
-                  : t("composer.provenance_external_body")}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  props.onChangeModel();
-                }}
-                className="mt-2 text-[11px] font-medium underline-offset-2 hover:underline"
-              >
-                {t("composer.provenance_change_model")}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 export const ReactSessionComposer = memo(function ReactSessionComposer(props: ComposerProps) {
@@ -2198,16 +2111,10 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                   onBehaviorChange={(value) => {
                     if (!props.steering) props.onModelVariantChange(value);
                   }}
+                  origin={providerOrigin}
+                  providerName={providerOriginName}
+                  originBlocked={externalProvidersBlocked}
                 />
-                {providerOrigin === "external" ? (
-                  <ProviderOriginBadge
-                    providerName={providerOriginName}
-                    blocked={externalProvidersBlocked}
-                    onChangeModel={() => {
-                      if (!props.steering) props.onModelPickerOpenChange(true);
-                    }}
-                  />
-                ) : null}
                 <div className="relative shrink-0" data-composer-autonomy-mode={autonomyMode}>
                   <ShieldCheck
                     size={12}
@@ -2220,7 +2127,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                     value={autonomyMode}
                     disabled={props.steering || props.busy || !autonomyWorkspaceId}
                     onChange={(event) => changeAutonomyMode(event.target.value as OpenworkAutonomyMode)}
-                    className={`h-7 appearance-none rounded-full border py-0 pl-6 pr-6 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${autonomyTone.select}`}
+                    className={`h-7 appearance-none rounded-full border py-0 pl-6 pr-6 text-xs font-medium outline-none transition-colors focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${autonomyTone.select}`}
                   >
                     <option value="supervised">{t("autonomy.mode_supervised")}</option>
                     <option value="semi">{t("autonomy.mode_semi")}</option>

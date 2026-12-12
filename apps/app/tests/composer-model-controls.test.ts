@@ -60,20 +60,30 @@ describe("composer model controls", () => {
 
   test("marks an external cloud model in the composer", () => {
     const composerSource = readFileSync(composerPath, "utf8");
+    const modelSelectPath = fileURLToPath(
+      new URL("../src/components/model-select.tsx", import.meta.url),
+    );
+    const modelSelectSource = readFileSync(modelSelectPath, "utf8");
 
     expect(composerSource).toContain("resolveProviderOrigin");
-    expect(composerSource).toContain("ProviderOriginBadge");
-    expect(composerSource).toContain("ProviderOriginNote");
+    expect(composerSource).toContain("origin={providerOrigin}");
+    expect(composerSource).toContain("originBlocked={externalProvidersBlocked}");
     expect(composerSource).toContain('data-provider-origin={providerOrigin ?? undefined}');
     expect(composerSource).toContain('data-provider-origin-filament');
+    expect(modelSelectSource).toContain("origin_external_tooltip");
+    expect(modelSelectSource).toContain('data-slot="model-origin-detail"');
   });
 
   test("blocks sending when the local inference policy disables external providers", () => {
     const composerSource = readFileSync(composerPath, "utf8");
+    const modelSelectPath = fileURLToPath(
+      new URL("../src/components/model-select.tsx", import.meta.url),
+    );
+    const modelSelectSource = readFileSync(modelSelectPath, "utf8");
 
     expect(composerSource).toContain("useExternalProvidersAllowed");
     expect(composerSource).toContain("externalProvidersBlocked");
-    expect(composerSource).toContain('t("composer.external_blocked_body")');
+    expect(modelSelectSource).toContain('t("composer.external_blocked_body")');
     expect(composerSource).toContain("submitDisabled={props.disabled || externalProvidersBlocked}");
     expect(composerSource).toContain(
       'const externalProvidersBlocked = providerOrigin === "external" && !allowExternalProviders;',

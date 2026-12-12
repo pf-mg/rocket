@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Cloud,
+  CloudOff,
   Monitor,
   Settings2,
   Star,
@@ -274,6 +275,12 @@ interface ModelSelectProps {
   behaviorLabel?: string;
   behaviorOptions?: { value: string | null; label: string }[];
   onBehaviorChange?: (value: string | null) => void;
+  /** Origin of the selected provider, used to tint the trigger. */
+  origin?: ProviderOrigin | null;
+  /** Display name of the selected provider, shown in the origin tooltip. */
+  providerName?: string;
+  /** The local inference policy currently blocks external providers. */
+  originBlocked?: boolean;
 }
 
 export function ModelSelect({
@@ -290,6 +297,9 @@ export function ModelSelect({
   behaviorLabel,
   behaviorOptions = [],
   onBehaviorChange,
+  origin = null,
+  providerName,
+  originBlocked = false,
 }: ModelSelectProps) {
   const [pane, setPane] = React.useState<"root" | "model" | "effort" | "favorites">("root");
   const [search, setSearch] = React.useState("");
@@ -391,6 +401,13 @@ export function ModelSelect({
   const showBehavior = !hideValue
     && selectedThinkingOptions.length > 0
     && Boolean(effectiveBehaviorLabel);
+  const isExternal = origin === "external";
+  const externalBlocked = isExternal && originBlocked;
+  const originTooltip = externalBlocked
+    ? t("composer.external_blocked_body")
+    : providerName
+      ? t("model.origin_external_tooltip", { provider: providerName })
+      : t("model.origin_external");
 
   const applyModel = (option: ModelOption, behavior?: string | null) => {
     useModelCollectionsStore.getState().recordRecent(option);
@@ -474,25 +491,41 @@ export function ModelSelect({
               disabled={disabled}
               aria-label={t("model.change_model")}
               aria-keyshortcuts="Meta+Alt+/"
-              className="flex h-9 max-h-9 min-w-0 max-w-fit flex-1 items-center gap-1.5 rounded-md px-2.5 text-sm text-gray-10 transition-colors hover:bg-gray-3 hover:text-gray-12 disabled:pointer-events-none disabled:opacity-60"
+              className={[
+                "flex h-7 max-h-7 min-w-0 max-w-fit flex-1 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors disabled:pointer-events-none disabled:opacity-60",
+                externalBlocked
+                  ? "border-red-7/50 bg-red-2/50 text-red-11 hover:bg-red-3/60 dark:border-red-7/30 dark:bg-red-4/10 dark:text-red-9"
+                  : isExternal
+                    ? "border-amber-7/50 bg-amber-2/50 text-amber-11 hover:bg-amber-3/60 dark:border-amber-7/30 dark:bg-amber-4/10 dark:text-amber-9"
+                    : "border-transparent text-gray-10 hover:bg-gray-3 hover:text-gray-12",
+              ].join(" ")}
             />
           }
         >
-          <span className="flex min-w-0 max-w-56 items-center gap-1.5">
+          <span className="flex min-w-0 max-w-72 items-center gap-1.5">
             <span className="truncate">
               {hideValue || (!denAuth.isSignedIn && isCloudManagedProviderKey(value.providerID))
                 ? t("model.select_model")
                 : (selectedOption?.title ?? value.modelID ?? t("model.select_model"))}
             </span>
             {showBehavior ? (
-              <span className="shrink-0 text-gray-9">· {effectiveBehaviorLabel}</span>
+              <span className={`shrink-0 ${isExternal ? "text-amber-10" : "text-gray-9"}`}>· {effectiveBehaviorLabel}</span>
+            ) : null}
+            {isExternal ? (
+              <span role="img" aria-label={originTooltip} className="inline-flex shrink-0 items-center">
+                {externalBlocked
+                  ? <CloudOff size={12} aria-hidden="true" />
+                  : <Cloud size={12} aria-hidden="true" />}
+              </span>
             ) : null}
           </span>
-          <ChevronDown className="h-3 w-3" />
+          <ChevronDown className="h-3 w-3 shrink-0" />
         </TooltipTrigger>
-          <TooltipContent>
-            {t("model.change_tooltip", { forward: shortcutLabel, back: reverseShortcutLabel })}
-          </TooltipContent>
+        <TooltipContent>
+          {isExternal
+            ? originTooltip
+            : t("model.change_tooltip", { forward: shortcutLabel, back: reverseShortcutLabel })}
+        </TooltipContent>
       </Tooltip>
       <PopoverContent
         className="w-80 overflow-hidden rounded-2xl bg-popover p-0 shadow-xl ring-1 ring-foreground/5 dark:ring-foreground/10"
@@ -546,6 +579,29 @@ export function ModelSelect({
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </button>
+            {isExternal ? (
+              <div
+                data-slot="model-origin-detail"
+                className={`rounded-xl px-2.5 py-1.5 text-[11px] ${
+                  externalBlocked ? "text-red-11 dark:text-red-9" : "text-amber-11 dark:text-amber-9"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {externalBlocked
+                    ? <CloudOff size={12} aria-hidden="true" className="shrink-0" />
+                    : <Cloud size={12} aria-hidden="true" className="shrink-0" />}
+                  <span className="min-w-0 flex-1 font-medium">{t("model.origin_external")}</span>
+                  {providerName ? (
+                    <span className="max-w-36 truncate text-muted-foreground">{providerName}</span>
+                  ) : null}
+                </div>
+                {externalBlocked ? (
+                  <p className="mt-1 pl-5 text-[11px] leading-4">
+                    {t("composer.external_blocked_body")}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : pane === "favorites" ? (
           <div data-slot="model-favorites-submenu" className="flex max-h-(--available-height) flex-col">
