@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  CircleAlert,
   Folder,
   LoaderCircle,
   Plus,
-  Save,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -14,7 +14,6 @@ import type {
   OpenworkAutonomyConfig,
   OpenworkAutonomyMode,
   OpenworkAutonomyResponse,
-  OpenworkAutonomyUnauthorizedBehavior,
   OpenworkServerClient,
   OpenworkServerStatus,
 } from "../../../../app/lib/openwork-server";
@@ -77,6 +76,33 @@ function normalizeDirectory(value: string): string {
   return value.trim().replace(/[\/\\]+$/, "");
 }
 
+function buildAutonomyUpdate(
+  form: FormState,
+  directories: string[],
+  config: OpenworkAutonomyConfig | null,
+): Partial<OpenworkAutonomyConfig> {
+  return {
+    defaultMode: form.mode,
+    operations: form.operations,
+    allowedDirectories: directories,
+    artifactTypes: form.artifactTypes,
+    allowedCommands: config?.allowedCommands ?? [],
+    maxAttempts: config?.maxAttempts ?? 2,
+    maxConcurrency: config?.maxConcurrency ?? 1,
+    onUnauthorized: form.mode === "fully" ? "block" : "ask",
+  };
+}
+
+function autonomyUpdateSignature(update: Partial<OpenworkAutonomyConfig>): string {
+  return JSON.stringify({
+    ...update,
+    operations: [...(update.operations ?? [])].sort(),
+    allowedDirectories: [...(update.allowedDirectories ?? [])].map(normalizeDirectory),
+    artifactTypes: [...(update.artifactTypes ?? [])].sort(),
+    allowedCommands: [...(update.allowedCommands ?? [])].sort(),
+  });
+}
+
 export function AutonomyPanel({
   openworkServerClient,
   openworkServerStatus,
@@ -94,8 +120,16 @@ export function AutonomyPanel({
   const [form, setForm] = useState<FormState | null>(null);
   const [manualDirectory, setManualDirectory] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const initialized = useRef(false);
+  const savingRef = useRef(false);
+  const pendingSaveRef = useRef(false);
+  const changeVersionRef = useRef(0);
+  const lastSavedSignatureRef = useRef<string | null>(null);
+  const selfChangeRef = useRef(false);
+  const saveDefaultsRef = useRef<() => Promise<void>>(async () => {});
   const client = openworkServerClient;
   const workspaceId = runtimeWorkspaceId;
   const available = Boolean(client && workspaceId && openworkServerStatus === "connected");
@@ -108,36 +142,63 @@ export function AutonomyPanel({
       setAutonomy(next);
       if (!initialized.current) {
         initialized.current = true;
-        setForm(formFromConfig(next.config));
+        const nextForm = formFromConfig(next.config);
+        const nextDirectories = normalizedWorkspaceRoot
+          ? [
+              normalizedWorkspaceRoot,
+              ...nextForm.directories.filter(
+                (entry) => normalizeDirectory(entry) !== normalizedWorkspaceRoot,
+              ),
+            ]
+          : nextForm.directories;
+        lastSavedSignatureRef.current = autonomyUpdateSignature(
+          buildAutonomyUpdate(nextForm, nextDirectories, next.config),
+        );
+        setForm(nextForm);
       }
       setError(null);
     } catch (loadError) {
       setError(errorText(loadError));
     }
-  }, [client, workspaceId]);
+  }, [client, normalizedWorkspaceRoot, workspaceId]);
 
   useEffect(() => {
     initialized.current = false;
     setAutonomy(null);
     setForm(null);
+    setDirty(false);
+    setSaveError(null);
     setError(null);
     void load();
   }, [load, refreshToken]);
 
   useEffect(() => {
     const onChanged = () => {
+      if (selfChangeRef.current) {
+        selfChangeRef.current = false;
+        return;
+      }
       initialized.current = false;
+      setDirty(false);
       void load();
     };
     window.addEventListener("openwork-autonomy-config-changed", onChanged);
     return () => window.removeEventListener("openwork-autonomy-config-changed", onChanged);
   }, [load]);
 
+  const markDirty = () => {
+    changeVersionRef.current += 1;
+    setSaveError(null);
+    setDirty(true);
+  };
+
   const updateForm = <Key extends keyof FormState>(key: Key, value: FormState[Key]) => {
+    markDirty();
     setForm((current) => current ? { ...current, [key]: value } : current);
   };
 
   const toggleList = (key: "operations" | "artifactTypes", value: string) => {
+    markDirty();
     setForm((current) => {
       if (!current) return current;
       const values = current[key];
@@ -157,6 +218,7 @@ export function AutonomyPanel({
   const addDirectory = (value: string) => {
     const normalized = normalizeDirectory(value);
     if (!normalized) return;
+    markDirty();
     setForm((current) => {
       if (!current) return current;
       if (current.directories.some((entry) => normalizeDirectory(entry) === normalized)) return current;
@@ -181,50 +243,80 @@ export function AutonomyPanel({
 
   const removeDirectory = (folder: string) => {
     if (normalizedWorkspaceRoot && normalizeDirectory(folder) === normalizedWorkspaceRoot) return;
+    markDirty();
     setForm((current) => current
       ? { ...current, directories: current.directories.filter((entry) => normalizeDirectory(entry) !== normalizeDirectory(folder)) }
       : current);
   };
 
-  const saveDefaults = async () => {
+  const saveDefaults = useCallback(async () => {
     if (!client || !workspaceId || !form) return;
+    const update = buildAutonomyUpdate(form, directories, autonomy?.config ?? null);
+    const signature = autonomyUpdateSignature(update);
+    if (signature === lastSavedSignatureRef.current) {
+      setSaveError(null);
+      setDirty(false);
+      return;
+    }
+    if (savingRef.current) {
+      pendingSaveRef.current = true;
+      return;
+    }
+    savingRef.current = true;
+    pendingSaveRef.current = false;
+    const version = changeVersionRef.current;
     setBusy(true);
     try {
-      const onUnauthorized: OpenworkAutonomyUnauthorizedBehavior = form.mode === "fully" ? "block" : "ask";
-      const result = await client.updateAutonomyConfig(workspaceId, {
-        defaultMode: form.mode,
-        operations: form.operations,
-        allowedDirectories: directories,
-        artifactTypes: form.artifactTypes,
-        allowedCommands: autonomy?.config.allowedCommands ?? [],
-        maxAttempts: autonomy?.config.maxAttempts ?? 2,
-        maxConcurrency: autonomy?.config.maxConcurrency ?? 1,
-        onUnauthorized,
-      });
+      const result = await client.updateAutonomyConfig(workspaceId, update);
+      lastSavedSignatureRef.current = signature;
       setAutonomy(result);
-      setForm(formFromConfig(result.config));
-      toast.success(t("autonomy.config_saved"));
+      setError(null);
+      setSaveError(null);
+      if (changeVersionRef.current === version) {
+        setForm(formFromConfig(result.config));
+        setDirty(false);
+      }
+      selfChangeRef.current = true;
       window.dispatchEvent(new CustomEvent("openwork-autonomy-config-changed"));
-      await load();
-    } catch (saveError) {
-      toast.error(errorText(saveError));
+    } catch (persistError) {
+      setSaveError(errorText(persistError));
+      toast.error(errorText(persistError));
     } finally {
+      savingRef.current = false;
       setBusy(false);
+      if (pendingSaveRef.current) {
+        pendingSaveRef.current = false;
+        window.setTimeout(() => {
+          void saveDefaultsRef.current();
+        }, 0);
+      }
     }
-  };
+  }, [autonomy, client, directories, form, workspaceId]);
+
+  useEffect(() => {
+    saveDefaultsRef.current = saveDefaults;
+  }, [saveDefaults]);
+
+  useEffect(() => {
+    if (!dirty || !form || !client || !workspaceId) return;
+    const timer = setTimeout(() => {
+      void saveDefaultsRef.current();
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [client, dirty, form, workspaceId]);
 
   const summary = useMemo(() => {
-    if (!autonomy) return null;
+    if (!form) return null;
     return t("autonomy.defaults_summary", undefined, {
-      mode: autonomy.config.defaultMode === "fully"
+      mode: form.mode === "fully"
         ? t("autonomy.mode_fully")
-        : autonomy.config.defaultMode === "semi"
+        : form.mode === "semi"
           ? t("autonomy.mode_semi")
           : t("autonomy.mode_supervised"),
       directories: String(directories.length),
-      types: String(autonomy.config.artifactTypes.length),
+      types: String(form.artifactTypes.length),
     });
-  }, [autonomy, directories.length]);
+  }, [directories.length, form]);
 
   if (!available) {
     return (
@@ -255,13 +347,7 @@ export function AutonomyPanel({
         <SettingsNotice>{t("autonomy.composer_hint")}</SettingsNotice>
 
         {form ? (
-          <form
-            className="flex w-full flex-col gap-5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveDefaults();
-            }}
-          >
+          <div className="flex w-full flex-col gap-5">
             <section className="overflow-hidden rounded-3xl border border-dls-border bg-dls-card">
               <div className="flex flex-col gap-4 border-b border-dls-border px-5 py-4 @lg/settings:flex-row @lg/settings:items-center @lg/settings:justify-between">
                 <div className="flex min-w-0 flex-col gap-1">
@@ -438,14 +524,28 @@ export function AutonomyPanel({
               </div>
             </section>
 
-            <div className="flex flex-col gap-3 rounded-2xl border border-dls-border bg-dls-hover/40 px-4 py-3 @lg/settings:flex-row @lg/settings:items-center @lg/settings:justify-between">
+            <div className="flex flex-col gap-1 px-1 @lg/settings:flex-row @lg/settings:items-center @lg/settings:justify-between">
               <p className="text-xs text-muted-foreground">{t("autonomy.save_hint")}</p>
-              <Button type="submit" disabled={busy} className="shrink-0 self-start @lg/settings:self-auto">
-                {busy ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />}
-                {t("autonomy.save_defaults")}
-              </Button>
+              <span aria-live="polite" className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                {busy || (dirty && !saveError) ? (
+                  <>
+                    <LoaderCircle size={12} className="animate-spin" aria-hidden="true" />
+                    {t("autonomy.autosave_saving")}
+                  </>
+                ) : saveError ? (
+                  <>
+                    <CircleAlert size={12} className="text-red-10" aria-hidden="true" />
+                    <span className="text-red-11">{t("autonomy.autosave_failed")}</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                    {t("autonomy.autosave_saved")}
+                  </>
+                )}
+              </span>
             </div>
-          </form>
+          </div>
         ) : (
           <SettingsNotice>{t("autonomy.loading")}</SettingsNotice>
         )}
