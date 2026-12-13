@@ -80,6 +80,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { ImageAttachmentBadge } from "@/components/chat/image-attachment-badge"
+import { renderMarkdownHtml } from "@/components/markdown/markdown-primitive"
 import { Image } from "@/components/ui/image"
 import {
   Message,
@@ -121,6 +122,7 @@ import { collectLatestAssistantToolParts } from "@/lib/latest-assistant-tool-par
 import { isToolPartInFlight } from "@/lib/tool-activity"
 import { faviconUrlForHref } from "@/lib/favicon"
 import { useOpenArtifactPath } from "@/lib/artifacts"
+import { writeRichClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { DevProfiler } from "@/react-app/shell/dev-profiler"
 import { groupMessages, isMessageGroup, getLastTextPart, getAggregateOnlyParts, getAssistantRenderGroups, getFileTitle, getMediaBadge, getMessageCompleted, getMessageCreated, getMessageProvider, formatMessageTimestamp, splitTurnAtAnswer, type UIMessageWithIndex, getMessagesText, getSafeFileDownloadUrl, getSafeFileRevealPath } from "./utils"
@@ -469,21 +471,25 @@ interface CopyMessageButtonProps {
 
 function CopyMessageButton({ messages }: CopyMessageButtonProps) {
   const [copied, setCopied] = React.useState(false)
-  const text = React.useMemo(() => getMessagesText(messages), [messages])
+  const text = React.useMemo(
+    () => messageMarkdown(messages) || getMessagesText(messages),
+    [messages],
+  )
+  const html = React.useMemo(() => renderMarkdownHtml(text), [text])
 
   const onCopy = React.useCallback(async () => {
     if (!text) {
       return
     }
 
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // ignore clipboard failures
+    const success = await writeRichClipboard({ html, text })
+    if (!success) {
+      return
     }
-  }, [text])
+
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2000)
+  }, [html, text])
 
   if (!text) {
     return null
@@ -924,7 +930,7 @@ const UserMessage = React.memo(
               </ContextMenuItem>
             ) : null}
             {messageText ? (
-              <ContextMenuItem onClick={() => void navigator.clipboard.writeText(messageText)}>
+              <ContextMenuItem onClick={() => void writeRichClipboard({ html: renderMarkdownHtml(messageText), text: messageText })}>
                 <Copy className="size-4" />
                 {t("chat.copy")}
               </ContextMenuItem>
