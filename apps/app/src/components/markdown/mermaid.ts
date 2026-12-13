@@ -9,6 +9,8 @@ import {
   type ResolvedThemeMode,
 } from "@/app/theme";
 
+export type DiagramKind = "mermaid" | "graphviz";
+
 export const MERMAID_LIMITS = {
   maxSourceBytes: 50_000,
   maxNodes: 250,
@@ -18,9 +20,20 @@ export const MERMAID_LIMITS = {
   renderTimeoutMs: 5_000,
 };
 
-export type MermaidGuardResult =
+export const GRAPHVIZ_LIMITS = {
+  maxSourceBytes: 80_000,
+  maxNodes: 400,
+  maxEdges: 800,
+  maxLines: 2_000,
+  renderTimeoutMs: 10_000,
+};
+
+export type DiagramGuardResult =
   | { ok: true }
   | { ok: false; reason: "size" | "complexity" | "unsafe"; message: string };
+
+export type MermaidGuardResult = DiagramGuardResult;
+export type GraphvizGuardResult = DiagramGuardResult;
 
 export type MermaidRuntime = {
   initialize: (config: MermaidConfig) => void;
@@ -29,25 +42,55 @@ export type MermaidRuntime = {
 
 export type MermaidRuntimeLoader = () => Promise<MermaidRuntime>;
 
-export type MermaidRenderResult =
+export type GraphvizRenderOptions = {
+  format?: string;
+  engine?: string;
+  graphAttributes?: Record<string, string>;
+  nodeAttributes?: Record<string, string>;
+  edgeAttributes?: Record<string, string>;
+};
+
+export type GraphvizRenderOutcome = {
+  status: "success" | "failure";
+  output?: string;
+  errors?: unknown;
+};
+
+export type GraphvizRuntime = {
+  render: (source: string, options?: GraphvizRenderOptions) => GraphvizRenderOutcome;
+};
+
+export type GraphvizRuntimeLoader = () => Promise<GraphvizRuntime>;
+
+export type DiagramRenderResult =
   | { status: "rendered"; svg: string }
   | { status: "source"; reason: "size" | "complexity" | "unsafe" | "invalid" | "timeout" | "unavailable" };
 
-export type MermaidArtifactSaveInput = {
+export type MermaidRenderResult = DiagramRenderResult;
+export type GraphvizRenderResult = DiagramRenderResult;
+
+export type DiagramArtifactSaveInput = {
+  kind: DiagramKind;
   source: string;
   svg: string;
   png: Blob;
   index: number;
 };
 
-export type MermaidArtifactSaveHandler = (
-  input: MermaidArtifactSaveInput,
+export type DiagramArtifactSaveHandler = (
+  input: DiagramArtifactSaveInput,
 ) => Promise<{ path: string; name: string } | null>;
+
+export type MermaidArtifactSaveInput = DiagramArtifactSaveInput;
+export type MermaidArtifactSaveHandler = DiagramArtifactSaveHandler;
 
 const MERMAID_ARROW_PATTERN = /(?:--!?>|---|-.->|==>|~~~|<--!?>|<==>)/g;
 const MERMAID_NODE_DECLARATION_PATTERN = /\b([A-Za-z_][\w-]{0,63})\s*(?=\[|\(\(|\(\[|\{|>)/g;
 const MERMAID_PARTICIPANT_PATTERN = /^\s*(?:participant|actor|class|entity|state)\s+([A-Za-z_][\w-]{0,63})\b/gm;
-const MERMAID_URL_ATTRIBUTES = new Set([
+const GRAPHVIZ_EDGE_PATTERN = /(?:->|--)/g;
+const GRAPHVIZ_NODE_DECLARATION_PATTERN = /(?:[A-Za-z_\u0080-\uFFFF][\w\u0080-\uFFFF]*|"(?:[^"\\]|\\.)*")\s*\[/g;
+const GRAPHVIZ_KEYWORDS = new Set(["graph", "digraph", "subgraph", "strict", "node", "edge"]);
+const DIAGRAM_URL_ATTRIBUTES = new Set([
   "clip-path",
   "cursor",
   "fill",
@@ -58,19 +101,21 @@ const MERMAID_URL_ATTRIBUTES = new Set([
   "mask",
   "stroke",
 ]);
-const MERMAID_REDIRECT_ATTRIBUTES = new Set(["href", "src", "xlink:href"]);
-const MERMAID_FORBIDDEN_ELEMENTS = "a,foreignObject,image,iframe,object,embed,script,use";
-const MERMAID_PNG_EXPORT_SCALE = 2;
-const MERMAID_PNG_MAX_DIMENSION = 4_096;
-const MERMAID_FEEDBACK_DELAY_MS = 2_000;
-const MERMAID_DARK_BACKGROUND = "#111827";
-const MERMAID_LIGHT_BACKGROUND = "#ffffff";
-const mermaidSvgByElement = new WeakMap<HTMLElement, string>();
-const mermaidFeedbackTimers = new WeakMap<HTMLElement, number>();
+const DIAGRAM_REDIRECT_ATTRIBUTES = new Set(["href", "src", "xlink:href"]);
+const DIAGRAM_FORBIDDEN_ELEMENTS = "a,foreignObject,image,iframe,object,embed,script,use";
+const DIAGRAM_PNG_EXPORT_SCALE = 2;
+const DIAGRAM_PNG_MAX_DIMENSION = 4_096;
+const DIAGRAM_FEEDBACK_DELAY_MS = 2_000;
+const DIAGRAM_DARK_BACKGROUND = "#111827";
+const DIAGRAM_LIGHT_BACKGROUND = "#ffffff";
+const DIAGRAM_DARK_FOREGROUND = "#e5e7eb";
+const diagramSvgByElement = new WeakMap<HTMLElement, string>();
+const diagramFeedbackTimers = new WeakMap<HTMLElement, number>();
 
 let mermaidRuntimePromise: Promise<MermaidRuntime> | null = null;
-let mermaidRenderQueue: Promise<void> = Promise.resolve();
-let mermaidRenderId = 0;
+let graphvizRuntimePromise: Promise<GraphvizRuntime> | null = null;
+let diagramRenderQueue: Promise<void> = Promise.resolve();
+let diagramRenderId = 0;
 
 export function normalizeCssEscapes(value: string) {
   return value
@@ -99,6 +144,18 @@ function hasUnsafeMermaidSource(source: string) {
 
   return /(?:javascript|data|blob|file|https?|wss?|ftp)\s*:|\/\/|@import\b|\burl\s*\(|\b(?:href|src|xlink:href)\s*=/i
     .test(normalized);
+}
+
+/**
+ * Graphviz can load external resources through node/edge attributes and through
+ * HTML-like labels. The offline renderer only accepts graphs that cannot reach
+ * the network or the filesystem.
+ */
+function hasUnsafeGraphvizSource(source: string) {
+  const normalized = normalizeCssEscapes(source);
+  if (/(?:javascript|data|blob|file|https?|wss?|ftp)\s*:/i.test(normalized)) return true;
+  if (/@import\b|\burl\s*\(/i.test(normalized)) return true;
+  return /\b(?:image|shapefile|stylesheet|href|src|xlink:href)\s*=/i.test(normalized);
 }
 
 function countMermaidStatements(source: string) {
@@ -141,6 +198,34 @@ function estimateMermaidNodes(source: string) {
   return nodes.size;
 }
 
+function stripGraphvizComments(source: string) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:/])\/\/[^\n]*/g, "$1");
+}
+
+function estimateGraphvizNodes(source: string) {
+  const cleaned = stripGraphvizComments(source);
+  const nodes = new Set<string>();
+
+  for (const match of cleaned.matchAll(GRAPHVIZ_NODE_DECLARATION_PATTERN)) {
+    const identifier = match[0].replace(/\s*\[$/, "");
+    if (identifier && !GRAPHVIZ_KEYWORDS.has(identifier.toLowerCase())) nodes.add(identifier);
+  }
+
+  for (const line of cleaned.split("\n")) {
+    if (!/(?:->|--)/.test(line)) continue;
+    const withoutAttributes = line.replace(/\[[^\]]*\]/g, "");
+    for (const segment of withoutAttributes.split(/->|--/)) {
+      const identifiers = segment.match(/[A-Za-z_\u0080-\uFFFF][\w\u0080-\uFFFF]*/g);
+      const identifier = identifiers?.at(-1);
+      if (identifier && !GRAPHVIZ_KEYWORDS.has(identifier.toLowerCase())) nodes.add(identifier);
+    }
+  }
+
+  return nodes.size;
+}
+
 export function guardMermaidSource(source: string): MermaidGuardResult {
   if (source.length > MERMAID_LIMITS.maxSourceBytes) {
     return { ok: false, reason: "size", message: "Diagram source is too large to render safely." };
@@ -169,6 +254,38 @@ export function guardMermaidSource(source: string): MermaidGuardResult {
   }
 
   return { ok: true };
+}
+
+export function guardGraphvizSource(source: string): GraphvizGuardResult {
+  if (source.length > GRAPHVIZ_LIMITS.maxSourceBytes) {
+    return { ok: false, reason: "size", message: "Diagram source is too large to render safely." };
+  }
+  const sourceBytes = new TextEncoder().encode(source).byteLength;
+  if (sourceBytes > GRAPHVIZ_LIMITS.maxSourceBytes) {
+    return { ok: false, reason: "size", message: "Diagram source is too large to render safely." };
+  }
+
+  if (hasUnsafeGraphvizSource(source)) {
+    return { ok: false, reason: "unsafe", message: "Diagram source contains unsafe directives or resources." };
+  }
+
+  const lines = source.split("\n").length;
+  const edges = source.match(GRAPHVIZ_EDGE_PATTERN)?.length ?? 0;
+  GRAPHVIZ_EDGE_PATTERN.lastIndex = 0;
+  const nodes = estimateGraphvizNodes(source);
+  if (
+    lines > GRAPHVIZ_LIMITS.maxLines ||
+    edges > GRAPHVIZ_LIMITS.maxEdges ||
+    nodes > GRAPHVIZ_LIMITS.maxNodes
+  ) {
+    return { ok: false, reason: "complexity", message: "Diagram is too complex to render safely." };
+  }
+
+  return { ok: true };
+}
+
+export function guardDiagramSource(kind: DiagramKind, source: string): DiagramGuardResult {
+  return kind === "graphviz" ? guardGraphvizSource(source) : guardMermaidSource(source);
 }
 
 export function mermaidConfigForTheme(theme: ResolvedThemeMode): MermaidConfig {
@@ -200,7 +317,26 @@ export function mermaidConfigForTheme(theme: ResolvedThemeMode): MermaidConfig {
   };
 }
 
-export function isSafeMermaidSvgReference(value: string) {
+/**
+ * Graphviz writes black strokes and fills by default, which vanish on the dark
+ * theme. Explicit colours in the DOT source still win over these defaults.
+ */
+export function graphvizRenderOptions(theme: ResolvedThemeMode): GraphvizRenderOptions {
+  const options: GraphvizRenderOptions = {
+    format: "svg",
+    graphAttributes: { bgcolor: "transparent" },
+  };
+  if (theme !== "dark") return options;
+
+  return {
+    ...options,
+    graphAttributes: { ...options.graphAttributes, fontcolor: DIAGRAM_DARK_FOREGROUND },
+    nodeAttributes: { color: DIAGRAM_DARK_FOREGROUND, fontcolor: DIAGRAM_DARK_FOREGROUND },
+    edgeAttributes: { color: DIAGRAM_DARK_FOREGROUND, fontcolor: DIAGRAM_DARK_FOREGROUND },
+  };
+}
+
+export function isSafeDiagramSvgReference(value: string) {
   const normalized = normalizeCssEscapes(value).trim();
   if (!normalized) return true;
   if (/@import|(?:expression|behavior)\s*\(|-moz-binding/i.test(normalized)) return false;
@@ -213,12 +349,19 @@ export function isSafeMermaidSvgReference(value: string) {
   return true;
 }
 
-export function sanitizeMermaidSvg(svg: string) {
+function stripSvgProlog(svg: string) {
+  return svg
+    .replace(/<\?xml[\s\S]*?\?>/gi, "")
+    .replace(/<!DOCTYPE[\s\S]*?>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "");
+}
+
+export function sanitizeDiagramSvg(svg: string) {
   if (typeof DOMPurify.sanitize !== "function" || typeof DOMParser === "undefined" || typeof XMLSerializer === "undefined") {
-    throw new MermaidSanitizerUnavailableError();
+    throw new DiagramSanitizerUnavailableError();
   }
 
-  const clean = DOMPurify.sanitize(svg, {
+  const clean = DOMPurify.sanitize(stripSvgProlog(svg), {
     ALLOW_UNKNOWN_PROTOCOLS: false,
     FORBID_ATTR: ["href", "src", "xlink:href"],
     FORBID_TAGS: ["a", "embed", "foreignObject", "iframe", "image", "object", "script", "use"],
@@ -227,10 +370,10 @@ export function sanitizeMermaidSvg(svg: string) {
   const parsed = new DOMParser().parseFromString(clean, "image/svg+xml");
   const root = parsed.documentElement;
   if (root.localName !== "svg" || parsed.querySelector("parsererror")) {
-    throw new Error("Mermaid returned invalid SVG.");
+    throw new Error("Diagram renderer returned invalid SVG.");
   }
 
-  for (const forbidden of Array.from(root.querySelectorAll(MERMAID_FORBIDDEN_ELEMENTS))) {
+  for (const forbidden of Array.from(root.querySelectorAll(DIAGRAM_FORBIDDEN_ELEMENTS))) {
     forbidden.remove();
   }
 
@@ -239,14 +382,14 @@ export function sanitizeMermaidSvg(svg: string) {
       const name = attribute.name.toLowerCase();
       if (
         name.startsWith("on") ||
-        MERMAID_REDIRECT_ATTRIBUTES.has(name) ||
-        ((name === "style" || MERMAID_URL_ATTRIBUTES.has(name)) && !isSafeMermaidSvgReference(attribute.value))
+        DIAGRAM_REDIRECT_ATTRIBUTES.has(name) ||
+        ((name === "style" || DIAGRAM_URL_ATTRIBUTES.has(name)) && !isSafeDiagramSvgReference(attribute.value))
       ) {
         element.removeAttribute(attribute.name);
       }
     }
 
-    if (element.localName === "style" && !isSafeMermaidSvgReference(element.textContent ?? "")) {
+    if (element.localName === "style" && !isSafeDiagramSvgReference(element.textContent ?? "")) {
       element.remove();
     }
   }
@@ -257,10 +400,11 @@ export function sanitizeMermaidSvg(svg: string) {
 
 function svgLength(value: string | undefined) {
   if (!value) return null;
-  const match = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i.exec(value);
+  const match = /^\s*(\d+(?:\.\d+)?)\s*(px|pt)?\s*$/i.exec(value);
   if (!match) return null;
   const parsed = Number.parseFloat(match[1] ?? "");
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return (match[2] ?? "").toLowerCase() === "pt" ? parsed * (4 / 3) : parsed;
 }
 
 function svgViewBoxSize(value: string | undefined) {
@@ -273,11 +417,12 @@ function svgViewBoxSize(value: string | undefined) {
 }
 
 /**
- * Reads the intrinsic size Mermaid wrote into the SVG. A percentage width (or
- * no width at all) falls back to the viewBox so rasterization keeps the
+ * Reads the intrinsic size the renderer wrote into the SVG. A percentage width
+ * (or no width at all) falls back to the viewBox so rasterization keeps the
  * diagram's real aspect ratio instead of the browser's 300×150 default.
+ * Graphviz reports points, which are converted to CSS pixels.
  */
-export function mermaidSvgIntrinsicSize(svg: string): { width: number; height: number } | null {
+export function diagramSvgIntrinsicSize(svg: string): { width: number; height: number } | null {
   const svgTag = /<svg\b[^>]*>/i.exec(svg)?.[0];
   if (!svgTag) return null;
 
@@ -314,15 +459,15 @@ function loadSvgImage(url: string) {
 
 function pngScaleForSize(size: { width: number; height: number }) {
   const longestSide = Math.max(size.width, size.height);
-  if (!Number.isFinite(longestSide) || longestSide <= 0) return MERMAID_PNG_EXPORT_SCALE;
-  return Math.min(MERMAID_PNG_EXPORT_SCALE, MERMAID_PNG_MAX_DIMENSION / longestSide);
+  if (!Number.isFinite(longestSide) || longestSide <= 0) return DIAGRAM_PNG_EXPORT_SCALE;
+  return Math.min(DIAGRAM_PNG_EXPORT_SCALE, DIAGRAM_PNG_MAX_DIMENSION / longestSide);
 }
 
-export async function renderMermaidPngBlob(
+export async function renderDiagramPngBlob(
   svg: string,
   theme: ResolvedThemeMode,
 ): Promise<Blob> {
-  const intrinsicSize = mermaidSvgIntrinsicSize(svg) ?? { width: 800, height: 600 };
+  const intrinsicSize = diagramSvgIntrinsicSize(svg) ?? { width: 800, height: 600 };
   const scale = pngScaleForSize(intrinsicSize);
   const width = Math.max(1, Math.round(intrinsicSize.width * scale));
   const height = Math.max(1, Math.round(intrinsicSize.height * scale));
@@ -337,7 +482,7 @@ export async function renderMermaidPngBlob(
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Could not create a canvas for the diagram.");
 
-    context.fillStyle = theme === "dark" ? MERMAID_DARK_BACKGROUND : MERMAID_LIGHT_BACKGROUND;
+    context.fillStyle = theme === "dark" ? DIAGRAM_DARK_BACKGROUND : DIAGRAM_LIGHT_BACKGROUND;
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
 
@@ -349,7 +494,7 @@ export async function renderMermaidPngBlob(
   }
 }
 
-export async function copyMermaidPngToClipboard(blob: Blob) {
+export async function copyDiagramPngToClipboard(blob: Blob) {
   if (typeof ClipboardItem === "undefined") return false;
   if (typeof navigator === "undefined" || typeof navigator.clipboard?.write !== "function") return false;
 
@@ -361,11 +506,11 @@ export async function copyMermaidPngToClipboard(blob: Blob) {
   }
 }
 
-export function mermaidExportFileName(index: number, extension: "png" | "svg") {
+export function diagramExportFileName(index: number, extension: "png" | "svg") {
   return `diagram-${Math.max(1, index)}.${extension}`;
 }
 
-function mermaidArtifactId() {
+function diagramArtifactId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID().slice(0, 8);
   }
@@ -376,19 +521,28 @@ function mermaidArtifactId() {
  * Groups the editable source and the rendered files for one diagram in a
  * workspace folder, so saving twice never overwrites an earlier diagram.
  */
-export function mermaidArtifactPaths(
+export function diagramArtifactPaths(
+  kind: DiagramKind,
   index: number,
   now = new Date(),
-  randomId = mermaidArtifactId(),
+  randomId = diagramArtifactId(),
 ) {
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\..+$/, "").replace("T", "-");
-  const directory = `diagrams/mermaid-${stamp}-${Math.max(1, index)}-${randomId}`;
+  const directory = `diagrams/${kind}-${stamp}-${Math.max(1, index)}-${randomId}`;
   return {
     directory,
-    source: `${directory}/diagram.mmd`,
+    source: `${directory}/diagram.${kind === "mermaid" ? "mmd" : "gv"}`,
     png: `${directory}/diagram.png`,
     svg: `${directory}/diagram.svg`,
   };
+}
+
+export function mermaidArtifactPaths(
+  index: number,
+  now = new Date(),
+  randomId = diagramArtifactId(),
+) {
+  return diagramArtifactPaths("mermaid", index, now, randomId);
 }
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -402,47 +556,47 @@ function downloadBlob(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
-function clearMermaidFeedback(element: HTMLElement) {
-  const previousTimer = mermaidFeedbackTimers.get(element);
+function clearDiagramFeedback(element: HTMLElement) {
+  const previousTimer = diagramFeedbackTimers.get(element);
   if (previousTimer === undefined) return;
   window.clearTimeout(previousTimer);
-  mermaidFeedbackTimers.delete(element);
+  diagramFeedbackTimers.delete(element);
 }
 
-function flashMermaidFeedback(element: HTMLElement, message: string, onHidden?: () => void) {
-  clearMermaidFeedback(element);
+function flashDiagramFeedback(element: HTMLElement, message: string, onHidden?: () => void) {
+  clearDiagramFeedback(element);
 
   const timer = window.setTimeout(() => {
-    mermaidFeedbackTimers.delete(element);
+    diagramFeedbackTimers.delete(element);
     onHidden?.();
-  }, MERMAID_FEEDBACK_DELAY_MS);
-  mermaidFeedbackTimers.set(element, timer);
+  }, DIAGRAM_FEEDBACK_DELAY_MS);
+  diagramFeedbackTimers.set(element, timer);
   element.textContent = message;
 }
 
-function flashMermaidStatus(element: HTMLElement, message: string) {
-  const status = element.querySelector("[data-openwork-mermaid-status]");
+function flashDiagramStatus(element: HTMLElement, message: string) {
+  const status = element.querySelector("[data-openwork-diagram-status]");
   if (!(status instanceof HTMLElement)) return;
 
   status.hidden = false;
-  flashMermaidFeedback(status, message, () => {
+  flashDiagramFeedback(status, message, () => {
     if (status.isConnected) status.hidden = true;
   });
 }
 
-function flashMermaidButton(button: HTMLButtonElement, message: string) {
-  const original = button.dataset.openworkMermaidLabel ?? button.textContent ?? "";
-  flashMermaidFeedback(button, message, () => {
+function flashDiagramButton(button: HTMLButtonElement, message: string) {
+  const original = button.dataset.openworkDiagramLabel ?? button.textContent ?? "";
+  flashDiagramFeedback(button, message, () => {
     if (button.isConnected) button.textContent = original;
   });
 }
 
-class MermaidTimeoutError extends Error {}
-class MermaidSanitizerUnavailableError extends Error {}
+class DiagramTimeoutError extends Error {}
+class DiagramSanitizerUnavailableError extends Error {}
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number) {
   return new Promise<T>((resolve, reject) => {
-    const timer = globalThis.setTimeout(() => reject(new MermaidTimeoutError()), timeoutMs);
+    const timer = globalThis.setTimeout(() => reject(new DiagramTimeoutError()), timeoutMs);
     void promise.then(resolve, reject).finally(() => globalThis.clearTimeout(timer));
   });
 }
@@ -457,9 +611,20 @@ async function loadMermaidRuntime() {
   }
 }
 
-function enqueueMermaidRender<T>(render: () => Promise<T>) {
-  const result = mermaidRenderQueue.then(render, render);
-  mermaidRenderQueue = result.then(() => undefined, () => undefined);
+async function loadGraphvizRuntime() {
+  graphvizRuntimePromise ??= import("@viz-js/viz")
+    .then((module) => module.instance() as unknown as Promise<GraphvizRuntime>);
+  try {
+    return await graphvizRuntimePromise;
+  } catch (cause) {
+    graphvizRuntimePromise = null;
+    throw cause;
+  }
+}
+
+function enqueueDiagramRender<T>(render: () => Promise<T>) {
+  const result = diagramRenderQueue.then(render, render);
+  diagramRenderQueue = result.then(() => undefined, () => undefined);
   return result;
 }
 
@@ -474,27 +639,84 @@ export async function renderMermaidSource(
   const loadRuntime = options.loadRuntime ?? loadMermaidRuntime;
   const timeoutMs = options.timeoutMs ?? MERMAID_LIMITS.renderTimeoutMs;
 
-  return enqueueMermaidRender(async () => {
+  return enqueueDiagramRender(async () => {
     let loaded = false;
     try {
       const rendered = await withTimeout((async () => {
         const runtime = await loadRuntime();
         loaded = true;
         runtime.initialize(mermaidConfigForTheme(theme));
-        mermaidRenderId += 1;
-        return runtime.render(`openwork-mermaid-${mermaidRenderId}`, source);
+        diagramRenderId += 1;
+        return runtime.render(`openwork-mermaid-${diagramRenderId}`, source);
       })(), timeoutMs);
 
-      return { status: "rendered", svg: sanitizeMermaidSvg(rendered.svg) };
+      return { status: "rendered", svg: sanitizeDiagramSvg(rendered.svg) };
     } catch (cause) {
-      if (cause instanceof MermaidTimeoutError) return { status: "source", reason: "timeout" };
-      if (cause instanceof MermaidSanitizerUnavailableError || !loaded) return { status: "source", reason: "unavailable" };
+      if (cause instanceof DiagramTimeoutError) return { status: "source", reason: "timeout" };
+      if (cause instanceof DiagramSanitizerUnavailableError || !loaded) return { status: "source", reason: "unavailable" };
       return { status: "source", reason: "invalid" };
     }
   });
 }
 
-function sourceStatus(reason: Exclude<MermaidRenderResult, { status: "rendered" }>["reason"]) {
+export async function renderGraphvizSource(
+  source: string,
+  theme: ResolvedThemeMode,
+  options: { loadRuntime?: GraphvizRuntimeLoader; timeoutMs?: number } = {},
+): Promise<GraphvizRenderResult> {
+  const guard = guardGraphvizSource(source);
+  if (!guard.ok) return { status: "source", reason: guard.reason };
+
+  const loadRuntime = options.loadRuntime ?? loadGraphvizRuntime;
+  const timeoutMs = options.timeoutMs ?? GRAPHVIZ_LIMITS.renderTimeoutMs;
+
+  return enqueueDiagramRender(async () => {
+    let loaded = false;
+    try {
+      const output = await withTimeout((async () => {
+        const runtime = await loadRuntime();
+        loaded = true;
+        const rendered = runtime.render(source, graphvizRenderOptions(theme));
+        if (rendered.status !== "success" || typeof rendered.output !== "string" || !rendered.output.trim()) {
+          throw new Error("Graphviz could not render the diagram.");
+        }
+        return rendered.output;
+      })(), timeoutMs);
+
+      return { status: "rendered", svg: sanitizeDiagramSvg(output) };
+    } catch (cause) {
+      if (cause instanceof DiagramTimeoutError) return { status: "source", reason: "timeout" };
+      if (cause instanceof DiagramSanitizerUnavailableError || !loaded) return { status: "source", reason: "unavailable" };
+      return { status: "source", reason: "invalid" };
+    }
+  });
+}
+
+export type DiagramRenderOptions = {
+  loadMermaidRuntime?: MermaidRuntimeLoader;
+  loadGraphvizRuntime?: GraphvizRuntimeLoader;
+  timeoutMs?: number;
+};
+
+export function renderDiagramSource(
+  kind: DiagramKind,
+  source: string,
+  theme: ResolvedThemeMode,
+  options: DiagramRenderOptions = {},
+): Promise<DiagramRenderResult> {
+  if (kind === "graphviz") {
+    return renderGraphvizSource(source, theme, {
+      loadRuntime: options.loadGraphvizRuntime,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+  return renderMermaidSource(source, theme, {
+    loadRuntime: options.loadMermaidRuntime,
+    timeoutMs: options.timeoutMs,
+  });
+}
+
+function sourceStatus(reason: Exclude<DiagramRenderResult, { status: "rendered" }>["reason"]) {
   if (reason === "size") return t("mermaid.source_too_large");
   if (reason === "complexity") return t("mermaid.source_too_complex");
   if (reason === "unsafe") return t("mermaid.source_unsafe");
@@ -503,22 +725,26 @@ function sourceStatus(reason: Exclude<MermaidRenderResult, { status: "rendered" 
   return t("mermaid.source_invalid");
 }
 
-function setMermaidExportVisible(element: HTMLElement, visible: boolean) {
+function diagramKindOf(element: HTMLElement): DiagramKind {
+  return element.dataset.openworkDiagram === "graphviz" ? "graphviz" : "mermaid";
+}
+
+function setDiagramExportVisible(element: HTMLElement, visible: boolean) {
   element.classList.toggle("hidden", !visible);
   element.classList.toggle("flex", visible);
 }
 
-function setMermaidView(element: HTMLElement, view: "rendered" | "source") {
-  const rendered = element.querySelector("[data-openwork-mermaid-rendered]");
-  const source = element.querySelector("[data-openwork-mermaid-source]");
-  const renderedButton = element.querySelector("[data-openwork-mermaid-view='rendered']");
-  const sourceButton = element.querySelector("[data-openwork-mermaid-view='source']");
+function setDiagramView(element: HTMLElement, view: "rendered" | "source") {
+  const rendered = element.querySelector("[data-openwork-diagram-rendered]");
+  const source = element.querySelector("[data-openwork-diagram-source]");
+  const renderedButton = element.querySelector("[data-openwork-diagram-view='rendered']");
+  const sourceButton = element.querySelector("[data-openwork-diagram-view='source']");
   if (!(rendered instanceof HTMLElement) || !(source instanceof HTMLElement)) return;
 
-  const showRendered = view === "rendered" && mermaidSvgByElement.has(element);
+  const showRendered = view === "rendered" && diagramSvgByElement.has(element);
   rendered.hidden = !showRendered;
   source.hidden = showRendered;
-  element.dataset.openworkMermaidState = showRendered ? "rendered" : "source";
+  element.dataset.openworkDiagramState = showRendered ? "rendered" : "source";
   renderedButton?.setAttribute("aria-pressed", String(showRendered));
   sourceButton?.setAttribute("aria-pressed", String(!showRendered));
   renderedButton?.classList.toggle("bg-muted", showRendered);
@@ -527,96 +753,97 @@ function setMermaidView(element: HTMLElement, view: "rendered" | "source") {
   sourceButton?.classList.toggle("text-foreground", !showRendered);
 }
 
-async function enhanceMermaidElement(
+async function enhanceDiagramElement(
   element: HTMLElement,
   theme: ResolvedThemeMode,
   signal: AbortSignal,
   canSave: boolean,
 ) {
-  const code = element.querySelector("[data-openwork-mermaid-source] code");
-  const renderedPane = element.querySelector("[data-openwork-mermaid-rendered]");
-  const renderedButton = element.querySelector("[data-openwork-mermaid-view='rendered']");
-  const exportGroup = element.querySelector("[data-openwork-mermaid-export]");
-  const saveButton = element.querySelector("[data-openwork-mermaid-save]");
-  const status = element.querySelector("[data-openwork-mermaid-status]");
+  const code = element.querySelector("[data-openwork-diagram-source] code");
+  const renderedPane = element.querySelector("[data-openwork-diagram-rendered]");
+  const renderedButton = element.querySelector("[data-openwork-diagram-view='rendered']");
+  const exportGroup = element.querySelector("[data-openwork-diagram-export]");
+  const saveButton = element.querySelector("[data-openwork-diagram-save]");
+  const status = element.querySelector("[data-openwork-diagram-status]");
   if (!(code instanceof HTMLElement) || !(renderedPane instanceof HTMLElement)) return;
   if (saveButton instanceof HTMLButtonElement) saveButton.hidden = !canSave;
 
   element.setAttribute("aria-busy", "true");
   if (status instanceof HTMLElement) {
-    clearMermaidFeedback(status);
+    clearDiagramFeedback(status);
     status.hidden = false;
     status.textContent = t("mermaid.rendering");
   }
 
-  const result = await renderMermaidSource(code.textContent ?? "", theme);
+  const result = await renderDiagramSource(diagramKindOf(element), code.textContent ?? "", theme);
   if (signal.aborted || !element.isConnected) return;
-  const preserveSource = mermaidSvgByElement.has(element) && element.dataset.openworkMermaidState === "source";
+  const preserveSource = diagramSvgByElement.has(element) && element.dataset.openworkDiagramState === "source";
 
   element.setAttribute("aria-busy", "false");
   if (result.status === "source") {
-    mermaidSvgByElement.delete(element);
+    diagramSvgByElement.delete(element);
     renderedPane.replaceChildren();
-    element.dataset.openworkMermaidReason = result.reason;
+    element.dataset.openworkDiagramReason = result.reason;
     if (renderedButton instanceof HTMLButtonElement) renderedButton.disabled = true;
-    if (exportGroup instanceof HTMLElement) setMermaidExportVisible(exportGroup, false);
+    if (exportGroup instanceof HTMLElement) setDiagramExportVisible(exportGroup, false);
     if (status instanceof HTMLElement) status.textContent = sourceStatus(result.reason);
-    setMermaidView(element, "source");
+    setDiagramView(element, "source");
     return;
   }
 
-  delete element.dataset.openworkMermaidReason;
+  delete element.dataset.openworkDiagramReason;
   renderedPane.innerHTML = result.svg;
-  mermaidSvgByElement.set(element, result.svg);
-  element.dataset.openworkMermaidTheme = theme;
+  diagramSvgByElement.set(element, result.svg);
+  element.dataset.openworkDiagramTheme = theme;
   if (renderedButton instanceof HTMLButtonElement) renderedButton.disabled = false;
-  if (exportGroup instanceof HTMLElement) setMermaidExportVisible(exportGroup, true);
+  if (exportGroup instanceof HTMLElement) setDiagramExportVisible(exportGroup, true);
   if (status instanceof HTMLElement) status.hidden = true;
-  setMermaidView(element, preserveSource ? "source" : "rendered");
+  setDiagramView(element, preserveSource ? "source" : "rendered");
 }
 
-function mermaidThemeOf(element: HTMLElement): ResolvedThemeMode {
-  return element.dataset.openworkMermaidTheme === "dark" ? "dark" : "light";
+function diagramThemeOf(element: HTMLElement): ResolvedThemeMode {
+  return element.dataset.openworkDiagramTheme === "dark" ? "dark" : "light";
 }
 
-async function copyMermaidDiagram(diagram: HTMLElement, button: HTMLButtonElement, index: number) {
-  const svg = mermaidSvgByElement.get(diagram);
+async function copyDiagram(diagram: HTMLElement, button: HTMLButtonElement, index: number) {
+  const svg = diagramSvgByElement.get(diagram);
   if (!svg) return;
 
   button.disabled = true;
   try {
-    const blob = await renderMermaidPngBlob(svg, mermaidThemeOf(diagram));
-    if (await copyMermaidPngToClipboard(blob)) {
-      flashMermaidStatus(diagram, t("mermaid.copied"));
-      flashMermaidButton(button, t("mermaid.button_copied"));
+    const blob = await renderDiagramPngBlob(svg, diagramThemeOf(diagram));
+    if (await copyDiagramPngToClipboard(blob)) {
+      flashDiagramStatus(diagram, t("mermaid.copied"));
+      flashDiagramButton(button, t("mermaid.button_copied"));
       return;
     }
 
-    downloadBlob(blob, mermaidExportFileName(index, "png"));
-    flashMermaidStatus(diagram, t("mermaid.copy_fallback"));
-    flashMermaidButton(button, t("mermaid.button_downloaded"));
+    downloadBlob(blob, diagramExportFileName(index, "png"));
+    flashDiagramStatus(diagram, t("mermaid.copy_fallback"));
+    flashDiagramButton(button, t("mermaid.button_downloaded"));
   } catch {
-    flashMermaidStatus(diagram, t("mermaid.export_failed"));
-    flashMermaidButton(button, t("mermaid.button_failed"));
+    flashDiagramStatus(diagram, t("mermaid.export_failed"));
+    flashDiagramButton(button, t("mermaid.button_failed"));
   } finally {
     button.disabled = false;
   }
 }
 
-async function saveMermaidDiagram(
+async function saveDiagram(
   diagram: HTMLElement,
   button: HTMLButtonElement,
   index: number,
-  onSave: MermaidArtifactSaveHandler,
+  onSave: DiagramArtifactSaveHandler,
 ) {
-  const svg = mermaidSvgByElement.get(diagram);
-  const code = diagram.querySelector("[data-openwork-mermaid-source] code");
+  const svg = diagramSvgByElement.get(diagram);
+  const code = diagram.querySelector("[data-openwork-diagram-source] code");
   if (!svg || !(code instanceof HTMLElement)) return;
 
   button.disabled = true;
   try {
-    const png = await renderMermaidPngBlob(svg, mermaidThemeOf(diagram));
+    const png = await renderDiagramPngBlob(svg, diagramThemeOf(diagram));
     const saved = await onSave({
+      kind: diagramKindOf(diagram),
       source: code.textContent ?? "",
       svg,
       png,
@@ -624,50 +851,50 @@ async function saveMermaidDiagram(
     });
 
     if (!saved) {
-      flashMermaidStatus(diagram, t("mermaid.save_unavailable"));
-      flashMermaidButton(button, t("mermaid.button_failed"));
+      flashDiagramStatus(diagram, t("mermaid.save_unavailable"));
+      flashDiagramButton(button, t("mermaid.button_failed"));
       return;
     }
 
-    flashMermaidStatus(diagram, t("mermaid.saved", { path: saved.path }));
-    flashMermaidButton(button, t("mermaid.button_saved"));
+    flashDiagramStatus(diagram, t("mermaid.saved", { path: saved.path }));
+    flashDiagramButton(button, t("mermaid.button_saved"));
   } catch {
-    flashMermaidStatus(diagram, t("mermaid.save_failed"));
-    flashMermaidButton(button, t("mermaid.button_failed"));
+    flashDiagramStatus(diagram, t("mermaid.save_failed"));
+    flashDiagramButton(button, t("mermaid.button_failed"));
   } finally {
     button.disabled = false;
   }
 }
 
-async function downloadMermaidDiagram(
+async function downloadDiagram(
   diagram: HTMLElement,
   button: HTMLButtonElement,
   format: "png" | "svg",
   index: number,
 ) {
-  const svg = mermaidSvgByElement.get(diagram);
+  const svg = diagramSvgByElement.get(diagram);
   if (!svg) return;
 
   button.disabled = true;
   try {
     const blob = format === "svg"
       ? new Blob([svg], { type: "image/svg+xml" })
-      : await renderMermaidPngBlob(svg, mermaidThemeOf(diagram));
-    downloadBlob(blob, mermaidExportFileName(index, format));
-    flashMermaidStatus(diagram, t("mermaid.downloaded", { format: format.toUpperCase() }));
+      : await renderDiagramPngBlob(svg, diagramThemeOf(diagram));
+    downloadBlob(blob, diagramExportFileName(index, format));
+    flashDiagramStatus(diagram, t("mermaid.downloaded", { format: format.toUpperCase() }));
   } catch {
-    flashMermaidStatus(diagram, t("mermaid.download_failed", { format: format.toUpperCase() }));
+    flashDiagramStatus(diagram, t("mermaid.download_failed", { format: format.toUpperCase() }));
   } finally {
     button.disabled = false;
   }
 }
 
-export function useMermaidEnhancer(
+export function useDiagramEnhancer(
   rootRef: RefObject<HTMLElement | null>,
   /** Identity of the rendered content; diagrams are re-enhanced when it changes. */
   content: unknown,
   enabled = true,
-  onSave?: MermaidArtifactSaveHandler,
+  onSave?: DiagramArtifactSaveHandler,
 ) {
   const theme = useSyncExternalStore(subscribeToTheme, getResolvedThemeMode, getResolvedThemeMode);
 
@@ -676,46 +903,46 @@ export function useMermaidEnhancer(
     if (!root || !enabled) return;
 
     const controller = new AbortController();
-    const diagrams = Array.from(root.querySelectorAll("[data-openwork-mermaid]"))
+    const diagrams = Array.from(root.querySelectorAll("[data-openwork-diagram]"))
       .filter((element): element is HTMLElement => element instanceof HTMLElement);
 
     const handleClick = (event: MouseEvent) => {
       if (!(event.target instanceof Element)) return;
       const button = event.target.closest("button");
-      const diagram = button?.closest("[data-openwork-mermaid]");
+      const diagram = button?.closest("[data-openwork-diagram]");
       if (!(button instanceof HTMLButtonElement) || !(diagram instanceof HTMLElement)) return;
 
-      const view = button.dataset.openworkMermaidView;
+      const view = button.dataset.openworkDiagramView;
       if (view === "source" || view === "rendered") {
         event.preventDefault();
-        setMermaidView(diagram, view);
+        setDiagramView(diagram, view);
         return;
       }
 
       const index = diagrams.indexOf(diagram) + 1;
-      if (button.hasAttribute("data-openwork-mermaid-save")) {
+      if (button.hasAttribute("data-openwork-diagram-save")) {
         if (!onSave) return;
         event.preventDefault();
-        void saveMermaidDiagram(diagram, button, index, onSave);
+        void saveDiagram(diagram, button, index, onSave);
         return;
       }
 
-      if (button.hasAttribute("data-openwork-mermaid-copy")) {
+      if (button.hasAttribute("data-openwork-diagram-copy")) {
         event.preventDefault();
-        void copyMermaidDiagram(diagram, button, index);
+        void copyDiagram(diagram, button, index);
         return;
       }
 
-      const format = button.dataset.openworkMermaidDownload;
+      const format = button.dataset.openworkDiagramDownload;
       if (format !== "png" && format !== "svg") return;
 
       event.preventDefault();
-      void downloadMermaidDiagram(diagram, button, format, index);
+      void downloadDiagram(diagram, button, format, index);
     };
 
     root.addEventListener("click", handleClick);
     for (const diagram of diagrams) {
-      void enhanceMermaidElement(diagram, theme, controller.signal, Boolean(onSave));
+      void enhanceDiagramElement(diagram, theme, controller.signal, Boolean(onSave));
     }
 
     return () => {
@@ -724,3 +951,13 @@ export function useMermaidEnhancer(
     };
   }, [content, enabled, onSave, rootRef, theme]);
 }
+
+// Backwards-compatible aliases for the Mermaid-only API. New code should use
+// the diagram-prefixed names.
+export const useMermaidEnhancer = useDiagramEnhancer;
+export const isSafeMermaidSvgReference = isSafeDiagramSvgReference;
+export const sanitizeMermaidSvg = sanitizeDiagramSvg;
+export const mermaidSvgIntrinsicSize = diagramSvgIntrinsicSize;
+export const renderMermaidPngBlob = renderDiagramPngBlob;
+export const copyMermaidPngToClipboard = copyDiagramPngToClipboard;
+export const mermaidExportFileName = diagramExportFileName;

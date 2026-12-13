@@ -2713,6 +2713,7 @@ export default {
   "local_provider.added_batch_other": "{name} adicionado com {count} modelos.",
   "local_provider.updated": "{name} atualizado.",
   "mermaid.title": "Diagrama Mermaid",
+  "graphviz.title": "Diagrama GraphViz",
   "notifications.permission.body": "Uma sessão está aguardando permissão para continuar.",
   "notifications.permission.title": "Permissão necessária",
   "notifications.question.body": "Uma sessão está aguardando sua resposta.",

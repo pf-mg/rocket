@@ -46,7 +46,7 @@ const CODE_COPIED_ICON = `<svg data-openwork-code-copy-check-icon="" xmlns="http
 const CODE_WRAP_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5" aria-hidden="true"><path d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-3"/><path d="m12 18-3 3 3 3"/></svg>`;
 const CODE_SAVE_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>`;
 const INLINE_CODE_FILE_EXTENSIONS = new Set([
-  "astro", "bash", "c", "cc", "cpp", "cs", "css", "dart", "docx", "ex", "exs", "gif", "go", "graphql",
+  "astro", "bash", "c", "cc", "cpp", "cs", "css", "dart", "docx", "dot", "ex", "exs", "gif", "go", "graphql", "gv",
   "h", "hpp", "htm", "html", "java", "jpeg", "jpg", "js", "json", "jsonc", "jsx", "key", "kt", "kts",
   "lua", "markdown", "md", "mdx", "mmd", "mjs", "cjs", "odp", "ods", "pdf", "php", "png", "pot", "potx",
   "ppt", "pptm", "pptx", "prisma", "py", "rb", "rs", "scss", "sh", "sql", "svelte", "svg", "swift",
@@ -186,25 +186,44 @@ const MERMAID_LANGUAGE_ALIASES = new Set([
 ]);
 const MERMAID_SOURCE_PATTERN = /^\s*(?:flowchart|graph\s+(?:TD|TB|BT|LR|RL)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4(?:Context|Container|Component|Dynamic|Deployment)|sankey-beta|xychart-beta|block-beta|packet-beta|architecture-beta|kanban|radar-beta|treemap)\b/m;
 
+const GRAPHVIZ_LANGUAGE_ALIASES = new Set(["dot", "graphviz", "gv"]);
+const GRAPHVIZ_SOURCE_PATTERN = /^\s*(?:strict\s+)?(?:di)?graph\b/m;
+const PLAIN_TEXT_LANGUAGES = new Set(["text", "txt", "plaintext", "plain"]);
+
+type DiagramKind = "mermaid" | "graphviz";
+
+function normalizedFenceLanguage(lang: string | undefined) {
+  return lang?.trim().split(/\s+/)[0]?.toLowerCase().replace(/^language-/, "") ?? "";
+}
+
 function isMermaidLanguage(lang: string | undefined) {
-  const normalized = lang?.trim().split(/\s+/)[0]?.toLowerCase().replace(/^language-/, "");
+  const normalized = normalizedFenceLanguage(lang);
   return normalized ? MERMAID_LANGUAGE_ALIASES.has(normalized) : false;
 }
 
-function isMermaidCodeBlock(lang: string | undefined, text: string) {
-  if (isMermaidLanguage(lang)) return true;
-
-  const normalized = lang?.trim().split(/\s+/)[0]?.toLowerCase().replace(/^language-/, "");
-  if (normalized && !["text", "txt", "plaintext", "plain"].includes(normalized)) return false;
-
-  return MERMAID_SOURCE_PATTERN.test(text);
+function isGraphvizLanguage(lang: string | undefined) {
+  const normalized = normalizedFenceLanguage(lang);
+  return normalized ? GRAPHVIZ_LANGUAGE_ALIASES.has(normalized) : false;
 }
 
-function mermaidBlockHtml(text: string, presentation: MarkdownPresentation) {
+function diagramKindForCodeBlock(lang: string | undefined, text: string): DiagramKind | null {
+  if (isMermaidLanguage(lang)) return "mermaid";
+  if (isGraphvizLanguage(lang)) return "graphviz";
+
+  const normalized = normalizedFenceLanguage(lang);
+  if (normalized && !PLAIN_TEXT_LANGUAGES.has(normalized)) return null;
+
+  if (MERMAID_SOURCE_PATTERN.test(text)) return "mermaid";
+  if (GRAPHVIZ_SOURCE_PATTERN.test(text) && text.includes("{")) return "graphviz";
+  return null;
+}
+
+function diagramBlockHtml(text: string, presentation: MarkdownPresentation, kind: DiagramKind) {
   const borderClass = presentation === "surface" ? "border-dls-border/70" : "border-border/70";
   const backgroundClass = presentation === "surface" ? "bg-gray-1/80" : "bg-gray-2/60";
   const buttonClass = "rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
-  const title = t("mermaid.title");
+  const title = kind === "graphviz" ? t("graphviz.title") : t("mermaid.title");
+  const sourceLanguage = kind === "graphviz" ? "dot" : "mermaid";
   const diagramView = t("mermaid.diagram_view");
   const renderedLabel = t("mermaid.rendered");
   const sourceLabel = t("mermaid.source");
@@ -216,7 +235,7 @@ function mermaidBlockHtml(text: string, presentation: MarkdownPresentation) {
   const svgTitle = t("mermaid.download_svg_title");
   const sourceStatusLabel = t("mermaid.source_status");
 
-  return `<div data-openwork-mermaid="" data-openwork-mermaid-state="source" aria-busy="false" class="my-4 overflow-hidden rounded-[18px] border ${borderClass} ${backgroundClass}"><div class="flex min-h-10 flex-wrap items-center gap-2 border-b ${borderClass} px-3 py-2"><span class="me-auto text-xs font-medium text-muted-foreground">${escapeHtml(title)}</span><div role="group" aria-label="${escapeAttribute(diagramView)}" class="flex items-center gap-1"><button type="button" data-openwork-mermaid-view="rendered" class="${buttonClass}" aria-pressed="false" disabled>${escapeHtml(renderedLabel)}</button><button type="button" data-openwork-mermaid-view="source" class="${buttonClass}" aria-pressed="true">${escapeHtml(sourceLabel)}</button></div><div data-openwork-mermaid-export="" class="hidden items-center gap-1"><button type="button" data-openwork-mermaid-save="" data-openwork-mermaid-label="${escapeAttribute(saveLabel)}" class="${buttonClass}" aria-label="${escapeAttribute(saveTitle)}" title="${escapeAttribute(saveTitle)}">${escapeHtml(saveLabel)}</button><button type="button" data-openwork-mermaid-copy="" data-openwork-mermaid-label="${escapeAttribute(copyLabel)}" class="${buttonClass}" aria-label="${escapeAttribute(copyTitle)}" title="${escapeAttribute(copyTitle)}">${escapeHtml(copyLabel)}</button><button type="button" data-openwork-mermaid-download="png" data-openwork-mermaid-label="PNG" class="${buttonClass}" aria-label="${escapeAttribute(pngTitle)}" title="${escapeAttribute(pngTitle)}">PNG</button><button type="button" data-openwork-mermaid-download="svg" data-openwork-mermaid-label="SVG" class="${buttonClass}" aria-label="${escapeAttribute(svgTitle)}" title="${escapeAttribute(svgTitle)}">SVG</button></div></div><div data-openwork-mermaid-rendered="" class="overflow-auto p-4 [&amp;&gt;svg]:mx-auto [&amp;&gt;svg]:h-auto [&amp;&gt;svg]:max-w-full" hidden></div><pre data-openwork-mermaid-source="" class="overflow-x-auto p-4 text-xs leading-6 text-foreground"><code class="language-mermaid">${escapeHtml(text)}</code></pre><p data-openwork-mermaid-status="" class="border-t ${borderClass} px-3 py-2 text-xs text-muted-foreground" aria-live="polite">${escapeHtml(sourceStatusLabel)}</p></div>`;
+  return `<div data-openwork-diagram="${kind}" data-openwork-diagram-state="source" aria-busy="false" class="my-4 overflow-hidden rounded-[18px] border ${borderClass} ${backgroundClass}"><div class="flex min-h-10 flex-wrap items-center gap-2 border-b ${borderClass} px-3 py-2"><span class="me-auto text-xs font-medium text-muted-foreground">${escapeHtml(title)}</span><div role="group" aria-label="${escapeAttribute(diagramView)}" class="flex items-center gap-1"><button type="button" data-openwork-diagram-view="rendered" class="${buttonClass}" aria-pressed="false" disabled>${escapeHtml(renderedLabel)}</button><button type="button" data-openwork-diagram-view="source" class="${buttonClass}" aria-pressed="true">${escapeHtml(sourceLabel)}</button></div><div data-openwork-diagram-export="" class="hidden items-center gap-1"><button type="button" data-openwork-diagram-save="" data-openwork-diagram-label="${escapeAttribute(saveLabel)}" class="${buttonClass}" aria-label="${escapeAttribute(saveTitle)}" title="${escapeAttribute(saveTitle)}">${escapeHtml(saveLabel)}</button><button type="button" data-openwork-diagram-copy="" data-openwork-diagram-label="${escapeAttribute(copyLabel)}" class="${buttonClass}" aria-label="${escapeAttribute(copyTitle)}" title="${escapeAttribute(copyTitle)}">${escapeHtml(copyLabel)}</button><button type="button" data-openwork-diagram-download="png" data-openwork-diagram-label="PNG" class="${buttonClass}" aria-label="${escapeAttribute(pngTitle)}" title="${escapeAttribute(pngTitle)}">PNG</button><button type="button" data-openwork-diagram-download="svg" data-openwork-diagram-label="SVG" class="${buttonClass}" aria-label="${escapeAttribute(svgTitle)}" title="${escapeAttribute(svgTitle)}">SVG</button></div></div><div data-openwork-diagram-rendered="" class="overflow-auto p-4 [&amp;&gt;svg]:mx-auto [&amp;&gt;svg]:h-auto [&amp;&gt;svg]:max-w-full" hidden></div><pre data-openwork-diagram-source="" class="overflow-x-auto p-4 text-xs leading-6 text-foreground"><code class="language-${sourceLanguage}">${escapeHtml(text)}</code></pre><p data-openwork-diagram-status="" class="border-t ${borderClass} px-3 py-2 text-xs text-muted-foreground" aria-live="polite">${escapeHtml(sourceStatusLabel)}</p></div>`;
 }
 
 function parseShikiLanguage(lang: string) {
@@ -434,7 +453,8 @@ function createMarkedOptions(profile: MarkdownProfile, presentation: MarkdownPre
         return `<blockquote class="${profile.blockquoteClassName}">${this.parser.parse(tokens)}</blockquote>`;
       },
       code({ text, lang }) {
-        if (isMermaidCodeBlock(lang, text)) return mermaidBlockHtml(text, presentation);
+        const diagramKind = diagramKindForCodeBlock(lang, text);
+        if (diagramKind) return diagramBlockHtml(text, presentation, diagramKind);
         return profile.codeBlockHtml(text, lang);
       },
       codespan({ text }) {
@@ -542,7 +562,7 @@ function highlightedCodeExtension(profile: MarkdownProfile): MarkedExtension<str
   return {
     async: true,
     async walkTokens(token) {
-      if (!isCodeToken(token) || isMermaidCodeBlock(token.lang, token.text)) return;
+      if (!isCodeToken(token) || diagramKindForCodeBlock(token.lang, token.text)) return;
       const html = await highlightedCodeHtml(token, profile);
       Object.assign(token, { type: "html", block: true, text: `${html}\n` });
     },

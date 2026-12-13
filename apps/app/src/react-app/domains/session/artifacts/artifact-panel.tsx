@@ -105,7 +105,13 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
   const [structuredView, setStructuredView] = useState<"tree" | "code">(structuredKind ? "tree" : "code");
   const lastSyncedRef = useRef<string | null>(null);
   const failedDraftRef = useRef<string | null>(null);
-  const isMermaidArtifact = target.kind === "file" && /\.mmd$/i.test(target.value);
+  const diagramSource = target.kind === "file"
+    ? /\.mmd$/i.test(target.value)
+      ? "mermaid" as const
+      : /\.(?:gv|dot)$/i.test(target.value)
+        ? "graphviz" as const
+        : null
+    : null;
   // Plain text opens directly in CodeMirror. Markdown and HTML default to
   // their rendered previews and retain the existing Edit toggle.
   const isDirectTextEdit = isTextContent(target) && target.preview === "text";
@@ -443,7 +449,7 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
         ) : data?.kind === "text" && (editing || isDirectTextEdit) ? (
           <TextEditor value={draft} language={target.preview === "markdown" ? "markdown" : "text"} onChange={setDraft} />
         ) : target.preview === "markdown" && data?.kind === "text" ? (
-          <MarkdownPreview content={data.data} mermaidSource={isMermaidArtifact} />
+          <MarkdownPreview content={data.data} diagramSource={diagramSource} />
         ) : target.preview === "code" && data?.kind === "text" && structuredKind && structuredView === "tree" ? (
           <StructuredDataTree
             content={lastSyncedRef.current !== null ? draft : data.data}

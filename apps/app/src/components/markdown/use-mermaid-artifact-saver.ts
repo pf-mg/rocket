@@ -4,18 +4,18 @@ import { useOpenTargets } from "@/lib/target-provider";
 import type { OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
 import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
 
-import { mermaidArtifactPaths, type MermaidArtifactSaveHandler } from "./mermaid";
+import { diagramArtifactPaths, type DiagramArtifactSaveHandler } from "./mermaid";
 
-export function useMermaidArtifactSaver(): MermaidArtifactSaveHandler | undefined {
+export function useDiagramArtifactSaver(): DiagramArtifactSaveHandler | undefined {
   const workspace = useWorkspaceMaybe();
   const { onOpenTarget } = useOpenTargets();
   const client = workspace?.openworkServerClient ?? null;
   const workspaceId = workspace?.workspaceId ?? "";
 
-  const save = useCallback<MermaidArtifactSaveHandler>(async (input) => {
+  const save = useCallback<DiagramArtifactSaveHandler>(async (input) => {
     if (!client || !workspaceId) return null;
 
-    const paths = mermaidArtifactPaths(input.index);
+    const paths = diagramArtifactPaths(input.kind, input.index);
     const name = paths.source.split("/").pop() ?? "diagram.mmd";
     const [pngData, svgData] = await Promise.all([
       input.png.arrayBuffer(),
@@ -47,7 +47,7 @@ export function useMermaidArtifactSaver(): MermaidArtifactSaveHandler | undefine
       name,
       preview: "markdown",
       confidence: 100,
-      reason: "saved mermaid diagram",
+      reason: `saved ${input.kind} diagram`,
       exists: true,
     };
     onOpenTarget?.(target);
@@ -57,3 +57,5 @@ export function useMermaidArtifactSaver(): MermaidArtifactSaveHandler | undefine
 
   return client && workspaceId ? save : undefined;
 }
+
+export const useMermaidArtifactSaver = useDiagramArtifactSaver;

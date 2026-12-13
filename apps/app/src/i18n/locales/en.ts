@@ -2713,6 +2713,7 @@ export default {
   "local_provider.added_batch_other": "Added {name} with {count} models.",
   "local_provider.updated": "Updated {name}.",
   "mermaid.title": "Mermaid diagram",
+  "graphviz.title": "GraphViz diagram",
   "notifications.permission.body": "A session is waiting for permission before it can continue.",
   "notifications.permission.title": "Permission needed",
   "notifications.question.body": "A session is waiting for your answer.",
