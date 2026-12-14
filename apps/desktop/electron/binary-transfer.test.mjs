@@ -409,3 +409,23 @@ test("refuses a source outside the browser staging directory", async () => {
     await assert.rejects(readFile(path.join(root, "foreign.pdf")), { code: "ENOENT" });
   });
 });
+
+test("accepts an NFC destination inside a workspace directory stored in NFD", async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), "openwork-captured-nfd-"));
+  const nfdRoot = path.join(base, "Ana\u0301lise"); // macOS spells accents decomposed
+  const stagingDir = path.join(base, "staging");
+  const tabStaging = path.join(stagingDir, "tab_1");
+  await mkdir(nfdRoot);
+  await mkdir(tabStaging, { recursive: true });
+  const sourcePath = path.join(tabStaging, "dl_1-documento.pdf");
+  await writeFile(sourcePath, "pdf");
+  try {
+    // The destination comes from a model or prompt, which spells accents composed.
+    const destinationPath = path.join(base, "Análise", "sei", "documento.pdf");
+    const result = await placeDownloadedFile({ sourcePath, destinationPath }, { authorizedRoots: [nfdRoot], stagingDir });
+    assert.equal(await readFile(result.path, "utf8"), "pdf");
+    assert.deepEqual(await readdir(path.join(nfdRoot, "sei")), ["documento.pdf"]);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});

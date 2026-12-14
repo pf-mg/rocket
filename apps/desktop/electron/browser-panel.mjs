@@ -2,6 +2,7 @@
 // proxy configuration, and browser IPC registrations. Extracted from
 // main.mjs as a factory so the main process only owns window creation.
 import path from "node:path";
+import os from "node:os";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
@@ -97,8 +98,29 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     return fallback;
   }
 
-  /** @param {string} tabId @param {string} destinationPath @param {{ signal?: AbortSignal, timeoutMs?: number }} options */
-  async function saveCapturedDownload(tabId, destinationPath, { signal, timeoutMs = 30_000 } = {}) {
+  // The engine's own workspace directory is the strongest signal available for
+  // a session whose workspace is not in the desktop's registry (a folder opened
+  // directly, for example). The value comes from the server, never from page
+  // content or model input, and still has to contain the destination.
+  async function downloadRoots(workspaceRoot) {
+    const roots = [];
+    if (typeof workspaceRoot === "string" && path.isAbsolute(workspaceRoot)) {
+      const resolved = path.resolve(workspaceRoot);
+      const home = os.homedir();
+      const volumeRoot = path.parse(resolved).root;
+      const ancestorOfHome = home.startsWith(`${resolved}${path.sep}`);
+      if (resolved !== volumeRoot && resolved !== home && !ancestorOfHome) roots.push(resolved);
+    }
+    let registered = [];
+    try { registered = await getAuthorizedRoots(); } catch { registered = []; }
+    for (const root of Array.isArray(registered) ? registered : []) {
+      if (typeof root === "string" && path.isAbsolute(root)) roots.push(root);
+    }
+    return [...new Set(roots)];
+  }
+
+  /** @param {string} tabId @param {string} destinationPath @param {{ signal?: AbortSignal, timeoutMs?: number, workspaceRoot?: string }} options */
+  async function saveCapturedDownload(tabId, destinationPath, { signal, timeoutMs = 30_000, workspaceRoot } = {}) {
     const tab = getBrowserTab(tabId);
     if (!tab || tab.view.webContents.isDestroyed()) {
       throw downloadError("tab_closed", "The browser tab closed before the download could be saved.");
@@ -127,7 +149,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
         destinationPath,
         maxBytes: DESKTOP_TRANSFER_MAX_BYTES,
       }, {
-        authorizedRoots: await getAuthorizedRoots(),
+        authorizedRoots: await downloadRoots(workspaceRoot),
         stagingDir: downloadStagingRoot(),
         signal,
       });

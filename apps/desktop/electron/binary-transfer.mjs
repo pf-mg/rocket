@@ -1,4 +1,4 @@
-import { lstat, mkdir, open, realpath, rm, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, realpath, rm, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -86,8 +86,15 @@ function remoteUrl(value, allowedUrlPrefixes) {
   return parsed.toString();
 }
 
+// macOS stores accented names decomposed (NFD) while a model or a prompt
+// usually spells them composed (NFC). Containment is decided on one normalized
+// form so the two spellings of the same workspace are the same root.
+function normalizeUnicode(value) {
+  return String(value ?? "").normalize("NFC");
+}
+
 function isInside(root, target) {
-  const relative = path.relative(root, target);
+  const relative = path.relative(normalizeUnicode(root), normalizeUnicode(target));
   return relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative));
 }
 
@@ -382,20 +389,29 @@ async function resolveNestedAuthorizedPath(candidateValue, rootsValue) {
     if (!rootInfo?.isDirectory() || rootInfo.isSymbolicLink()) continue;
     const rootRealPath = await realpath(root).catch(() => null);
     if (!rootRealPath) continue;
-    const segments = path.relative(root, candidate).split(path.sep).filter(Boolean);
+    const segments = path.relative(normalizeUnicode(root), normalizeUnicode(candidate)).split(path.sep).filter(Boolean);
     const name = segments.pop();
     let parent = rootRealPath;
     for (const segment of segments) {
-      const next = path.join(parent, segment);
-      const existing = await lstat(next).catch(() => null);
-      if (existing) {
-        if (!existing.isDirectory() || existing.isSymbolicLink()) {
+      const wanted = normalizeUnicode(segment);
+      const entries = await readdir(parent, { withFileTypes: true }).catch(() => null);
+      if (!entries) {
+        throw transferError("Destination directory is unavailable.", "unauthorized-path");
+      }
+      // Resolve the spelling to the name the directory really contains, so an
+      // NFC path reaches an NFD directory instead of creating a sibling.
+      const match = entries.find((entry) => normalizeUnicode(entry.name) === wanted);
+      const storedName = match?.name ?? segment;
+      if (match) {
+        if (!match.isDirectory() || match.isSymbolicLink()) {
           throw transferError("Destination directory escapes the authorized workspace.", "unauthorized-path");
         }
       } else {
-        await mkdir(next);
+        await mkdir(path.join(parent, storedName)).catch((error) => {
+          if (error?.code !== "EEXIST") throw error;
+        });
       }
-      const resolved = await realpath(next).catch(() => null);
+      const resolved = await realpath(path.join(parent, storedName)).catch(() => null);
       if (!resolved || !isInside(rootRealPath, resolved)) {
         throw transferError("Destination directory escapes the authorized workspace.", "unauthorized-path");
       }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { register } from "node:module";
-import { tmpdir } from "node:os";
+import os, { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -706,5 +706,61 @@ test("opening an address that is a file keeps the tab and reports download_start
     } finally {
       delete globalThis.__electronDownloadOnLoad;
     }
+  });
+});
+
+async function queueCapturedDownload(view, content = "pdf") {
+  const item = fakeDownloadItem(content);
+  electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+  await writeFile(item.savedPath, content);
+  item.emit("done", {}, "completed");
+  return item;
+}
+
+test("uses the session workspace when the desktop registry has no local workspace", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+    await queueCapturedDownload(view, "conteudo");
+
+    const destination = path.join(root, "projeto", "data", "documento.pdf");
+    const saved = await panel.browserTask({
+      sessionId: "A", operation: "download",
+      args: { tabId: opened.tabId, destinationPath: destination },
+      workspaceRoot: root,
+    });
+
+    assert.equal(saved.ok, true);
+    assert.equal(saved.path, await realpath(destination));
+    assert.equal(await readFile(destination, "utf8"), "conteudo");
+  });
+});
+
+test("refuses a volume root or the home directory as the session workspace", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+
+    await queueCapturedDownload(view);
+    const volume = await panel.browserTask({
+      sessionId: "A", operation: "download",
+      args: { tabId: opened.tabId, destinationPath: path.join(root, "volume.pdf") },
+      workspaceRoot: path.parse(root).root,
+    });
+    assert.equal(volume.ok, false);
+    assert.equal(volume.code, "unauthorized_path");
+
+    await queueCapturedDownload(view);
+    const home = await panel.browserTask({
+      sessionId: "A", operation: "download",
+      args: { tabId: opened.tabId, destinationPath: path.join(root, "home.pdf") },
+      workspaceRoot: os.homedir(),
+    });
+    assert.equal(home.ok, false);
+    assert.equal(home.code, "unauthorized_path");
   });
 });

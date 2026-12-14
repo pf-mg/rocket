@@ -42,6 +42,20 @@ test("browser tools use the authenticated bridge and the originating session", a
       args: { tabId: "tab-1", destinationPath: "/workspace/sei/documento.pdf" },
       sessionId: "conversation-a",
     });
+
+    // The engine's own workspace travels with the request so a session opened
+    // outside the desktop's workspace registry can still save its downloads.
+    const scoped = await server({ directory: "/tmp/demo-workspace" });
+    await scoped.tool.browser_download.execute(
+      { tabId: "tab-1", destinationPath: "/tmp/demo-workspace/projeto/documento.pdf" },
+      { sessionID: "conversation-b" },
+    );
+    expect(received).toEqual({
+      operation: "download",
+      args: { tabId: "tab-1", destinationPath: "/tmp/demo-workspace/projeto/documento.pdf" },
+      sessionId: "conversation-b",
+      workspaceRoot: "/tmp/demo-workspace",
+    });
   } finally {
     await new Promise<void>((resolve) => http.close(() => resolve()));
     await rm(dir, { recursive: true, force: true });

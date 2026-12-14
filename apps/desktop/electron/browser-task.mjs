@@ -628,7 +628,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
   prepare = async (_tab) => {}, inputScale = (_tab) => 1, capture = (_tab, _viewport) => null,
   // A download the page started is already captured in app staging; saving it
   // is a host responsibility because only the host knows the authorized roots.
-  saveDownload = /** @type {(tabId: string, destinationPath: string, options: { signal: AbortSignal, timeoutMs: number }) => Promise<{ path: string, bytes: number, name?: string, mime?: string }>} */ (async () => fail("download_unavailable", "Saving browser downloads is unavailable in this host.")),
+  saveDownload = /** @type {(tabId: string, destinationPath: string, options: { signal: AbortSignal, timeoutMs: number, workspaceRoot?: string }) => Promise<{ path: string, bytes: number, name?: string, mime?: string }>} */ (async () => fail("download_unavailable", "Saving browser downloads is unavailable in this host.")),
   downloadCount = /** @type {(tabId: string) => number} */ (() => 0),
   // A page receives files only after the person approves exactly these, in the chat.
   checkFiles = /** @type {(paths: string[]) => Promise<void>} */ (async () => { throw new Error("files_unavailable"); }),
@@ -921,12 +921,12 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
   }
   /**
    * @typedef {{ type?: string, ref?: string, text?: string, checked?: boolean, values?: string[], key?: string, modifiers?: string[], x?: number, y?: number, deltaY?: number, files?: string[] }} BrowserAction
-   * @param {{ sessionId?: string, operation?: string, args?: { tabId?: string, url?: string, provider?: string, includeImage?: boolean, mode?: string, limit?: number, includeText?: boolean,
+   * @param {{ sessionId?: string, operation?: string, workspaceRoot?: string, args?: { tabId?: string, url?: string, provider?: string, includeImage?: boolean, mode?: string, limit?: number, includeText?: boolean,
    *   query?: {role?: string, name?: string, text?: string, exact?: boolean}, observationId?: string, toolId?: string, input?: unknown, question?: string, maxChars?: number,
    *   destinationPath?: string, timeoutMs?: number, action?: BrowserAction, actions?: BrowserAction[], request_id?: string } }} request
    * @param {{ signal?: AbortSignal, recovery?: boolean }} options
    */
-  async function request({ sessionId, operation, args = {} } = {}, { signal, recovery = false } = {}) {
+  async function request({ sessionId, operation, args = {}, workspaceRoot } = {}, { signal, recovery = false } = {}) {
     let tab, state, dispatched = false, abort, controller, openingController, openedDownloadsBefore = 0;
     /** @type {{ id: string, input: string, receipt: Record<string, unknown> } | null} */
     let entry = null;
@@ -1068,7 +1068,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
             fail("invalid_destination", "Pass the absolute file path where the download should be saved, including its name.");
           }
           const timeoutMs = Number.isFinite(args.timeoutMs) ? Math.min(Math.max(Math.trunc(args.timeoutMs), 0), 120_000) : 30_000;
-          const saved = await saveDownload(tab.tabId, destinationPath, { signal: requestSignal, timeoutMs });
+          const saved = await saveDownload(tab.tabId, destinationPath, { signal: requestSignal, timeoutMs, workspaceRoot });
           return { ok: true, tabId: tab.tabId, path: saved.path, bytes: saved.bytes, name: saved.name, mime: saved.mime,
             retrySafe: false, next: "The file is saved at path. Continue the task; do not download it again." };
         }
