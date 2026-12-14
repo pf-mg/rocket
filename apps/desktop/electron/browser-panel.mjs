@@ -16,7 +16,7 @@ import {
 import { runDetachedTask } from "./process-resilience.mjs";
 import { createBrowserTaskHost } from "./browser-task.mjs";
 import { createDownloadCaptures } from "./browser-downloads.mjs";
-import { blockedNavigation } from "./browser-guards.mjs";
+import { createBrowserGuards, DEFAULT_BROWSER_GUARD_CONFIG } from "./browser-guards.mjs";
 import { DESKTOP_TRANSFER_MAX_BYTES, placeDownloadedFile } from "./binary-transfer.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,7 +30,8 @@ const MENU_OVERLAY_WIDTH = 196;
 const MENU_OVERLAY_HEIGHT = 176;
 const MENU_OVERLAY_READY_TIMEOUT_MS = 2000;
 
-export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, getAuthorizedRoots = async () => [] }) {
+export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, getAuthorizedRoots = async () => [], guardConfig = DEFAULT_BROWSER_GUARD_CONFIG }) {
+  const browserGuards = createBrowserGuards(guardConfig);
   // tabId -> { tabId, view, favicon, background }. Order, ownership, the active
   // tab per conversation, and which conversation is on screen live in the
   // registry; this map only holds the native views.
@@ -320,6 +321,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     blockedNavigationCount: (tabId) => getBrowserTab(tabId)?.blockedNavigationCount ?? 0,
     lastBlockedNavigation: (tabId) => getBrowserTab(tabId)?.lastBlockedNavigation ?? null,
     adoptTab: adoptBrowserTab,
+    guards: browserGuards,
   });
 
   async function openBrowserUrlForAutomation(rawUrl, provider = "auto", { ownerSessionId = null } = {}) {
@@ -779,7 +781,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     // the action receipt can explain that nothing happened.
     view.webContents.on("will-frame-navigate", (details) => {
       if (!tab.agentControlled) return;
-      const blocked = blockedNavigation(details?.url);
+      const blocked = browserGuards.blockedNavigation(details?.url);
       if (!blocked) return;
       try { details.preventDefault(); } catch { /* already cancelled */ }
       tab.blockedNavigationCount = (tab.blockedNavigationCount || 0) + 1;

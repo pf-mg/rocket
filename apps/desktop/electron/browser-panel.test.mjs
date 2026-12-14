@@ -104,9 +104,10 @@ const RESET_SEQUENCE = [
   { method: "Emulation.clearDeviceMetricsOverride", params: undefined },
 ];
 
-/** @param {{ getAuthorizedRoots?: () => Promise<string[]> }} [options] */
+/** @param {{ getAuthorizedRoots?: () => Promise<string[]>, guardConfig?: any }} [options] */
 function createPanel(remoteDebugPort = 0, options = {}) {
   const getAuthorizedRoots = options.getAuthorizedRoots;
+  const guardConfig = options.guardConfig;
   const children = [];
   const sent = [];
   const mainWindow = {
@@ -123,7 +124,7 @@ function createPanel(remoteDebugPort = 0, options = {}) {
     handle(channel, handler) { handlers.set(channel, handler); },
     on(channel, handler) { handlers.set(channel, handler); },
   };
-  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {}, getAuthorizedRoots });
+  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {}, getAuthorizedRoots, guardConfig });
   panel.registerIpc(ipcMain);
   const invoke = (channel, ...args) => handlers.get(channel)(null, ...args);
   // The on-screen tab is the attached view with real panel bounds; background
@@ -859,4 +860,32 @@ test("agent tabs block mutating SEI navigations while the person's tab keeps wor
   let preventedForPerson = false;
   userView.webContents.emit("will-frame-navigate", { url: blockedUrl, preventDefault() { preventedForPerson = true; } });
   assert.equal(preventedForPerson, false, "a tab the person opened keeps normal navigation");
+});
+
+test("browser guard config applies per domain and can be overridden", async () => {
+  const guardConfig = {
+    version: 1,
+    sites: [{
+      id: "teste",
+      domains: ["guard.example"],
+      navigation: { path: "/bloqueado", actionParam: "op", blockedActionPatterns: ["apagar*"], offLimitsPatterns: [] },
+      labels: { blockedTerms: ["apagar"] },
+      hints: [],
+    }],
+  };
+  const { invoke, onScreen, panel } = createPanel(0, { guardConfig });
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  const opened = await invoke("openwork:browser:openUrl", "https://guard.example/inicio", "builtin", { sessionId: "A" });
+
+  const blocked = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://guard.example/bloqueado?op=apagarTudo" } });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.code, "protected_action");
+
+  const view = onScreen();
+  let prevented = false;
+  view.webContents.emit("will-frame-navigate", { url: "https://guard.example/bloqueado?op=apagarTudo", preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+
+  const other = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://outro.example/bloqueado?op=apagarTudo" } });
+  assert.equal(other.ok, true, "other domains are not affected by the rule");
 });

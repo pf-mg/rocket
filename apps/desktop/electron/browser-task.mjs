@@ -2,7 +2,7 @@
 // No model-specific API, arbitrary script execution, cookies or raw CDP surface.
 import { createHash, randomUUID } from "node:crypto";
 import { deferBrowserStop } from "./browser-navigation.mjs";
-import { blockedClick, blockedNavigation } from "./browser-guards.mjs";
+import { createBrowserGuards } from "./browser-guards.mjs";
 
 const WORLD = 1001;
 const TRUST = "untrusted-site-content";
@@ -182,33 +182,30 @@ function observePage(id, options = {}) {
   const docs = __owDocs();
   const all = (selector) => docs.flatMap((doc) => { try { return [...doc.querySelectorAll(selector)]; } catch { return []; } });
   const tag = (el, name) => el?.tagName === name;
-  // SEI renders the document labels of a process that is not shared with the
-  // current user in rgb(204, 158, 128) and leaves their links inert. Detect that
-  // once per observation so the model does not have to click around to find out.
-  const seiHint = (() => {
+  // Site hints come from the browser guard configuration for this page's URL.
+  // A hint reports matching labels (for example SEI's rgb(204, 158, 128) tree
+  // labels for a process not shared with the current user) once per observation.
+  const hints = [];
+  for (const hint of Array.isArray(options.hints) ? options.hints : []) {
     try {
-      if (!/\/sei\/controlador\.php$/i.test(location.pathname)) return null;
-      if (!/^SEI\s*-/i.test((document.title || "").trim())) return null;
+      if (!hint || typeof hint !== "object" || typeof hint.selector !== "string" || typeof hint.color !== "string") continue;
+      if (hint.titlePrefix && !(document.title || "").trim().startsWith(hint.titlePrefix)) continue;
+      const wantedColor = hint.color.replace(/\s+/g, "").toLowerCase();
       const labels = [];
       for (const doc of docs) {
-        if (doc === document) continue;
-        let spans = [];
-        try { spans = [...doc.querySelectorAll('a.infraArvoreNo span, a[target="ifrConteudoVisualizacao"] span')]; } catch { spans = []; }
-        for (const span of spans) {
-          const label = (span.innerText || span.textContent || "").trim();
+        let nodes = [];
+        try { nodes = [...doc.querySelectorAll(hint.selector)]; } catch { nodes = []; }
+        for (const node of nodes) {
+          const label = (node.innerText || node.textContent || "").trim();
           if (!label) continue;
-          if (__owStyleOf(span).color.replace(/\s+/g, "") === "rgb(204,158,128)") labels.push(label.slice(0, 80));
+          if (__owStyleOf(node).color.replace(/\s+/g, "").toLowerCase() === wantedColor) labels.push(label.slice(0, 80));
         }
       }
-      if (!labels.length) return null;
-      return {
-        code: "sei_process_not_shared",
-        message: "SEI shows this process as not shared with the current user: the document labels in the tree render in rgb(204, 158, 128) and their links are inert. Record PROCESSO_NAO_COMPARTILHADO and continue to the next document. Do not click the tree, search for the same document again, or open menus.",
-        labels: labels.slice(0, 8),
-      };
-    } catch { return null; }
-  })();
-  const hintFields = seiHint ? { hints: [seiHint], notice: seiHint.message } : {};
+      if (!labels.length) continue;
+      hints.push({ code: hint.code, message: hint.message, labels: [...new Set(labels)].slice(0, 8) });
+    } catch { /* malformed hint config */ }
+  }
+  const hintFields = hints.length ? { hints, notice: hints.map((hint) => hint.message).filter(Boolean).join(" ") } : {};
   const registry = globalThis.__openworkBrowserRefs ??= { byElement: new WeakMap(), byRef: new Map(), identities: new WeakMap(), next: 0,
     observations: new Map(), latest: null, last: null, describe: null, identify: null };
   const elements = [];
@@ -823,6 +820,8 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
   // navigation; the host reports that attempt instead of letting it land.
   blockedNavigationCount = /** @type {(tabId: string) => number} */ (() => 0),
   lastBlockedNavigation = /** @type {(tabId: string) => { code?: string, action?: string, message?: string, url?: string } | null} */ (() => null),
+  // Per-domain rules from browser-guards.json (built-in SEI profile by default).
+  guards = createBrowserGuards(),
   // A page receives files only after the person approves exactly these, in the chat.
   checkFiles = /** @type {(paths: string[]) => Promise<void>} */ (async () => { throw new Error("files_unavailable"); }),
   approveFiles = /** @type {(sessionId: string, request: { app: string, url: string, files: string[] }, signal: AbortSignal) => Promise<boolean | { allowed: boolean, code?: string, error?: string, revalidate?: (frameUrl?: string) => Promise<boolean> }>} */ (async (_sessionId, _request, _signal) => false),
@@ -1001,8 +1000,10 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
     const id = randomUUID();
     const mode = options.mode === "interactive" ? "interactive" : "full";
     const limit = Number.isInteger(options.limit) && options.limit >= 1 && options.limit <= 500 ? options.limit : undefined;
+    const pageHints = typeof guards.hintsFor === "function" ? guards.hintsFor(url) : [];
     const page = await isolated(tab.view.webContents, observePage, id, { mode, query: query ?? null, ...(limit ? { limit } : {}),
-      ...(typeof options.includeText === "boolean" ? { includeText: options.includeText } : {}) });
+      ...(typeof options.includeText === "boolean" ? { includeText: options.includeText } : {}),
+      ...(pageHints.length ? { hints: pageHints } : {}) });
     let image, digest;
     if (includeImage) {
       if (page.hasPaymentField) fail("payment_required", "This page shows payment card fields. Take over and complete them directly in the browser, then resume.");
@@ -1092,12 +1093,14 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
     const revision = tab.webMcpRevision;
     const url = tab.view.webContents.getURL();
     // Withheld field values are redacted exactly as observations redact them.
-    let page = await isolated(tab.view.webContents, observePage, null, { mode: "extract" });
+    const pageHints = typeof guards.hintsFor === "function" ? guards.hintsFor(url) : [];
+    const extractOptions = { mode: "extract", ...(pageHints.length ? { hints: pageHints } : {}) };
+    let page = await isolated(tab.view.webContents, observePage, null, extractOptions);
     // A page that has not drawn its text yet (an app still starting) gets one bounded wait before it is read again.
     let found = null;
     if (loadSettleMs && !page.text.trim()) {
       found = await settleLoad(tab, signal, Math.min(loadSettleMs, 4000), recovery, true);
-      page = await isolated(tab.view.webContents, observePage, null, { mode: "extract" });
+      page = await isolated(tab.view.webContents, observePage, null, extractOptions);
     }
     if (!await allowed(url)) fail("website_blocked", "Your organization does not allow this website.");
     if (revision !== tab.webMcpRevision || url !== tab.view.webContents.getURL()) fail("page_changed", "The page changed while reading it. Try again.");
@@ -1143,7 +1146,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
       if (operation === "open") {
         if (args.provider && !["builtin", "auto"].includes(args.provider)) fail("unsupported_browser", "External browser control is not connected. Use the built-in browser or open the requested external browser yourself.");
         const url = browserTaskUrl(args.url);
-        const protectedOpen = blockedNavigation(url.href);
+        const protectedOpen = guards.blockedNavigation(url.href);
         if (protectedOpen) fail(protectedOpen.code, protectedOpen.message);
         if (opening.has(sessionId)) fail("busy", "A tab is already opening for this conversation. List tabs after it finishes.");
         openingController = controller;
@@ -1249,7 +1252,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         }
         if (operation === "navigate") {
           const url = browserTaskUrl(args.url);
-          const protectedNavigate = blockedNavigation(url.href);
+          const protectedNavigate = guards.blockedNavigation(url.href);
           if (protectedNavigate) fail(protectedNavigate.code, protectedNavigate.message);
           const validate = await authorizeNavigation(navigationScope, url.href);
           validate();
@@ -1423,7 +1426,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
             break;
           }
           if ((action.type === "click" || action.type === "attach") && point?.target) {
-            const guard = blockedClick(point.target);
+            const guard = guards.blockedClick(point.target);
             if (guard) {
               if (!batch) fail(guard.code, guard.message);
               failure = { index, type: action.type, ...(action.ref ? { ref: action.ref } : {}), code: guard.code, error: guard.message };

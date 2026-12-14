@@ -160,15 +160,16 @@ barra e os formulários do SEI — com `ref` e nome, inclusive imagens com
 coordenadas entre os frames e a área visível da página. Iframes de outra
 origem continuam visíveis apenas em imagens.
 
-Nas abas controladas pelo agente:
+O perfil padrão cobre o SEI em `sei5.example.test` e `sei*.example.test`. Nas abas
+controladas pelo agente:
 
 - Navegações para ações mutantes do SEI são bloqueadas na página principal e
   em qualquer frame: `documento_alterar*`, `documento_excluir*`,
   `documento_assinar*`, `documento_tramitar*`, `documento_cancelar*` e
   `procedimento_concluir*`.
 - Cliques em controles do SEI cujo texto, título, alt ou valor contenha
-  Salvar, Atualizar, Assinar, Concluir, Tramitar, Cancelar, Excluir ou Alterar
-  são recusados, inclusive cliques por coordenada.
+  Salvar, Atualizar, Assinar, Concluir, Tramitar, Cancelar, Excluir, Alterar,
+  Configurar ou Configurações são recusados, inclusive cliques por coordenada.
 - A resposta é `protected_action` e nada é enviado à página. Abas abertas pela
   pessoa e não usadas pelo agente continuam normais.
 - Páginas de configuração do SEI (`usuario_configurar`, `usuario_alterar`,
@@ -181,6 +182,58 @@ da árvore renderizados em `rgb(204, 158, 128)`, que ficam com links inertes
 (`about:blank`); o agente não precisa adivinhar pela imagem nem tentar abrir os
 documentos. O mesmo aviso aparece no recibo de `browser_act` e em
 `browser_extract`.
+
+#### Configuração das guardas por domínio
+
+As regras não ficam só no código: o arquivo
+`browser-guards.json` em `app.getPath("userData")` sobrescreve ou adiciona
+perfis. No macOS, fica em
+`~/Library/Application Support/<perfil>/browser-guards.json` (no perfil dev:
+`~/Library/Application Support/com.differentai.openwork.dev/browser-guards.json`).
+Também é possível apontar `OPENWORK_BROWSER_GUARDS_FILE` para outro caminho.
+O arquivo é lido na inicialização; reinicie o app depois de editá-lo.
+[Exemplo completo](browser-guards.example.json).
+
+```json
+{
+  "version": 1,
+  "sites": [{
+    "id": "outro-sistema",
+    "domains": ["painel.example.test", "*.example.test"],
+    "navigation": {
+      "path": "/admin/action",
+      "actionParam": "op",
+      "blockedActionPatterns": ["delete*", "aprovar*"],
+      "offLimitsPatterns": ["settings"]
+    },
+    "labels": { "blockedTerms": ["apagar", "excluir"] },
+    "hints": [{
+      "code": "painel_somente_leitura",
+      "when": { "titlePrefix": "Painel -", "selector": "span.trava", "color": "rgb(180, 180, 180)" },
+      "message": "Painel em somente leitura; registre a pendência e siga."
+    }]
+  }]
+}
+```
+
+Regras de composição:
+
+- `sites[].id` único. Um perfil com o mesmo `id` substitui o padrão; novos
+  `id`s são adicionados. `{ "id": "sei", "disabled": true }` desliga o perfil
+  embutido.
+- `domains` aceita host exato ou `*` (`sei*.example.test`, `*.example.test`).
+- `navigation.blockedActionPatterns` e `offLimitsPatterns` aceitam `*` no fim
+  ou no meio do valor de `actionParam`, sem diferenciar maiúsculas.
+- `labels.blockedTerms` compara palavra inteira Unicode sobre
+  texto/título/alt/valor do controle e do ancestral acionável.
+- `hints[].when.selector` roda em todos os frames de mesma origem; o `color`
+  computado é comparado sem espaços. O hint só aparece se houver ao menos um
+  elemento casando seletor e cor (e `titlePrefix`, quando definido).
+- Mensagens aceitam `{action}`, `{term}` e `{host}`.
+- Arquivo ausente usa os padrões. JSON inválido ou perfil inválido é rejeitado
+  com aviso no log e cai nos padrões; nunca desliga as guardas.
+- O arquivo fica em `userData`, não no workspace, para que o agente não possa
+  enfraquecer as regras. Um workspace não consegue alterar essa configuração.
 
 ### Padrões de shell
 

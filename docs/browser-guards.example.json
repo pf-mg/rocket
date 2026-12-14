@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "sites": [
+    {
+      "id": "sei",
+      "domains": ["sei5.example.test", "sei*.example.test"],
+      "navigation": {
+        "path": "/sei/controlador.php",
+        "actionParam": "acao",
+        "blockedActionPatterns": [
+          "documento_alterar*",
+          "documento_excluir*",
+          "documento_assinar*",
+          "documento_tramitar*",
+          "documento_cancelar*",
+          "procedimento_concluir*"
+        ],
+        "offLimitsPatterns": [
+          "usuario_configurar",
+          "usuario_alterar",
+          "infra_configurar"
+        ],
+        "mutatingMessage": "Blocked the SEI action \"{action}\": this agent may only consult and generate PDFs on SEI, not change records.",
+        "offLimitsMessage": "Blocked the SEI settings page \"{action}\": this agent may only consult and generate PDFs on SEI.",
+        "clickBlockedMessage": "This control opens the SEI action \"{action}\", which changes records. This agent may only consult and generate PDFs on SEI. Nothing was clicked."
+      },
+      "labels": {
+        "blockedTerms": [
+          "salvar",
+          "atualizar",
+          "assinar",
+          "concluir",
+          "tramitar",
+          "cancelar",
+          "excluir",
+          "alterar",
+          "configurar",
+          "configurações"
+        ],
+        "message": "This control is related to \"{term}\" on SEI, which changes records. This agent may only consult and generate PDFs on SEI. Nothing was clicked."
+      },
+      "hints": [
+        {
+          "code": "sei_process_not_shared",
+          "when": {
+            "titlePrefix": "SEI -",
+            "selector": "a.infraArvoreNo span, a[target=\"ifrConteudoVisualizacao\"] span",
+            "color": "rgb(204, 158, 128)"
+          },
+          "message": "SEI shows this process as not shared with the current user: the document labels in the tree render in rgb(204, 158, 128) and their links are inert. Record PROCESSO_NAO_COMPARTILHADO and continue to the next document. Do not click the tree, search for the same document again, or open menus."
+        }
+      ]
+    }
+  ]
+}

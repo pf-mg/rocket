@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { app, BrowserWindow } from "electron";
 import { createBrowserPanel } from "../electron/browser-panel.mjs";
+import { DEFAULT_BROWSER_GUARD_CONFIG } from "../electron/browser-guards.mjs";
 
 async function main() {
   await app.whenReady();
@@ -46,7 +47,13 @@ async function main() {
   const base = `http://127.0.0.1:${port}/sei/controlador.php`;
   const win = new BrowserWindow({ show: true, width: 1100, height: 900 });
   const handlers = new Map();
-  const panel = createBrowserPanel({ getWindow: () => win, remoteDebugPort: 0, onDeepLink: () => {} });
+  // The SEI profile points at configured hosts by default; this loopback server plays
+  // SEI, so the test replaces the profile's domains while keeping its rules.
+  const guardConfig = {
+    version: 1,
+    sites: DEFAULT_BROWSER_GUARD_CONFIG.sites.map((site) => ({ ...site, domains: ["127.0.0.1"] })),
+  };
+  const panel = createBrowserPanel({ getWindow: () => win, remoteDebugPort: 0, onDeepLink: () => {}, guardConfig });
   panel.registerIpc({ handle: (name, fn) => handlers.set(name, fn), on: () => {} });
   handlers.get("openwork:browser:show")(null, { x: 0, y: 0, width: 1000, height: 800 }, "A");
   const task = (operation, args = {}) => panel.browserTask({ sessionId: "A", operation, args });
