@@ -67,9 +67,9 @@ function QueuedDraftContent(props: { draft: ComposerDraft }) {
         <span
           key={key}
           className="mx-0.5 inline-flex items-center rounded-full border border-amber-6/35 bg-amber-3/15 px-2.5 py-1 text-xs font-medium text-amber-11 align-middle"
-          title={`Pasted text · ${pasteMatch[1]}`}
+          title={t("composer.pasted_text_title", { count: lines })}
         >
-          {`Pasted · ${lines} line${lines === 1 ? "" : "s"}`}
+          {t("composer.pasted_lines", { count: lines })}
         </span>,
       );
       continue;
