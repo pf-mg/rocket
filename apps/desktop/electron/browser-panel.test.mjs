@@ -63,7 +63,7 @@ export class WebContentsView {
       },
       on(event, handler) { listeners.set(event, handler); },
       once(event, handler) { listeners.set(event, handler); },
-      emit(event, ...args) { if (event === "render-process-gone") this.crashed = true; if (event === "dom-ready") this.crashed = false; listeners.get(event)?.(null, ...args); },
+      emit(event, ...args) { if (event === "render-process-gone") this.crashed = true; if (event === "dom-ready") this.crashed = false; if (event === "will-frame-navigate") { listeners.get(event)?.(...args); return; } listeners.get(event)?.(null, ...args); },
       setWindowOpenHandler() {},
       isDestroyed() { return false; },
       isCrashed() { return Boolean(this.crashed); },
@@ -830,4 +830,33 @@ test("blocked main-window navigation reuses a tab on the same site", async () =>
 
   panel.routeBlockedMainWindowNavigation("https://outro.example/");
   await waitFor(() => invoke("openwork:browser:state").tabs.length === 2);
+});
+
+test("agent tabs block mutating SEI navigations while the person's tab keeps working", async () => {
+  const { invoke, onScreen, panel } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  const opened = await invoke("openwork:browser:openUrl", "https://sei5.example.test/sei/controlador.php?acao=procedimento_trabalhar", "builtin", { sessionId: "A" });
+  const blockedUrl = "https://sei5.example.test/sei/controlador.php?acao=documento_alterar_recebido&id_documento=1";
+
+  const navigation = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: blockedUrl } });
+  assert.equal(navigation.ok, false);
+  assert.equal(navigation.code, "protected_action");
+  const open = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: blockedUrl, newTab: true } });
+  assert.equal(open.ok, false);
+  assert.equal(open.code, "protected_action");
+
+  const view = onScreen();
+  let prevented = false;
+  view.webContents.emit("will-frame-navigate", { url: blockedUrl, preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+
+  const allowed = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://sei5.example.test/sei/controlador.php?acao=arvore_visualizar&id_documento=2" } });
+  assert.equal(allowed.ok, true);
+
+  invoke("openwork:browser:createTab", "https://sei5.example.test/sei/controlador.php?acao=procedimento_trabalhar", "A");
+  await flush();
+  const userView = onScreen();
+  let preventedForPerson = false;
+  userView.webContents.emit("will-frame-navigate", { url: blockedUrl, preventDefault() { preventedForPerson = true; } });
+  assert.equal(preventedForPerson, false, "a tab the person opened keeps normal navigation");
 });

@@ -16,6 +16,7 @@ import {
 import { runDetachedTask } from "./process-resilience.mjs";
 import { createBrowserTaskHost } from "./browser-task.mjs";
 import { createDownloadCaptures } from "./browser-downloads.mjs";
+import { blockedNavigation } from "./browser-guards.mjs";
 import { DESKTOP_TRANSFER_MAX_BYTES, placeDownloadedFile } from "./binary-transfer.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -316,6 +317,8 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     runSiteTool: async () => ({ ok: false, code: "unsupported", error: "WebMCP indisponível no Rocket." }),
     saveDownload: (tabId, destinationPath, options) => saveCapturedDownload(tabId, destinationPath, options),
     downloadCount: (tabId) => browserDownloads.count(tabId),
+    blockedNavigationCount: (tabId) => getBrowserTab(tabId)?.blockedNavigationCount ?? 0,
+    lastBlockedNavigation: (tabId) => getBrowserTab(tabId)?.lastBlockedNavigation ?? null,
     adoptTab: adoptBrowserTab,
   });
 
@@ -770,6 +773,17 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     view.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
       runDetachedTask("open browser popup externally", () => shell.openExternal(targetUrl));
       return { action: "deny" };
+    });
+    // A click, form or page script can make any frame navigate. Agent tabs
+    // never reach known destructive SEI actions; the attempt is recorded so
+    // the action receipt can explain that nothing happened.
+    view.webContents.on("will-frame-navigate", (details) => {
+      if (!tab.agentControlled) return;
+      const blocked = blockedNavigation(details?.url);
+      if (!blocked) return;
+      try { details.preventDefault(); } catch { /* already cancelled */ }
+      tab.blockedNavigationCount = (tab.blockedNavigationCount || 0) + 1;
+      tab.lastBlockedNavigation = blocked;
     });
     view.webContents.on("will-redirect", (_event, targetUrl, isInPlace, isMainFrame) => {
       if (!isMainFrame || isInPlace) return;

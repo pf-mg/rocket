@@ -152,6 +152,26 @@ aba naquele site ou quando o agente passa `newTab: true`. `browser_navigate`
 continua navegando apenas a aba indicada. A rota de navegação externa da
 janela principal também reutiliza uma aba do mesmo site.
 
+### Frames e proteções do SEI
+
+`browser_observe` lista controles de iframes de mesma origem — a árvore, a
+barra e os formulários do SEI — com `ref` e nome, inclusive imagens com
+`title`/`alt` dentro de links. `browser_act` resolve esses refs e traduz as
+coordenadas entre os frames e a área visível da página. Iframes de outra
+origem continuam visíveis apenas em imagens.
+
+Nas abas controladas pelo agente:
+
+- Navegações para ações mutantes do SEI são bloqueadas na página principal e
+  em qualquer frame: `documento_alterar*`, `documento_excluir*`,
+  `documento_assinar*`, `documento_tramitar*`, `documento_cancelar*` e
+  `procedimento_concluir*`.
+- Cliques em controles do SEI cujo texto, título, alt ou valor contenha
+  Salvar, Atualizar, Assinar, Concluir, Tramitar, Cancelar, Excluir ou Alterar
+  são recusados, inclusive cliques por coordenada.
+- A resposta é `protected_action` e nada é enviado à página. Abas abertas pela
+  pessoa e não usadas pelo agente continuam normais.
+
 ### Padrões de shell
 
 Os padrões de comando são editáveis em **Configurações → Permissões** quando
