@@ -56,8 +56,9 @@ ele volta ao estilo neutro.
 pré-autorizada (diretórios, operações e tipos de artefato). A execução é
 iniciada pelo compositor. O orquestrador de lotes continua disponível pela API
 para execuções prolongadas, mas não é o caminho normal do chat. Os diretórios
-aparecem como uma lista com **Adicionar pasta** e **Excluir**; os padrões de
-shell não são editáveis na interface.
+aparecem como uma lista com **Adicionar pasta** e **Excluir**. Ao autorizar
+**Executar comandos**, a tela exibe os padrões de shell permitidos, um por
+linha.
 
 ## Seleção por sessão no compositor
 
@@ -141,9 +142,11 @@ autonomia e a pasta temporária do sistema não ampliam o destino de
 
 ### Padrões de shell
 
-A interface não expõe os padrões de comando. O padrão embutido cobre inspeção
-de arquivos e ferramentas usuais de documento. Para trocar a lista, defina
-`OPENWORK_AUTONOMY_ALLOWED_COMMANDS` no ambiente do servidor:
+Os padrões de comando são editáveis em **Configurações → Permissões** quando
+a operação **Executar comandos** está marcada. O valor inicial vem de
+`OPENWORK_AUTONOMY_ALLOWED_COMMANDS` ou do conjunto embutido, que cobre
+inspeção de arquivos e ferramentas usuais de documento. A variável de ambiente
+continua disponível para definir o padrão do servidor:
 
 ```sh
 OPENWORK_AUTONOMY_ALLOWED_COMMANDS="git status

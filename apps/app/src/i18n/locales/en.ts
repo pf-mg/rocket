@@ -3189,6 +3189,7 @@ export default {
   "autonomy.prompt_placeholder": "Run the Portal Institucional skill for January through December 2026. Generate one PDF per period and save the results to ~/Reports/Portal/2026/. Run autonomously.",
   "autonomy.advanced": "Policies and limits",
   "autonomy.allowed_dirs": "Authorized directories",
+  "autonomy.allowed_commands_hint": "One command pattern per line. When shell is authorized, only commands matching these patterns run. The initial defaults come from OPENWORK_AUTONOMY_ALLOWED_COMMANDS.",
   "autonomy.allowed_commands": "Allowed shell patterns (one per line)",
   "autonomy.operations": "Pre-authorized operations",
   "autonomy.op_read": "Read files",
