@@ -33,10 +33,10 @@ export function PlainText({ content, className, ...props }: PlainTextProps) {
 
 interface MarkdownPreviewProps extends React.ComponentProps<"div"> {
   content: string;
-  mermaidSource?: boolean;
+  diagramSource?: "mermaid" | "graphviz" | null;
 }
 
-function mermaidSourceMarkdown(content: string) {
+function diagramSourceMarkdown(content: string, kind: "mermaid" | "graphviz") {
   let longestBacktickRun = 2;
   let currentBacktickRun = 0;
   for (const character of content) {
@@ -44,13 +44,14 @@ function mermaidSourceMarkdown(content: string) {
     if (currentBacktickRun > longestBacktickRun) longestBacktickRun = currentBacktickRun;
   }
   const fence = "`".repeat(longestBacktickRun + 1);
-  return `${fence}mermaid\n${content}\n${fence}`;
+  const language = kind === "graphviz" ? "dot" : "mermaid";
+  return `${fence}${language}\n${content}\n${fence}`;
 }
 
-export function MarkdownPreview({ content, mermaidSource = false, className, ...props }: MarkdownPreviewProps) {
+export function MarkdownPreview({ content, diagramSource = null, className, ...props }: MarkdownPreviewProps) {
   return (
-    <div data-openwork-markdown-preview="" data-openwork-mermaid-artifact={mermaidSource ? "" : undefined} className={cn("h-full overflow-auto p-4", className)} {...props}>
-      <MarkdownBlock text={mermaidSource ? mermaidSourceMarkdown(content) : content} />
+    <div data-openwork-markdown-preview="" data-openwork-diagram-artifact={diagramSource ?? undefined} className={cn("h-full overflow-auto p-4", className)} {...props}>
+      <MarkdownBlock text={diagramSource ? diagramSourceMarkdown(content, diagramSource) : content} />
     </div>
   );
 }

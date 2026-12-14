@@ -47,6 +47,28 @@ describe("deleteSkill", () => {
 });
 
 describe("listSkills", () => {
+  test("discovers global skills from XDG_CONFIG_HOME and preserves frontmatter case", async () => {
+    const xdg = await mkdtemp(join(tmpdir(), "openwork-xdg-"));
+    const skillDir = join(xdg, "opencode", "skills", "xdg-upper-skill");
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(
+      join(skillDir, "SKILL.md"),
+      "---\nname: xdg-upper-SKILL\ndescription: XDG global skill\n---\n\nBody\n",
+      "utf8",
+    );
+    const previous = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = xdg;
+    try {
+      const listed = await listSkills(workspace, true);
+      const item = listed.find((skill) => skill.name === "xdg-upper-SKILL");
+      expect(item?.path).toBe(join(skillDir, "SKILL.md"));
+      expect(item?.scope).toBe("global");
+    } finally {
+      if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = previous;
+      await rm(xdg, { recursive: true, force: true });
+    }
+  });
   test("returns skills with malformed YAML frontmatter as visible errors", async () => {
     const validDir = join(workspace, ".opencode", "skills", "valid-skill");
     await writeSkill(validDir, "valid-skill");

@@ -26,6 +26,8 @@ import {
   openworkChromeDevtoolsPluginPath,
   openworkPdfAttachmentsPluginPath,
   openworkTemplateStudioPluginPath,
+  openworkSkillMemoryPluginPath,
+  openworkAutonomyPluginPath,
 } from "./openwork-extensions-plugin-path.js";
 import type { ServerConfig } from "./types.js";
 import { runtimeStorageDir } from "./runtime-db.js";
@@ -41,6 +43,7 @@ import {
 } from "./runtime-opencode-config-store.js";
 import { CONNECT_MCP_SERVER_NAME_PREFIX } from "./connect-mcp-server-catalog.js";
 import { OPENWORK_AGENT_PROMPT } from "./openwork-agent-prompt.js";
+import { autonomyInternalDirectories } from "./autonomy-policy.js";
 import { TEMPLATE_DESIGNER_AGENT, TEMPLATE_DESIGNER_PROMPT } from "./template-studio-prompt.js";
 
 export async function buildOpenworkRuntimeConfigObject(
@@ -60,6 +63,12 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
 ): Record<string, unknown> {
   const disabledProviders = runtimeDisabledProviderList(runtimeConfig);
   const provider = runtimeProviderMap(runtimeConfig);
+  const internalDirectoryPermissions = Object.fromEntries(
+    autonomyInternalDirectories().flatMap((directory) => [
+      [`${directory}/*`, "allow"],
+      [`${directory}/**`, "allow"],
+    ]),
+  );
   return {
     ...runtimeConfig,
     default_agent: runtimeConfig.default_agent ?? "openwork",
@@ -75,6 +84,9 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
           // wait for a decision or an artifact review instead of ending the
           // turn with a prose question.
           question: "allow",
+          // Templates, skills, apps and MCP configuration live outside the
+          // workspace but are product assets, not user external folders.
+          external_directory: internalDirectoryPermissions,
           skill: {
             // OpenWork supplies its own current skill routing and no longer
             // supports these engine or legacy workspace skills.
@@ -124,6 +136,13 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
       openworkOfficeAttachmentsPluginPath(),
       openworkSpreadsheetsPluginPath(),
       openworkPdfAttachmentsPluginPath(),
+      // Skill memory attaches validated operational knowledge after the
+      // engine's native `skill` tool loads a SKILL.md. It never rewrites the
+      // skill file and is a no-op for skills without memory.
+      openworkSkillMemoryPluginPath(),
+      // Autonomy resolves only permission prompts authorized by a per-session
+      // policy written by the execution orchestrator. Engine denies stay denies.
+      openworkAutonomyPluginPath(),
       openworkTemplateStudioPluginPath(),
       openworkAnthropicAdaptiveThinkingPluginPath(),
       openworkAnthropicToolSchemaPluginPath(),

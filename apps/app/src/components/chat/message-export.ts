@@ -59,15 +59,15 @@ const EXPORT_ARTICLE_STYLES = `
 .openwork-export-caption { margin-top: 4px; color: #71717a; font-size: 11px; }
 .openwork-export a { color: #4338ca; text-decoration: none; }
 .openwork-export hr { margin: 1.6em 0; border: 0; border-top: 1px solid #e4e4e7; }
-.openwork-export [data-openwork-mermaid] {
+.openwork-export [data-openwork-diagram] {
   margin: 1em 0;
   border: 1px solid #e4e4e7;
   border-radius: 10px;
   overflow: hidden;
 }
-.openwork-export [data-openwork-mermaid] > div:first-child { display: none; }
-.openwork-export [data-openwork-mermaid-rendered] { padding: 14px; }
-.openwork-export [data-openwork-mermaid-source] { margin: 0; border: 0; border-radius: 0; }
+.openwork-export [data-openwork-diagram] > div:first-child { display: none; }
+.openwork-export [data-openwork-diagram-rendered] { padding: 14px; }
+.openwork-export [data-openwork-diagram-source] { margin: 0; border: 0; border-radius: 0; }
 `;
 
 const EXPORT_PAGE_STYLES = `
@@ -176,14 +176,14 @@ function unwrapImagePreviewButtons(root: ParentNode): void {
   }
 }
 
-function normalizeMermaidBlock(block: Element): void {
-  const rendered = block.querySelector("[data-openwork-mermaid-rendered]");
-  const source = block.querySelector("[data-openwork-mermaid-source]");
+function normalizeDiagramBlock(block: Element): void {
+  const rendered = block.querySelector("[data-openwork-diagram-rendered]");
+  const source = block.querySelector("[data-openwork-diagram-source]");
   const svg = rendered?.querySelector("svg");
 
-  block.querySelector("[data-openwork-mermaid-export]")?.remove();
-  block.querySelector("[data-openwork-mermaid-status]")?.remove();
-  for (const button of Array.from(block.querySelectorAll("[data-openwork-mermaid-view]"))) {
+  block.querySelector("[data-openwork-diagram-export]")?.remove();
+  block.querySelector("[data-openwork-diagram-status]")?.remove();
+  for (const button of Array.from(block.querySelectorAll("[data-openwork-diagram-view]"))) {
     button.remove();
   }
 
@@ -200,8 +200,8 @@ function normalizeExportNode(node: HTMLElement): HTMLElement {
   const clone = node.cloneNode(true) as HTMLElement;
 
   unwrapImagePreviewButtons(clone);
-  for (const block of Array.from(clone.querySelectorAll("[data-openwork-mermaid]"))) {
-    normalizeMermaidBlock(block);
+  for (const block of Array.from(clone.querySelectorAll("[data-openwork-diagram]"))) {
+    normalizeDiagramBlock(block);
   }
   for (const toolbar of Array.from(clone.querySelectorAll("[data-openwork-table-toolbar]"))) {
     toolbar.remove();

@@ -28,9 +28,9 @@ import {
   type MarkdownBlockHtml,
 } from "./markdown-primitive";
 import { LinkActionMenu } from "./link-action-menu";
-import { useMermaidEnhancer } from "./mermaid";
+import { useDiagramEnhancer } from "./mermaid";
 import { useSelectionStableValue } from "./selection-stability";
-import { useMermaidArtifactSaver } from "./use-mermaid-artifact-saver";
+import { useDiagramArtifactSaver } from "./use-mermaid-artifact-saver";
 
 export { renderHighlightedMarkdownHtml, renderMarkdownHtml } from "./markdown-primitive";
 
@@ -156,7 +156,7 @@ function MarkdownBlockInner({
   const openArtifactPath = useOpenArtifactPath();
   const [linkMenu, setLinkMenu] = useState<{ target: OpenTarget; rect: DOMRect } | null>(null);
   const [imagePreview, setImagePreview] = useState<{ src: string; alt: string } | null>(null);
-  const saveMermaidArtifact = useMermaidArtifactSaver();
+  const saveDiagramArtifact = useDiagramArtifactSaver();
   const [streamingRenderer] = useState(() => createStreamingMarkdownRenderer("chat"));
   const streamedBlocks = useMemo(
     () => (streaming ? streamingRenderer.render(text) : null),
@@ -317,7 +317,7 @@ function MarkdownBlockInner({
   const isEmpty = rendered.kind === "document"
     ? !rendered.html
     : rendered.blocks.every((block) => !block.__html);
-  useMermaidEnhancer(rootRef, rendered, !streaming, saveMermaidArtifact);
+  useDiagramEnhancer(rootRef, rendered, !streaming, saveDiagramArtifact);
 
   useEffect(() => {
     const root = rootRef.current;

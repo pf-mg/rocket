@@ -162,7 +162,6 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [showFields, setShowFields] = useState(true);
-  const [variant, setVariant] = useState("default");
   const [zoom, setZoom] = useState(75);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [prompt, setPrompt] = useState("");
@@ -206,7 +205,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
     setStreamError(null);
     setPreviewError(null);
     setPreview(null);
-    setVariant("default");
+    setShowFields(true);
     setMessages([]);
     setPrompt("");
     setStreamingText("");
@@ -225,7 +224,6 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
 
   const refreshPreview = useCallback(async (
     target: TemplateDraft | null,
-    nextVariant = variant,
     nextShowFields = showFields,
   ) => {
     if (!target || !props.client) return;
@@ -234,7 +232,6 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
     try {
       const result = await props.client.previewTemplateDraft(props.workspaceId, target.draft.id, {
         scope: props.scope,
-        variant: nextVariant === "default" ? undefined : nextVariant,
         highlightSlots: nextShowFields,
       });
       setPreview(result);
@@ -243,7 +240,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
     } finally {
       setPreviewLoading(false);
     }
-  }, [props.client, props.workspaceId, props.scope, showFields, variant]);
+  }, [props.client, props.workspaceId, props.scope, showFields]);
 
   const refreshDraft = useCallback(async (draftId: string) => {
     if (!props.client) return null;
@@ -267,7 +264,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
       setName(created.manifest?.name ?? template.name);
       setDescription(created.manifest?.description ?? template.description);
       setModel(created.draft.model);
-      await refreshPreview(created);
+      await refreshPreview(created, true);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -326,7 +323,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
       setDraft(created);
       setName(created.manifest?.name ?? trimmed);
       setDescription(created.manifest?.description ?? createDescription.trim());
-      await refreshPreview(created);
+      await refreshPreview(created, true);
 
       let next = created;
       if (createSupportFiles.length > 0) {
@@ -379,7 +376,7 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
       await props.client.streamTemplateStudioChat(
         props.workspaceId,
         target.draft.id,
-        { scope: props.scope, message: trimmed, model },
+        { scope: props.scope, message: trimmed, model, highlightSlots: showFields },
         (event: OpenworkTemplateStudioEvent) => {
           if (event.event === "activity") {
             const data = event.data as { id?: string; label?: string; status?: string };
@@ -943,31 +940,6 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                   <div className="flex flex-wrap items-center gap-2 border-b border-dls-border px-4 py-2.5">
                     <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-dls-secondary">{t("templates.preview_title")}</h3>
                     <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                      {(["default", "longo", "vazio"] as const).map((value) => (
-                        <Button
-                          key={value}
-                          variant={variant === value ? "secondary" : "ghost"}
-                          size="xs"
-                          title={
-                            value === "default"
-                              ? t("templates.preview_variant_default_hint")
-                              : value === "longo"
-                                ? t("templates.preview_variant_long_hint")
-                                : t("templates.preview_variant_empty_hint")
-                          }
-                          onClick={() => {
-                            setVariant(value);
-                            void refreshPreview(draft, value);
-                          }}
-                          disabled={!draft || previewLoading}
-                        >
-                          {value === "default"
-                            ? t("templates.preview_variant_default")
-                            : value === "longo"
-                              ? t("templates.preview_variant_long")
-                              : t("templates.preview_variant_empty")}
-                        </Button>
-                      ))}
                       <Button
                         variant={showFields ? "secondary" : "ghost"}
                         size="xs"
@@ -975,9 +947,9 @@ export function TemplateStudioDialog(props: TemplateStudioDialogProps) {
                         onClick={() => {
                           const next = !showFields;
                           setShowFields(next);
-                          void refreshPreview(draft, variant, next);
+                          void refreshPreview(draft, next);
                         }}
-                        disabled={!draft || previewLoading}
+                        disabled={!draft || previewLoading || busy}
                       >
                         <Highlighter size={12} />
                         {t("templates.preview_fields")}

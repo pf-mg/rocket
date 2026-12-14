@@ -317,6 +317,7 @@ export async function runTemplateStudioTurn(input: {
   draftId: string;
   message: string;
   model: TemplateDraftModel | null;
+  highlightSlots?: boolean;
   engine: TemplateStudioEngine;
   emit: TemplateStudioEmit;
   signal: AbortSignal;
@@ -472,6 +473,7 @@ export async function runTemplateStudioTurn(input: {
       scope,
       workspaceRoot: input.workspaceRoot,
       id: input.draftId,
+      highlightSlots: input.highlightSlots === true,
     });
     input.emit("preview.updated", preview);
   } catch (error) {

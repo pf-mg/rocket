@@ -1,0 +1,307 @@
+---
+up:
+  - "[[rocket]]"
+---
+# Execução autônoma e batch
+
+Mecanismo nativo do Rocket para executar lotes de tarefas prolongadas sem
+interação contínua. A execução continua no servidor quando a interface é
+fechada, persiste estado e pode ser retomada depois.
+
+## Etapas entregues
+
+| Etapa | Entrega |
+|---|---|
+| A — Autonomy Manager | Modos, política por sessão, hook `permission.ask`, autorização de artefatos e diretórios, plugin no runtime. |
+| B — Artifact Validation | Validadores determinísticos, classificação, tentativas limitadas e pendências no journal. |
+| C — Batch Execution | Planejamento em tarefas, dependências, concorrência limitada, persistência, retomada, cancelamento e relatório. |
+| D — Execution Journal | JSONL sanitizado, consulta pela API, eventos de ferramenta/permissão e marcação de skills usadas. |
+
+## Objetivo
+
+Permitir que uma pessoa delegue solicitações como:
+
+```text
+Execute a skill Portal Institucional para os
+períodos de janeiro a dezembro de 2026.
+
+Gere um PDF para cada período.
+
+Salve os resultados em:
+~/Reports/Portal/2026/
+
+Execute em modo autônomo.
+```
+
+O Rocket planeja, executa, valida os artefatos, registra o progresso e apresenta
+um resultado consolidado. Autonomia não significa autorização irrestrita: a
+política de autonomia só resolve perguntas de permissão já previamente
+autorizadas.
+
+## Modos
+
+| Modo | Comportamento |
+|---|---|
+| `supervised` | Comportamento atual. Toda permissão é interativa. |
+| `semi` | Operações autorizadas executam sem confirmação; as demais continuam aguardando ou bloqueadas conforme a política. |
+| `fully` | Operações autorizadas executam do início ao fim. Operações não autorizadas são bloqueadas e registradas, sem interromper para pedir confirmação. |
+
+O modo é escolhido na caixa de prompt, ao lado do modelo, e vale para a sessão
+corrente. O padrão vem de **Configurações → Permissões**, mas mudar o seletor
+não altera esse padrão. Quando o modo não é `supervised`, o próprio seletor
+muda de cor: bege/ouro para `semi` e vermelho para `fully`. Em `supervised`,
+ele volta ao estilo neutro.
+
+**Configurações → Permissões** define apenas o padrão e a política
+pré-autorizada (diretórios, operações e tipos de artefato). A execução é
+iniciada pelo compositor. O orquestrador de lotes continua disponível pela API
+para execuções prolongadas, mas não é o caminho normal do chat. Os diretórios
+aparecem como uma lista com **Adicionar pasta** e **Excluir**; os padrões de
+shell não são editáveis na interface.
+
+## Seleção por sessão no compositor
+
+1. O compositor carrega o modo padrão do workspace.
+2. O usuário escolhe `Supervised`, `Semi-autonomous` ou `Fully autonomous`
+   diretamente ao lado do modelo.
+3. A escolha é persistida por workspace/sessão no app e enviada ao servidor.
+4. O servidor grava a política no workspace e também em uma cópia global
+   (`<config>/openwork/autonomy/policies/<session-id>.json`) para que o plugin
+   a encontre mesmo quando o diretório do engine não é o workspace.
+5. O plugin aplica essa política no hook `permission.ask`; em `fully`, uma
+   operação fora da política é negada, nunca transformada em pergunta.
+
+Em uma sessão nova, a escolha feita na tela inicial é reivindicada pela sessão
+criada. Ao remontar o compositor, a política da sessão é reaplicada, o que cobre
+reabertura do app e reinício do servidor.
+
+
+## Permissões e autonomia
+
+São dois conceitos independentes:
+
+| Camada | Dono | Efeito |
+|---|---|---|
+| Permission Policy | OpenCode + configuração existente do OpenWork | Decide `allow`, `ask` ou `deny`. |
+| Autonomy Policy | `apps/server/src/autonomy-policy.ts` | Decide o que fazer quando o engine pergunta (`ask`). |
+| Permission hook | `openwork-autonomy.ts` | Aplica a política por sessão. |
+| Artifact Policy | Campos `allowedDirectories` e `artifactTypes` | Restringe onde e o que pode ser criado. |
+
+Regras de segurança:
+
+- O plugin só altera `ask`. Um `deny` ou `allow` do engine nunca é ampliado.
+- Escrita exige caminho dentro de um diretório autorizado e extensão de tipo
+  autorizado.
+- Diretórios internos do Rocket/OpenCode (modelos, skills, apps, MCPs e
+  configuração compartilhada) são considerados internos e não geram pedido de
+  pasta externa. Eles também entram como `allow` na configuração do agente do
+  engine.
+- O app tem uma rede de segurança: permissões e perguntas pendentes da sessão
+  ativa são avaliadas pelo servidor e resolvidas automaticamente quando a
+  política da sessão autoriza ou bloqueia. Perguntas usam a primeira opção,
+  que é a recomendada.
+- Diretórios amplos demais (`/`, raiz de volume e o próprio home) são rejeitados.
+- Em `fully`, uma operação fora da política vira `deny` e é registrada no journal.
+- `shell` só é autorizado quando listado. Os padrões de comando têm um conjunto
+  seguro embutido (inspeção de arquivos e ferramentas de documento) e podem ser
+  substituídos por `OPENWORK_AUTONOMY_ALLOWED_COMMANDS`, com um padrão por
+  linha, vírgula ou ponto e vírgula.
+- A opção **Responder perguntas automaticamente** usa a primeira opção de cada
+  pergunta, que é a recomendada pela interface. Perguntas sem opções ficam
+  pendentes para uma pessoa.
+
+### Padrões de shell
+
+A interface não expõe os padrões de comando. O padrão embutido cobre inspeção
+de arquivos e ferramentas usuais de documento. Para trocar a lista, defina
+`OPENWORK_AUTONOMY_ALLOWED_COMMANDS` no ambiente do servidor:
+
+```sh
+OPENWORK_AUTONOMY_ALLOWED_COMMANDS="git status
+ls *
+cat *"
+```
+
+Também são aceitos vírgula ou ponto e vírgula como separadores. A variável é
+lida ao normalizar a configuração; um estado vazio volta ao padrão embutido.
+
+## Componentes
+
+| Componente | Arquivo | Responsabilidade |
+|---|---|---|
+| Política de autonomia | `apps/server/src/autonomy-policy.ts` | Modos, normalização, avaliação de permissões, arquivos de política por sessão. |
+| Validação de artefatos | `apps/server/src/artifact-validation.ts` | PDF, DOCX, XLSX, PPTX, CSV, HTML, JSON, imagem e texto. |
+| Journal e persistência | `apps/server/src/execution-journal.ts` | JSONL sanitizado e estado atômico por execução. |
+| Orquestrador | `apps/server/src/execution-orchestrator.ts` | Plano, dependências, concorrência, retry, cancelamento, retomada e validação. |
+| Runner OpenCode | `apps/server/src/execution-runner.ts` | Planejamento por LLM, sessão por tarefa, coleta de artefatos. |
+| Plugin do engine | `apps/server/src/opencode-plugins/openwork-autonomy.ts` | Resolve apenas `permission.ask`; registra ferramentas usadas. |
+| API | `apps/server/src/routes/autonomy.ts` | Configuração, política por sessão, criação, listagem, detalhe, cancelamento e retomada. |
+| Compositor | `apps/app/src/react-app/domains/session/surface/composer/composer.tsx` | Seletor de modo com destaque visual por sessão. |
+| Estado do compositor | `apps/app/src/react-app/domains/session/autonomy/session-autonomy-store.ts` | Modo por sessão/workspace persistido localmente. |
+| Padrões | `apps/app/src/react-app/domains/settings/panels/autonomy-panel.tsx` | Modo padrão e política pré-autorizada, sem iniciar execuções. |
+
+O plugin entra na configuração injetada do engine ao lado dos plugins nativos
+existentes (`openwork-runtime-config.ts`).
+
+## Armazenamento
+
+Tudo fica no workspace, sem fila externa:
+
+```text
+<workspace>/.opencode/autonomous-executions/
+├── config.json                  # política padrão do workspace
+├── policies/
+│   └── <session-id>.json        # autorização transitória por sessão
+└── <execution-id>/
+    ├── execution.json           # estado autoritativo e tarefas
+    └── journal.jsonl            # eventos sanitizados
+```
+
+- `execution.json` é escrito com arquivo temporário + `rename`.
+- O journal remove tokens, cookies, credenciais e limita strings/arrays.
+- A política de sessão expira em 24 horas, é removida ao voltar para
+  `supervised` e é reaplicada quando o compositor remonta.
+- Execuções em lote concluídas podem ser limpas por retenção; o padrão é 30 dias.
+
+## Fluxo
+
+```mermaid
+flowchart TD
+  A[Pessoa inicia execução semi/fully] --> B[Orquestrador cria estado]
+  B --> C[Planejador LLM devolve JSON de tarefas]
+  C --> D[Valida dependências e ciclos]
+  D --> E[Tarefas prontas executam]
+  E --> F[Cria sessão OpenCode por tarefa]
+  F --> G[Grava política da sessão]
+  G --> H[Prompt da tarefa]
+  H --> I[Plugin resolve apenas asks autorizados]
+  I --> J[Coleta de artefatos]
+  J --> K[Validação determinística]
+  K -->|falha| L[Retry limitado]
+  L --> E
+  K -->|válido/avisos| M[Persiste tarefa e journal]
+  M --> N{Dependentes?}
+  N -->|sim| E
+  N -->|não| O[Relatório consolidado]
+```
+
+O planejador devolve tarefas com `id`, `title`, `prompt`, `dependsOn` e
+`expectedArtifacts`. Se a resposta não contiver JSON válido, o Rocket usa uma
+tarefa única com a solicitação original e varre o diretório de destino.
+
+## Batch e concorrência
+
+- Tarefas independentes podem rodar em paralelo até `maxConcurrency`.
+- O padrão é 1, para respeitar portais, sessões compartilhadas e sistemas
+  externos. O limite máximo é 4.
+- Dependências só liberam a tarefa quando a anterior termina como `completed` ou
+  `completed_with_warnings`.
+- Dependência com falha marca as dependentes como `blocked`.
+- Tarefas independentes continuam mesmo quando uma falha.
+- O resultado final é `completed`, `completed_with_warnings`, `failed`,
+  `cancelled` ou `paused`.
+
+## Validação
+
+Nenhum artefato é considerado válido só porque existe.
+
+| Tipo | Verificações principais |
+|---|---|
+| PDF | Cabeçalho `%PDF-`, marcador `%%EOF`, tamanho, abertura pelo PDFium e texto esperado quando disponível. |
+| XLSX | Pacote OOXML, `xl/workbook.xml`, planilhas, cabeçalhos e conteúdo não vazio. |
+| DOCX/PPTX | Estrutura OOXML, documento/slides e texto. |
+| CSV | Conteúdo não vazio, colunas consistentes, cabeçalhos e texto esperado. |
+| HTML/JSON | Estrutura mínima, JSON válido e texto esperado. |
+| Imagens | Assinatura real do formato. |
+| Texto | Conteúdo legível, sem NUL e texto esperado. |
+
+Classificações: `validated`, `completed_with_warnings` e `failed`. Uma falha
+pode gerar novas tentativas até `maxAttempts` (1 a 5). Operações negadas no
+journal geram aviso e, com `onUnauthorized: "fail-task"`, bloqueiam a tarefa.
+
+## Retomada, cancelamento e interface fechada
+
+- O processo do servidor mantém o lote ativo; fechar a janela do app não o
+  cancela.
+- Ao reabrir, a tela de execuções consulta o estado persistido.
+- Se o processo reiniciar, uma execução que estava `running` é marcada como
+  `paused` na próxima leitura. Tarefas em execução voltam a `pending`.
+- A pessoa pode retomar pelo botão **Retomar** ou pela API.
+- Cancelar interrompe as sessões em andamento e marca tarefas pendentes como
+  `cancelled`.
+- O detalhe mostra modo, contagem de tarefas, falhas, artefatos, validações e
+  eventos recentes do journal.
+
+## API
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/workspace/:id/autonomy` | Política do workspace e caminho de armazenamento. |
+| `PUT` | `/workspace/:id/autonomy/config` | Atualiza a política padrão. |
+| `PUT` | `/workspace/:id/autonomy/sessions/:sessionId` | Aplica `supervised`, `semi` ou `fully` à sessão. |
+| `GET` | `/workspace/:id/autonomy/executions` | Lista execuções e tarefas. |
+| `POST` | `/workspace/:id/autonomy/executions` | Cria e inicia um lote. |
+| `GET` | `/workspace/:id/autonomy/executions/:executionId` | Detalhe com journal recente. |
+| `GET` | `/workspace/:id/autonomy/executions/:executionId/journal` | Journal completo (até 1000 eventos). |
+| `POST` | `/workspace/:id/autonomy/cleanup` | Remove execuções antigas conforme `retentionDays`. |
+| `POST` | `/workspace/:id/autonomy/executions/:executionId/cancel` | Cancela. |
+| `POST` | `/workspace/:id/autonomy/executions/:executionId/resume` | Retoma. |
+
+`POST /executions` retorna `202` e continua em segundo plano. O corpo aceita
+`name`, `prompt`, `mode`, `destination`, `operations`, `allowedDirectories`,
+`artifactTypes`, `onUnauthorized`, `allowQuestions`, `allowedCommands`,
+`maxAttempts`, `maxConcurrency` e `model`.
+
+## Integração com Skill Memory
+
+O planejador recebe as skills do workspace com nome, descrição, trigger e
+resumo da memória operacional quando existe. Cada tarefa executa pelo agente
+normal, portanto a tool `skill` continua anexando a memória validada. O journal
+registra as skills disponíveis com hash do `SKILL.md` e marca as que foram
+carregadas durante as tarefas, permitindo rastrear qual versão participou da
+execução.
+
+A execução não duplica o Skill Memory: ela consome a interface existente e deixa
+as propostas de atualização para o plugin de memória já instalado.
+
+## Testes
+
+```sh
+cd apps/server
+bun --conditions=development test \
+  src/autonomy-policy.test.ts \
+  src/artifact-validation.test.ts \
+  src/execution-orchestrator.test.ts \
+  src/execution-runner.test.ts \
+  src/opencode-plugins/openwork-autonomy.test.ts
+
+cd ../app
+bun test tests/autonomy-panel.test.tsx tests/session-autonomy-store.test.ts
+```
+
+Os testes cobrem modos, política por sessão, bloqueio de operações não
+autorizadas, artefatos autorizados, dependências, paralelismo, retry,
+cancelamento, retomada, journal, validação de PDF/CSV/XLSX/HTML/JSON,
+integração com skills, persistência do modo por sessão e renderização do painel
+de padrões.
+
+## Limitações conhecidas
+
+- O planejamento depende do modelo escolhido. Um plano inválido cai para uma
+  tarefa única, o que pode reduzir a paralelização.
+- A validação de conteúdo em PDF depende do PDFium; PDFs digitalizados podem
+  gerar apenas avisos quando não há camada de texto.
+- A validação é determinística nesta versão. A revisão de conteúdo por um
+  segundo agente não está habilitada por padrão.
+- A retomada é explícita: o processo reiniciado marca execuções interrompidas
+  como pausadas e não dispara operações externas sozinho.
+- O isolamento de caminho é lexical. Symlinks que escapem do diretório
+  autorizado são bloqueados na validação do artefato, mas a política de
+  permissão não faz `realpath` de arquivos que ainda não existem.
+- O plugin depende do hook `permission.ask` do runtime OpenCode. Em versões que
+  não exponham esse hook, o comportamento volta a ser interativo.
+- A interface de acompanhamento é intencionalmente simples: lista, progresso,
+  detalhes e journal recente; não há dashboard gráfico nem edição de tarefas
+  individuais.
+- `shell` continua desabilitado por padrão e deve ser habilitado com padrões de
+  comando sempre que possível.

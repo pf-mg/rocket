@@ -7,7 +7,11 @@ import {
 } from "../src/components/markdown/markdown-primitive";
 import { getArtifactType, isMarkdownPreviewSupported } from "../src/lib/artifacts";
 import {
+  GRAPHVIZ_LIMITS,
+  graphvizRenderOptions,
+  guardGraphvizSource,
   guardMermaidSource,
+  diagramArtifactPaths,
   isSafeMermaidSvgReference,
   MERMAID_LIMITS,
   mermaidArtifactPaths,
@@ -15,12 +19,16 @@ import {
   mermaidExportFileName,
   mermaidSvgIntrinsicSize,
   normalizeCssEscapes,
+  renderGraphvizSource,
   renderMermaidSource,
+  type GraphvizRuntime,
   type MermaidRuntime,
 } from "../src/components/markdown/mermaid";
 
 const SOURCE = "flowchart LR\n  Start[Start] --> Finish[Finish]";
 const MARKDOWN = `\`\`\`mermaid\n${SOURCE}\n\`\`\``;
+const GRAPHVIZ_SOURCE = 'digraph { rankdir=LR; A [label="Start"]; B [label="Finish"]; A -> B; }';
+const GRAPHVIZ_MARKDOWN = `\`\`\`dot\n${GRAPHVIZ_SOURCE}\n\`\`\``;
 
 describe("Mermaid Markdown placeholders", () => {
   test("parses Mermaid fences into inert source fallbacks for chat and artifact surfaces", async () => {
@@ -30,47 +38,90 @@ describe("Mermaid Markdown placeholders", () => {
       const highlighted = await renderHighlightedMarkdownHtml(MARKDOWN, presentation);
 
       for (const html of [fallback, highlighted]) {
-        expect(html).toContain("data-openwork-mermaid");
-        expect(html).toContain("data-openwork-mermaid-source");
-        expect(html).toContain("data-openwork-mermaid-view=\"rendered\"");
-        expect(html).toContain("data-openwork-mermaid-export");
-        expect(html).toContain("data-openwork-mermaid-save");
-        expect(html).toContain("data-openwork-mermaid-copy");
-        expect(html).toContain("data-openwork-mermaid-download=\"png\"");
-        expect(html).toContain("data-openwork-mermaid-download=\"svg\"");
+        expect(html).toContain('data-openwork-diagram="mermaid"');
+        expect(html).toContain("data-openwork-diagram-source");
+        expect(html).toContain("data-openwork-diagram-view=\"rendered\"");
+        expect(html).toContain("data-openwork-diagram-export");
+        expect(html).toContain("data-openwork-diagram-save");
+        expect(html).toContain("data-openwork-diagram-copy");
+        expect(html).toContain("data-openwork-diagram-download=\"png\"");
+        expect(html).toContain("data-openwork-diagram-download=\"svg\"");
         expect(html).toContain("Start[Start] --&gt; Finish[Finish]");
         expect(html).not.toContain("<svg");
       }
     }
   });
 
-  test("leaves non-Mermaid fences on the existing code path", () => {
+  test("parses GraphViz fences into the same diagram block", async () => {
+    const presentations: MarkdownPresentation[] = ["chat", "surface"];
+    for (const presentation of presentations) {
+      const fallback = renderMarkdownHtml(GRAPHVIZ_MARKDOWN, presentation);
+      const highlighted = await renderHighlightedMarkdownHtml(GRAPHVIZ_MARKDOWN, presentation);
+
+      for (const html of [fallback, highlighted]) {
+        expect(html).toContain('data-openwork-diagram="graphviz"');
+        expect(html).toContain("data-openwork-diagram-source");
+        expect(html).toContain("data-openwork-diagram-view=\"rendered\"");
+        expect(html).toContain("data-openwork-diagram-export");
+        expect(html).toContain("data-openwork-diagram-save");
+        expect(html).toContain("data-openwork-diagram-copy");
+        expect(html).toContain('class="language-dot"');
+        expect(html).not.toContain("<svg");
+      }
+    }
+  });
+
+  test("leaves non-diagram fences on the existing code path", () => {
     const html = renderMarkdownHtml("```ts\nconst diagram = false;\n```");
     expect(html).toContain("data-openwork-code-block");
-    expect(html).not.toContain("data-openwork-mermaid");
+    expect(html).not.toContain("data-openwork-diagram");
   });
 
   test("accepts Mermaid language aliases and unlabeled Mermaid sources", async () => {
     for (const lang of ["mermaid", "mermaidjs", "mermaid.js", "mermaid-js", "mmd"]) {
       const markdown = `\`\`\`${lang}\n${SOURCE}\n\`\`\``;
-      expect(renderMarkdownHtml(markdown)).toContain("data-openwork-mermaid");
-      expect(await renderHighlightedMarkdownHtml(markdown)).toContain("data-openwork-mermaid");
+      expect(renderMarkdownHtml(markdown)).toContain('data-openwork-diagram="mermaid"');
+      expect(await renderHighlightedMarkdownHtml(markdown)).toContain('data-openwork-diagram="mermaid"');
     }
 
     for (const lang of ["", "text", "plaintext"]) {
       const markdown = `\`\`\`${lang}\n${SOURCE}\n\`\`\``;
-      expect(renderMarkdownHtml(markdown)).toContain("data-openwork-mermaid");
-      expect(await renderHighlightedMarkdownHtml(markdown)).toContain("data-openwork-mermaid");
+      expect(renderMarkdownHtml(markdown)).toContain('data-openwork-diagram="mermaid"');
+      expect(await renderHighlightedMarkdownHtml(markdown)).toContain('data-openwork-diagram="mermaid"');
     }
 
     const regularText = renderMarkdownHtml("```text\nconst graph = new Map();\n```");
     expect(regularText).toContain("data-openwork-code-block");
-    expect(regularText).not.toContain("data-openwork-mermaid");
+    expect(regularText).not.toContain("data-openwork-diagram");
   });
 
-  test("classifies standalone Mermaid source as a Markdown artifact", () => {
+  test("accepts GraphViz language aliases and unlabeled DOT sources", async () => {
+    for (const lang of ["dot", "graphviz", "gv"]) {
+      const markdown = `\`\`\`${lang}\n${GRAPHVIZ_SOURCE}\n\`\`\``;
+      expect(renderMarkdownHtml(markdown)).toContain('data-openwork-diagram="graphviz"');
+      expect(await renderHighlightedMarkdownHtml(markdown)).toContain('data-openwork-diagram="graphviz"');
+    }
+
+    for (const lang of ["", "text", "plaintext"]) {
+      const markdown = `\`\`\`${lang}\n${GRAPHVIZ_SOURCE}\n\`\`\``;
+      expect(renderMarkdownHtml(markdown)).toContain('data-openwork-diagram="graphviz"');
+      expect(await renderHighlightedMarkdownHtml(markdown)).toContain('data-openwork-diagram="graphviz"');
+    }
+
+    for (const text of ["graph theory studies networks", "digraph without braces"]) {
+      const prose = renderMarkdownHtml(`\`\`\`text\n${text}\n\`\`\``);
+      expect(prose).toContain("data-openwork-code-block");
+      expect(prose).not.toContain("data-openwork-diagram");
+    }
+  });
+
+  test("classifies standalone diagram sources as a Markdown artifact", () => {
     expect(getArtifactType("diagrams/architecture.mmd")).toBe("markdown");
     expect(isMarkdownPreviewSupported("mmd")).toBe(true);
+    expect(getArtifactType("diagrams/evidence.gv")).toBe("markdown");
+    expect(getArtifactType("diagrams/relationships.dot")).toBe("markdown");
+    expect(isMarkdownPreviewSupported("gv")).toBe(true);
+    expect(isMarkdownPreviewSupported("dot")).toBe(true);
   });
 });
 
@@ -80,6 +131,7 @@ describe("Mermaid image export metadata", () => {
     expect(mermaidSvgIntrinsicSize('<svg width="640px" height="360px"></svg>')).toEqual({ width: 640, height: 360 });
     expect(mermaidSvgIntrinsicSize('<svg width="100%" height="100%" viewBox="0 0 1200 800"></svg>')).toEqual({ width: 1200, height: 800 });
     expect(mermaidSvgIntrinsicSize('<svg viewBox="0,0,320,240"></svg>')).toEqual({ width: 320, height: 240 });
+    expect(mermaidSvgIntrinsicSize('<svg width="187pt" height="44pt"></svg>')).toEqual({ width: 187 * (4 / 3), height: 44 * (4 / 3) });
     expect(mermaidSvgIntrinsicSize("<svg></svg>")).toBeNull();
     expect(mermaidSvgIntrinsicSize('<svg width="0" height="0" viewBox="0 0 0 0"></svg>')).toBeNull();
   });
@@ -96,6 +148,12 @@ describe("Mermaid image export metadata", () => {
       source: "diagrams/mermaid-20261203-153045-2-abc12345/diagram.mmd",
       png: "diagrams/mermaid-20261203-153045-2-abc12345/diagram.png",
       svg: "diagrams/mermaid-20261203-153045-2-abc12345/diagram.svg",
+    });
+    expect(diagramArtifactPaths("graphviz", 1, new Date("2026-12-03T15:30:45.123Z"), "abc12345")).toEqual({
+      directory: "diagrams/graphviz-20261203-153045-1-abc12345",
+      source: "diagrams/graphviz-20261203-153045-1-abc12345/diagram.gv",
+      png: "diagrams/graphviz-20261203-153045-1-abc12345/diagram.png",
+      svg: "diagrams/graphviz-20261203-153045-1-abc12345/diagram.svg",
     });
   });
 });
@@ -211,5 +269,80 @@ describe("Mermaid rendering boundaries", () => {
     expect(isSafeMermaidSvgReference("data:image/svg+xml;base64,AAAA")).toBe(false);
     expect(isSafeMermaidSvgReference(String.raw`background:u\72l(\68 ttps://example.com/tracker.svg)`)).toBe(false);
     expect(isSafeMermaidSvgReference("background:u/**/rl(https://example.com/tracker.svg)")).toBe(false);
+  });
+});
+
+describe("GraphViz rendering boundaries", () => {
+  test("guards source bytes, nodes and edges before loading Graphviz", async () => {
+    expect(guardGraphvizSource("x".repeat(GRAPHVIZ_LIMITS.maxSourceBytes + 1))).toMatchObject({ ok: false, reason: "size" });
+    const complex = [
+      "digraph {",
+      ...Array.from({ length: GRAPHVIZ_LIMITS.maxNodes + 1 }, (_, index) => `N${index} [label="Node ${index}"];`),
+      "}",
+    ].join("\n");
+    expect(guardGraphvizSource(complex)).toMatchObject({ ok: false, reason: "complexity" });
+
+    let loads = 0;
+    expect(await renderGraphvizSource(complex, "light", {
+      loadRuntime: async () => {
+        loads += 1;
+        throw new Error("must not load");
+      },
+    })).toEqual({ status: "source", reason: "complexity" });
+    expect(loads).toBe(0);
+  });
+
+  test("rejects external resources and unsafe attributes before loading Graphviz", async () => {
+    const unsafeSources = [
+      'digraph { A [image="https://example.com/a.png"]; }',
+      'digraph { A [href="javascript:alert(1)"]; }',
+      'digraph { A [shapefile="payload"]; }',
+      'digraph { graph [stylesheet="theme.css"]; }',
+      'digraph { A [label=<IMG SRC="https://example.com/a.png"/>]; }',
+      'digraph { A [label="data:text/html,payload"]; }',
+      'digraph { A [label=<A HREF="https://example.com">x</A>]; }',
+      "digraph { A [label=\"u\\72l(https://example.com/payload)\"]; }",
+    ];
+    let loads = 0;
+
+    for (const source of unsafeSources) {
+      expect(guardGraphvizSource(source)).toMatchObject({ ok: false, reason: "unsafe" });
+      expect(await renderGraphvizSource(source, "light", {
+        loadRuntime: async () => {
+          loads += 1;
+          throw new Error("must not load");
+        },
+      })).toEqual({ status: "source", reason: "unsafe" });
+    }
+    expect(loads).toBe(0);
+  });
+
+  test("keeps source for malformed, unavailable, and timed-out renders", async () => {
+    const malformedRuntime: GraphvizRuntime = {
+      render: () => ({ status: "failure", errors: [{ message: "syntax error" }] }),
+    };
+    await expect(renderGraphvizSource(GRAPHVIZ_SOURCE, "light", {
+      loadRuntime: async () => malformedRuntime,
+    })).resolves.toEqual({ status: "source", reason: "invalid" });
+
+    await expect(renderGraphvizSource(GRAPHVIZ_SOURCE, "light", {
+      loadRuntime: async () => { throw new Error("wasm unavailable"); },
+    })).resolves.toEqual({ status: "source", reason: "unavailable" });
+
+    await expect(renderGraphvizSource(GRAPHVIZ_SOURCE, "light", {
+      loadRuntime: () => new Promise<GraphvizRuntime>(() => undefined),
+      timeoutMs: 1,
+    })).resolves.toEqual({ status: "source", reason: "timeout" });
+  });
+
+  test("maps the dark theme to readable default Graphviz colours", () => {
+    expect(graphvizRenderOptions("light")).toEqual({
+      format: "svg",
+      graphAttributes: { bgcolor: "transparent" },
+    });
+    const dark = graphvizRenderOptions("dark");
+    expect(dark.graphAttributes).toMatchObject({ bgcolor: "transparent", fontcolor: "#e5e7eb" });
+    expect(dark.nodeAttributes).toMatchObject({ color: "#e5e7eb", fontcolor: "#e5e7eb" });
+    expect(dark.edgeAttributes).toMatchObject({ color: "#e5e7eb", fontcolor: "#e5e7eb" });
   });
 });

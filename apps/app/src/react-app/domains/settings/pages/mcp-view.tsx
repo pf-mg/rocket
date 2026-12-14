@@ -74,6 +74,7 @@ import { formatRelativeTime, isDesktopRuntime, isWindowsPlatform } from "../../.
 import { t } from "../../../../i18n";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { ConfirmModal } from "../../../design-system/modals/confirm-modal";
 import { isConnectDirectMcpServerName } from "../../connections/cloud-mcp-user-state";
 import { AddMcpModal } from "../../connections/modals/add-mcp-modal";
@@ -84,7 +85,7 @@ import {
   canDisconnectNativeProviderAccount,
   canMemberAuthorizeConnection,
 } from "../../connections/native-provider-connections";
-import type { OpenworkClaudePluginPreview } from "../../../../app/lib/openwork-server";
+import type { OpenworkClaudePluginPreview, OpenworkSkillMemory } from "../../../../app/lib/openwork-server";
 import {
   isOpenWorkExtensionEnabled,
   isOpenWorkExtensionHidden,
@@ -152,9 +153,55 @@ export type SkillItem = {
   origin?: "local" | "openwork-connect";
   marketplaceName?: string;
   pluginName?: string;
+  memory?: {
+    enabled: boolean;
+    hasMemory: boolean;
+    updatedAt?: string;
+    procedureCount: number;
+    confirmedCount: number;
+    provisionalCount: number;
+    supersededCount: number;
+    errorCount: number;
+    failedCount: number;
+    skillChanged: boolean;
+  };
 };
 
 const getSkillHiddenId = (skill: SkillItem) => `skill:${skill.name}`;
+
+function skillMemoryMeta(skill: SkillItem): string | null {
+  const memory = skill.memory;
+  if (!memory) return null;
+  if (!memory.enabled) return t("skills.memory_disabled");
+  if (memory.skillChanged) return t("skills.memory_stale");
+  if (!memory.hasMemory) return null;
+  return t("skills.memory_meta", { count: memory.procedureCount });
+}
+
+function skillMemoryFacts(skill: SkillItem): Array<{ label: string; value: string }> | undefined {
+  const memory = skill.memory;
+  if (!memory) return undefined;
+  const facts = [{
+    label: t("skills.memory_fact_enabled"),
+    value: memory.enabled ? t("skills.memory_fact_on") : t("skills.memory_fact_off"),
+  }];
+  if (memory.hasMemory) {
+    facts.push(
+      { label: t("skills.memory_fact_confirmed"), value: String(memory.confirmedCount) },
+      { label: t("skills.memory_fact_provisional"), value: String(memory.provisionalCount) },
+    );
+    if (memory.updatedAt) {
+      facts.push({
+        label: t("skills.memory_fact_updated"),
+        value: new Date(memory.updatedAt).toLocaleString(),
+      });
+    }
+    if (memory.skillChanged) {
+      facts.push({ label: t("skills.memory_fact_changed"), value: t("skills.memory_fact_changed_value") });
+    }
+  }
+  return facts;
+}
 
 export type McpViewProps = {
   busy: boolean;
@@ -181,6 +228,11 @@ export type McpViewProps = {
   removeCloudPlugin?: (pluginId: string) => void | Promise<unknown>;
   /** Read skill content by name. */
   readSkill?: (name: string) => Promise<{ content: string } | null>;
+  readSkillMemory?: (name: string) => Promise<OpenworkSkillMemory | null>;
+  updateSkillMemoryConfig?: (
+    name: string,
+    patch: Partial<{ enabled: boolean; automaticUpdates: boolean; preserveHistory: boolean }>,
+  ) => Promise<{ skill: string; config: OpenworkSkillMemory["config"]; path: string }>;
   readConfigFile?: (scope: "project" | "global") => Promise<OpencodeConfigFile | null>;
   mcpServers: McpServerEntry[];
   mcpStatus: string | null;
@@ -470,6 +522,68 @@ function resolveExtensionDetailTarget(
   return entry ? { kind: "entry", entry } : null;
 }
 
+function SkillMemorySettings(props: {
+  memory: OpenworkSkillMemory | null;
+  loading: boolean;
+  error: string | null;
+  busy: boolean;
+  onChange: (patch: Partial<{ enabled: boolean; automaticUpdates: boolean; preserveHistory: boolean }>) => Promise<void>;
+}) {
+  const config = props.memory?.config;
+  const rows = config ? [
+    {
+      key: "enabled" as const,
+      label: t("skills.memory_enabled_label"),
+      description: t("skills.memory_enabled_desc"),
+      checked: config.enabled,
+      disabled: false,
+    },
+    {
+      key: "automaticUpdates" as const,
+      label: t("skills.memory_auto_label"),
+      description: t("skills.memory_auto_desc"),
+      checked: config.automaticUpdates,
+      disabled: !config.enabled,
+    },
+    {
+      key: "preserveHistory" as const,
+      label: t("skills.memory_history_label"),
+      description: t("skills.memory_history_desc"),
+      checked: config.preserveHistory,
+      disabled: !config.enabled,
+    },
+  ] : [];
+
+  return (
+    <div className="rounded-lg border border-dls-border bg-dls-surface p-4">
+      <div className="text-sm font-medium text-dls-text">{t("skills.memory_settings_title")}</div>
+      <div className="mt-1 text-xs leading-relaxed text-dls-secondary">{t("skills.memory_settings_desc")}</div>
+      {props.loading ? <Skeleton className="mt-4 h-4 w-44" /> : null}
+      {props.error ? <div className="mt-3 text-xs text-red-11">{props.error}</div> : null}
+      {rows.length ? (
+        <div className="mt-4 space-y-4">
+          {rows.map((row) => (
+            <label key={row.key} className="flex items-start justify-between gap-4">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-dls-text">{row.label}</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-dls-secondary">{row.description}</span>
+              </span>
+              <Switch
+                aria-label={row.label}
+                checked={row.checked}
+                disabled={props.busy || row.disabled}
+                onCheckedChange={(checked) => {
+                  void props.onChange({ [row.key]: checked });
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function McpView(props: McpViewProps) {
   const cloudSession = useCloudSession();
   const denAuth = useDenAuth();
@@ -480,6 +594,9 @@ export function McpView(props: McpViewProps) {
   const [mcpConnectFailure, setMcpConnectFailure] = useState<{ id: string; message: string } | null>(null);
   const [pendingPlugin, setPendingPlugin] = useState<CloudImportedPlugin | null>(null);
   const [detailSkillContent, setDetailSkillContent] = useState<string | null>(null);
+  const [detailSkillMemory, setDetailSkillMemory] = useState<OpenworkSkillMemory | null>(null);
+  const [detailSkillMemoryBusy, setDetailSkillMemoryBusy] = useState(false);
+  const [detailSkillMemoryError, setDetailSkillMemoryError] = useState<string | null>(null);
   const [openworkUiMcpCommand, setOpenworkUiMcpCommand] = useState<string[] | null>(null);
   const [openworkUiMcpEnvironment, setOpenworkUiMcpEnvironment] = useState<Record<string, string> | null>(null);
   const [computerUseMcpCommand, setComputerUseMcpCommand] = useState<string[] | null>(null);
@@ -733,6 +850,8 @@ export function McpView(props: McpViewProps) {
     setDetailTarget(null);
     setPendingPlugin(null);
     setDetailSkillContent(null);
+    setDetailSkillMemory(null);
+    setDetailSkillMemoryError(null);
     setMcpConnectFailure(null);
     props.onDetailIdChange?.(null);
   };
@@ -742,6 +861,8 @@ export function McpView(props: McpViewProps) {
     setMcpConnectFailure(null);
     if (target.kind === "skill") {
       setDetailSkillContent(target.skill.content ?? null);
+      setDetailSkillMemory(null);
+      setDetailSkillMemoryError(null);
       if (!target.skill.content && target.skill.origin !== "openwork-connect" && props.readSkill) {
         void props.readSkill(target.skill.name).then((result) => {
           if (result?.content) {
@@ -749,8 +870,19 @@ export function McpView(props: McpViewProps) {
           }
         });
       }
+      if (target.skill.origin !== "openwork-connect" && props.readSkillMemory) {
+        void props.readSkillMemory(target.skill.name)
+          .then((memory) => {
+            if (memory) setDetailSkillMemory(memory);
+          })
+          .catch((error: unknown) => {
+            setDetailSkillMemoryError(error instanceof Error ? error.message : t("skills.memory_load_failed"));
+          });
+      }
     } else {
       setDetailSkillContent(null);
+      setDetailSkillMemory(null);
+      setDetailSkillMemoryError(null);
     }
     props.onDetailIdChange?.(extensionDetailIdForTarget(target));
   };
@@ -781,12 +913,16 @@ export function McpView(props: McpViewProps) {
     if (!detailId) {
       setDetailTarget(null);
       setDetailSkillContent(null);
+      setDetailSkillMemory(null);
+      setDetailSkillMemoryError(null);
       return;
     }
     const resolved = resolveExtensionDetailTarget(detailId, libraryDetailLists);
     setDetailTarget(resolved);
     if (resolved?.kind === "skill") {
       setDetailSkillContent(resolved.skill.content ?? null);
+      setDetailSkillMemory(null);
+      setDetailSkillMemoryError(null);
       if (!resolved.skill.content && resolved.skill.origin !== "openwork-connect" && props.readSkill) {
         void props.readSkill(resolved.skill.name).then((result) => {
           if (result?.content) {
@@ -794,13 +930,25 @@ export function McpView(props: McpViewProps) {
           }
         });
       }
+      if (resolved.skill.origin !== "openwork-connect" && props.readSkillMemory) {
+        void props.readSkillMemory(resolved.skill.name)
+          .then((memory) => {
+            if (memory) setDetailSkillMemory(memory);
+          })
+          .catch((error: unknown) => {
+            setDetailSkillMemoryError(error instanceof Error ? error.message : t("skills.memory_load_failed"));
+          });
+      }
     } else {
       setDetailSkillContent(null);
+      setDetailSkillMemory(null);
+      setDetailSkillMemoryError(null);
     }
   }, [
     useRoutedDetail,
     props.detailId,
     props.readSkill,
+    props.readSkillMemory,
     quickConnectList,
     installedSkills,
     installedCommands,
@@ -1164,8 +1312,42 @@ export function McpView(props: McpViewProps) {
             triggerHint={t("extensions.detail_triggers_skill_hint")}
             instructionsHint={t("extensions.detail_instructions_skill_hint")}
             openFileLabel={t("extensions.detail_open_skill")}
+            facts={skillMemoryFacts(detailSkill)}
             contentPreview={detailSkillContent ?? undefined}
-            configSlot={openInDenAction({ id: detailSkill.path })}
+            memoryPreview={detailSkillMemory?.content ?? undefined}
+            configSlot={
+              <>
+                {detailSkill.origin !== "openwork-connect" && props.updateSkillMemoryConfig ? (
+                  <SkillMemorySettings
+                    memory={detailSkillMemory}
+                    loading={!detailSkillMemory && !detailSkillMemoryError}
+                    error={detailSkillMemoryError}
+                    busy={detailSkillMemoryBusy}
+                    onChange={async (patch) => {
+                      setDetailSkillMemoryBusy(true);
+                      setDetailSkillMemoryError(null);
+                      try {
+                        const result = await props.updateSkillMemoryConfig?.(detailSkill.name, patch);
+                        if (result) {
+                          setDetailSkillMemory((current) => current
+                            ? {
+                                ...current,
+                                config: result.config,
+                                summary: { ...current.summary, enabled: result.config.enabled },
+                              }
+                            : current);
+                        }
+                      } catch (error) {
+                        setDetailSkillMemoryError(error instanceof Error ? error.message : t("skills.memory_save_failed"));
+                      } finally {
+                        setDetailSkillMemoryBusy(false);
+                      }
+                    }}
+                  />
+                ) : null}
+                {openInDenAction({ id: detailSkill.path })}
+              </>
+            }
             onReveal={detailSkill.path && detailSkill.origin !== "openwork-connect" ? () => {
               void revealDesktopItemInDir(detailSkill.path);
             } : undefined}
@@ -2056,7 +2238,7 @@ function McpQuickConnectSection(props: {
           connected={true}
           connectedLabel={fromOrg ? t("connect.row_chip_ready") : undefined}
           hidden={hidden}
-          meta={fromOrg ? orgMeta : t("extensions.surface_this_device")}
+          meta={[fromOrg ? orgMeta : t("extensions.surface_this_device"), skillMemoryMeta(skill)].filter(Boolean).join(" · ")}
           actionLabel={t("extensions.view_details")}
           onClick={() => props.onSkillDetail?.(skill)}
         />

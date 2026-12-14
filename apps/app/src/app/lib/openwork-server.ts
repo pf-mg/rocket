@@ -312,6 +312,32 @@ export type OpenworkSkillItem = {
   scope: "project" | "global";
   trigger?: string;
   error?: string;
+  memory?: OpenworkSkillMemorySummary;
+};
+
+export type OpenworkSkillMemorySummary = {
+  skill: string;
+  enabled: boolean;
+  hasMemory: boolean;
+  updatedAt?: string;
+  procedureCount: number;
+  confirmedCount: number;
+  provisionalCount: number;
+  supersededCount: number;
+  errorCount: number;
+  failedCount: number;
+  skillChanged: boolean;
+};
+
+export type OpenworkSkillMemory = {
+  skill: string;
+  summary: OpenworkSkillMemorySummary;
+  config: { enabled: boolean; automaticUpdates: boolean; preserveHistory: boolean };
+  document: unknown | null;
+  content: string | null;
+  history: string[];
+  memoryPath: string;
+  warning?: string;
 };
 
 export type OpenworkSkillContent = {
@@ -390,6 +416,161 @@ export type OpenworkAuthorizedFoldersUpdateResponse = {
   folders: string[];
   hiddenCount: number;
   updatedAt: number;
+};
+
+export type OpenworkAutonomyMode = "supervised" | "semi" | "fully";
+export type OpenworkAutonomyTaskStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "completed_with_warnings"
+  | "failed"
+  | "blocked"
+  | "cancelled";
+export type OpenworkAutonomyExecutionStatus =
+  | "pending"
+  | "planning"
+  | "running"
+  | "paused"
+  | "completed"
+  | "completed_with_warnings"
+  | "failed"
+  | "cancelled";
+export type OpenworkAutonomyUnauthorizedBehavior = "ask" | "block" | "fail-task";
+
+export type OpenworkAutonomyConfig = {
+  version: 1;
+  defaultMode: OpenworkAutonomyMode;
+  operations: string[];
+  allowedDirectories: string[];
+  artifactTypes: string[];
+  onUnauthorized: OpenworkAutonomyUnauthorizedBehavior;
+  allowQuestions: boolean;
+  allowedCommands: string[];
+  maxAttempts: number;
+  maxConcurrency: number;
+  retentionDays: number;
+};
+
+export type OpenworkAutonomyArtifact = {
+  path: string;
+  type: string;
+  exists: boolean;
+  bytes: number;
+  status: "validated" | "completed_with_warnings" | "failed";
+  issues: Array<{ severity: "error" | "warning"; code: string; message: string }>;
+  textSample?: string;
+  taskId: string;
+};
+
+export type OpenworkAutonomyTask = {
+  id: string;
+  title: string;
+  prompt: string;
+  dependsOn: string[];
+  expectedArtifacts: Array<Record<string, unknown>>;
+  status: OpenworkAutonomyTaskStatus;
+  attempts: number;
+  sessionId?: string;
+  startedAt?: number;
+  finishedAt?: number;
+  error?: string;
+  blockedReason?: string;
+  warnings: string[];
+  artifacts: OpenworkAutonomyArtifact[];
+  validationStatus?: "validated" | "completed_with_warnings" | "failed";
+};
+
+export type OpenworkAutonomyExecution = {
+  version: 1;
+  id: string;
+  workspaceId: string;
+  name: string;
+  prompt: string;
+  mode: OpenworkAutonomyMode;
+  status: OpenworkAutonomyExecutionStatus;
+  createdAt: number;
+  updatedAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+  destination?: string;
+  operations: string[];
+  allowedDirectories: string[];
+  artifactTypes: string[];
+  onUnauthorized: OpenworkAutonomyUnauthorizedBehavior;
+  allowQuestions: boolean;
+  allowedCommands: string[];
+  maxAttempts: number;
+  maxConcurrency: number;
+  skills: Array<{ name: string; path?: string; version?: string; used?: boolean }>;
+  tasks: OpenworkAutonomyTask[];
+  warnings: string[];
+  error?: string;
+  cancelledAt?: number;
+  resumedAt?: number;
+  interrupted?: boolean;
+};
+
+export type OpenworkAutonomyJournalEntry = {
+  at: number;
+  executionId: string;
+  type: string;
+  taskId?: string;
+  data?: unknown;
+};
+
+export type OpenworkAutonomyResponse = {
+  config: OpenworkAutonomyConfig;
+  workspaceId: string;
+  storagePath: string;
+};
+
+export type OpenworkAutonomyQuestionAnswer = {
+  answers: string[][] | null;
+  reason: string;
+  requestId?: string;
+};
+
+export type OpenworkAutonomyPermissionDecision = {
+  decision: OpenworkPermissionAction;
+  reason: string;
+  operation?: string;
+  paths?: string[];
+  requestId?: string;
+};
+
+export type OpenworkAutonomySessionResponse = {
+  mode: OpenworkAutonomyMode;
+  sessionId: string;
+  policy?: {
+    mode: OpenworkAutonomyMode;
+    operations: string[];
+    allowedDirectories: string[];
+    artifactTypes: string[];
+    onUnauthorized: OpenworkAutonomyUnauthorizedBehavior;
+    expiresAt?: number;
+  };
+};
+
+export type OpenworkAutonomyExecutionResponse = {
+  execution: OpenworkAutonomyExecution;
+  journal: OpenworkAutonomyJournalEntry[];
+};
+
+export type OpenworkAutonomyCreateInput = {
+  name?: string;
+  prompt: string;
+  mode?: OpenworkAutonomyMode;
+  destination?: string;
+  operations?: string[];
+  allowedDirectories?: string[];
+  artifactTypes?: string[];
+  onUnauthorized?: OpenworkAutonomyUnauthorizedBehavior;
+  allowQuestions?: boolean;
+  allowedCommands?: string[];
+  maxAttempts?: number;
+  maxConcurrency?: number;
+  model?: { providerID: string; modelID: string; variant?: string | null };
 };
 
 export type OpenworkRuntimeDisabledProvidersResult = {
@@ -1823,6 +2004,116 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
           timeoutMs: timeouts.config,
         },
       ),
+    getAutonomy: (workspaceId: string) =>
+      requestJson<OpenworkAutonomyResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    updateAutonomyConfig: (workspaceId: string, config: Partial<OpenworkAutonomyConfig>) =>
+      requestJson<OpenworkAutonomyResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/config`,
+        {
+          token,
+          hostToken,
+          method: "PUT",
+          body: config,
+          timeoutMs: timeouts.config,
+        },
+      ),
+    decideSessionPermission: (
+      workspaceId: string,
+      sessionId: string,
+      requestId: string,
+      input: { type: string; patterns?: string[]; metadata?: Record<string, unknown> },
+    ) =>
+      requestJson<OpenworkAutonomyPermissionDecision>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/sessions/${encodeURIComponent(sessionId)}/permissions/${encodeURIComponent(requestId)}/decide`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          body: input,
+          timeoutMs: timeouts.config,
+        },
+      ),
+    answerSessionQuestion: (
+      workspaceId: string,
+      sessionId: string,
+      requestId: string,
+      input: { questions: Array<{ header?: string; question?: string; options?: unknown }> },
+    ) =>
+      requestJson<OpenworkAutonomyQuestionAnswer>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(requestId)}/answer`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          body: input,
+          timeoutMs: timeouts.config,
+        },
+      ),
+    setSessionAutonomy: (workspaceId: string, sessionId: string, mode: OpenworkAutonomyMode) =>
+      requestJson<OpenworkAutonomySessionResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/sessions/${encodeURIComponent(sessionId)}`,
+        {
+          token,
+          hostToken,
+          method: "PUT",
+          body: { mode },
+          timeoutMs: timeouts.config,
+        },
+      ),
+    listAutonomyExecutions: (workspaceId: string) =>
+      requestJson<{ executions: OpenworkAutonomyExecution[] }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    createAutonomyExecution: (workspaceId: string, input: OpenworkAutonomyCreateInput) =>
+      requestJson<OpenworkAutonomyExecutionResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          body: input,
+          timeoutMs: timeouts.config,
+        },
+      ),
+    getAutonomyExecution: (workspaceId: string, executionId: string) =>
+      requestJson<OpenworkAutonomyExecutionResponse>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions/${encodeURIComponent(executionId)}`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    cancelAutonomyExecution: (workspaceId: string, executionId: string) =>
+      requestJson<{ execution: OpenworkAutonomyExecution }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions/${encodeURIComponent(executionId)}/cancel`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          timeoutMs: timeouts.config,
+        },
+      ),
+    resumeAutonomyExecution: (workspaceId: string, executionId: string) =>
+      requestJson<{ execution: OpenworkAutonomyExecution }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/autonomy/executions/${encodeURIComponent(executionId)}/resume`,
+        {
+          token,
+          hostToken,
+          method: "POST",
+          timeoutMs: timeouts.config,
+        },
+      ),
     setRuntimeDisabledProviders: (workspaceId: string, providers: string[]) =>
       requestJson<OpenworkRuntimeDisabledProvidersResult>(
         baseUrl,
@@ -2004,6 +2295,27 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         method: "POST",
         body: payload,
       }),
+    getSkillMemory: (workspaceId: string, name: string) =>
+      requestJson<OpenworkSkillMemory>(
+        baseUrl,
+        `/workspace/${workspaceId}/skills/${encodeURIComponent(name)}/memory`,
+        { token, hostToken },
+      ),
+    updateSkillMemoryConfig: (
+      workspaceId: string,
+      name: string,
+      patch: Partial<{ enabled: boolean; automaticUpdates: boolean; preserveHistory: boolean }>,
+    ) =>
+      requestJson<{ skill: string; config: OpenworkSkillMemory["config"]; path: string }>(
+        baseUrl,
+        `/workspace/${workspaceId}/skills/${encodeURIComponent(name)}/memory/config`,
+        {
+          token,
+          hostToken,
+          method: "PATCH",
+          body: patch,
+        },
+      ),
     deleteSkill: (workspaceId: string, name: string) =>
       requestJson<{ path: string }>(
         baseUrl,
@@ -2234,7 +2546,7 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
     streamTemplateStudioChat: async (
       workspaceId: string,
       draftId: string,
-      payload: { scope?: TemplateScope; message: string; model?: TemplateDraftModel | null },
+      payload: { scope?: TemplateScope; message: string; model?: TemplateDraftModel | null; highlightSlots?: boolean },
       onEvent: (event: OpenworkTemplateStudioEvent) => void,
       options?: { signal?: AbortSignal },
     ) => {

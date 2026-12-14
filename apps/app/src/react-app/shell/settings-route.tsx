@@ -87,6 +87,7 @@ import { PreferencesView } from "@/react-app/domains/settings/pages/preferences-
 import { PromptsLibraryView } from "@/react-app/domains/settings/pages/prompts-library-view";
 import { GeneralSettingsView } from "@/react-app/domains/settings/pages/general-view";
 import { AuthorizedFoldersPanel } from "@/react-app/domains/settings/panels/authorized-folders-panel";
+import { AutonomyPanel } from "@/react-app/domains/settings/panels/autonomy-panel";
 import { EffectivePermissionsPanel } from "@/react-app/domains/settings/panels/effective-permissions-panel";
 import { SettingsStack } from "@/react-app/domains/settings/settings-section";
 import { AdvancedView } from "@/react-app/domains/settings/pages/advanced-view";
@@ -2502,7 +2503,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
         );
       case "permissions":
         return (
-          <SettingsStack>
+          <SettingsStack className="max-w-none">
             <AuthorizedFoldersPanel
               openworkServerClient={openworkClient}
               openworkServerStatus={routeOpenworkStatus}
@@ -2516,6 +2517,13 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 void providerAuthStore.refreshProviders();
                 void connectionsStore.refreshMcpServers();
               }}
+            />
+            <AutonomyPanel
+              openworkServerClient={openworkClient}
+              openworkServerStatus={routeOpenworkStatus}
+              runtimeWorkspaceId={runtimeWorkspaceId}
+              workspaceRoot={selectedWorkspaceRoot}
+              refreshToken={permissionsRefreshToken}
             />
           </SettingsStack>
         );
@@ -2727,6 +2735,8 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 orgMcpDisconnectingId={orgMcpConnections.disconnectingId}
                 disconnectOrgMcp={(connectionId) => { void orgMcpConnections.disconnect(connectionId); }}
                 readSkill={readLibrarySkill}
+                readSkillMemory={(name) => extensionsStore.readSkillMemory(name)}
+                updateSkillMemoryConfig={(name, patch) => extensionsStore.updateSkillMemoryConfig(name, patch)}
                 previewClaudePlugin={(url) => extensionsStore.previewClaudePlugin(url)}
                 installClaudePlugin={(url) => extensionsStore.installClaudePlugin(url)}
                 githubImportNeedsWorkspace={!runtimeWorkspaceId && !selectedWorkspaceId}

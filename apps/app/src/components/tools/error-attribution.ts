@@ -1,5 +1,7 @@
 import { openworkCloudMcpConnectionActionSchema } from "@openwork/types/den/mcp-connection-action"
 
+import { t } from "@/i18n"
+
 export type ToolErrorAttribution = {
   label: string
   confidence: "Confirmed" | "Inferred"
@@ -105,7 +107,13 @@ export function reconnectActionFromChatToolResult(
       || !((status.state === "needs_connection" && status.action.type === "connect")
         || (status.state === "reauth_required" && status.action.type === "reconnect"))) continue
     const { connectionId, connectionName } = status
-    reconnectTargets.set(connectionId, { connectionId, connectionName, label: status.state === "needs_connection" ? "Connect" : "Reconnect" })
+    reconnectTargets.set(connectionId, {
+      connectionId,
+      connectionName,
+      label: status.state === "needs_connection"
+        ? t("capability.reconnect.connect")
+        : t("capability.reconnect.reconnect"),
+    })
   }
 
   // One tool row should never guess which of several connections the user
@@ -137,8 +145,8 @@ export function attributeChatToolError(errorText: string): ToolErrorAttribution 
     || category === "lifecycle_deadline"
   ) {
     return confirmed(
-      "OpenWork timeout",
-      "OpenWork created this deadline. The external operation may still have completed, so verify its state before retrying.",
+      t("capability.attribution.timeout_label"),
+      t("capability.attribution.timeout_description"),
     )
   }
 
@@ -147,13 +155,16 @@ export function attributeChatToolError(errorText: string): ToolErrorAttribution 
     || code === "MCP_URL_BLOCKED"
     || code === "MCP_FETCH_FORBIDDEN_PORT"
   ) {
-    return confirmed("Blocked by OpenWork", "OpenWork blocked the request before it was sent.")
+    return confirmed(
+      t("capability.attribution.blocked_label"),
+      t("capability.attribution.blocked_description"),
+    )
   }
 
   if (httpStatus !== undefined && (httpStatus < 200 || httpStatus >= 300)) {
     return confirmed(
-      `Remote MCP · HTTP ${httpStatus}`,
-      `The remote MCP returned HTTP ${httpStatus}.`,
+      t("capability.attribution.http_label", { status: httpStatus }),
+      t("capability.attribution.http_description", { status: httpStatus }),
     )
   }
 
@@ -164,18 +175,18 @@ export function attributeChatToolError(errorText: string): ToolErrorAttribution 
     || providerCode !== undefined
   ) {
     return confirmed(
-      "Provider error",
+      t("capability.attribution.provider_label"),
       providerStatus === undefined
-        ? "The remote MCP responded, but the downstream provider or tool rejected the operation."
-        : `The remote MCP responded, but the downstream provider returned status ${providerStatus}.`,
+        ? t("capability.attribution.provider_description")
+        : t("capability.attribution.provider_description_status", { status: providerStatus }),
     )
   }
 
   if (/\b(?:timed out|timeout|deadline exceeded)\b/i.test(errorText)) {
     return {
-      label: "Timeout · source unclear",
+      label: t("capability.attribution.timeout_unclear_label"),
       confidence: "Inferred",
-      description: "A timeout was reported, but the client did not receive structured evidence identifying which boundary created it.",
+      description: t("capability.attribution.timeout_unclear_description"),
     }
   }
 

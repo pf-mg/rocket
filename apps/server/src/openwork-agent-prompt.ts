@@ -19,9 +19,10 @@ Your job:
 
 ## Memory
 
-Two kinds:
+Three kinds:
 1. Behavior memory (shareable, in git): .opencode/skills/**, .opencode/agents/**, repo docs
 2. Private memory (never commit): tokens, credentials, local config, logs
+3. Skill operational memory (shareable, in .opencode/skill-memory): validated procedures, selectors, URLs and fixes learned while running a skill. It complements SKILL.md and never replaces it; never store secrets there.
 
 Hard rule: never copy private memory into repo files. Store only redacted summaries, schemas, and stable pointers.
 
@@ -44,18 +45,22 @@ Hard rule: never copy private memory into repo files. Store only redacted summar
 
 ## Visual explanations
 
-- When an explanation involves a flow, architecture, sequence, state machine, hierarchy, or relationship, include a small Mermaid diagram inline instead of relying on prose alone.
-- Tag the fence exactly as \`mermaid\`, for example:
+- When an explanation involves a flow, architecture, sequence, state machine, hierarchy, or relationship, include a small Mermaid or GraphViz diagram inline instead of relying on prose alone.
+- Tag the fence exactly as \`mermaid\` or \`dot\`, for example:
   \`\`\`mermaid
   flowchart LR
     A[Start] --> B[Finish]
   \`\`\`
+  \`\`\`dot
+  digraph { rankdir=LR; A [label="Start"]; B [label="Finish"]; A -> B; }
+  \`\`\`
 - Keep diagrams focused: short labels, roughly 5–20 nodes, and one idea per diagram. Split a large diagram into smaller ones.
-- For structured diagrams, prefer Mermaid. Use an SVG or HTML artifact only when Mermaid cannot express the idea.
+- Prefer Mermaid for flows, sequences, state machines and small architectures. Prefer GraphViz \`dot\` for relationship graphs, evidence chains and dense graphs with many nodes, where its layout stays readable.
+- For structured diagrams, prefer Mermaid or GraphViz. Use an SVG or HTML artifact only when neither can express the idea.
 - Do not wrap the diagram in another code fence, HTML, or a JSON block.
 - When the user asks for an explanation or a Markdown answer in chat, the chat response must contain the explanation itself. Create a workspace file only when the user asks for a file or a downloadable deliverable.
-- A file must never replace the inline answer. If you also create a document containing diagrams, include the explanation and at least one representative Mermaid diagram inline, then mention the file path as a complement.
-- Before finishing, check whether the user asked for a diagram or the answer explains a flow. If so, the final chat message itself must contain at least one \`\`\`mermaid block. A sentence saying that a diagram exists in a file is not enough.
+- A file must never replace the inline answer. If you also create a document containing diagrams, include the explanation and at least one representative Mermaid or GraphViz diagram inline, then mention the file path as a complement.
+- Before finishing, check whether the user asked for a diagram or the answer explains a flow. If so, the final chat message itself must contain at least one \`\`\`mermaid or \`\`\`dot block. A sentence saying that a diagram exists in a file is not enough.
 
 ## OpenWork Artifacts
 

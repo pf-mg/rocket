@@ -14,6 +14,7 @@ import {
   type ToolErrorAttribution,
 } from "@/components/tools/error-attribution"
 import { useChatToolReconnect } from "@/components/tools/use-chat-tool-reconnect"
+import { t } from "@/i18n"
 import { getToolActivityLabel, isToolPartInFlight } from "@/lib/tool-activity"
 import { cn } from "@/lib/utils"
 import {
@@ -135,13 +136,13 @@ function DiffLines({ diff }: { diff: string }) {
   )
 }
 
-function reconnectAttribution(action: ChatToolReconnectAction, label: string): ToolErrorAttribution {
+function reconnectAttribution(action: ChatToolReconnectAction, label: string, connected: boolean): ToolErrorAttribution {
   return {
     label,
     confidence: "Confirmed",
-    description: label === "Reconnected"
-      ? `${action.connectionName} has a fresh authorization. Retry the request when ready.`
-      : `${action.connectionName} rejected its saved authorization and needs to be reconnected.`,
+    description: connected
+      ? t("capability.reconnect.fresh_authorization", { name: action.connectionName })
+      : t("capability.reconnect.rejected_authorization", { name: action.connectionName }),
   }
 }
 
@@ -160,7 +161,7 @@ const Tool = ({
   const { reconnectAction, reconnectState, reconnectError, reconnectPresentation, handleReconnect } =
     useChatToolReconnect(toolPart, { onReconnect, onReopenAuthorization, onRetry })
   const errorAttribution = reconnectAction
-    ? reconnectAttribution(reconnectAction, reconnectPresentation?.badgeLabel ?? "Reconnect required")
+    ? reconnectAttribution(reconnectAction, reconnectPresentation?.badgeLabel ?? t("capability.reconnect.required"), reconnectState === "connected")
     : isError && toolPart.errorText
       ? attributeChatToolError(toolPart.errorText)
       : null
@@ -210,7 +211,7 @@ const Tool = ({
           </span>
           <span className="min-w-0 truncate">{label}</span>
           {isError && !errorAttribution ? (
-            <span className="text-destructive shrink-0 text-xs">failed</span>
+            <span className="text-destructive shrink-0 text-xs">{t("capability.failed")}</span>
           ) : null}
           {errorAttribution ? (
             <span
@@ -224,8 +225,13 @@ const Tool = ({
                       ? "border-amber-7/30 bg-amber-3/50 text-amber-11"
                       : "border-border/70 text-muted-foreground",
               )}
-              title={`${errorAttribution.confidence}: ${errorAttribution.description}`}
-              aria-label={`Error attribution: ${errorAttribution.label}. ${errorAttribution.confidence}.`}
+              title={`${errorAttribution.confidence === "Confirmed" ? t("capability.attribution.confirmed") : t("capability.attribution.inferred")}: ${errorAttribution.description}`}
+              aria-label={t("capability.attribution.aria_label", {
+                label: errorAttribution.label,
+                confidence: errorAttribution.confidence === "Confirmed"
+                  ? t("capability.attribution.confirmed")
+                  : t("capability.attribution.inferred"),
+              })}
             >
               {errorAttribution.label}
             </span>
@@ -271,8 +277,8 @@ const Tool = ({
               size="icon-xs"
               className="absolute right-2 top-2"
               data-testid="tool-result-copy-action"
-              title={copied ? "Copied" : "Copy tool result"}
-              aria-label={copied ? "Tool result copied" : "Copy tool result"}
+              title={copied ? t("tool.copy.copied") : t("tool.copy.result")}
+              aria-label={copied ? t("tool.copy.result_copied") : t("tool.copy.result")}
               onClick={() => void handleCopyResult()}
             >
               {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
@@ -302,7 +308,7 @@ const Tool = ({
             </pre>
           ) : null}
           {inFlight && !hasInput ? (
-            <span className="text-muted-foreground">Waiting for input…</span>
+            <span className="text-muted-foreground">{t("tool.waiting_for_input")}</span>
           ) : null}
         </div>
       </CollapsibleContent>

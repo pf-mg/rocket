@@ -2,9 +2,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Agent } from "@opencode-ai/sdk/v2/client";
-import { AppWindowMac, Cloud, CloudOff, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, Square, Terminal, X, Zap } from "lucide-react";
+import { AppWindowMac, Cloud, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, ShieldCheck, Square, Terminal, Zap } from "lucide-react";
 import fuzzysort from "fuzzysort";
 import { toast } from "@/components/ui/sonner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CloudImportedPlugin, CloudImportedPluginFile } from "@/app/cloud/import-state";
 import type { ComposerAttachment, McpServerEntry, McpStatus, McpStatusMap, ModelOption, ModelRef, SkillCard, SlashCommandOption } from "@/app/types";
 import type { TemplateCatalogItem } from "@openwork/document-templates";
@@ -27,6 +28,12 @@ import {
 import { useProviderListQuery } from "@/react-app/infra/provider-list-query";
 import { useExternalProvidersAllowed } from "@/react-app/domains/settings/inference-policy-store";
 import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
+import {
+  claimPendingAutonomyMode,
+  setAutonomyMode,
+  useEffectiveAutonomyMode,
+} from "@/react-app/domains/session/autonomy/session-autonomy-store";
+import type { OpenworkAutonomyMode } from "@/app/lib/openwork-server";
 import { LexicalPromptEditor, syncAttachmentChipStatus, type LexicalPromptEditorHandle } from "./editor";
 import { listRunningAppsForMention } from "./app-mentions";
 import { COMPUTER_MENTIONS } from "./computer-mentions";
@@ -250,114 +257,6 @@ function pluginSlashCommandName(file: CloudImportedPluginFile) {
   return null;
 }
 
-function ProviderOriginBadge({ providerName }: { providerName: string }) {
-  const label = t("composer.provenance_external_short");
-  const description = t("composer.provenance_external_tooltip", { provider: providerName });
-
-  return (
-    <span
-      role="img"
-      aria-label={description}
-      title={description}
-      className="inline-flex h-6 shrink-0 animate-in fade-in-0 zoom-in-95 items-center gap-1 rounded-full border border-amber-7/50 bg-amber-2/50 px-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-11 duration-150 dark:border-amber-7/30 dark:bg-amber-4/10 dark:text-amber-9"
-    >
-      <Cloud size={11} aria-hidden="true" />
-      <span className="hidden @min-[420px]/composer:inline">{label}</span>
-    </span>
-  );
-}
-
-function ProviderOriginNote(props: {
-  providerName: string;
-  expanded: boolean;
-  blocked?: boolean;
-  onExpand: () => void;
-  onCollapse: () => void;
-  onChangeModel: () => void;
-}) {
-  const blocked = props.blocked === true;
-  const label = `${t("composer.provenance_external_short")} · ${props.providerName}`;
-  const Icon = blocked ? CloudOff : Cloud;
-
-  if (!props.expanded && !blocked) {
-    return (
-      <button
-        type="button"
-        onClick={props.onExpand}
-        aria-expanded={false}
-        title={t("composer.provenance_expand")}
-        className="mb-2 flex w-full animate-in fade-in slide-in-from-top-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[11px] font-medium text-amber-11 transition-colors duration-200 hover:bg-amber-2/40 dark:text-amber-9 dark:hover:bg-amber-4/10"
-      >
-        <Cloud size={12} aria-hidden="true" />
-        <span className="shrink-0 font-semibold uppercase tracking-[0.14em]">
-          {t("composer.provenance_label")}
-        </span>
-        <span className="min-w-0 truncate text-amber-11/80 dark:text-amber-9/80">{label}</span>
-        <ChevronRight size={12} className="ml-auto shrink-0 opacity-60" aria-hidden="true" />
-      </button>
-    );
-  }
-
-  return (
-    <div
-      data-provider-origin-note
-      data-provider-origin-blocked={blocked ? "true" : undefined}
-      className="mb-2 flex animate-in fade-in slide-in-from-top-1 items-start gap-2.5 rounded-r-xl border-l-2 border-amber-8/70 bg-amber-2/35 px-3 py-2 text-amber-11 duration-200 dark:bg-amber-4/10 dark:text-amber-9"
-    >
-      <Icon size={14} className="mt-0.5 shrink-0 opacity-80" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
-          <span>{t("composer.provenance_label")}</span>
-          <span aria-hidden="true" className="opacity-50">·</span>
-          <span className="normal-case tracking-normal text-[11px] font-medium">{label}</span>
-          {blocked ? (
-            <span className="rounded-full border border-amber-7/50 px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.12em]">
-              {t("composer.external_blocked_badge")}
-            </span>
-          ) : null}
-        </div>
-        <p
-          role="status"
-          aria-live="polite"
-          className="mt-1 text-[12px] leading-5 text-amber-11/90 dark:text-amber-9/90"
-        >
-          {blocked
-            ? t("composer.external_blocked_body")
-            : t("composer.provenance_external_body")}
-        </p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium">
-          <button
-            type="button"
-            onClick={props.onChangeModel}
-            className="underline-offset-2 hover:underline"
-          >
-            {t("composer.provenance_change_model")}
-          </button>
-          {!blocked ? (
-            <button
-              type="button"
-              onClick={props.onCollapse}
-              className="text-amber-11/70 underline-offset-2 hover:underline dark:text-amber-9/70"
-            >
-              {t("composer.provenance_collapse")}
-            </button>
-          ) : null}
-        </div>
-      </div>
-      {!blocked ? (
-        <button
-          type="button"
-          onClick={props.onCollapse}
-          aria-label={t("composer.provenance_collapse")}
-          className="-mr-1 -mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-amber-11/60 transition-colors hover:bg-amber-3/50 hover:text-amber-11 dark:text-amber-9/60 dark:hover:bg-amber-4/20 dark:hover:text-amber-9"
-        >
-          <X size={13} aria-hidden="true" />
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 export const ReactSessionComposer = memo(function ReactSessionComposer(props: ComposerProps) {
   let fileInput: HTMLInputElement | undefined;
   const orgMcp = useOrgMcpConnections();
@@ -369,8 +268,6 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     directory: workspace?.selectedWorkspaceRoot || undefined,
     enabled: Boolean(workspace?.client),
   });
-  const [originNoteExpanded, setOriginNoteExpanded] = useState(true);
-  const previousProviderOriginRef = useRef<ProviderOrigin | null>(null);
   const selectedProvider = useMemo(
     () => providerListQuery.data?.all?.find(
       (provider) => provider.id === props.selectedModel.providerID,
@@ -396,13 +293,79 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     }),
     [props.modelOptions, props.selectedModel.providerID, selectedProvider],
   );
-  useEffect(() => {
-    if (providerOrigin === "external" && previousProviderOriginRef.current !== "external") {
-      setOriginNoteExpanded(true);
-    }
-    previousProviderOriginRef.current = providerOrigin;
-  }, [providerOrigin]);
   const externalProvidersBlocked = providerOrigin === "external" && !allowExternalProviders;
+  const autonomyWorkspaceId = workspace?.workspaceId ?? "";
+  const autonomyClient = workspace?.openworkServerClient ?? null;
+  const autonomySessionId = props.sessionId ?? null;
+  const [autonomyDefaultMode, setAutonomyDefaultMode] = useState<OpenworkAutonomyMode>("supervised");
+  const [autonomyReady, setAutonomyReady] = useState(false);
+  const autonomyMode = useEffectiveAutonomyMode(autonomyWorkspaceId, autonomySessionId, autonomyDefaultMode);
+
+  useEffect(() => {
+    if (!autonomyClient || !autonomyWorkspaceId) {
+      setAutonomyReady(true);
+      return;
+    }
+    setAutonomyReady(false);
+    let cancelled = false;
+    const load = () => {
+      void autonomyClient.getAutonomy(autonomyWorkspaceId)
+        .then((response) => {
+          if (cancelled) return;
+          setAutonomyDefaultMode(response.config.defaultMode);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) setAutonomyReady(true);
+        });
+    };
+    load();
+    const onConfigChanged = () => load();
+    window.addEventListener("openwork-autonomy-config-changed", onConfigChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("openwork-autonomy-config-changed", onConfigChanged);
+    };
+  }, [autonomyClient, autonomyWorkspaceId]);
+
+  useEffect(() => {
+    if (!autonomyWorkspaceId || !autonomySessionId) return;
+    claimPendingAutonomyMode(autonomyWorkspaceId, autonomySessionId);
+  }, [autonomyWorkspaceId, autonomySessionId]);
+
+  useEffect(() => {
+    if (!autonomyReady || !autonomyClient || !autonomyWorkspaceId || !autonomySessionId) return;
+    void autonomyClient.setSessionAutonomy(autonomyWorkspaceId, autonomySessionId, autonomyMode).catch(() => undefined);
+  }, [autonomyClient, autonomyMode, autonomyReady, autonomySessionId, autonomyWorkspaceId]);
+
+  const changeAutonomyMode = (mode: OpenworkAutonomyMode) => {
+    if (!autonomyWorkspaceId) return;
+    setAutonomyMode(autonomyWorkspaceId, autonomySessionId, mode);
+  };
+  const autonomyLabel = autonomyMode === "fully"
+    ? t("autonomy.mode_fully")
+    : autonomyMode === "semi"
+      ? t("autonomy.mode_semi")
+      : t("autonomy.mode_supervised");
+  const autonomyDescription = autonomyMode === "fully"
+    ? t("autonomy.mode_fully_body")
+    : autonomyMode === "semi"
+      ? t("autonomy.mode_semi_body")
+      : t("autonomy.mode_supervised_body");
+  const autonomyTone = autonomyMode === "fully"
+    ? {
+        select: "border-red-7/60 bg-red-2/60 text-red-11 hover:bg-red-3/60 focus-visible:border-red-8 focus-visible:ring-red-7/30",
+        icon: "text-red-10",
+      }
+    : autonomyMode === "semi"
+      ? {
+          select: "border-amber-7/60 bg-amber-2/60 text-amber-11 hover:bg-amber-3/60 focus-visible:border-amber-8 focus-visible:ring-amber-7/30",
+          icon: "text-amber-10",
+        }
+      : {
+          select: "border-dls-border bg-transparent text-gray-10 hover:bg-gray-3 focus-visible:border-ring focus-visible:ring-ring/30",
+          icon: "text-gray-9",
+        };
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [refreshingOrganizationModels, setRefreshingOrganizationModels] = useState(false);
@@ -1570,18 +1533,6 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
       }}
     >
       <div className={props.flush ? "" : "max-w-[800px] mx-auto"}>
-        {providerOrigin === "external" ? (
-          <ProviderOriginNote
-            providerName={providerOriginName}
-            expanded={externalProvidersBlocked || originNoteExpanded}
-            blocked={externalProvidersBlocked}
-            onExpand={() => setOriginNoteExpanded(true)}
-            onCollapse={() => setOriginNoteExpanded(false)}
-            onChangeModel={() => {
-              if (!props.steering) props.onModelPickerOpenChange(true);
-            }}
-          />
-        ) : null}
         {/* Main composer panel */}
         <div
           data-provider-origin={providerOrigin ?? undefined}
@@ -2166,10 +2117,45 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                   onBehaviorChange={(value) => {
                     if (!props.steering) props.onModelVariantChange(value);
                   }}
+                  origin={providerOrigin}
+                  providerName={providerOriginName}
+                  originBlocked={externalProvidersBlocked}
                 />
-                {providerOrigin === "external" ? (
-                  <ProviderOriginBadge providerName={providerOriginName} />
-                ) : null}
+                <div className="relative shrink-0" data-composer-autonomy-mode={autonomyMode}>
+                  <ShieldCheck
+                    size={12}
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 ${autonomyTone.icon}`}
+                  />
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <select
+                          aria-label={t("composer.autonomy_mode")}
+                          value={autonomyMode}
+                          disabled={props.steering || props.busy || !autonomyWorkspaceId}
+                          onChange={(event) => changeAutonomyMode(event.target.value as OpenworkAutonomyMode)}
+                          className={`h-7 appearance-none rounded-full border py-0 pl-6 pr-6 text-xs font-medium outline-none transition-colors focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${autonomyTone.select}`}
+                        />
+                      }
+                    >
+                      <option value="supervised">{t("autonomy.mode_supervised")}</option>
+                      <option value="semi">{t("autonomy.mode_semi")}</option>
+                      <option value="fully">{t("autonomy.mode_fully")}</option>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-64 text-left">
+                      <span className="flex flex-col gap-0.5">
+                        <span className="font-medium">{autonomyLabel}</span>
+                        <span className="opacity-80">{autonomyDescription}</span>
+                      </span>
+                    </TooltipContent>
+                  </Tooltip>
+                  <ChevronDown
+                    size={12}
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 ${autonomyTone.icon}`}
+                  />
+                </div>
                 {props.modelUnavailable ? props.onRefreshOrganizationModels ? (
                   <button
                     type="button"

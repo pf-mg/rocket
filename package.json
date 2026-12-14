@@ -27,6 +27,7 @@
     "check:outbound-access": "node scripts/check-outbound-access.mjs",
     "test:e2e": "pnpm --filter @openwork/app test:e2e",
     "test:document-templates": "pnpm --filter @openwork/document-templates test",
+    "test:autonomy": "pnpm --filter openwork-server test:autonomy && pnpm --filter @openwork/app exec bun test tests/autonomy-panel.test.tsx tests/session-autonomy-store.test.ts",
     "test:core": "pnpm --filter @openwork/document-templates test && pnpm --filter @openwork/app test:core && pnpm --filter openwork-server test:core && pnpm --filter @openwork/desktop test:core",
     "test:extended": "pnpm --filter @openwork/app test && pnpm --filter openwork-server test && pnpm --filter @openwork/desktop test && pnpm test:e2e"
   },

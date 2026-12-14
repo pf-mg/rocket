@@ -114,6 +114,10 @@ import { useCheckDesktopRestriction } from "@/react-app/domains/cloud/desktop-co
 import { useRestrictionNotice } from "@/react-app/domains/cloud/restriction-notice-provider";
 import { ReactSessionRuntime } from "@/react-app/domains/session/sync/runtime-sync";
 import { useSessionActivityStore } from "@/react-app/domains/session/status/session-activity-store";
+import {
+  claimPendingAutonomyMode,
+  pendingAutonomyMode,
+} from "@/react-app/domains/session/autonomy/session-autonomy-store";
 import { buildOpenworkSessionSystemContext } from "@/react-app/domains/session/sync/env-context";
 import {
   applySessionRevert,
@@ -1096,6 +1100,7 @@ export function SessionRoute() {
     todos,
   } = useSessionInteractions({
     client: opencodeClient,
+    openworkServerClient: selectedWorkspaceEndpoint?.client ?? null,
     // Match ReactSessionRuntime and SessionSurface: remote route IDs can carry
     // a client-only prefix, while interaction caches use the server workspace.
     workspaceId: selectedWorkspaceEndpoint?.workspaceId ?? selectedWorkspaceId,
@@ -3452,6 +3457,19 @@ export function SessionRoute() {
               const session = unwrap(
                 await workspaceClient.session.create({ directory: workspace.path?.trim() || undefined }),
               );
+              // Apply the composer mode before the auto-sent first prompt so the
+              // first permission ask already sees the pre-authorized policy.
+              const autonomyClient = endpoint.client;
+              const pendingAutonomy = pendingAutonomyMode(workspaceId);
+              if (pendingAutonomy) claimPendingAutonomyMode(workspaceId, session.id);
+              const firstAutonomyMode = pendingAutonomy
+                ?? await autonomyClient?.getAutonomy(workspaceId)
+                  .then((response: Awaited<ReturnType<NonNullable<typeof autonomyClient>["getAutonomy"]>>) => response.config.defaultMode)
+                  .catch(() => null)
+                ?? null;
+              if (autonomyClient && firstAutonomyMode && firstAutonomyMode !== "supervised") {
+                await autonomyClient.setSessionAutonomy(workspaceId, session.id, firstAutonomyMode).catch(() => undefined);
+              }
               if (workspaceId === selectedWorkspaceId) {
                 void refreshCloudProviderSync("new_chat");
               }

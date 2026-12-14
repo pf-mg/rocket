@@ -1,5 +1,7 @@
 import type { DynamicToolUIPart } from "ai"
 
+import { t } from "@/i18n"
+
 /**
  * Paper rendering rules — "Capability calls → sentences":
  * never render raw JSON. Map connection name → service ("Granola"),
@@ -16,46 +18,56 @@ export type CapabilityCallSentence = {
   past: string
 }
 
-const PAST_TENSE: Record<string, string> = {
-  ask: "Asked",
-  search: "Searched",
-  find: "Found",
-  get: "Fetched",
-  fetch: "Fetched",
-  list: "Listed",
-  read: "Read",
-  check: "Checked",
-  create: "Created",
-  add: "Added",
-  send: "Sent",
-  update: "Updated",
-  delete: "Deleted",
-  remove: "Removed",
-  execute: "Ran",
-  run: "Ran",
-  open: "Opened",
-  query: "Queried",
+const PAST_TENSE_KEYS: Record<string, string> = {
+  ask: "capability.verb.past.ask",
+  search: "capability.verb.past.search",
+  find: "capability.verb.past.find",
+  get: "capability.verb.past.get",
+  fetch: "capability.verb.past.fetch",
+  list: "capability.verb.past.list",
+  read: "capability.verb.past.read",
+  check: "capability.verb.past.check",
+  create: "capability.verb.past.create",
+  add: "capability.verb.past.add",
+  send: "capability.verb.past.send",
+  update: "capability.verb.past.update",
+  delete: "capability.verb.past.delete",
+  remove: "capability.verb.past.remove",
+  execute: "capability.verb.past.execute",
+  run: "capability.verb.past.run",
+  open: "capability.verb.past.open",
+  query: "capability.verb.past.query",
+  act: "capability.verb.past.act",
+  navigate: "capability.verb.past.navigate",
+  observe: "capability.verb.past.observe",
+  extract: "capability.verb.past.extract",
+  tabs: "capability.verb.past.tabs",
 }
 
-const PRESENT_TENSE: Record<string, string> = {
-  ask: "Asking",
-  search: "Searching",
-  find: "Finding",
-  get: "Fetching",
-  fetch: "Fetching",
-  list: "Listing",
-  read: "Reading",
-  check: "Checking",
-  create: "Creating",
-  add: "Adding",
-  send: "Sending",
-  update: "Updating",
-  delete: "Deleting",
-  remove: "Removing",
-  execute: "Running",
-  run: "Running",
-  open: "Opening",
-  query: "Querying",
+const PRESENT_TENSE_KEYS: Record<string, string> = {
+  ask: "capability.verb.present.ask",
+  search: "capability.verb.present.search",
+  find: "capability.verb.present.find",
+  get: "capability.verb.present.get",
+  fetch: "capability.verb.present.fetch",
+  list: "capability.verb.present.list",
+  read: "capability.verb.present.read",
+  check: "capability.verb.present.check",
+  create: "capability.verb.present.create",
+  add: "capability.verb.present.add",
+  send: "capability.verb.present.send",
+  update: "capability.verb.present.update",
+  delete: "capability.verb.present.delete",
+  remove: "capability.verb.present.remove",
+  execute: "capability.verb.present.execute",
+  run: "capability.verb.present.run",
+  open: "capability.verb.present.open",
+  query: "capability.verb.present.query",
+  act: "capability.verb.present.act",
+  navigate: "capability.verb.present.navigate",
+  observe: "capability.verb.present.observe",
+  extract: "capability.verb.present.extract",
+  tabs: "capability.verb.present.tabs",
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,6 +92,13 @@ function titleCase(slug: string): string {
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ")
+}
+
+/** Human service name; translatable service names fall back to the raw name. */
+function serviceName(slug: string): string {
+  const key = `capability.service.${slug.toLowerCase()}`
+  const translated = t(key)
+  return translated === key ? titleCase(slug) : translated
 }
 
 function humanize(slug: string): string {
@@ -121,18 +140,21 @@ function splitCapabilityName(name: string): { service: string; action: string } 
   const service = name.slice(0, index)
   const action = name.slice(index + 1)
   if (!service || !action) return null
-  return { service: titleCase(service), action }
+  return { service, action }
 }
 
 function verbPhrase(action: string, tense: "present" | "past"): string {
   const words = action.split(/[-_.\s]+/).filter(Boolean)
   const first = words[0]?.toLowerCase()
-  const mapped = first ? (tense === "past" ? PAST_TENSE[first] : PRESENT_TENSE[first]) : undefined
-  if (mapped) {
+  const key = first ? (tense === "past" ? PAST_TENSE_KEYS[first] : PRESENT_TENSE_KEYS[first]) : undefined
+  if (key) {
+    const mapped = t(key)
     return [mapped, ...words.slice(1)].join(" ")
   }
-  const prefix = tense === "past" ? "Used" : "Using"
-  return `${prefix} ${humanize(action)}`
+  return t(
+    tense === "past" ? "capability.verb.past.generic" : "capability.verb.present.generic",
+    { action: humanize(action) },
+  )
 }
 
 /**
@@ -151,8 +173,12 @@ export function getCapabilityCallSentence(
   if (toolName.endsWith("search_capabilities")) {
     return {
       service: null,
-      present: `Searching your connections for${quoted || " capabilities"}`,
-      past: `Searched your connections for${quoted || " capabilities"}`,
+      present: query
+        ? t("capability.searching_connections_for", { query })
+        : t("capability.searching_connections"),
+      past: query
+        ? t("capability.searched_connections_for", { query })
+        : t("capability.searched_connections"),
     }
   }
 
@@ -160,11 +186,12 @@ export function getCapabilityCallSentence(
     const name = isRecord(part.input) && typeof part.input.name === "string" ? part.input.name : null
     const split = name ? splitCapabilityName(name) : null
     if (split) {
+      const service = serviceName(split.service)
       const suffix = quoted ? ` —${quoted}` : ""
       return {
-        service: split.service,
-        present: `${verbPhrase(split.action, "present")} · ${split.service}${suffix}`,
-        past: `${verbPhrase(split.action, "past")} · ${split.service}${suffix}`,
+        service,
+        present: `${verbPhrase(split.action, "present")} · ${service}${suffix}`,
+        past: `${verbPhrase(split.action, "past")} · ${service}${suffix}`,
       }
     }
 
@@ -193,11 +220,14 @@ export function getCapabilityCallSentence(
         : typeof output?.name === "string"
           ? humanize(output.name)
           : null
-      const label = pluginName ? `${kind} “${pluginName}”` : `a ${kind} capability`
       return {
         service: pluginName,
-        present: `Using ${label}`,
-        past: `Used ${label}`,
+        present: pluginName
+          ? t("capability.plugin.using_named", { kind, name: pluginName })
+          : t("capability.plugin.using_generic", { kind }),
+        past: pluginName
+          ? t("capability.plugin.used_named", { kind, name: pluginName })
+          : t("capability.plugin.used_generic", { kind }),
       }
     }
 
@@ -206,31 +236,35 @@ export function getCapabilityCallSentence(
     if (name) {
       const words = name.split(/(?=[A-Z])|[-_.\s]+/).filter(Boolean)
       const first = words[0]?.toLowerCase()
-      const verbPast = first ? PAST_TENSE[first] : undefined
-      const verbPresent = first ? PRESENT_TENSE[first] : undefined
+      const pastKey = first ? PAST_TENSE_KEYS[first] : undefined
+      const presentKey = first ? PRESENT_TENSE_KEYS[first] : undefined
       let rest = words.slice(1)
       if (/^capabilit(y|ies)$/i.test(rest[0] ?? "")) rest = rest.slice(1)
-      if (verbPast && verbPresent && rest.length > 0) {
+      if (pastKey && presentKey && rest.length > 0) {
         const phrase = rest.join(" ")
         return {
           service: null,
-          present: `${verbPresent} ${phrase}`,
-          past: `${verbPast} ${phrase}`,
+          present: `${t(presentKey)} ${phrase}`,
+          past: `${t(pastKey)} ${phrase}`,
         }
       }
     }
 
     return {
       service: null,
-      present: `Running a capability${quoted ? ` for${quoted}` : ""}`,
-      past: `Ran a capability${quoted ? ` for${quoted}` : ""}`,
+      present: query
+        ? t("capability.running_for", { query })
+        : t("capability.running"),
+      past: query
+        ? t("capability.ran_for", { query })
+        : t("capability.ran"),
     }
   }
 
   // Generic "{connection}_{tool}" MCP tools.
   const underscore = toolName.indexOf("_")
   if (underscore > 0) {
-    const service = titleCase(toolName.slice(0, underscore))
+    const service = serviceName(toolName.slice(0, underscore))
     const action = toolName.slice(underscore + 1)
     const suffix = quoted ? ` —${quoted}` : ""
     return {
@@ -247,4 +281,3 @@ export function getCapabilityCallSentence(
     past: `${verbPhrase(toolName, "past")}${suffix}`,
   }
 }
-

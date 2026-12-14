@@ -63,4 +63,33 @@ describe("message export", () => {
       await GlobalRegistrator.unregister();
     }
   });
+
+  test("keeps the rendered GraphViz SVG in the static export", async () => {
+    GlobalRegistrator.register({ url: "http://localhost/" });
+    try {
+      const container = document.createElement("div");
+      container.innerHTML = `
+        <div class="markdown-content">
+          <div data-openwork-diagram="graphviz" data-openwork-diagram-state="rendered">
+            <div><span>GraphViz diagram</span><div data-openwork-diagram-export=""></div></div>
+            <div data-openwork-diagram-rendered=""><svg xmlns="http://www.w3.org/2000/svg"><text>evidence</text></svg></div>
+            <p data-openwork-diagram-status="">Rendered</p>
+          </div>
+        </div>
+      `;
+
+      const { body } = await buildMessageExportBody({
+        messages: [assistant("a1", [{ type: "text", text: "Grafo" }])],
+        container,
+      });
+
+      expect(body).toContain("<svg");
+      expect(body).toContain("evidence");
+      expect(body).not.toContain("data-openwork-diagram-export");
+      expect(body).not.toContain("data-openwork-diagram-status");
+      expect(body).not.toContain("data-openwork-diagram-source");
+    } finally {
+      await GlobalRegistrator.unregister();
+    }
+  });
 });

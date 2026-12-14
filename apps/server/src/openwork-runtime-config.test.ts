@@ -79,6 +79,11 @@ describe("openwork runtime config file", () => {
     expect(parsed.plugin.some(
       (plugin) => typeof plugin === "string" && /openwork-chrome-devtools\.(?:ts|js)$/.test(plugin),
     )).toBe(true);
+    const openworkPermission = (parsed.agent as Record<string, { permission?: Record<string, unknown> }>).openwork?.permission;
+    const internalDirectories = openworkPermission?.external_directory as Record<string, string> | undefined;
+    expect(internalDirectories).toBeTruthy();
+    expect(Object.values(internalDirectories ?? {})).toContain("allow");
+    expect(Object.keys(internalDirectories ?? {}).some((key) => key.endsWith("/*"))).toBe(true);
     expect(parsed.agent).toMatchObject({
       openwork: {
         permission: {
