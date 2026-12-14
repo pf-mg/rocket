@@ -101,6 +101,13 @@ Regras de segurança:
   política da sessão autoriza ou bloqueia. Perguntas usam a primeira opção,
   que é a recomendada.
 - Diretórios amplos demais (`/`, raiz de volume e o próprio home) são rejeitados.
+- A pasta temporária do sistema entra automaticamente em todas as sessões:
+  `/tmp` no macOS e Linux e `%TEMP%` no Windows. Ela também vai para o
+  allowlist de `external_directory` do engine, inclusive para políticas já
+  gravadas. Use-a apenas para rascunhos; artefatos e downloads continuam
+  restritos ao workspace. Em macOS, `/tmp` é um link para `/private/tmp` e as
+  duas formas são aceitas. Como `/tmp` é gravável por outros usuários locais,
+  não coloque dados sensíveis ali.
 - Em `fully`, uma operação fora da política vira `deny` e é registrada no journal.
 - `shell` só é autorizado quando listado. Os padrões de comando têm um conjunto
   seguro embutido (inspeção de arquivos e ferramentas de documento) e podem ser
@@ -129,7 +136,8 @@ quando um clique ou navegação começou um download.
 
 Para manter downloads autônomos fora do workspace, registre a pasta de destino
 como workspace local. Nesta versão, `allowedDirectories` da política de
-autonomia não amplia o destino de `browser_download`.
+autonomia e a pasta temporária do sistema não ampliam o destino de
+`browser_download`.
 
 ### Padrões de shell
 

@@ -1,17 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import {
   AUTONOMY_ALLOWED_COMMANDS_ENV,
   autonomyPolicyFromConfig,
+  autonomyTempDirectories,
   defaultAutonomyAllowedCommands,
   defaultAutonomyConfig,
   defaultAutonomyPolicy,
   evaluateAutonomyPermission,
   isPathInside,
   normalizeAutonomyConfig,
+  normalizeAutonomyPolicy,
   readAutonomySessionPolicy,
   removeAutonomySessionPolicy,
   writeAutonomySessionPolicy,
@@ -187,6 +189,43 @@ describe("autonomy session policy files", () => {
       root,
     );
     expect(questions.allowQuestions).toBe(true);
+  });
+
+  test("every policy authorizes the OS temporary directories", async () => {
+    const root = await workspace();
+    const policy = defaultAutonomyPolicy("fully", root);
+    const expected = autonomyTempDirectories();
+    expect(expected.length).toBeGreaterThan(0);
+    for (const directory of expected) {
+      expect(policy.allowedDirectories).toContain(directory);
+    }
+    if (process.platform !== "win32") {
+      expect(policy.allowedDirectories).toContain(resolve("/tmp"));
+    }
+    const sample = join(process.platform === "win32" ? tmpdir() : "/tmp", "rocket-autonomy", "raw.json");
+    expect(evaluateAutonomyPermission(policy, {
+      type: "write",
+      metadata: { filepath: sample },
+    }, root).action).toBe("allow");
+  });
+
+  test("a stored policy written before temp authorization gains it when read", async () => {
+    const root = await workspace();
+    const stored = normalizeAutonomyPolicy({
+      version: 1,
+      mode: "fully",
+      operations: ["read", "write"],
+      allowedDirectories: [root],
+      artifactTypes: ["json"],
+      onUnauthorized: "block",
+      allowedCommands: [],
+      maxAttempts: 1,
+      maxConcurrency: 1,
+      createdAt: Date.now(),
+    }, root, defaultAutonomyPolicy("fully", root));
+    for (const directory of autonomyTempDirectories()) {
+      expect(stored.allowedDirectories).toContain(directory);
+    }
   });
 
   test("sensitive values are not written into the policy file", async () => {
