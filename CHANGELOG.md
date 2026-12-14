@@ -18,6 +18,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Adicionado
 
+- **Reuso de aba por site no `browser_open`.** Se a conversa já tem uma aba no mesmo site (mesma origem), `browser_open` navega essa aba em vez de abrir outra; `newTab: true` força uma aba separada. Isso evita que sistemas como o SEI, que rejeitam uma segunda aba ou invalidam CSRF da aba autenticada, quebrem quando o agente chama `browser_open` com uma URL diferente. `browser_navigate` continua igual. [Execução autônoma](docs/execucao-autonoma.md).
+
 - **Pasta temporária autorizada em todas as sessões.** `/tmp` no macOS e Linux e `%TEMP%` no Windows passam a entrar automaticamente em `allowedDirectories` de toda política de autonomia, inclusive políticas já gravadas, e no allowlist de `external_directory` do engine. Em macOS, `/tmp` e `/private/tmp` são aceitos. O uso pretendido é rascunho: artefatos e downloads do navegador continuam restritos ao workspace. Como `/tmp` é gravável por outros usuários locais, dados sensíveis não devem ficar ali.
 
 - **Instrução global de planilhas mais rígida.** O prompt de planilhas passou a proibir descompactar o `.xlsx`, interpretar `xl/sharedStrings.xml`, `xl/worksheets/*.xml` ou o contêiner ZIP para ler células, intervalos, mesclagens e cabeçalhos, e a proibir gravar extratos ou JSON intermediário em `/tmp` ou fora do workspace. A criação da pasta de destino também deixou de sugerir shell. Rascunhos ficam em `data/tmp/` dentro do workspace.

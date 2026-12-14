@@ -924,7 +924,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
   }
   /**
    * @typedef {{ type?: string, ref?: string, text?: string, checked?: boolean, values?: string[], key?: string, modifiers?: string[], x?: number, y?: number, deltaY?: number, files?: string[] }} BrowserAction
-   * @param {{ sessionId?: string, operation?: string, workspaceRoot?: string, args?: { tabId?: string, url?: string, provider?: string, includeImage?: boolean, mode?: string, limit?: number, includeText?: boolean,
+   * @param {{ sessionId?: string, operation?: string, workspaceRoot?: string, args?: { tabId?: string, url?: string, newTab?: boolean, provider?: string, includeImage?: boolean, mode?: string, limit?: number, includeText?: boolean,
    *   query?: {role?: string, name?: string, text?: string, exact?: boolean}, observationId?: string, toolId?: string, input?: unknown, question?: string, maxChars?: number,
    *   destinationPath?: string, timeoutMs?: number, action?: BrowserAction, actions?: BrowserAction[], request_id?: string } }} request
    * @param {{ signal?: AbortSignal, recovery?: boolean }} options
@@ -960,8 +960,20 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         if (!enabled()) fail("browser_disabled", "Browser control was disabled while opening the page.");
         requestSignal.throwIfAborted();
         checkControl(sessionId, control);
-        const matches = tabsFor(sessionId).filter((item) => item.view.webContents.getURL() === url.href);
-        tab = args.tabId ? await Promise.race([resolve(sessionId, args.tabId), canceled]) : matches[0];
+        const ownTabs = tabsFor(sessionId);
+        const matches = ownTabs.filter((item) => item.view.webContents.getURL() === url.href);
+        const wantedOrigin = originOf(url.href);
+        const sameSite = (item) => originOf(item.view.webContents.getURL()) === wantedOrigin;
+        const activeTab = ownTabs.find((item) => item.tabId === activeFor(sessionId)) ?? null;
+        // Systems like SEI reject a second tab on the same session and can
+        // invalidate CSRF tokens already held by the signed-in tab. Reuse this
+        // conversation's tab on the site and navigate it instead.
+        const reusable = args.newTab
+          ? null
+          : (activeTab && sameSite(activeTab) ? activeTab : ownTabs.find(sameSite));
+        tab = args.tabId
+          ? await Promise.race([resolve(sessionId, args.tabId), canceled])
+          : (args.newTab ? null : (matches[0] ?? reusable));
         requestSignal.throwIfAborted();
         checkControl(sessionId, control);
         if (pausedSessions.has(sessionId)) fail("paused", "The user has browser control until they resume it or send their next message. End your turn and wait.");
@@ -994,16 +1006,24 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
               next: "Call browser_download with an absolute workspace destinationPath to save the file." };
           }
         }
-        else if (tab.view.webContents.getURL() !== url.href) fail("different_page", "Use navigate to change the selected tab's page.");
+        else if (tab.view.webContents.getURL() !== url.href) {
+          // The address differs from the reused tab: follow the navigate path
+          // for that tab, with the same authorization, adoption and download
+          // detection as browser_navigate instead of creating another tab.
+          operation = "navigate";
+          args = { ...args, tabId: tab.tabId, url: url.href };
+        }
         else {
           if (stateFor(tab.tabId).controller) fail("busy", "A browser operation is already running in this tab.");
           const validate = await Promise.race([authorizeNavigation(trackNavigation(sessionId, tab, requestSignal), url.href), canceled]);
           validate();
           adoptTab(tab.tabId);
         }
-        const page = opened && loadSettleMs ? await Promise.race([settleLoad(tab, requestSignal, loadSettleMs, recovery), canceled]) : null;
-        publish(tab.tabId, "idle");
-        return { ok: true, provider: "builtin", tabId: tab.tabId, url: safeUrl(tab.view.webContents.getURL()), visible: isVisible(tab.tabId), next: "observe", ...(page ? loaded(page) : {}) };
+        if (operation === "open") {
+          const page = opened && loadSettleMs ? await Promise.race([settleLoad(tab, requestSignal, loadSettleMs, recovery), canceled]) : null;
+          publish(tab.tabId, "idle");
+          return { ok: true, provider: "builtin", tabId: tab.tabId, url: safeUrl(tab.view.webContents.getURL()), visible: isVisible(tab.tabId), next: "observe", ...(page ? loaded(page) : {}) };
+        }
       }
       tab = await Promise.race([resolve(sessionId, args.tabId, ["navigate", "pause", "handoff"].includes(operation)), canceled]);
       requestSignal.throwIfAborted();

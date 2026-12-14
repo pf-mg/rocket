@@ -791,3 +791,43 @@ test("an agent navigation adopts a tab the person opened, so its next download i
     assert.equal(await readFile(path.join(root, "adotado.pdf"), "utf8"), "captured");
   });
 });
+
+test("browser_open reuses the conversation's tab on the same site instead of creating another", async () => {
+  const { invoke, panel } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  const first = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://sei.example/pagina-um" } });
+  assert.equal(first.ok, true);
+
+  const second = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://sei.example/pagina-dois" } });
+  assert.equal(second.ok, true);
+  assert.equal(second.tabId, first.tabId);
+  assert.equal(second.outcome, "navigation_finished");
+  assert.equal(invoke("openwork:browser:state").tabs.length, 1);
+  assert.equal(invoke("openwork:browser:state").tabs[0].url, "https://sei.example/pagina-dois");
+
+  const otherSite = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://outro.example/" } });
+  assert.equal(otherSite.ok, true);
+  assert.notEqual(otherSite.tabId, first.tabId);
+
+  const explicitTab = await panel.browserTask({ sessionId: "A", operation: "open", args: { tabId: otherSite.tabId, url: "https://outro.example/dois" } });
+  assert.equal(explicitTab.ok, true);
+  assert.equal(explicitTab.tabId, otherSite.tabId);
+
+  const forced = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://sei.example/pagina-tres", newTab: true } });
+  assert.equal(forced.ok, true);
+  assert.notEqual(forced.tabId, first.tabId);
+  assert.equal(invoke("openwork:browser:state").tabs.length, 3);
+});
+
+test("blocked main-window navigation reuses a tab on the same site", async () => {
+  const { invoke, panel } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://sei.example/um" } });
+
+  panel.routeBlockedMainWindowNavigation("https://sei.example/dois");
+  await waitFor(() => invoke("openwork:browser:state").tabs[0]?.url === "https://sei.example/dois");
+  assert.equal(invoke("openwork:browser:state").tabs.length, 1);
+
+  panel.routeBlockedMainWindowNavigation("https://outro.example/");
+  await waitFor(() => invoke("openwork:browser:state").tabs.length === 2);
+});

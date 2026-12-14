@@ -252,7 +252,27 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
   function routeBlockedMainWindowNavigation(url) {
     if (!/^https?:\/\//i.test(String(url ?? ""))) return;
     const ownerSessionId = registry.visibleSessionId();
-    setImmediate(() => createBrowserTab(url, { select: true, initializeBlank: false, ownerSessionId }));
+    setImmediate(() => {
+      let origin = null;
+      try { origin = new URL(String(url)).origin; } catch { /* fall through to a new tab */ }
+      const ownTabs = ownerSessionId
+        ? registry.tabsFor(ownerSessionId).map(({ tabId }) => getBrowserTab(tabId)).filter(Boolean)
+        : [];
+      const sameSite = (tab) => {
+        try { return new URL(tab.view.webContents.getURL()).origin === origin; } catch { return false; }
+      };
+      const activeId = ownerSessionId ? registry.activeTabIdFor(ownerSessionId) : null;
+      // Do not open a second tab on a site the conversation already has open:
+      // systems such as SEI reject or invalidate the signed-in session.
+      const reusable = ownTabs.find((tab) => tab.tabId === activeId && sameSite(tab)) ?? ownTabs.find(sameSite);
+      if (reusable) {
+        if (registry.onScreenTabId() !== reusable.tabId) selectBrowserTab(reusable.tabId);
+        trackMainNavigation(reusable, String(url));
+        runDetachedTask("navigate browser tab", () => reusable.view.webContents.loadURL(String(url)));
+        return;
+      }
+      createBrowserTab(url, { select: true, initializeBlank: false, ownerSessionId });
+    });
   }
 
   const taskHost = createBrowserTaskHost({

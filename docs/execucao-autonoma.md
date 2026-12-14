@@ -142,6 +142,16 @@ como workspace local. Nesta versão, `allowedDirectories` da política de
 autonomia e a pasta temporária do sistema não ampliam o destino de
 `browser_download`.
 
+### Abas do navegador
+
+`browser_open` reutiliza a aba desta conversa no mesmo site (mesma origem) e
+navega essa aba em vez de criar outra. É o que mantém funcionando sistemas
+como o SEI, que rejeitam uma segunda aba na mesma sessão ou invalidam tokens
+CSRF da aba já autenticada. Uma aba nova só é criada quando a conversa não tem
+aba naquele site ou quando o agente passa `newTab: true`. `browser_navigate`
+continua navegando apenas a aba indicada. A rota de navegação externa da
+janela principal também reutiliza uma aba do mesmo site.
+
 ### Padrões de shell
 
 Os padrões de comando são editáveis em **Configurações → Permissões** quando
