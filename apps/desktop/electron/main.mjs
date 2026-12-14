@@ -1087,6 +1087,7 @@ const browserPanel = createBrowserPanel({
   // app itself has on record, never in a path the page or the agent invents.
   getAuthorizedRoots: () => workspaceStore.listLocalWorkspacePaths(),
   guardConfig: /** @type {any} */ (loadedBrowserGuardConfig.config),
+  guardConfigPath: browserGuardConfigPath,
 });
 
 const workspaceStore = createWorkspaceStore({

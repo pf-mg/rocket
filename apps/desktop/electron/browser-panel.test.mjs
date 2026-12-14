@@ -104,10 +104,11 @@ const RESET_SEQUENCE = [
   { method: "Emulation.clearDeviceMetricsOverride", params: undefined },
 ];
 
-/** @param {{ getAuthorizedRoots?: () => Promise<string[]>, guardConfig?: any }} [options] */
+/** @param {{ getAuthorizedRoots?: () => Promise<string[]>, guardConfig?: any, guardConfigPath?: string | null }} [options] */
 function createPanel(remoteDebugPort = 0, options = {}) {
   const getAuthorizedRoots = options.getAuthorizedRoots;
   const guardConfig = options.guardConfig;
+  const guardConfigPath = options.guardConfigPath;
   const children = [];
   const sent = [];
   const mainWindow = {
@@ -124,7 +125,7 @@ function createPanel(remoteDebugPort = 0, options = {}) {
     handle(channel, handler) { handlers.set(channel, handler); },
     on(channel, handler) { handlers.set(channel, handler); },
   };
-  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {}, getAuthorizedRoots, guardConfig });
+  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {}, getAuthorizedRoots, guardConfig, guardConfigPath });
   panel.registerIpc(ipcMain);
   const invoke = (channel, ...args) => handlers.get(channel)(null, ...args);
   // The on-screen tab is the attached view with real panel bounds; background
@@ -888,4 +889,50 @@ test("browser guard config applies per domain and can be overridden", async () =
 
   const other = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://outro.example/bloqueado?op=apagarTudo" } });
   assert.equal(other.ok, true, "other domains are not affected by the rule");
+});
+
+test("browser guard IPC reads, saves and resets the config and updates live guards", async () => {
+  const base = await mkdtemp(path.join(tmpdir(), "rocket-browser-guards-ipc-"));
+  const guardConfigPath = path.join(base, "browser-guards.json");
+  try {
+    const { invoke, panel } = createPanel(0, { guardConfigPath });
+    const initial = await invoke("openwork:browserGuards:get");
+    assert.equal(initial.path, guardConfigPath);
+    assert.equal(initial.config.sites[0].id, "sei");
+
+    const custom = {
+      version: 1,
+      sites: [{
+        id: "x",
+        domains: ["x.test"],
+        navigation: { path: "/x", actionParam: "op", blockedActionPatterns: ["go*"], offLimitsPatterns: [] },
+        labels: { blockedTerms: ["apagar"] },
+        hints: [],
+      }],
+    };
+    const saved = await invoke("openwork:browserGuards:save", custom);
+    assert.equal(saved.config.sites.length, 1);
+    assert.equal(saved.config.sites[0].id, "x");
+    assert.equal(JSON.parse(await readFile(guardConfigPath, "utf8")).sites[0].id, "x");
+
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://start.example/", "builtin", { sessionId: "A" });
+    const blockedCustom = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://x.test/x?op=going" } });
+    assert.equal(blockedCustom.ok, false);
+    assert.equal(blockedCustom.code, "protected_action");
+    const formerlySei = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://sei5.example.test/sei/controlador.php?acao=documento_excluir" } });
+    assert.equal(formerlySei.ok, true, "saving a custom config replaced the default SEI rules");
+
+    await assert.rejects(invoke("openwork:browserGuards:save", { version: 1, sites: [{}] }), /id|domains|navigation/);
+    assert.equal(JSON.parse(await readFile(guardConfigPath, "utf8")).sites[0].id, "x", "invalid save leaves the file untouched");
+
+    const reset = await invoke("openwork:browserGuards:reset");
+    assert.equal(reset.config.sites[0].id, "sei");
+    await assert.rejects(readFile(guardConfigPath), { code: "ENOENT" });
+    const blockedSei = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://sei5.example.test/sei/controlador.php?acao=documento_excluir" } });
+    assert.equal(blockedSei.ok, false);
+    assert.equal(blockedSei.code, "protected_action");
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
 });

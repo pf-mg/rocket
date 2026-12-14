@@ -1,12 +1,16 @@
 // Defense in depth for agent-driven tabs on systems with destructive controls.
 // Rules are grouped per site (domain pattern, page path, action parameter,
 // blocked actions and labels). The built-in profile covers SEI on configured hosts;
-// the person can add or override profiles in browser-guards.json under the
-// app's userData directory (or OPENWORK_BROWSER_GUARDS_FILE).
+// the person edits browser-guards.json under the app's userData directory (or
+// OPENWORK_BROWSER_GUARDS_FILE) in Settings or directly on disk. When the file
+// exists it is authoritative: what is in it is the whole rule set, and the
+// missing file means built-in defaults.
 //
 // Configuration is app-owned, never read from a workspace, so a workspace or
 // page cannot weaken the guards.
 import { readFileSync } from "node:fs";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 
 const MAX_SITES = 50;
 const MAX_LIST = 200;
@@ -147,9 +151,6 @@ function normalizeSite(raw, index) {
   if (!isRecord(raw)) throw new Error(`sites[${index}] must be an object.`);
   const id = requireString(raw.id, `sites[${index}].id`, { maxLength: 80 });
   if (!/^[A-Za-z0-9._-]+$/.test(id)) throw new Error(`sites[${index}].id contains invalid characters.`);
-  const minimalDisable = raw.disabled === true
-    && raw.domains === undefined && raw.navigation === undefined && raw.labels === undefined && raw.hints === undefined;
-  if (minimalDisable) return { id, disabled: true };
   const domains = stringList(raw.domains, `sites[${index}].domains`, { maxItems: 30, maxLength: 253 }).map((domain) => domain.toLowerCase());
   if (!domains.length) throw new Error(`sites[${index}].domains must list at least one domain pattern.`);
   for (const domain of domains) {
@@ -186,30 +187,28 @@ function normalizeSite(raw, index) {
   if (raw.hints !== undefined && !Array.isArray(raw.hints)) throw new Error(`sites[${index}].hints must be a list.`);
   const hints = (raw.hints ?? []).slice(0, 20).map(normalizeHint);
   if ((raw.hints ?? []).length > 20) throw new Error(`sites[${index}].hints has too many entries.`);
-  return { id, disabled: raw.disabled === true, domains, navigation, labels, hints };
+  return { id, domains, navigation, labels, hints };
 }
 
 /**
- * Validate a user config and merge it with the built-in defaults by site id.
- * A profile with the same id replaces the default one; a minimal
- * `{ "id": "sei", "disabled": true }` turns a built-in profile off.
+ * Validate a complete browser guard configuration. The result is the whole
+ * rule set: callers edit the file as a full document, so no profiles are
+ * merged or inherited silently.
  * @param {unknown} rawInput
- * @param {any} [base]
  */
-export function normalizeBrowserGuardConfig(rawInput, base = DEFAULT_BROWSER_GUARD_CONFIG) {
+export function normalizeBrowserGuardConfig(rawInput) {
   if (!isRecord(rawInput)) throw new Error("The browser guards config must be an object.");
   const input = /** @type {Record<string, any>} */ (rawInput);
   if (input.version !== undefined && input.version !== 1) throw new Error("Unsupported browser guards config version.");
-  if (input.sites !== undefined && !Array.isArray(input.sites)) throw new Error("browser guards sites must be a list.");
-  const overrides = (input.sites ?? []).slice(0, MAX_SITES).map(normalizeSite);
-  if ((input.sites ?? []).length > MAX_SITES) throw new Error("Too many browser guard sites.");
-  const byId = new Map((base?.sites ?? []).map((site) => [site.id, site]));
-  const order = (base?.sites ?? []).map((site) => site.id);
-  for (const site of overrides) {
-    if (!order.includes(site.id)) order.push(site.id);
-    byId.set(site.id, site);
+  if (!Array.isArray(input.sites)) throw new Error("browser guards sites must be a list.");
+  if (input.sites.length > MAX_SITES) throw new Error("Too many browser guard sites.");
+  const sites = input.sites.map(normalizeSite);
+  const ids = new Set();
+  for (const site of sites) {
+    if (ids.has(site.id)) throw new Error(`Duplicate site id: ${site.id}`);
+    ids.add(site.id);
   }
-  return { version: 1, sites: order.map((id) => byId.get(id)).filter(Boolean) };
+  return { version: 1, sites };
 }
 
 function compileSite(site) {
@@ -234,10 +233,8 @@ function compileSite(site) {
  * @param {any} [configInput]
  */
 export function createBrowserGuards(configInput = DEFAULT_BROWSER_GUARD_CONFIG) {
-  const normalized = configInput === DEFAULT_BROWSER_GUARD_CONFIG
-    ? { version: 1, sites: DEFAULT_BROWSER_GUARD_CONFIG.sites.map((site) => normalizeSite(site, 0)) }
-    : normalizeBrowserGuardConfig(configInput, DEFAULT_BROWSER_GUARD_CONFIG);
-  const sites = normalized.sites.filter((site) => !site.disabled).map(compileSite);
+  const normalized = normalizeBrowserGuardConfig(configInput);
+  const sites = normalized.sites.map(compileSite);
   const matchingSites = (url) => sites.filter((site) => site.domainMatchers.some((matcher) => matcher.test(url.hostname)) && url.pathname === site.path);
 
   /** The blocked action in a URL, or null when the URL is allowed. */
@@ -336,30 +333,63 @@ export function createBrowserGuards(configInput = DEFAULT_BROWSER_GUARD_CONFIG) 
 
 /**
  * Read browser-guards.json from disk. A missing file uses the built-in
- * defaults; malformed or invalid files also fall back to the defaults and
- * return a warning instead of disabling protection.
+ * defaults; when the file exists it is the whole configuration. Malformed or
+ * invalid files fall back to the defaults with a warning instead of disabling
+ * protection.
  * @param {string | undefined | null} filePath
  * @param {{ readFileSync?: typeof readFileSync }} [options]
  */
 export function loadBrowserGuardConfig(filePath, options = {}) {
   const read = options.readFileSync ?? readFileSync;
-  if (!filePath) return { config: DEFAULT_BROWSER_GUARD_CONFIG, warnings: [] };
+  if (!filePath) return { config: normalizeBrowserGuardConfig(DEFAULT_BROWSER_GUARD_CONFIG), warnings: [] };
   let text;
   try {
     text = read(filePath, "utf8");
   } catch (error) {
-    if (error?.code === "ENOENT") return { config: DEFAULT_BROWSER_GUARD_CONFIG, warnings: [] };
-    return { config: DEFAULT_BROWSER_GUARD_CONFIG, warnings: [`browser guards config could not be read (${filePath}): ${error?.message || error}`] };
+    if (error?.code === "ENOENT") return { config: normalizeBrowserGuardConfig(DEFAULT_BROWSER_GUARD_CONFIG), warnings: [] };
+    return { config: normalizeBrowserGuardConfig(DEFAULT_BROWSER_GUARD_CONFIG), warnings: [`browser guards config could not be read (${filePath}): ${error?.message || error}`] };
   }
   let raw;
   try {
     raw = JSON.parse(text);
   } catch (error) {
-    return { config: DEFAULT_BROWSER_GUARD_CONFIG, warnings: [`browser guards config is not valid JSON (${filePath}): ${error.message}`] };
+    return { config: normalizeBrowserGuardConfig(DEFAULT_BROWSER_GUARD_CONFIG), warnings: [`browser guards config is not valid JSON (${filePath}): ${error.message}`] };
   }
   try {
-    return { config: normalizeBrowserGuardConfig(raw, DEFAULT_BROWSER_GUARD_CONFIG), warnings: [] };
+    return { config: normalizeBrowserGuardConfig(raw), warnings: [] };
   } catch (error) {
-    return { config: DEFAULT_BROWSER_GUARD_CONFIG, warnings: [`browser guards config rejected (${filePath}): ${error.message}`] };
+    return { config: normalizeBrowserGuardConfig(DEFAULT_BROWSER_GUARD_CONFIG), warnings: [`browser guards config rejected (${filePath}): ${error.message}`] };
   }
+}
+
+/**
+ * Validate and atomically write the whole browser guard configuration.
+ * @param {string} filePath
+ * @param {unknown} rawConfig
+ */
+export async function saveBrowserGuardConfig(filePath, rawConfig) {
+  if (typeof filePath !== "string" || !filePath.trim()) throw new Error("A browser guards config path is required.");
+  const config = normalizeBrowserGuardConfig(rawConfig);
+  const target = filePath.trim();
+  await mkdir(dirname(target), { recursive: true });
+  const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile(temp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+    await rename(temp, target);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined);
+    throw error;
+  }
+  return config;
+}
+
+/**
+ * Remove the user file so the next load returns to the built-in defaults.
+ * @param {string} filePath
+ */
+export async function resetBrowserGuardConfig(filePath) {
+  if (typeof filePath === "string" && filePath.trim()) {
+    await rm(filePath.trim(), { force: true });
+  }
+  return normalizeBrowserGuardConfig(DEFAULT_BROWSER_GUARD_CONFIG);
 }

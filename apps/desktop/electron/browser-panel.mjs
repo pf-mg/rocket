@@ -16,7 +16,7 @@ import {
 import { runDetachedTask } from "./process-resilience.mjs";
 import { createBrowserTaskHost } from "./browser-task.mjs";
 import { createDownloadCaptures } from "./browser-downloads.mjs";
-import { createBrowserGuards, DEFAULT_BROWSER_GUARD_CONFIG } from "./browser-guards.mjs";
+import { createBrowserGuards, DEFAULT_BROWSER_GUARD_CONFIG, normalizeBrowserGuardConfig, resetBrowserGuardConfig, saveBrowserGuardConfig } from "./browser-guards.mjs";
 import { DESKTOP_TRANSFER_MAX_BYTES, placeDownloadedFile } from "./binary-transfer.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,8 +30,22 @@ const MENU_OVERLAY_WIDTH = 196;
 const MENU_OVERLAY_HEIGHT = 176;
 const MENU_OVERLAY_READY_TIMEOUT_MS = 2000;
 
-export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, getAuthorizedRoots = async () => [], guardConfig = DEFAULT_BROWSER_GUARD_CONFIG }) {
-  const browserGuards = createBrowserGuards(guardConfig);
+export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, getAuthorizedRoots = async () => [], guardConfig = DEFAULT_BROWSER_GUARD_CONFIG, guardConfigPath = null }) {
+  let currentGuardConfig = normalizeBrowserGuardConfig(guardConfig);
+  let browserGuards = createBrowserGuards(currentGuardConfig);
+  // The task host and navigation handler keep this facade, so saving the
+  // config from Settings applies to the next browser action without restart.
+  const guardFacade = {
+    blockedNavigation: (value) => browserGuards.blockedNavigation(value),
+    blockedClick: (target) => browserGuards.blockedClick(target),
+    dangerousControlLabel: (value, pageUrl) => browserGuards.dangerousControlLabel(value, pageUrl),
+    hintsFor: (value) => browserGuards.hintsFor(value),
+  };
+  function applyBrowserGuardConfig(next) {
+    currentGuardConfig = normalizeBrowserGuardConfig(next);
+    browserGuards = createBrowserGuards(currentGuardConfig);
+    return currentGuardConfig;
+  }
   // tabId -> { tabId, view, favicon, background }. Order, ownership, the active
   // tab per conversation, and which conversation is on screen live in the
   // registry; this map only holds the native views.
@@ -321,7 +335,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     blockedNavigationCount: (tabId) => getBrowserTab(tabId)?.blockedNavigationCount ?? 0,
     lastBlockedNavigation: (tabId) => getBrowserTab(tabId)?.lastBlockedNavigation ?? null,
     adoptTab: adoptBrowserTab,
-    guards: browserGuards,
+    guards: guardFacade,
   });
 
   async function openBrowserUrlForAutomation(rawUrl, provider = "auto", { ownerSessionId = null } = {}) {
@@ -1300,6 +1314,20 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     ipcMain.handle("openwork:browser:getProxy", () => browserProxyState());
     ipcMain.handle("openwork:browser:tabContextMenu", (_event, tabId, point) => showBrowserTabContextMenu(tabId, point));
     ipcMain.handle("openwork:browser:destroy", () => destroyBrowserView());
+    ipcMain.handle("openwork:browserGuards:get", () => ({
+      path: guardConfigPath,
+      config: currentGuardConfig,
+    }));
+    ipcMain.handle("openwork:browserGuards:save", async (_event, config) => {
+      if (!guardConfigPath) throw new Error("The browser guards configuration file is unavailable.");
+      const saved = await saveBrowserGuardConfig(guardConfigPath, config);
+      return { path: guardConfigPath, config: applyBrowserGuardConfig(saved) };
+    });
+    ipcMain.handle("openwork:browserGuards:reset", async () => {
+      if (!guardConfigPath) throw new Error("The browser guards configuration file is unavailable.");
+      const restored = await resetBrowserGuardConfig(guardConfigPath);
+      return { path: guardConfigPath, config: applyBrowserGuardConfig(restored) };
+    });
     ipcMain.on("openwork:menu-overlay:ready", (event) => {
       if (event.sender !== menuOverlayView?.webContents) return;
       markMenuOverlayReady(menuOverlayView);

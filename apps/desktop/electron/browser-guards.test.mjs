@@ -9,6 +9,8 @@ import {
   createBrowserGuards,
   loadBrowserGuardConfig,
   normalizeBrowserGuardConfig,
+  resetBrowserGuardConfig,
+  saveBrowserGuardConfig,
 } from "./browser-guards.mjs";
 
 const sei = "https://sei5.example.test/sei/controlador.php";
@@ -95,17 +97,12 @@ test("custom site profiles are scoped to their domains, actions and labels", () 
   assert.equal(hints[0]?.code, "painel_locked");
   assert.equal(hints[0].titlePrefix, "Painel -");
   assert.deepEqual(custom.hintsFor("https://elsewhere.test/admin/action"), []);
-  // The default SEI profile is still merged in.
-  assert.equal(custom.blockedNavigation(`${sei}?acao=documento_alterar`)?.code, "protected_action");
+  // The configuration is authoritative: a profile not listed is not guarded.
+  assert.equal(custom.blockedNavigation(`${sei}?acao=documento_alterar`), null);
 });
 
-test("a default profile can be disabled by id or replaced", () => {
-  const disabled = createBrowserGuards({ version: 1, sites: [{ id: "sei", disabled: true }] });
-  assert.equal(disabled.blockedNavigation(`${sei}?acao=documento_alterar`), null);
-  assert.deepEqual(disabled.hintsFor(`${sei}?acao=procedimento_trabalhar`), []);
-  assert.equal(disabled.blockedClick({ pageUrl: `${sei}?acao=procedimento_trabalhar`, label: "Salvar" }), null);
-
-  const replaced = createBrowserGuards({
+test("a config replaces the defaults as a whole; only the default config carries SEI", () => {
+  const onlySei = createBrowserGuards({
     version: 1,
     sites: [{
       id: "sei",
@@ -115,9 +112,10 @@ test("a default profile can be disabled by id or replaced", () => {
       hints: [],
     }],
   });
-  assert.equal(replaced.blockedNavigation(`${sei}?acao=documento_excluir`), null, "old host is no longer covered");
-  assert.equal(replaced.blockedNavigation("https://sei.homolog.example.test/sei/controlador.php?acao=documento_excluir")?.code, "protected_action");
-  assert.equal(replaced.blockedNavigation("https://sei.homolog.example.test/sei/controlador.php?acao=documento_alterar"), null);
+  assert.equal(onlySei.blockedNavigation(`${sei}?acao=documento_excluir`), null, "unlisted host is no longer covered");
+  assert.equal(onlySei.blockedNavigation("https://sei.homolog.example.test/sei/controlador.php?acao=documento_excluir")?.code, "protected_action");
+  assert.equal(onlySei.blockedNavigation("https://sei.homolog.example.test/sei/controlador.php?acao=documento_alterar"), null);
+  assert.equal(createBrowserGuards(DEFAULT_BROWSER_GUARD_CONFIG).blockedNavigation(`${sei}?acao=documento_alterar`)?.code, "protected_action");
 });
 
 test("invalid configs are rejected and a bad file falls back to defaults with a warning", async () => {
@@ -146,9 +144,30 @@ test("invalid configs are rejected and a bad file falls back to defaults with a 
     assert.deepEqual(goodResult.warnings, []);
     const goodGuards = createBrowserGuards(goodResult.config);
     assert.equal(goodGuards.blockedNavigation("https://other.test/x?a=going")?.code, "protected_action");
-    assert.equal(goodGuards.blockedNavigation(`${sei}?acao=documento_excluir`)?.code, "protected_action");
+    assert.equal(goodGuards.blockedNavigation(`${sei}?acao=documento_excluir`), null);
+
+    const savedPath = path.join(dir, "saved.json");
+    const saved = await saveBrowserGuardConfig(savedPath, { version: 1, sites: goodResult.config.sites });
+    assert.equal(saved.sites[0].id, "other");
+    const reloaded = loadBrowserGuardConfig(savedPath);
+    assert.deepEqual(reloaded.warnings, []);
+    assert.equal(reloaded.config.sites.length, 1);
+    assert.equal(createBrowserGuards(reloaded.config).blockedNavigation("https://other.test/x?a=going")?.code, "protected_action");
+
+    await assert.rejects(saveBrowserGuardConfig(savedPath, { version: 1, sites: [{ id: "x" }] }), /domains|navigation/);
+    assert.equal(loadBrowserGuardConfig(savedPath).config.sites.length, 1, "an invalid save leaves the file untouched");
+
+    const restored = await resetBrowserGuardConfig(savedPath);
+    assert.equal(restored.sites[0].id, "sei");
+    assert.deepEqual(loadBrowserGuardConfig(savedPath).warnings, []);
+    assert.equal(loadBrowserGuardConfig(savedPath).config.sites[0].id, "sei");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
   assert.throws(() => normalizeBrowserGuardConfig({ version: 2, sites: [] }), /version/);
+  assert.throws(() => normalizeBrowserGuardConfig({ version: 1 }), /sites/);
+  assert.throws(() => normalizeBrowserGuardConfig({ version: 1, sites: [
+    { id: "dup", domains: ["a.test"], navigation: { path: "/x", actionParam: "a", blockedActionPatterns: ["b*"], offLimitsPatterns: [] }, labels: { blockedTerms: [] }, hints: [] },
+    { id: "dup", domains: ["b.test"], navigation: { path: "/x", actionParam: "a", blockedActionPatterns: ["b*"], offLimitsPatterns: [] }, labels: { blockedTerms: [] }, hints: [] },
+  ] }), /Duplicate/);
 });

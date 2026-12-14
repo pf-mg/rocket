@@ -62,6 +62,37 @@ export type BrowserProxyState = {
   proxy: { rules: string; authenticated: boolean } | null;
 };
 
+export type BrowserGuardSite = {
+  id?: string;
+  domains?: string[];
+  navigation?: {
+    path?: string;
+    actionParam?: string;
+    blockedActionPatterns?: string[];
+    offLimitsPatterns?: string[];
+    mutatingMessage?: string;
+    offLimitsMessage?: string;
+    clickBlockedMessage?: string;
+  };
+  labels?: { blockedTerms?: string[]; message?: string };
+  hints?: Array<{
+    code?: string;
+    when?: { titlePrefix?: string; selector?: string; color?: string };
+    message?: string;
+  }>;
+  [key: string]: unknown;
+};
+
+export type BrowserGuardConfig = {
+  version?: number;
+  sites?: BrowserGuardSite[];
+};
+
+export type BrowserGuardsSnapshot = {
+  path: string | null;
+  config: BrowserGuardConfig;
+};
+
 export type RecoveryRelease = {
   id: string;
   version: string;
@@ -204,6 +235,11 @@ declare global {
         onStateChange?: (callback: (state: BrowserStatePayload) => void) => () => void;
         onPanelOpened?: (callback: (payload?: BrowserPanelOwnerPayload) => void) => () => void;
         onPanelClosed?: (callback: (payload?: BrowserPanelOwnerPayload) => void) => () => void;
+      };
+      browserGuards?: {
+        get?: () => Promise<BrowserGuardsSnapshot>;
+        save?: (config: BrowserGuardConfig) => Promise<BrowserGuardsSnapshot>;
+        reset?: () => Promise<BrowserGuardsSnapshot>;
       };
       terminal?: {
         create?: (options: { cwd: string; cols: number; rows: number }) => Promise<{ terminalId: string }>;
@@ -578,6 +614,28 @@ export async function openDesktopWithApp(target: string, appPath: string): Promi
 
 export async function relaunchDesktopApp(): Promise<void> {
   await window.__OPENWORK_ELECTRON__?.shell?.relaunch?.();
+}
+
+export function browserGuardsEditingAvailable(): boolean {
+  return typeof window !== "undefined" && Boolean(window.__OPENWORK_ELECTRON__?.browserGuards?.get);
+}
+
+export async function getBrowserGuardsConfig(): Promise<BrowserGuardsSnapshot> {
+  const api = window.__OPENWORK_ELECTRON__?.browserGuards;
+  if (!api?.get) throw new Error("Browser guard rules can be edited only in the desktop app.");
+  return api.get();
+}
+
+export async function saveBrowserGuardsConfig(config: BrowserGuardConfig): Promise<BrowserGuardsSnapshot> {
+  const api = window.__OPENWORK_ELECTRON__?.browserGuards;
+  if (!api?.save) throw new Error("Browser guard rules can be edited only in the desktop app.");
+  return api.save(config);
+}
+
+export async function resetBrowserGuardsConfig(): Promise<BrowserGuardsSnapshot> {
+  const api = window.__OPENWORK_ELECTRON__?.browserGuards;
+  if (!api?.reset) throw new Error("Browser guard rules can be edited only in the desktop app.");
+  return api.reset();
 }
 
 export async function getDesktopHomeDir(): Promise<string> {

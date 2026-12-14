@@ -185,42 +185,49 @@ documentos. O mesmo aviso aparece no recibo de `browser_act` e em
 
 #### Configuração das guardas por domínio
 
-As regras não ficam só no código: o arquivo
-`browser-guards.json` em `app.getPath("userData")` sobrescreve ou adiciona
-perfis. No macOS, fica em
-`~/Library/Application Support/<perfil>/browser-guards.json` (no perfil dev:
+As regras são editadas em **Configurações → Permissões → Guardas do
+navegador**: à esquerda fica a lista de domínios com **Adicionar**, **Editar**
+e **Excluir**; ao clicar em um domínio, o JSON das regras dele aparece à
+direita com coloração de sintaxe e pode ser editado. **Salvar alterações**
+valida o arquivo inteiro, grava de forma atômica e aplica as regras às
+próximas ações do navegador sem reiniciar. **Restaurar padrões** apaga o
+arquivo do usuário e volta ao perfil SEI embutido.
+
+O arquivo fica em `browser-guards.json` dentro de `app.getPath("userData")`.
+No macOS: `~/Library/Application Support/<perfil>/browser-guards.json` (no
+perfil dev:
 `~/Library/Application Support/com.differentai.openwork.dev/browser-guards.json`).
 Também é possível apontar `OPENWORK_BROWSER_GUARDS_FILE` para outro caminho.
-O arquivo é lido na inicialização; reinicie o app depois de editá-lo.
-[Exemplo completo](browser-guards.example.json).
+Editado direto no disco, ele é lido na inicialização (reinicie o app);
+editado pela UI, vale na hora. [Exemplo completo com o perfil SEI](browser-guards.example.json).
+
+Quando o arquivo existe, ele é a configuração inteira: perfis que não estão
+nele não são herdados dos padrões. Sem o arquivo, valem os padrões embutidos.
+Para acrescentar um domínio mantendo o SEI, use **Adicionar** na UI ou copie o
+exemplo completo e adicione outro bloco em `sites`:
 
 ```json
 {
-  "version": 1,
-  "sites": [{
-    "id": "outro-sistema",
-    "domains": ["painel.example.test", "*.example.test"],
-    "navigation": {
-      "path": "/admin/action",
-      "actionParam": "op",
-      "blockedActionPatterns": ["delete*", "aprovar*"],
-      "offLimitsPatterns": ["settings"]
-    },
-    "labels": { "blockedTerms": ["apagar", "excluir"] },
-    "hints": [{
-      "code": "painel_somente_leitura",
-      "when": { "titlePrefix": "Painel -", "selector": "span.trava", "color": "rgb(180, 180, 180)" },
-      "message": "Painel em somente leitura; registre a pendência e siga."
-    }]
+  "id": "outro-sistema",
+  "domains": ["painel.example.test", "*.example.test"],
+  "navigation": {
+    "path": "/admin/action",
+    "actionParam": "op",
+    "blockedActionPatterns": ["delete*", "aprovar*"],
+    "offLimitsPatterns": ["settings"]
+  },
+  "labels": { "blockedTerms": ["apagar", "excluir"] },
+  "hints": [{
+    "code": "painel_somente_leitura",
+    "when": { "titlePrefix": "Painel -", "selector": "span.trava", "color": "rgb(180, 180, 180)" },
+    "message": "Painel em somente leitura; registre a pendência e siga."
   }]
 }
 ```
 
-Regras de composição:
+Regras do schema:
 
-- `sites[].id` único. Um perfil com o mesmo `id` substitui o padrão; novos
-  `id`s são adicionados. `{ "id": "sei", "disabled": true }` desliga o perfil
-  embutido.
+- `version` deve ser `1`; `sites` é a lista completa de perfis, com `id` único.
 - `domains` aceita host exato ou `*` (`sei*.example.test`, `*.example.test`).
 - `navigation.blockedActionPatterns` e `offLimitsPatterns` aceitam `*` no fim
   ou no meio do valor de `actionParam`, sem diferenciar maiúsculas.
@@ -230,8 +237,9 @@ Regras de composição:
   computado é comparado sem espaços. O hint só aparece se houver ao menos um
   elemento casando seletor e cor (e `titlePrefix`, quando definido).
 - Mensagens aceitam `{action}`, `{term}` e `{host}`.
-- Arquivo ausente usa os padrões. JSON inválido ou perfil inválido é rejeitado
-  com aviso no log e cai nos padrões; nunca desliga as guardas.
+- Um arquivo ausente usa os padrões; JSON inválido ou perfil inválido é
+  rejeitado com aviso no log e cai nos padrões; nunca desliga as guardas. A UI
+  não deixa salvar um JSON inválido.
 - O arquivo fica em `userData`, não no workspace, para que o agente não possa
   enfraquecer as regras. Um workspace não consegue alterar essa configuração.
 

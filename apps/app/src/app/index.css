@@ -267,6 +267,30 @@ body {
   color: var(--shiki-dark) !important;
 }
 
+/* Browser guards JSON editor: Shiki highlight layer behind a transparent textarea. */
+.browser-guards-editor .shiki {
+  margin: 0 !important;
+  padding: 16px !important;
+  min-height: 100%;
+  background: transparent !important;
+  font-family: inherit !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
+  tab-size: 2;
+}
+.browser-guards-editor .shiki code {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+:is(.dark, [data-theme="dark"]) .browser-guards-editor .shiki,
+:is(.dark, [data-theme="dark"]) .browser-guards-editor .shiki span {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
+}
+
 /* KaTeX sets its own absolute font-size; keep formulas at the surrounding text size
    so inline math does not tower over the sentence it sits in. */
 .markdown-content .katex {
