@@ -353,7 +353,7 @@ const BLOCKER_NEXT = {
   bot_check: "The site is showing a human-verification check the agent must not solve. Tell the person and let them complete it in the browser view, then observe again.",
 };
 // Failures that are the page being busy, not something for a person to fix: the tab stays usable.
-const TRANSIENT_CODES = new Set(["page_changed", "busy", "navigation_timeout"]);
+const TRANSIENT_CODES = new Set(["page_changed", "busy", "navigation_timeout", "download_missing", "download_incomplete"]);
 function prepareAction(id, action) {
   const registry = globalThis.__openworkBrowserRefs;
   const observation = registry?.observations.get(id);
@@ -626,6 +626,10 @@ async function attachFiles(contents, point, files, signal, waitMs, beforeShare =
 export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isVisible, openTab, navigate,
   allowed, enabled, changed, siteTools, runSiteTool, beforeInput = async (_tab) => {}, inFlight = (_tab, _since) => 0,
   prepare = async (_tab) => {}, inputScale = (_tab) => 1, capture = (_tab, _viewport) => null,
+  // A download the page started is already captured in app staging; saving it
+  // is a host responsibility because only the host knows the authorized roots.
+  saveDownload = /** @type {(tabId: string, destinationPath: string, options: { signal: AbortSignal, timeoutMs: number }) => Promise<{ path: string, bytes: number, name?: string, mime?: string }>} */ (async () => fail("download_unavailable", "Saving browser downloads is unavailable in this host.")),
+  downloadCount = /** @type {(tabId: string) => number} */ (() => 0),
   // A page receives files only after the person approves exactly these, in the chat.
   checkFiles = /** @type {(paths: string[]) => Promise<void>} */ (async () => { throw new Error("files_unavailable"); }),
   approveFiles = /** @type {(sessionId: string, request: { app: string, url: string, files: string[] }, signal: AbortSignal) => Promise<boolean | { allowed: boolean, code?: string, error?: string, revalidate?: (frameUrl?: string) => Promise<boolean> }>} */ (async (_sessionId, _request, _signal) => false),
@@ -919,11 +923,11 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
    * @typedef {{ type?: string, ref?: string, text?: string, checked?: boolean, values?: string[], key?: string, modifiers?: string[], x?: number, y?: number, deltaY?: number, files?: string[] }} BrowserAction
    * @param {{ sessionId?: string, operation?: string, args?: { tabId?: string, url?: string, provider?: string, includeImage?: boolean, mode?: string, limit?: number, includeText?: boolean,
    *   query?: {role?: string, name?: string, text?: string, exact?: boolean}, observationId?: string, toolId?: string, input?: unknown, question?: string, maxChars?: number,
-   *   action?: BrowserAction, actions?: BrowserAction[], request_id?: string } }} request
+   *   destinationPath?: string, timeoutMs?: number, action?: BrowserAction, actions?: BrowserAction[], request_id?: string } }} request
    * @param {{ signal?: AbortSignal, recovery?: boolean }} options
    */
   async function request({ sessionId, operation, args = {} } = {}, { signal, recovery = false } = {}) {
-    let tab, state, dispatched = false, abort, controller, openingController;
+    let tab, state, dispatched = false, abort, controller, openingController, openedDownloadsBefore = 0;
     /** @type {{ id: string, input: string, receipt: Record<string, unknown> } | null} */
     let entry = null;
     try {
@@ -960,20 +964,32 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         if (pausedSessions.has(sessionId)) fail("paused", "The user has browser control until they resume it or send their next message. End your turn and wait.");
         const opened = !tab;
         if (!tab) {
-          tab = await Promise.race([
-            openTab(url.href, sessionId, requestSignal, async (created) => {
-              // Keep the tab's identity even if loading fails: the agent can inspect it, not open another blindly.
-              tab = created;
-              state = stateFor(created.tabId);
-              state.controller = controller;
-              publish(created.tabId, "running", "open");
-              const validate = await authorizeNavigation(trackNavigation(sessionId, created, requestSignal), url.href);
-              validate();
-              dispatched = true;
-            }),
-            canceled,
-          ]);
-          requestSignal.throwIfAborted();
+          try {
+            tab = await Promise.race([
+              openTab(url.href, sessionId, requestSignal, async (created) => {
+                // Keep the tab's identity even if loading fails: the agent can inspect it, not open another blindly.
+                tab = created;
+                state = stateFor(created.tabId);
+                state.controller = controller;
+                openedDownloadsBefore = downloadCount(created.tabId);
+                publish(created.tabId, "running", "open");
+                const validate = await authorizeNavigation(trackNavigation(sessionId, created, requestSignal), url.href);
+                validate();
+                dispatched = true;
+              }),
+              canceled,
+            ]);
+            requestSignal.throwIfAborted();
+          } catch (error) {
+            // The address was a file: Chromium aborted the load after capturing
+            // the download. Keep the tab and hand the file to the agent.
+            if (!tab || downloadCount(tab.tabId) <= openedDownloadsBefore) throw error;
+            requestSignal.throwIfAborted();
+            publish(tab.tabId, "idle");
+            return { ok: true, provider: "builtin", tabId: tab.tabId, url: safeUrl(tab.view.webContents.getURL()),
+              visible: isVisible(tab.tabId), dispatched: true, outcome: "download_started", download: "captured",
+              next: "Call browser_download with an absolute workspace destinationPath to save the file." };
+          }
         }
         else if (tab.view.webContents.getURL() !== url.href) fail("different_page", "Use navigate to change the selected tab's page.");
         else {
@@ -1026,10 +1042,35 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
               && tab.webMcpRevision === revision && navigations.get(tab.tabId) === navigationScope);
           };
           requestSignal.addEventListener("abort", stop, { once: true });
-          try { await navigate(tab, url.href); requestSignal.throwIfAborted(); }
+          const downloadsBefore = downloadCount(tab.tabId);
+          try {
+            try { await navigate(tab, url.href); }
+            catch (error) {
+              // Chromium aborts a navigation that became a download. The file is
+              // already captured, so the address is not a failure: tell the
+              // model to save it instead of navigating again.
+              if (downloadCount(tab.tabId) > downloadsBefore) {
+                requestSignal.throwIfAborted();
+                return { ok: true, tabId: tab.tabId, dispatched: true, outcome: "download_started",
+                  url: safeUrl(tab.view.webContents.getURL()), next: "Call browser_download with an absolute workspace destinationPath to save the file." };
+              }
+              throw error;
+            }
+            requestSignal.throwIfAborted();
+          }
           finally { requestSignal.removeEventListener("abort", stop); }
           const page = loadSettleMs ? await settleLoad(tab, requestSignal, loadSettleMs, recovery) : null;
           return { ok: true, tabId: tab.tabId, dispatched: true, outcome: "navigation_finished", url: safeUrl(tab.view.webContents.getURL()), next: "observe", ...(page ? loaded(page) : {}) };
+        }
+        if (operation === "download") {
+          const destinationPath = typeof args.destinationPath === "string" ? args.destinationPath.trim() : "";
+          if (!destinationPath || destinationPath.length > 32_768) {
+            fail("invalid_destination", "Pass the absolute file path where the download should be saved, including its name.");
+          }
+          const timeoutMs = Number.isFinite(args.timeoutMs) ? Math.min(Math.max(Math.trunc(args.timeoutMs), 0), 120_000) : 30_000;
+          const saved = await saveDownload(tab.tabId, destinationPath, { signal: requestSignal, timeoutMs });
+          return { ok: true, tabId: tab.tabId, path: saved.path, bytes: saved.bytes, name: saved.name, mime: saved.mime,
+            retrySafe: false, next: "The file is saved at path. Continue the task; do not download it again." };
         }
         if (operation === "extract") return readAgain(tab, requestSignal, recovery, () => extract(tab, args, requestSignal, recovery));
         if (operation !== "act") fail("unknown_operation", "Use a supported browser operation.");
@@ -1117,6 +1158,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         }
         const contents = tab.view.webContents;
         const steps = [];
+        const downloadsBefore = downloadCount(tab.tabId);
         let failure = null, page = null, interrupted = null;
         // A password or code goes only to the exact site the person confirmed, asked at the step
         // that clicks, fills or presses a key in its field: focusing it can autofill a saved
@@ -1260,7 +1302,11 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
             continue;
           }
           page = await settle(tab, observed, since, requestSignal);
-          if (!batch) return { ok: true, dispatched: true, outcome: page.outcome, ...(page.navigated ? { navigated: true } : {}), retrySafe: false, tabId: tab.tabId, next: "observe" };
+          if (!batch) {
+            const downloaded = downloadCount(tab.tabId) > downloadsBefore;
+            return { ok: true, dispatched: true, outcome: page.outcome, ...(page.navigated ? { navigated: true } : {}), retrySafe: false, tabId: tab.tabId,
+              ...(downloaded ? { download: "captured", next: "Call browser_download with an absolute workspace destinationPath to save this file. Do not click the download control again." } : { next: "observe" }) };
+          }
           steps.push({ i: index, type: action.type, ...(action.ref ? { ref: action.ref } : {}), outcome: page.outcome });
           if (page.navigated) { interrupted = "navigated"; break; }
         }
@@ -1274,12 +1320,15 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
           observation = { ok: false, code: error instanceof BrowserTaskError ? error.code : "observation_unavailable", error: "The resulting page could not be read. Observe before continuing." };
         }
         const completed = steps.length, failed = failure ? 1 : 0, skipped = actions.length - completed - failed;
+        const downloaded = downloadCount(tab.tabId) > downloadsBefore;
         const receipt = { ok: !failure, tabId: tab.tabId, trust: TRUST, completed, failed, skipped,
           ...(failure ? { code: failure.code, error: failure.error, failedStep: failure } : {}),
           ...(skipped && interrupted ? { skippedBecause: interrupted } : {}),
-          steps, ...(page ? { page: page.outcome } : {}), dispatched, mayHaveChangedState: dispatched, retrySafe: false,
+          steps, ...(page ? { page: page.outcome } : {}), ...(downloaded ? { download: "captured" } : {}), dispatched, mayHaveChangedState: dispatched, retrySafe: false,
           ...(entry ? { request_id: entry.id } : {}), observation,
-          next: failure ? "Read observation, then fix or replan the failed step; completed steps are not repeated." : skipped ? "The page changed; plan the skipped steps from observation." : "Verify the result in observation; act on it directly." };
+          next: downloaded ? "Call browser_download with an absolute workspace destinationPath to save the file. Do not click the download control again."
+            : failure ? "Read observation, then fix or replan the failed step; completed steps are not repeated."
+            : skipped ? "The page changed; plan the skipped steps from observation." : "Verify the result in observation; act on it directly." };
         if (entry) entry.receipt = receipt;
         return receipt;
       };

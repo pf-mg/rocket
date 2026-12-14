@@ -14,6 +14,8 @@ import {
 } from "@openwork/browser-tabs";
 import { runDetachedTask } from "./process-resilience.mjs";
 import { createBrowserTaskHost } from "./browser-task.mjs";
+import { createDownloadCaptures } from "./browser-downloads.mjs";
+import { DESKTOP_TRANSFER_MAX_BYTES, placeDownloadedFile } from "./binary-transfer.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BROWSER_SESSION_PARTITION = "persist:openwork-browser";
@@ -26,7 +28,7 @@ const MENU_OVERLAY_WIDTH = 196;
 const MENU_OVERLAY_HEIGHT = 176;
 const MENU_OVERLAY_READY_TIMEOUT_MS = 2000;
 
-export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
+export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, getAuthorizedRoots = async () => [] }) {
   // tabId -> { tabId, view, favicon, background }. Order, ownership, the active
   // tab per conversation, and which conversation is on screen live in the
   // registry; this map only holds the native views.
@@ -45,6 +47,101 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
   function browserSessionInstance() {
     if (!browserSessionCache) browserSessionCache = session.fromPartition(BROWSER_SESSION_PARTITION);
     return browserSessionCache;
+  }
+
+  // Downloads the agent starts are captured in app staging instead of opening
+  // the native save dialog. A tab the person opened is not intercepted: its
+  // downloads keep the ordinary Electron behavior.
+  const downloadStagingRoot = () => path.join(app.getPath("userData"), "browser-downloads");
+  const browserDownloads = createDownloadCaptures({ stagingRoot: downloadStagingRoot() });
+  let downloadCaptureInstalled = false;
+
+  function tabForWebContents(webContents) {
+    if (!webContents) return null;
+    for (const tab of browserTabs.values()) {
+      if (tab.view.webContents === webContents) return tab;
+    }
+    return null;
+  }
+
+  function installDownloadCapture() {
+    if (downloadCaptureInstalled) return;
+    downloadCaptureInstalled = true;
+    browserSessionInstance().on("will-download", (_event, item, webContents) => {
+      const tab = tabForWebContents(webContents);
+      // Only an agent-driven tab is captured. A person's own tab may belong to
+      // the same conversation, so ownership alone is not enough.
+      if (!tab?.agentControlled || tab.view.webContents.isDestroyed()) return;
+      try {
+        browserDownloads.capture(tab.tabId, item);
+      } catch {
+        // Without a capture path Electron falls back to its usual dialog,
+        // which is better than failing the download or the main process.
+      }
+    });
+  }
+
+  function downloadError(code, message) {
+    return Object.assign(new Error(message), { code });
+  }
+
+  function transferCode(error, fallback) {
+    if (error?.name === "AbortError" || error?.name === "TimeoutError") return "download_interrupted";
+    const code = typeof error?.code === "string" ? error.code : "";
+    if (code === "destination-exists") return "destination_exists";
+    if (code === "unauthorized-path" || code === "symlink-path" || code === "unauthorized-source" || code === "invalid-source" || code === "invalid-staging") return "unauthorized_path";
+    if (code === "file-too-large") return "file_too_large";
+    if (code === "zero-byte-file") return "empty_download";
+    if (code === "size-mismatch") return "download_changed";
+    if (/^ENOSPC$/.test(code)) return "disk_full";
+    return fallback;
+  }
+
+  /** @param {string} tabId @param {string} destinationPath @param {{ signal?: AbortSignal, timeoutMs?: number }} options */
+  async function saveCapturedDownload(tabId, destinationPath, { signal, timeoutMs = 30_000 } = {}) {
+    const tab = getBrowserTab(tabId);
+    if (!tab || tab.view.webContents.isDestroyed()) {
+      throw downloadError("tab_closed", "The browser tab closed before the download could be saved.");
+    }
+    if (!tab.agentControlled) {
+      throw downloadError("download_unavailable", "Downloads are captured only in tabs this conversation opened for the agent.");
+    }
+    const capture = browserDownloads.latest(tabId);
+    if (!capture) {
+      throw downloadError("download_missing", "This tab has no download waiting to be saved. Click the page's download control first, then save it.");
+    }
+    const settled = await browserDownloads.wait(capture, timeoutMs, signal);
+    if (!settled) {
+      throw downloadError("download_incomplete", "The download did not finish in time. Call this tool again after it completes; do not start another download.");
+    }
+    if (settled.state === "cancelled") {
+      throw downloadError("download_cancelled", "The download was cancelled on the page, so there is no file to save. Start it again.");
+    }
+    if (settled.state !== "completed") {
+      throw downloadError("download_failed", "The download failed before any bytes could be saved. Start it again and inspect the page if it fails repeatedly.");
+    }
+    let placed;
+    try {
+      placed = await placeDownloadedFile({
+        sourcePath: capture.path,
+        destinationPath,
+        maxBytes: DESKTOP_TRANSFER_MAX_BYTES,
+      }, {
+        authorizedRoots: await getAuthorizedRoots(),
+        stagingDir: downloadStagingRoot(),
+        signal,
+      });
+    } catch (error) {
+      const code = transferCode(error, "download_failed");
+      const guidance = code === "destination_exists"
+        ? " Choose a new destination path; an existing file is never overwritten."
+        : code === "unauthorized_path"
+          ? " Save it inside the workspace directory this conversation is using."
+          : "";
+      throw downloadError(code, `${error?.message || "The download could not be saved."}${guidance}`);
+    }
+    browserDownloads.deliver(capture);
+    return { path: placed.path, bytes: placed.bytes, name: capture.name, mime: capture.mime };
   }
   // Active proxy for the built-in browser session: { rules, username, password }.
   let browserProxy = null;
@@ -138,7 +235,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     allowed: async (url) => { try { return ["http:", "https:"].includes(new URL(url).protocol); } catch { return false; } },
     openTab: async (url, sessionId, signal, beforeLoad) => {
       signal?.throwIfAborted();
-      const tab = createBrowserTab("about:blank", { select: true, initializeBlank: false, deferBackground: true, ownerSessionId: sessionId });
+      const tab = createBrowserTab("about:blank", { select: true, initializeBlank: false, deferBackground: true, ownerSessionId: sessionId, agentControlled: true });
       const closeAfterNavigation = () => {
         if (getBrowserTab(tab.tabId) === tab) closeBrowserTab(tab.tabId, { deferNativeClose: true });
       };
@@ -152,7 +249,9 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
         if (registry.surfacingFor(tab.tabId) === "background") enterBackgroundMode(tab);
         return tab;
       } catch (error) {
-        closeAfterNavigation();
+        // A navigation that became a download is not a failed open: the file is
+        // in staging, so the tab stays alive until the agent saves it.
+        if (browserDownloads.count(tab.tabId) === 0) closeAfterNavigation();
         throw error;
       } finally {
         signal?.removeEventListener("abort", closeAfterNavigation);
@@ -165,6 +264,8 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     changed: () => sendBrowserState(),
     siteTools: async () => ({ ok: false, code: "unsupported", error: "WebMCP indisponível no Rocket." }),
     runSiteTool: async () => ({ ok: false, code: "unsupported", error: "WebMCP indisponível no Rocket." }),
+    saveDownload: (tabId, destinationPath, options) => saveCapturedDownload(tabId, destinationPath, options),
+    downloadCount: (tabId) => browserDownloads.count(tabId),
   });
 
   async function openBrowserUrlForAutomation(rawUrl, provider = "auto", { ownerSessionId = null } = {}) {
@@ -591,8 +692,9 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     callback(browserProxy.username, browserProxy.password);
   });
 
-  function createBrowserTab(url = "about:blank", { select = true, initializeBlank = true, deferBackground = false, ownerSessionId = null } = {}) {
+  function createBrowserTab(url = "about:blank", { select = true, initializeBlank = true, deferBackground = false, ownerSessionId = null, agentControlled = false } = {}) {
     ensureCertificateVerifyProc();
+    installDownloadCapture();
     const tabId = createBrowserTabId();
     const view = new WebContentsView({
       webPreferences: {
@@ -604,7 +706,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
         partition: BROWSER_SESSION_PARTITION,
       },
     });
-    const tab = { tabId, view, favicon: null, background: false, rendererGone: false, webMcpRevision: 0 };
+    const tab = { tabId, view, favicon: null, background: false, rendererGone: false, webMcpRevision: 0, agentControlled };
     browserTabs.set(tabId, tab);
     registry.add({ tabId, ownerSessionId });
     // Load about:blank immediately to preempt persistent-session restore.
@@ -701,6 +803,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
       taskHost.invalidate(tabId, { closed: true });
       browserTabs.delete(tabId);
       registry.remove(tabId);
+      void browserDownloads.discardTab(tabId);
       sendBrowserState();
     });
     if (registry.surfacingFor(tabId) === "background") {
@@ -953,6 +1056,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     taskHost.invalidate(tabId, { closed: true });
     detachBrowserView(tab.view);
     browserTabs.delete(tabId);
+    void browserDownloads.discardTab(tabId);
     const removed = registry.remove(tabId);
     if (wasOnScreen) {
       if (registry.onScreenTabId()) {
@@ -985,6 +1089,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     hideBrowserView();
     browserTabs.clear();
     registry.clear();
+    for (const tabId of closedTabIds) void browserDownloads.discardTab(tabId);
     for (const tab of tabsToClose) {
       try { tab.view.webContents.close(); } catch { /* already destroyed */ }
     }
@@ -1050,12 +1155,14 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink }) {
     menuOverlayView = null;
     menuOverlayRequest = null;
     try { overlayView?.webContents.close(); } catch { /* already destroyed */ }
+    const openTabIds = [...browserTabs.keys()];
     for (const tab of browserTabs.values()) {
       tab.background = false;
       detachBrowserView(tab.view);
       try { tab.view.webContents.close(); } catch { /* already destroyed */ }
     }
     browserTabs.clear();
+    for (const tabId of openTabIds) void browserDownloads.discardTab(tabId);
     registry.clear();
     lastBrowserBounds = null;
     sendBrowserState();

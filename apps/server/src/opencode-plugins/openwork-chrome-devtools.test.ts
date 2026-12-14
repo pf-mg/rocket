@@ -31,6 +31,17 @@ test("browser tools use the authenticated bridge and the originating session", a
     expect(received).toEqual({ operation: "open", args: { url: "https://example.com" }, sessionId: "conversation-a" });
     const missing = await plugin.tool.browser_tabs.execute({}, {});
     expect(JSON.parse(missing as string).code).toBe("missing_session");
+
+    const download = await plugin.tool.browser_download.execute(
+      { tabId: "tab-1", destinationPath: "/workspace/sei/documento.pdf" },
+      { sessionID: "conversation-a" },
+    );
+    expect(JSON.parse(download as string)).toEqual({ ok: true, tabId: "tab-1" });
+    expect(received).toEqual({
+      operation: "download",
+      args: { tabId: "tab-1", destinationPath: "/workspace/sei/documento.pdf" },
+      sessionId: "conversation-a",
+    });
   } finally {
     await new Promise<void>((resolve) => http.close(() => resolve()));
     await rm(dir, { recursive: true, force: true });

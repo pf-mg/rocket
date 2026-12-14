@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { register } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 // browser-panel.mjs imports "electron" at module scope. Resolve that specifier
@@ -8,6 +12,8 @@ import test from "node:test";
 const electronStub = `
 export const app = {
   listeners: new Map(),
+  paths: {},
+  getPath(name) { return this.paths[name] ?? "/tmp"; },
   on(event, handler) {
     if (!this.listeners.has(event)) this.listeners.set(event, []);
     this.listeners.get(event).push(handler);
@@ -27,6 +33,14 @@ export const dialog = {
 };
 const browserSession = {
   verifyProc: null,
+  listeners: new Map(),
+  on(event, handler) {
+    if (!this.listeners.has(event)) this.listeners.set(event, []);
+    this.listeners.get(event).push(handler);
+  },
+  emit(event, ...args) {
+    for (const handler of this.listeners.get(event) ?? []) handler({}, ...args);
+  },
   setCertificateVerifyProc(proc) { this.verifyProc = proc; },
   async setProxy() {},
   async closeAllConnections() {},
@@ -58,7 +72,7 @@ export class WebContentsView {
       isLoading() { return false; },
       canGoBack() { return false; },
       canGoForward() { return false; },
-      loadURL(url) { this.url = url; return url.includes("slow.example") ? new Promise(() => {}) : Promise.resolve(); },
+      loadURL(url) { this.url = url; if (globalThis.__electronDownloadOnLoad) return globalThis.__electronDownloadOnLoad(this, url); return url.includes("slow.example") ? new Promise(() => {}) : Promise.resolve(); },
       focus() {},
       close() { this.closed = true; },
     };
@@ -90,7 +104,9 @@ const RESET_SEQUENCE = [
   { method: "Emulation.clearDeviceMetricsOverride", params: undefined },
 ];
 
-function createPanel(remoteDebugPort = 0) {
+/** @param {{ getAuthorizedRoots?: () => Promise<string[]> }} [options] */
+function createPanel(remoteDebugPort = 0, options = {}) {
+  const getAuthorizedRoots = options.getAuthorizedRoots;
   const children = [];
   const sent = [];
   const mainWindow = {
@@ -107,7 +123,7 @@ function createPanel(remoteDebugPort = 0) {
     handle(channel, handler) { handlers.set(channel, handler); },
     on(channel, handler) { handlers.set(channel, handler); },
   };
-  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {} });
+  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {}, getAuthorizedRoots });
   panel.registerIpc(ipcMain);
   const invoke = (channel, ...args) => handlers.get(channel)(null, ...args);
   // The on-screen tab is the attached view with real panel bounds; background
@@ -554,4 +570,141 @@ test("passes unrelated certificate errors to Chromium without prompting", async 
   });
   assert.equal(thirdParty, -3, "subresources from other hosts never trigger the prompt");
   assert.equal(electron.dialog.calls.length, dialogsBefore, "no dialog for unrelated certificate errors");
+});
+
+/** @returns {any} */
+function fakeDownloadItem(content, { name = "documento.pdf", mime = "application/pdf" } = {}) {
+  const item = /** @type {any} */ (new EventEmitter());
+  item.savedPath = null;
+  item.setSavePath = (value) => { item.savedPath = value; };
+  item.getFilename = () => name;
+  item.getMimeType = () => mime;
+  item.getReceivedBytes = () => Buffer.byteLength(content);
+  return item;
+}
+
+async function withDownloadWorkspace(run) {
+  const base = await mkdtemp(path.join(tmpdir(), "rocket-browser-downloads-"));
+  const root = path.join(base, "workspace");
+  await mkdir(root, { recursive: true });
+  /** @type {any} */ (electron.app).paths.userData = path.join(base, "userData");
+  try {
+    await run(root);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+}
+
+test("an agent tab download is captured in staging and saved into the workspace without a dialog", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+    assert.ok(view);
+
+    const content = "conteudo do processo";
+    const item = fakeDownloadItem(content);
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+    assert.ok(item.savedPath, "the download is given a path instead of the native dialog");
+    assert.equal(path.dirname(item.savedPath), path.join(/** @type {any} */ (electron.app).paths.userData, "browser-downloads", opened.tabId));
+    await writeFile(item.savedPath, content);
+    item.emit("done", {}, "completed");
+
+    const destination = path.join(root, "sei", "2026", "documento.pdf");
+    const saved = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: opened.tabId, destinationPath: destination } });
+
+    assert.equal(saved.ok, true);
+    assert.equal(saved.path, await realpath(destination));
+    assert.equal(saved.bytes, Buffer.byteLength(content));
+    assert.equal(saved.name, "documento.pdf");
+    assert.equal(saved.mime, "application/pdf");
+    assert.equal(await readFile(destination, "utf8"), content);
+
+    const repeated = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: opened.tabId, destinationPath: path.join(root, "again.pdf") } });
+    assert.equal(repeated.ok, false);
+    assert.equal(repeated.code, "download_missing");
+  });
+});
+
+test("a tab the person opened keeps the ordinary download dialog", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const created = invoke("openwork:browser:createTab", "https://www.google.com", "A");
+    const view = onScreen();
+    await flush();
+    assert.equal(view.webContents.getURL(), "https://www.google.com");
+
+    const item = fakeDownloadItem("manual");
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+    assert.equal(item.savedPath, null, "no capture path is set for a person's tab");
+
+    const saved = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: created.tabId, destinationPath: path.join(root, "manual.pdf") } });
+    assert.equal(saved.ok, false);
+    assert.equal(saved.code, "download_unavailable");
+  });
+});
+
+test("a navigation that became a download is reported as download_started", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+    const item = fakeDownloadItem("pdf");
+    view.webContents.loadURL = async () => {
+      electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+      throw Object.assign(new Error("ERR_ABORTED"), { code: "ERR_ABORTED" });
+    };
+
+    const result = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://sei.example/arquivo/123" } });
+    assert.equal(result.ok, true);
+    assert.equal(result.outcome, "download_started");
+    assert.match(result.next, /browser_download/);
+  });
+});
+
+test("a captured download is never placed outside the authorized workspace", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+    const item = fakeDownloadItem("secret");
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+    await writeFile(item.savedPath, "secret");
+    item.emit("done", {}, "completed");
+
+    const result = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: opened.tabId, destinationPath: path.join(root, "..", "escape.pdf") } });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "unauthorized_path");
+  });
+});
+
+test("opening an address that is a file keeps the tab and reports download_started", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const item = fakeDownloadItem("pdf file");
+    globalThis.__electronDownloadOnLoad = (webContents) => {
+      electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, webContents);
+      return Promise.reject(Object.assign(new Error("ERR_ABORTED"), { code: "ERR_ABORTED" }));
+    };
+    try {
+      const opened = await invoke("openwork:browser:openUrl", "https://sei.example/arquivo/123", "builtin", { sessionId: "A" });
+      assert.equal(opened.ok, true);
+      assert.equal(opened.outcome, "download_started");
+      assert.equal(opened.download, "captured");
+      assert.match(opened.next, /browser_download/);
+
+      await writeFile(item.savedPath, "pdf file");
+      item.emit("done", {}, "completed");
+      const saved = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: opened.tabId, destinationPath: path.join(root, "arquivo.pdf") } });
+      assert.equal(saved.ok, true);
+      assert.equal(await readFile(path.join(root, "arquivo.pdf"), "utf8"), "pdf file");
+    } finally {
+      delete globalThis.__electronDownloadOnLoad;
+    }
+  });
 });

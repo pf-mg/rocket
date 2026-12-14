@@ -1073,6 +1073,9 @@ const browserPanel = createBrowserPanel({
   remoteDebugPort,
   getWindow: () => mainWindow,
   onDeepLink: (urls) => queueDeepLinks(urls),
+  // Browser downloads may only be placed inside a local workspace that the
+  // app itself has on record, never in a path the page or the agent invents.
+  getAuthorizedRoots: () => workspaceStore.listLocalWorkspacePaths(),
 });
 
 const workspaceStore = createWorkspaceStore({

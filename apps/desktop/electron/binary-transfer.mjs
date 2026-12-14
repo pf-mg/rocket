@@ -1,4 +1,4 @@
-import { lstat, mkdir, open, realpath, rm } from "node:fs/promises";
+import { lstat, mkdir, open, realpath, rm, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -352,5 +352,132 @@ export async function downloadBinaryToPath(input, options) {
     if (stagingPath) {
       await rm(stagingPath, { force: true }).catch(() => undefined);
     }
+  }
+}
+
+// A captured browser download already sits in app staging. Its destination may
+// be nested inside an authorized workspace root, so each directory component is
+// created after proving it is a real directory inside the root: a symbolic link
+// is never followed to create a directory elsewhere. The file is then created
+// exclusively and verified by device and inode before any byte is written,
+// exactly as a fetched download is.
+async function resolveNestedAuthorizedPath(candidateValue, rootsValue) {
+  const candidateRaw = boundedString(candidateValue, "Destination path", {
+    required: true,
+    maxLength: 32_768,
+  });
+  if (!path.isAbsolute(candidateRaw)) {
+    throw transferError("Destination path must be absolute.", "unauthorized-path");
+  }
+  const candidate = path.resolve(candidateRaw);
+  const roots = Array.isArray(rootsValue) ? rootsValue : [];
+  for (const rootValue of roots) {
+    if (typeof rootValue !== "string" || !path.isAbsolute(rootValue)) continue;
+    const root = path.resolve(rootValue);
+    if (!isInside(root, candidate)) continue;
+    if (candidate === root) {
+      throw transferError("Destination path must name a file inside the authorized root.", "unauthorized-path");
+    }
+    const rootInfo = await lstat(root).catch(() => null);
+    if (!rootInfo?.isDirectory() || rootInfo.isSymbolicLink()) continue;
+    const rootRealPath = await realpath(root).catch(() => null);
+    if (!rootRealPath) continue;
+    const segments = path.relative(root, candidate).split(path.sep).filter(Boolean);
+    const name = segments.pop();
+    let parent = rootRealPath;
+    for (const segment of segments) {
+      const next = path.join(parent, segment);
+      const existing = await lstat(next).catch(() => null);
+      if (existing) {
+        if (!existing.isDirectory() || existing.isSymbolicLink()) {
+          throw transferError("Destination directory escapes the authorized workspace.", "unauthorized-path");
+        }
+      } else {
+        await mkdir(next);
+      }
+      const resolved = await realpath(next).catch(() => null);
+      if (!resolved || !isInside(rootRealPath, resolved)) {
+        throw transferError("Destination directory escapes the authorized workspace.", "unauthorized-path");
+      }
+      parent = resolved;
+    }
+    return { path: path.join(parent, name), rootRealPath };
+  }
+  throw transferError("Transfer path is outside every authorized workspace root.", "unauthorized-path");
+}
+
+async function resolveStagedSource(sourceValue, stagingDir) {
+  const sourceRaw = boundedString(sourceValue, "Staged file", { required: true, maxLength: 32_768 });
+  const stagingRaw = boundedString(stagingDir, "Staging directory", { required: true, maxLength: 32_768 });
+  if (!path.isAbsolute(sourceRaw) || !path.isAbsolute(stagingRaw)) {
+    throw transferError("Staged file must be absolute.", "invalid-staging");
+  }
+  const stagingRealPath = await realpath(path.resolve(stagingRaw)).catch(() => null);
+  if (!stagingRealPath) throw transferError("Staging directory is unavailable.", "invalid-staging");
+  const sourceRealPath = await realpath(path.resolve(sourceRaw)).catch(() => null);
+  if (!sourceRealPath || !isInside(stagingRealPath, sourceRealPath)) {
+    throw transferError("Only a file captured by the browser can be saved.", "unauthorized-source");
+  }
+  const info = await lstat(sourceRealPath).catch(() => null);
+  if (!info?.isFile() || info.isSymbolicLink()) {
+    throw transferError("The captured download is not a regular file.", "invalid-source");
+  }
+  return { path: sourceRealPath, size: info.size };
+}
+
+export async function placeDownloadedFile(input, options) {
+  const source = await resolveStagedSource(input?.sourcePath, options?.stagingDir);
+  boundedByteCount(source.size, "Download size");
+  const maxBytes = boundedByteCount(input?.maxBytes, "Maximum download size", { allowUndefined: true });
+  if (source.size > maxBytes) {
+    throw transferError(`Download exceeds the ${maxBytes}-byte limit.`, "file-too-large");
+  }
+  const destination = await resolveNestedAuthorizedPath(input?.destinationPath, options?.authorizedRoots);
+  const signal = options?.signal;
+  let sourceFile;
+  let destinationFile;
+  try {
+    sourceFile = await open(source.path, "r");
+    try {
+      destinationFile = await open(destination.path, "wx");
+    } catch (error) {
+      if (error?.code === "EEXIST") {
+        throw transferError("Download destination already exists.", "destination-exists");
+      }
+      throw error;
+    }
+    await verifyOpenFileWithinRoot(destinationFile, destination.path, destination.rootRealPath, "Download destination");
+    const buffer = Buffer.allocUnsafe(1024 * 1024);
+    let position = 0;
+    while (position < source.size) {
+      signal?.throwIfAborted();
+      const { bytesRead } = await sourceFile.read(buffer, 0, Math.min(buffer.length, source.size - position), position);
+      if (bytesRead === 0) {
+        throw transferError("Downloaded data changed while it was being saved.", "size-mismatch");
+      }
+      await writeAll(destinationFile, buffer.subarray(0, bytesRead));
+      position += bytesRead;
+    }
+    await destinationFile.sync();
+    await destinationFile.close();
+    destinationFile = undefined;
+    return { path: destination.path, bytes: source.size };
+  } catch (error) {
+    if (destinationFile) {
+      // An incomplete save never becomes an artifact. Cleanup proves the inode
+      // first, so a swapped path is not unlinked.
+      const created = await destinationFile.stat().catch(() => null);
+      await destinationFile.truncate(0).catch(() => undefined);
+      await destinationFile.close().catch(() => undefined);
+      if (created) {
+        const current = await lstat(destination.path).catch(() => null);
+        if (current?.dev === created.dev && current?.ino === created.ino) {
+          await unlink(destination.path).catch(() => undefined);
+        }
+      }
+    }
+    throw error;
+  } finally {
+    await sourceFile?.close().catch(() => undefined);
   }
 }

@@ -110,6 +110,27 @@ Regras de segurança:
   pergunta, que é a recomendada pela interface. Perguntas sem opções ficam
   pendentes para uma pessoa.
 
+### Downloads de páginas
+
+Em abas abertas pelo agente, um download iniciado pela página não abre o
+diálogo nativo de salvar. O Rocket intercepta o download na sessão do
+navegador, grava em um diretório de staging do próprio aplicativo e a
+ferramenta `browser_download` move o arquivo para o `destinationPath` absoluto
+informado pelo agente. O resultado da ação informa `download: "captured"`
+quando um clique ou navegação começou um download.
+
+- O destino precisa ficar dentro de uma raiz de workspace local registrada no
+  aplicativo. Arquivos existentes nunca são sobrescritos.
+- A cópia recusa componentes simbólicos, confere dispositivo e inode do
+  descritor aberto e não deixa arquivo vazio quando falha.
+- Abas abertas pela pessoa continuam com o diálogo normal do Electron.
+- Cada aba mantém no máximo quatro capturas; o staging é apagado ao fechar a
+  aba. Nenhuma listagem de arquivos é exposta ao agente.
+
+Para manter downloads autônomos fora do workspace, registre a pasta de destino
+como workspace local. Nesta versão, `allowedDirectories` da política de
+autonomia não amplia o destino de `browser_download`.
+
 ### Padrões de shell
 
 A interface não expõe os padrões de comando. O padrão embutido cobre inspeção
@@ -305,3 +326,6 @@ de padrões.
   individuais.
 - `shell` continua desabilitado por padrão e deve ser habilitado com padrões de
   comando sempre que possível.
+- `browser_download` grava apenas dentro de workspaces locais registrados. Um
+  destino em `allowedDirectories` fora do workspace ainda exige que a pasta
+  seja registrada como workspace.
