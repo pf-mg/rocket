@@ -182,6 +182,33 @@ function observePage(id, options = {}) {
   const docs = __owDocs();
   const all = (selector) => docs.flatMap((doc) => { try { return [...doc.querySelectorAll(selector)]; } catch { return []; } });
   const tag = (el, name) => el?.tagName === name;
+  // SEI renders the document labels of a process that is not shared with the
+  // current user in rgb(204, 158, 128) and leaves their links inert. Detect that
+  // once per observation so the model does not have to click around to find out.
+  const seiHint = (() => {
+    try {
+      if (!/\/sei\/controlador\.php$/i.test(location.pathname)) return null;
+      if (!/^SEI\s*-/i.test((document.title || "").trim())) return null;
+      const labels = [];
+      for (const doc of docs) {
+        if (doc === document) continue;
+        let spans = [];
+        try { spans = [...doc.querySelectorAll('a.infraArvoreNo span, a[target="ifrConteudoVisualizacao"] span')]; } catch { spans = []; }
+        for (const span of spans) {
+          const label = (span.innerText || span.textContent || "").trim();
+          if (!label) continue;
+          if (__owStyleOf(span).color.replace(/\s+/g, "") === "rgb(204,158,128)") labels.push(label.slice(0, 80));
+        }
+      }
+      if (!labels.length) return null;
+      return {
+        code: "sei_process_not_shared",
+        message: "SEI shows this process as not shared with the current user: the document labels in the tree render in rgb(204, 158, 128) and their links are inert. Record PROCESSO_NAO_COMPARTILHADO and continue to the next document. Do not click the tree, search for the same document again, or open menus.",
+        labels: labels.slice(0, 8),
+      };
+    } catch { return null; }
+  })();
+  const hintFields = seiHint ? { hints: [seiHint], notice: seiHint.message } : {};
   const registry = globalThis.__openworkBrowserRefs ??= { byElement: new WeakMap(), byRef: new Map(), identities: new WeakMap(), next: 0,
     observations: new Map(), latest: null, last: null, describe: null, identify: null };
   const elements = [];
@@ -240,7 +267,7 @@ function observePage(id, options = {}) {
     return safe.trim().slice(0, limit);
   };
   // browser_extract reads page text, which includes editable content and can echo field values.
-  if (mode === "extract") return { title: text(document.title, 300), text: text(__owText(docs), 500_000) };
+  if (mode === "extract") return { title: text(document.title, 300), text: text(__owText(docs), 500_000), ...hintFields };
   const describe = (element, reveal = false) => {
     const doc = element.ownerDocument;
     const referenced = (attribute) => (element.getAttribute(attribute) || "").split(/\s+/)
@@ -422,7 +449,7 @@ function observePage(id, options = {}) {
   const bodyText = () => __owText(docs);
   if (!interactive) {
     return { truncated, scrollRegions, title: text(document.title, 300), ...(includeText ? { text: text(bodyText(), 16000) } : {}), elements,
-      ...page, ...(diff ? { diff } : {}), ...(focused ? { focused } : {}),
+      ...page, ...(diff ? { diff } : {}), ...(focused ? { focused } : {}), ...hintFields,
       limitations: ["DOM references include same-origin frames; cross-origin frames and canvas are visible only in images."] };
   }
   const shown = diff ? items.filter((item) => diff.added.includes(item.ref) || diff.changed.includes(item.ref)) : items;
@@ -431,7 +458,7 @@ function observePage(id, options = {}) {
     .map((element) => text(element.innerText || "", 300)).filter(Boolean).slice(0, 5);
   return { mode, title: text(document.title, 300), elements: shown, ...(diff ? { diff } : {}), ...(focused ? { focused } : {}),
     ...(status.length ? { status } : {}), ...(truncated ? { truncated } : {}), ...(includeText ? { text: text(bodyText(), 16000) } : {}),
-    ...page };
+    ...hintFields, ...page };
 }
 // Records when the document last changed structure. Text-only changes (live
 // counters, clocks) are ignored; elements appearing, disappearing, showing,
@@ -1083,7 +1110,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
       : !page.text.trim() ? "The page has no readable text yet. Observe with includeImage to see what it shows, or observe again in a moment if it is still loading."
       : "No passage matched. Try other words, or browser_observe with includeText.";
     return { ok: true, tabId: tab.tabId, url: safeUrl(url), title: page.title, trust: TRUST, question, passages, pageChars: page.text.length,
-      ...(found?.blocker ? { blocker: found.blocker } : {}), ...(passages.length ? {} : { next }) };
+      ...(page.hints ? { hints: page.hints, notice: page.notice } : {}), ...(found?.blocker ? { blocker: found.blocker } : {}), ...(passages.length ? {} : { next }) };
   }
   /**
    * @typedef {{ type?: string, ref?: string, text?: string, checked?: boolean, values?: string[], key?: string, modifiers?: string[], x?: number, y?: number, deltaY?: number, files?: string[] }} BrowserAction

@@ -11,6 +11,11 @@ test("blocks known mutating SEI actions and leaves read and PDF actions alone", 
     assert.equal(blocked?.code, "protected_action", action);
     assert.equal(blocked.action, action);
   }
+  for (const action of ["usuario_configurar", "usuario_alterar"]) {
+    const blocked = blockedNavigation(`${sei}?acao=${action}`);
+    assert.equal(blocked?.code, "protected_action", action);
+    assert.match(blocked.message, /settings page/);
+  }
   for (const action of ["procedimento_trabalhar", "arvore_visualizar", "procedimento_visualizar", "documento_gerar_pdf", "documento_escolher_tipo"]) {
     assert.equal(blockedNavigation(`${sei}?acao=${action}`), null, action);
   }
@@ -20,7 +25,7 @@ test("blocks known mutating SEI actions and leaves read and PDF actions alone", 
 });
 
 test("recognizes destructive control labels without flagging ordinary actions", () => {
-  for (const label of ["Salvar", "Consultar/Alterar Documento Externo", "Excluir", "Assinar Documento", "Concluir Processo", "Tramitar", "Cancelar", "Atualizar Andamento"]) {
+  for (const label of ["Salvar", "Consultar/Alterar Documento Externo", "Excluir", "Assinar Documento", "Concluir Processo", "Tramitar", "Cancelar", "Atualizar Andamento", "Configurações do Sistema"]) {
     assert.ok(dangerousControlLabel(label), label);
   }
   for (const label of ["Gerar PDF", "Pesquisar", "Baixar", "Visualizar", "Fechar", ""]) {

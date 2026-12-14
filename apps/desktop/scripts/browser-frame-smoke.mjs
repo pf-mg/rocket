@@ -13,15 +13,22 @@ async function main() {
       response.writeHead(404); response.end(); return;
     }
     const acao = url.searchParams.get("acao") || "";
+    const unshared = url.searchParams.get("unshared") === "1";
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     if (acao === "procedimento_trabalhar") {
-      response.end(`<!doctype html><html><body><h1>SEI simulado</h1>
-        <iframe id="ifrConteudoVisualizacao" src="/sei/controlador.php?acao=arvore_visualizar&frame=1" style="width:800px;height:600px"></iframe>
+      response.end(`<!doctype html><html><head><title>SEI - 00000.000001/2026-00</title></head><body><h1>SEI simulado</h1>
+        <iframe id="ifrConteudoVisualizacao" src="/sei/controlador.php?acao=arvore_visualizar&frame=1&unshared=${unshared ? "1" : "0"}" style="width:800px;height:600px"></iframe>
+      </body></html>`);
+      return;
+    }
+    if (acao === "arvore_visualizar" && unshared) {
+      response.end(`<!doctype html><html><head><title>SEI - Árvore Montar</title></head><body>
+        <a id="not-shared" class="infraArvoreNo" href="about:blank" target="ifrConteudoVisualizacao"><span style="color: rgb(204, 158, 128);">Portaria 0000-EXEMPLO (00000000)</span></a>
       </body></html>`);
       return;
     }
     if (acao === "arvore_visualizar") {
-      response.end(`<!doctype html><html><body>
+      response.end(`<!doctype html><html><head><title>SEI - Árvore Montar</title></head><body>
         <div id="tree">Dentro do frame</div>
         <a id="bad" href="/sei/controlador.php?acao=documento_alterar_recebido&id_documento=1"><img title="Consultar/Alterar Documento Externo" alt="Consultar/Alterar Documento Externo" width="20" height="20"></a>
         <a id="jsbad" href="#" onclick="window.location.href='/sei/controlador.php?acao=documento_tramitar';return false;">Acao JS</a>
@@ -92,6 +99,16 @@ async function main() {
     const blockedNavigate = await task("navigate", { tabId: opened.tabId, url: `${base}?acao=documento_alterar` });
     assert.equal(blockedNavigate.ok, false);
     assert.equal(blockedNavigate.code, "protected_action");
+    const blockedSettings = await task("navigate", { tabId: opened.tabId, url: `${base}?acao=usuario_configurar` });
+    assert.equal(blockedSettings.ok, false);
+    assert.equal(blockedSettings.code, "protected_action");
+
+    const toUnshared = await task("navigate", { tabId: opened.tabId, url: `${base}?acao=procedimento_trabalhar&unshared=1` });
+    assert.equal(toUnshared.ok, true, JSON.stringify(toUnshared));
+    const hinted = await task("observe", { mode: "interactive", query: {}, tabId: opened.tabId });
+    assert.equal(hinted.ok, true, JSON.stringify(hinted));
+    assert.equal(hinted.hints?.[0]?.code, "sei_process_not_shared");
+    assert.match(hinted.notice, /PROCESSO_NAO_COMPARTILHADO/);
     console.log("Iframe observation/action and protected SEI guards passed.");
   } finally {
     panel.destroy();

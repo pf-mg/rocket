@@ -171,6 +171,16 @@ Nas abas controladas pelo agente:
   são recusados, inclusive cliques por coordenada.
 - A resposta é `protected_action` e nada é enviado à página. Abas abertas pela
   pessoa e não usadas pelo agente continuam normais.
+- Páginas de configuração do SEI (`usuario_configurar`, `usuario_alterar`,
+  `infra_configurar`) também são bloqueadas para o agente.
+
+Quando o SEI exibe um processo não compartilhado, as observações trazem
+`hints: [{ code: "sei_process_not_shared", ... }]` e um `notice` com a instrução
+de registrar `PROCESSO_NAO_COMPARTILHADO` e seguir. A detecção olha os rótulos
+da árvore renderizados em `rgb(204, 158, 128)`, que ficam com links inertes
+(`about:blank`); o agente não precisa adivinhar pela imagem nem tentar abrir os
+documentos. O mesmo aviso aparece no recibo de `browser_act` e em
+`browser_extract`.
 
 ### Padrões de shell
 

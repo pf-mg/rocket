@@ -7,7 +7,8 @@
 
 const SEI_CONTROLLER_PATH = /\/sei\/controlador\.php$/i;
 const SEI_MUTATING_ACTION = /^(documento_alterar|documento_excluir|documento_assinar|documento_tramitar|documento_cancelar|procedimento_concluir)/i;
-const DANGEROUS_LABEL = /(^|[^\p{L}\p{N}])(salvar|atualizar|assinar|concluir|tramitar|cancelar|excluir|alterar)(?=$|[^\p{L}\p{N}])/iu;
+const SEI_OFF_LIMITS_ACTION = /^(usuario_configurar|usuario_alterar|infra_configurar)/i;
+const DANGEROUS_LABEL = /(^|[^\p{L}\p{N}])(salvar|atualizar|assinar|concluir|tramitar|cancelar|excluir|alterar|configurar|configurações)(?=$|[^\p{L}\p{N}])/iu;
 
 function parseUrl(value) {
   try {
@@ -28,12 +29,17 @@ export function blockedNavigation(value) {
   const url = parseUrl(value);
   if (!url || !SEI_CONTROLLER_PATH.test(url.pathname)) return null;
   const action = (url.searchParams.get("acao") || "").trim();
-  if (!action || !SEI_MUTATING_ACTION.test(action)) return null;
+  if (!action) return null;
+  const mutating = SEI_MUTATING_ACTION.test(action);
+  const offLimits = SEI_OFF_LIMITS_ACTION.test(action);
+  if (!mutating && !offLimits) return null;
   return {
     code: "protected_action",
     action,
     url: url.href,
-    message: `Blocked the SEI action "${action}": this agent may only consult and generate PDFs on SEI, not change records.`,
+    message: mutating
+      ? `Blocked the SEI action "${action}": this agent may only consult and generate PDFs on SEI, not change records.`
+      : `Blocked the SEI settings page "${action}": this agent may only consult and generate PDFs on SEI.`,
   };
 }
 
