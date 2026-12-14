@@ -1,5 +1,6 @@
 import { cellInputFromText, openXlsxWorkbook, sheetGridRows, writeXlsxWorkbook } from "@openwork/workbook";
 
+import { t } from "@/i18n";
 import type { Data } from "./open-target";
 
 export type SpreadsheetRows = string[][];
@@ -86,8 +87,8 @@ function serializeDelimited(rows: SpreadsheetRows, delimiter: string) {
 }
 
 function unsupportedWorkbookMessage(ext: string) {
-  if (ext === "xls") return "Legacy .xls workbooks can't be edited here. Save the file as .xlsx and open it again.";
-  if (ext === "ods") return "OpenDocument spreadsheets can't be edited here. Export the file as .xlsx and open it again.";
+  if (ext === "xls") return t("sheet.unsupported_xls");
+  if (ext === "ods") return t("sheet.unsupported_ods");
   return null;
 }
 

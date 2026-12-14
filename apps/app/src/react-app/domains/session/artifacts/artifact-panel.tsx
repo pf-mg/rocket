@@ -136,10 +136,10 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
     queryKey: ["artifact-panel", workspaceId, target.id, target.updatedAt ?? null] as const,
     queryFn: async () => {
       if (target.kind === "url") {
-        throw new Error("URLs open in browser tabs.");
+        throw new Error(t("panel.error_url_target"));
       }
       else if (target.exists === false) {
-        throw new Error("File not found in this workspace.");
+        throw new Error(t("panel.error_file_not_found"));
       }
 
       if (isTextContent(target)) {
@@ -193,7 +193,7 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
   const { mutate, mutateAsync, isPending: isSaving } = useMutation({
     mutationFn: async (input: SaveArtifactInput) => {
       if (target.kind !== "file") {
-        throw new Error("Cannot save non-file artifact.");
+        throw new Error(t("panel.error_non_file_save"));
       }
 
       if (input.kind === "text") {
@@ -220,7 +220,7 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
         failedDraftRef.current = input.data;
       }
 
-      toast.error(cause instanceof Error ? cause.message : "Could not save changes.");
+      toast.error(cause instanceof Error ? cause.message : t("panel.save_failed"));
     },
   });
 
@@ -246,7 +246,7 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
     try {
       await openDesktopPath(absoluteWorkspacePath(workspaceRoot, path));
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not open this file.");
+      toast.error(cause instanceof Error ? cause.message : t("panel.open_failed"));
     }
   };
 
@@ -255,7 +255,7 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
     try {
       await revealDesktopItemInDir(absoluteWorkspacePath(workspaceRoot, path));
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not show this file in your file manager.");
+      toast.error(cause instanceof Error ? cause.message : t("panel.reveal_failed"));
     }
   };
 
@@ -323,19 +323,19 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
           <Tooltip>
             <TooltipTrigger
               render={(
-                <Button variant="ghost" size="icon-sm" onClick={() => setTreeOpen((value) => !value)} aria-label={treeOpen ? "Hide workspace files" : "Show workspace files"}>
+                <Button variant="ghost" size="icon-sm" onClick={() => setTreeOpen((value) => !value)} aria-label={treeOpen ? t("panel.hide_workspace_files") : t("panel.show_workspace_files")}>
                   {treeOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
                 </Button>
               )}
             />
-            <TooltipContent>{treeOpen ? "Hide workspace files" : "Show workspace files"}</TooltipContent>
+            <TooltipContent>{treeOpen ? t("panel.hide_workspace_files") : t("panel.show_workspace_files")}</TooltipContent>
           </Tooltip>
           <div className="min-w-0 flex-1 flex items-center gap-1.5">
             <h3 className="min-w-0 truncate text-sm font-medium text-foreground">
               {target.name}
             </h3>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {target.exists === false ? "missing" : isEditingSurface ? (isSaving || isDirty ? "Saving\u2026" : "Saved") : ""}
+              {target.exists === false ? t("panel.missing") : isEditingSurface ? (isSaving || isDirty ? t("panel.saving") : t("panel.saved")) : ""}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -371,17 +371,17 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
               <Tooltip>
                 <TooltipTrigger
                   render={(
-                    <Button variant="ghost" size="sm" onClick={() => setEditing((value) => !value)}>{editing ? "Done" : "Edit"}</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setEditing((value) => !value)}>{editing ? t("panel.done") : t("common.edit")}</Button>
                   )}
                 />
-                <TooltipContent>{editing ? "Stop editing" : "Edit artifact"}</TooltipContent>
+                <TooltipContent>{editing ? t("panel.stop_editing") : t("panel.edit_artifact")}</TooltipContent>
               </Tooltip>
             ) : null}
             {target.kind === "file" || target.kind === "url" ? (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={(
-                    <Button variant="ghost" size="icon-sm" aria-label="Artifact actions">
+                    <Button variant="ghost" size="icon-sm" aria-label={t("panel.artifact_actions")}>
                       <Ellipsis />
                     </Button>
                   )}
@@ -408,12 +408,12 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
             <Tooltip>
               <TooltipTrigger
                 render={(
-                  <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close artifact">
+                  <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t("panel.close_artifact")}>
                     <X />
                   </Button>
                 )}
               />
-              <TooltipContent>Close artifact</TooltipContent>
+              <TooltipContent>{t("panel.close_artifact")}</TooltipContent>
             </Tooltip>
           </div>
         </div>
@@ -445,7 +445,7 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
           {isLoading || (data?.kind === "binary" && !binaryObjectUrl) ? (
           <PreviewLoading />
         ) : isError ? (
-          <PreviewError message={error instanceof Error ? error.message : "Failed to load artifact" } />
+          <PreviewError message={error instanceof Error ? error.message : t("panel.load_failed") } />
         ) : data?.kind === "text" && (editing || isDirectTextEdit) ? (
           <TextEditor value={draft} language={target.preview === "markdown" ? "markdown" : "text"} onChange={setDraft} />
         ) : target.preview === "markdown" && data?.kind === "text" ? (
