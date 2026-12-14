@@ -82,6 +82,14 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     });
   }
 
+  // The agent may drive a tab the person opened (for example, a signed-in SEI
+  // session). From its first navigation or action, downloads in that tab are
+  // the agent's and no longer open the native dialog.
+  function adoptBrowserTab(tabId) {
+    const tab = getBrowserTab(tabId);
+    if (tab) tab.agentControlled = true;
+  }
+
   function downloadError(code, message) {
     return Object.assign(new Error(message), { code });
   }
@@ -288,6 +296,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     runSiteTool: async () => ({ ok: false, code: "unsupported", error: "WebMCP indisponível no Rocket." }),
     saveDownload: (tabId, destinationPath, options) => saveCapturedDownload(tabId, destinationPath, options),
     downloadCount: (tabId) => browserDownloads.count(tabId),
+    adoptTab: adoptBrowserTab,
   });
 
   async function openBrowserUrlForAutomation(rawUrl, provider = "auto", { ownerSessionId = null } = {}) {

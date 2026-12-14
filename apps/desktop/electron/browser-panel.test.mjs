@@ -764,3 +764,30 @@ test("refuses a volume root or the home directory as the session workspace", asy
     assert.equal(home.code, "unauthorized_path");
   });
 });
+
+test("an agent navigation adopts a tab the person opened, so its next download is captured", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const created = invoke("openwork:browser:createTab", "https://www.google.com", "A");
+    const view = onScreen();
+    await flush();
+
+    const manual = fakeDownloadItem("manual");
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", manual, view.webContents);
+    assert.equal(manual.savedPath, null, "a download on an untouched person's tab keeps the native dialog");
+
+    const navigation = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: created.tabId, url: "https://sei.example/documento" } });
+    assert.equal(navigation.ok, true);
+
+    const item = fakeDownloadItem("captured");
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+    assert.ok(item.savedPath, "after the agent drives the tab, the download is captured");
+    await writeFile(item.savedPath, "captured");
+    item.emit("done", {}, "completed");
+
+    const saved = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: created.tabId, destinationPath: path.join(root, "adotado.pdf") } });
+    assert.equal(saved.ok, true);
+    assert.equal(await readFile(path.join(root, "adotado.pdf"), "utf8"), "captured");
+  });
+});

@@ -131,7 +131,9 @@ quando um clique ou navegação começou um download.
   aplicativo. Arquivos existentes nunca são sobrescritos.
 - A cópia recusa componentes simbólicos, confere dispositivo e inode do
   descritor aberto e não deixa arquivo vazio quando falha.
-- Abas abertas pela pessoa continuam com o diálogo normal do Electron.
+- Abas abertas pela pessoa continuam com o diálogo normal do Electron até o
+  agente navegar ou agir nelas; a partir da primeira ação, os downloads dessa
+  aba passam a ser capturados também.
 - Cada aba mantém no máximo quatro capturas; o staging é apagado ao fechar a
   aba. Nenhuma listagem de arquivos é exposta ao agente.
 

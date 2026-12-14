@@ -626,6 +626,9 @@ async function attachFiles(contents, point, files, signal, waitMs, beforeShare =
 export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isVisible, openTab, navigate,
   allowed, enabled, changed, siteTools, runSiteTool, beforeInput = async (_tab) => {}, inFlight = (_tab, _since) => 0,
   prepare = async (_tab) => {}, inputScale = (_tab) => 1, capture = (_tab, _viewport) => null,
+  // Once the agent drives a tab the person opened, that tab's downloads belong
+  // to the agent too: the host stops showing the native save dialog for it.
+  adoptTab = /** @type {(tabId: string) => void} */ ((_tabId) => {}),
   // A download the page started is already captured in app staging; saving it
   // is a host responsibility because only the host knows the authorized roots.
   saveDownload = /** @type {(tabId: string, destinationPath: string, options: { signal: AbortSignal, timeoutMs: number, workspaceRoot?: string }) => Promise<{ path: string, bytes: number, name?: string, mime?: string }>} */ (async () => fail("download_unavailable", "Saving browser downloads is unavailable in this host.")),
@@ -996,6 +999,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
           if (stateFor(tab.tabId).controller) fail("busy", "A browser operation is already running in this tab.");
           const validate = await Promise.race([authorizeNavigation(trackNavigation(sessionId, tab, requestSignal), url.href), canceled]);
           validate();
+          adoptTab(tab.tabId);
         }
         const page = opened && loadSettleMs ? await Promise.race([settleLoad(tab, requestSignal, loadSettleMs, recovery), canceled]) : null;
         publish(tab.tabId, "idle");
@@ -1035,6 +1039,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
           const url = browserTaskUrl(args.url);
           const validate = await authorizeNavigation(navigationScope, url.href);
           validate();
+          adoptTab(tab.tabId);
           forget(state); dispatched = true;
           const stop = () => {
             const revision = tab.webMcpRevision;
@@ -1156,6 +1161,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
           stored.set(entry.id, entry);
           for (const old of stored.keys()) { if (stored.size <= 64) break; stored.delete(old); }
         }
+        adoptTab(tab.tabId);
         const contents = tab.view.webContents;
         const steps = [];
         const downloadsBefore = downloadCount(tab.tabId);
