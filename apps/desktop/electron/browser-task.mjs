@@ -205,6 +205,38 @@ function observePage(id, options = {}) {
       hints.push({ code: hint.code, message: hint.message, labels: [...new Set(labels)].slice(0, 8) });
     } catch { /* malformed hint config */ }
   }
+  // Chromium's embedded PDF viewer lives in an extension frame whose toolbar is
+  // not part of the page DOM. Report the viewer rectangle and the download arrow
+  // position so the model can click it from an image observation instead of
+  // guessing where the icon is.
+  try {
+    const viewers = [];
+    for (const doc of docs) {
+      try {
+        if (!/pdf/i.test(doc.contentType || "")) continue;
+        if (doc === document) {
+          viewers.push({ left: 0, top: 0, width: innerWidth, height: innerHeight });
+          continue;
+        }
+        const frame = doc.defaultView?.frameElement;
+        const rect = frame ? __owTopRect(frame) : null;
+        if (rect) viewers.push(rect);
+      } catch { /* frame went away */ }
+    }
+    for (const node of all('embed[type="application/pdf"], object[type="application/pdf"]')) {
+      const rect = __owTopRect(node);
+      if (rect) viewers.push(rect);
+    }
+    const viewer = viewers.find((rect) => rect && rect.width > 120 && rect.height > 120);
+    if (viewer) {
+      hints.push({
+        code: "embedded_pdf_viewer",
+        message: "This page shows an embedded PDF viewer. Its toolbar is not in the DOM. Observe with includeImage and click the download arrow at the top right of the viewer, then call browser_download with the workspace path. Do not use Print or the three-dot menu.",
+        viewer: { x: Math.round(viewer.left), y: Math.round(viewer.top), width: Math.round(viewer.width), height: Math.round(viewer.height) },
+        download: { x: Math.round(viewer.left + viewer.width - 100), y: Math.round(viewer.top + 32) },
+      });
+    }
+  } catch { /* best-effort viewer probe */ }
   const hintFields = hints.length ? { hints, notice: hints.map((hint) => hint.message).filter(Boolean).join(" ") } : {};
   const registry = globalThis.__openworkBrowserRefs ??= { byElement: new WeakMap(), byRef: new Map(), identities: new WeakMap(), next: 0,
     observations: new Map(), latest: null, last: null, describe: null, identify: null };

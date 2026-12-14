@@ -243,6 +243,30 @@ Regras do schema:
 - O arquivo fica em `userData`, não no workspace, para que o agente não possa
   enfraquecer as regras. Um workspace não consegue alterar essa configuração.
 
+#### Documentos externos com visualizador PDF embutido
+
+Quando o documento é um PDF externo, o SEI mostra o visualizador do
+Chromium em um iframe/frame de extensão cuja barra de ferramentas não faz parte
+do DOM da página. As observações, recibos de ação e `browser_extract` passam a
+trazer um hint extra:
+
+```json
+{
+  "code": "embedded_pdf_viewer",
+  "message": "This page shows an embedded PDF viewer. ...",
+  "viewer": { "x": 306, "y": 200, "width": 700, "height": 500 },
+  "download": { "x": 906, "y": 232 }
+}
+```
+
+`download` é a posição estimada (no viewport principal) do ícone de baixar
+(seta para baixo) na barra do visualizador: `viewer.x + viewer.width - 100`,
+`viewer.y + 32`. O agente deve observar com `includeImage` e clicar nessas
+coordenadas; o download disparado pelo visualizador cai no mesmo
+`will-download` da aba, é capturado em staging e `browser_download` salva no
+workspace como qualquer outro download. O smoke nativo cobre o fluxo completo
+com um PDF local em iframe.
+
 ### Padrões de shell
 
 Os padrões de comando são editáveis em **Configurações → Permissões** quando
