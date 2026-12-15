@@ -60,7 +60,8 @@ export interface AutonomyPolicy {
   allowQuestions: boolean;
   /**
    * Shell command patterns. Defaults come from
-   * OPENWORK_AUTONOMY_ALLOWED_COMMANDS or the built-in read-only/doc tool set.
+   * ROCKET_AUTONOMY_ALLOWED_COMMANDS (legacy: OPENWORK_AUTONOMY_ALLOWED_COMMANDS)
+   * or the built-in read-only/doc tool set.
    */
   allowedCommands: string[];
   maxAttempts: number;
@@ -184,7 +185,9 @@ function normalizeUnauthorized(value: unknown, fallback: UnauthorizedBehavior): 
   return value === "ask" || value === "block" || value === "fail-task" ? value : fallback;
 }
 
-export const AUTONOMY_ALLOWED_COMMANDS_ENV = "OPENWORK_AUTONOMY_ALLOWED_COMMANDS";
+export const AUTONOMY_ALLOWED_COMMANDS_ENV = "ROCKET_AUTONOMY_ALLOWED_COMMANDS";
+/** Legacy name kept readable for environments configured before the rename. */
+export const LEGACY_AUTONOMY_ALLOWED_COMMANDS_ENV = "OPENWORK_AUTONOMY_ALLOWED_COMMANDS";
 
 const DEFAULT_ALLOWED_COMMANDS = [
   "pwd",
@@ -206,7 +209,8 @@ const DEFAULT_ALLOWED_COMMANDS = [
 ];
 
 export function defaultAutonomyAllowedCommands(): string[] {
-  const configured = process.env[AUTONOMY_ALLOWED_COMMANDS_ENV]?.trim();
+  const configured = process.env[AUTONOMY_ALLOWED_COMMANDS_ENV]?.trim()
+    || process.env[LEGACY_AUTONOMY_ALLOWED_COMMANDS_ENV]?.trim();
   if (configured) {
     return unique(
       configured

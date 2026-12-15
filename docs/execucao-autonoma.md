@@ -112,7 +112,7 @@ Regras de segurança:
 - Em `fully`, uma operação fora da política vira `deny` e é registrada no journal.
 - `shell` só é autorizado quando listado. Os padrões de comando têm um conjunto
   seguro embutido (inspeção de arquivos e ferramentas de documento) e podem ser
-  substituídos por `OPENWORK_AUTONOMY_ALLOWED_COMMANDS`, com um padrão por
+  substituídos por `ROCKET_AUTONOMY_ALLOWED_COMMANDS`, com um padrão por
   linha, vírgula ou ponto e vírgula.
 - A opção **Responder perguntas automaticamente** usa a primeira opção de cada
   pergunta, que é a recomendada pela interface. Perguntas sem opções ficam
@@ -271,12 +271,12 @@ com um PDF local em iframe.
 
 Os padrões de comando são editáveis em **Configurações → Permissões** quando
 a operação **Executar comandos** está marcada. O valor inicial vem de
-`OPENWORK_AUTONOMY_ALLOWED_COMMANDS` ou do conjunto embutido, que cobre
+`ROCKET_AUTONOMY_ALLOWED_COMMANDS` ou do conjunto embutido, que cobre
 inspeção de arquivos e ferramentas usuais de documento. A variável de ambiente
 continua disponível para definir o padrão do servidor:
 
 ```sh
-OPENWORK_AUTONOMY_ALLOWED_COMMANDS="git status
+ROCKET_AUTONOMY_ALLOWED_COMMANDS="git status
 ls *
 cat *"
 ```

@@ -3218,7 +3218,7 @@ export default {
   "autonomy.prompt_placeholder": "Execute a skill Portal Institucional para os períodos de janeiro a dezembro de 2026. Gere um PDF para cada período e salve os resultados em ~/Reports/Portal/2026/. Execute em modo autônomo.",
   "autonomy.advanced": "Políticas e limites",
   "autonomy.allowed_dirs": "Diretórios autorizados",
-  "autonomy.allowed_commands_hint": "Um padrão por linha, comparado com o comando inteiro. * cobre argumentos sem atravessar separadores como ;, && e |; use ** para liberar qualquer comando. Quando o shell é autorizado, só comandos que correspondem rodam. Os padrões iniciais vêm de OPENWORK_AUTONOMY_ALLOWED_COMMANDS.",
+  "autonomy.allowed_commands_hint": "Um padrão por linha, comparado com o comando inteiro. * cobre argumentos sem atravessar separadores como ;, && e |; use ** para liberar qualquer comando. Quando o shell é autorizado, só comandos que correspondem rodam. Os padrões iniciais vêm de ROCKET_AUTONOMY_ALLOWED_COMMANDS.",
   "autonomy.allowed_commands": "Padrões de shell permitidos (um por linha)",
   "autonomy.operations": "Operações pré-autorizadas",
   "autonomy.op_read": "Ler arquivos",
