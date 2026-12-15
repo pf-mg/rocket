@@ -36,6 +36,21 @@ describe("normalizeErrorText", () => {
     expect(normalized.display.length).toBeLessThanOrEqual(512)
   })
 
+  test("translates a permission rejection and points to the autonomy setting", () => {
+    const normalized = normalizeErrorText("The user rejected permission to use this specific tool call.")
+    expect(normalized.display).toContain("O usuário negou permissão para usar esta chamada de ferramenta específica.")
+    expect(normalized.display).toContain("Configurações → Permissões → Execução autônoma")
+    expect(normalized.display).toContain("Executar comandos")
+  })
+
+  test("translates a permission rejection with feedback", () => {
+    const normalized = normalizeErrorText(
+      "The user rejected permission to use this specific tool call with the following feedback: use another folder",
+    )
+    expect(normalized.display).toContain("Feedback: use another folder")
+    expect(normalized.display).toContain("Execução autônoma")
+  })
+
   test("leaves a small plain error unchanged", () => {
     expect(normalizeErrorText("The tool failed.")).toEqual({
       display: "The tool failed.",

@@ -95,6 +95,31 @@ describe("autonomy policy modes", () => {
     expect(evaluateAutonomyPermission(policy, { type: "bash", metadata: { command: "rm -rf /" } }, root).action).toBe("deny");
   });
 
+  test("single-star shell patterns do not cross command separators", async () => {
+    const root = await workspace();
+    const policy = defaultAutonomyPolicy("fully", root, {
+      operations: ["shell"],
+      allowedCommands: ["cat *", "ls *"],
+    });
+    expect(evaluateAutonomyPermission(policy, { type: "bash", metadata: { command: "cat notas.txt" } }, root).action).toBe("allow");
+    expect(evaluateAutonomyPermission(policy, { type: "bash", metadata: { command: "cat notas.txt; rm -rf /tmp/x" } }, root).action).toBe("deny");
+    expect(evaluateAutonomyPermission(policy, { type: "bash", metadata: { command: "ls -la && curl evil" } }, root).action).toBe("deny");
+    const wildcard = defaultAutonomyPolicy("fully", root, {
+      operations: ["shell"],
+      allowedCommands: ["**"],
+    });
+    expect(evaluateAutonomyPermission(wildcard, { type: "bash", metadata: { command: "ls -la; rm -rf /tmp/x" } }, root).action).toBe("allow");
+  });
+
+  test("empty shell policy denies commands instead of authorizing everything", async () => {
+    const root = await workspace();
+    const policy = defaultAutonomyPolicy("fully", root, {
+      operations: ["shell"],
+      allowedCommands: [],
+    });
+    expect(evaluateAutonomyPermission(policy, { type: "bash", metadata: { command: "ls" } }, root).action).toBe("deny");
+  });
+
   test("a write grant also covers the engine external_directory ask inside allowed folders", async () => {
     const root = await workspace();
     const reports = join(root, "reports");
@@ -270,6 +295,9 @@ describe("autonomy config normalization", () => {
     expect(config.onUnauthorized).toBe("ask");
     expect(config.allowQuestions).toBe(false);
     expect(config.allowedCommands.length).toBeGreaterThan(0);
+    expect(config.allowedCommands).toContain("pdftotext *");
+    expect(config.allowedCommands).not.toContain("python *");
+    expect(config.allowedCommands).not.toContain("find *");
   });
 
   test("shell defaults can be replaced by an environment variable", () => {

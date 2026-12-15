@@ -193,18 +193,16 @@ const DEFAULT_ALLOWED_COMMANDS = [
   "cat *",
   "head *",
   "tail *",
-  "find *",
-  "grep *",
   "wc *",
   "stat *",
   "file *",
   "which *",
-  "python *",
-  "python3 *",
-  "node *",
-  "bun *",
-  "pandoc *",
-  "libreoffice *",
+  "du *",
+  "df *",
+  "grep *",
+  "diff *",
+  "pdftotext *",
+  "pdfinfo *",
 ];
 
 export function defaultAutonomyAllowedCommands(): string[] {
@@ -489,13 +487,23 @@ export function permissionPaths(permission: PermissionLike): string[] {
   return unique(paths);
 }
 
+const SHELL_CONTROL_CHARS = /[;&|<>`$\n\r()]/;
+
 function matchesCommandPattern(command: string, patterns: string[]): boolean {
-  if (patterns.length === 0) return true;
+  if (patterns.length === 0) return false;
   return patterns.some((pattern) => {
     if (pattern.includes("*")) {
-      const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+      const escaped = pattern
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*\*/g, "\u0000")
+        // A single `*` does not cross shell control operators, so patterns
+        // such as `cat *` cannot be turned into `cat file; rm ...`.
+        .replace(/\*/g, "[^;&|<>`$\n\r()]*")
+        .replace(/\u0000/g, ".*");
       return new RegExp(`^${escaped}$`, process.platform === "win32" ? "si" : "s").test(command);
     }
+    if (SHELL_CONTROL_CHARS.test(pattern)) return command === pattern;
+    if (SHELL_CONTROL_CHARS.test(command)) return false;
     return command === pattern || command.startsWith(`${pattern} `);
   });
 }

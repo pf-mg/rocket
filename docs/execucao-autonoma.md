@@ -284,6 +284,17 @@ cat *"
 Também são aceitos vírgula ou ponto e vírgula como separadores. A variável é
 lida ao normalizar a configuração; um estado vazio volta ao padrão embutido.
 
+O padrão é comparado com o comando inteiro. Um `*` simples cobre argumentos sem
+atravessar operadores de shell (`;`, `&&`, `||`, `|`, redirecionamentos), então
+`cat *` não autoriza `cat arquivo; rm ...`. Para liberar qualquer comando,
+use `**` deliberadamente.
+
+Lista embutida: `pwd`, `ls`, `ls *`, `cat *`, `head *`, `tail *`, `wc *`,
+`stat *`, `file *`, `which *`, `du *`, `df *`, `grep *`, `diff *`,
+`pdftotext *` e `pdfinfo *`. Intérpretes e ferramentas capazes de executar ou
+gravar código (`python`, `node`, `bun`, `pandoc`, `libreoffice` e `find`)
+ficam fora do padrão e devem ser adicionados apenas se necessário.
+
 ## Componentes
 
 | Componente | Arquivo | Responsabilidade |

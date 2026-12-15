@@ -145,6 +145,47 @@ describe("autonomy plugin", () => {
 });
 
 
+describe("autonomy system prompt", () => {
+  test("includes authorized shell patterns and directories for the session", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_prompt", defaultAutonomyPolicy("fully", root, {
+      operations: ["read", "write", "shell", "question"],
+      allowedDirectories: [root],
+      allowedCommands: ["ls *", "cat *"],
+      allowQuestions: true,
+    }));
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    const output = { system: ["base prompt"] };
+    await hooks["experimental.chat.system.transform"]({ sessionID: "ses_prompt" }, output);
+    expect(output.system).toHaveLength(1);
+    expect(output.system[0]).toContain("Autonomy policy for this session");
+    expect(output.system[0]).toContain("Shell commands are pre-authorized");
+    expect(output.system[0]).toContain("- ls *");
+    expect(output.system[0]).toContain("- cat *");
+    expect(output.system[0]).toContain(`Pre-authorized directories: ${root}`);
+    expect(output.system[0]).toContain("first/recommended option");
+  });
+
+  test("states that shell is not pre-authorized when it is not enabled", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_prompt_no_shell", defaultAutonomyPolicy("semi", root, {
+      operations: ["read", "write"],
+    }));
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    const output = { system: ["base prompt"] };
+    await hooks["experimental.chat.system.transform"]({ sessionID: "ses_prompt_no_shell" }, output);
+    expect(output.system[0]).toContain("Shell commands are not pre-authorized");
+  });
+
+  test("leaves the system prompt untouched without an autonomy policy", async () => {
+    const root = await workspace();
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    const output = { system: ["base prompt"] };
+    await hooks["experimental.chat.system.transform"]({ sessionID: "ses_unknown" }, output);
+    expect(output.system).toEqual(["base prompt"]);
+  });
+});
+
 describe("autonomy question auto-answer", () => {
   test("uses the first option of each question", () => {
     expect(autoQuestionAnswers([

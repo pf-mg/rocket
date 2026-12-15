@@ -1,3 +1,5 @@
+import { t } from "@/i18n"
+
 export type NormalizeErrorTextOptions = {
   cap?: number
 }
@@ -154,12 +156,46 @@ function clampWithMarker(raw: string, cap: number, originalLength: number): stri
   return `${raw.slice(0, contentCap).trimEnd()}${marker}`
 }
 
+const PERMISSION_REJECTED_BASE = "The user rejected permission to use this specific tool call"
+const PERMISSION_REJECTED_FEEDBACK_PREFIX = `${PERMISSION_REJECTED_BASE} with the following feedback:`
+
+function permissionRejectionMessage(raw: string): string | null {
+  const trimmed = raw.trim()
+  const normalized = trimmed.replace(/^(?:Error|Error:)\s*/i, "")
+  if (normalized === PERMISSION_REJECTED_BASE || normalized === `${PERMISSION_REJECTED_BASE}.`) {
+    return [
+      t("tool.error.permission_rejected"),
+      "",
+      t("tool.error.permission_rejected_autonomy_hint"),
+    ].join("\n")
+  }
+  if (normalized.startsWith(PERMISSION_REJECTED_FEEDBACK_PREFIX)) {
+    const feedback = normalized.slice(PERMISSION_REJECTED_FEEDBACK_PREFIX.length).trim()
+    if (feedback) {
+      return [
+        t("tool.error.permission_rejected_feedback", undefined, { feedback }),
+        "",
+        t("tool.error.permission_rejected_autonomy_hint"),
+      ].join("\n")
+    }
+  }
+  return null
+}
+
 export function normalizeErrorText(raw: string, options?: NormalizeErrorTextOptions): NormalizedErrorText {
   const requestedCap = options?.cap ?? DEFAULT_ERROR_TEXT_CAP
   const cap = Number.isFinite(requestedCap)
     ? Math.max(MIN_ERROR_TEXT_CAP, Math.floor(requestedCap))
     : DEFAULT_ERROR_TEXT_CAP
   const originalLength = raw.length
+  const permissionRejection = permissionRejectionMessage(raw)
+  if (permissionRejection) {
+    return {
+      display: permissionRejection,
+      truncated: false,
+      originalLength,
+    }
+  }
   const htmlSummary = htmlDocumentSummary(raw)
 
   if (htmlSummary) {
