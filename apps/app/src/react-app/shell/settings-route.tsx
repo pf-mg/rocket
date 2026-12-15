@@ -88,6 +88,7 @@ import { PromptsLibraryView } from "@/react-app/domains/settings/pages/prompts-l
 import { GeneralSettingsView } from "@/react-app/domains/settings/pages/general-view";
 import { AuthorizedFoldersPanel } from "@/react-app/domains/settings/panels/authorized-folders-panel";
 import { AutonomyPanel } from "@/react-app/domains/settings/panels/autonomy-panel";
+import { BrowserGuardsPanel } from "@/react-app/domains/settings/panels/browser-guards-panel";
 import { EffectivePermissionsPanel } from "@/react-app/domains/settings/panels/effective-permissions-panel";
 import { SettingsStack } from "@/react-app/domains/settings/settings-section";
 import { AdvancedView } from "@/react-app/domains/settings/pages/advanced-view";
@@ -2525,6 +2526,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
               workspaceRoot={selectedWorkspaceRoot}
               refreshToken={permissionsRefreshToken}
             />
+            <BrowserGuardsPanel />
           </SettingsStack>
         );
       case "ai":

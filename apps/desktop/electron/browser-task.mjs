@@ -2,9 +2,104 @@
 // No model-specific API, arbitrary script execution, cookies or raw CDP surface.
 import { createHash, randomUUID } from "node:crypto";
 import { deferBrowserStop } from "./browser-navigation.mjs";
+import { createBrowserGuards } from "./browser-guards.mjs";
 
 const WORLD = 1001;
 const TRUST = "untrusted-site-content";
+
+// Injected into every isolated-world call. It traverses same-origin frames
+// (SEI builds its tree, toolbar and forms inside nested iframes) and translates
+// their coordinates to the top-level viewport that Input.dispatchMouseEvent and
+// elementFromPoint use. Cross-origin frames stop at the frame element.
+const FRAME_HELPERS = `
+const __owDocs = () => {
+  const list = [];
+  const walk = (doc, depth) => {
+    if (!doc || !doc.documentElement || depth > 8) return;
+    list.push(doc);
+    let frames = [];
+    try { frames = [...doc.querySelectorAll('iframe,frame')]; } catch { frames = []; }
+    for (const frame of frames) {
+      let child = null;
+      try { child = frame.contentDocument; } catch { child = null; }
+      if (child && child.documentElement) walk(child, depth + 1);
+    }
+  };
+  try { walk(document, 0); } catch { list.push(document); }
+  return list.length ? list : [document];
+};
+const __owWindowOf = (el) => el?.ownerDocument?.defaultView || window;
+const __owStyleOf = (el) => __owWindowOf(el).getComputedStyle(el);
+const __owTopRect = (el) => {
+  let rect;
+  try { rect = el.getBoundingClientRect(); } catch { return null; }
+  let left = rect.left, top = rect.top, right = rect.right, bottom = rect.bottom;
+  let doc = el.ownerDocument;
+  for (let depth = 0; doc && doc !== document && depth < 8; depth += 1) {
+    const win = doc.defaultView;
+    const frame = win && win.frameElement;
+    if (!frame) return null;
+    const fr = frame.getBoundingClientRect();
+    const cl = fr.left + (frame.clientLeft || 0);
+    const ct = fr.top + (frame.clientTop || 0);
+    const cw = frame.clientWidth || fr.width;
+    const ch = frame.clientHeight || fr.height;
+    left = Math.max(left + cl, cl);
+    right = Math.min(right + cl, cl + cw);
+    top = Math.max(top + ct, ct);
+    bottom = Math.min(bottom + ct, ct + ch);
+    if (right <= left || bottom <= top) return { left, top, right, bottom, width: 0, height: 0 };
+    doc = frame.ownerDocument;
+  }
+  return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+};
+const __owDeepPoint = (x, y) => {
+  let doc = document, px = x, py = y;
+  for (let depth = 0; depth < 8; depth += 1) {
+    let hit = null;
+    try { hit = doc.elementFromPoint(px, py); } catch { hit = null; }
+    if (!hit) return null;
+    if (hit.tagName !== 'IFRAME' && hit.tagName !== 'FRAME') return hit;
+    let child = null;
+    try { child = hit.contentDocument; } catch { child = null; }
+    if (!child) return hit;
+    const rect = hit.getBoundingClientRect();
+    px -= rect.left + (hit.clientLeft || 0);
+    py -= rect.top + (hit.clientTop || 0);
+    doc = child;
+  }
+  return null;
+};
+const __owDeepActive = () => {
+  let el = document.activeElement;
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (!el) return null;
+    if (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME') return el;
+    let child = null;
+    try { child = el.contentDocument; } catch { child = null; }
+    const next = child && child.activeElement;
+    if (!next) return el;
+    el = next;
+  }
+  return el;
+};
+const __owDocUrl = (el) => {
+  try { return el?.ownerDocument?.location?.href || location.href; } catch { return location.href; }
+};
+const __owText = (docs) => docs.map((doc) => { try { return doc.body?.innerText || ''; } catch { return ''; } }).filter(Boolean).join('\\n');
+`;
+
+// The observe/action functions below are serialized and run in the page's
+// isolated world, where FRAME_HELPERS defines these names. Declarations here
+// exist only for type checking and are never called in Node.
+/** @returns {any} */ function __owDocs() { throw new Error("isolated-world helper"); }
+/** @returns {any} */ function __owWindowOf(_el) { throw new Error("isolated-world helper"); }
+/** @returns {any} */ function __owStyleOf(_el) { throw new Error("isolated-world helper"); }
+/** @returns {any} */ function __owTopRect(_el) { throw new Error("isolated-world helper"); }
+/** @returns {any} */ function __owDeepPoint(_x, _y) { throw new Error("isolated-world helper"); }
+/** @returns {any} */ function __owDeepActive() { throw new Error("isolated-world helper"); }
+/** @returns {string} */ function __owDocUrl(_el) { throw new Error("isolated-world helper"); }
+/** @returns {string} */ function __owText(_docs) { throw new Error("isolated-world helper"); }
 
 export class BrowserTaskError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -84,6 +179,65 @@ function observePage(id, options = {}) {
   const interactive = mode === "interactive";
   const limit = Number.isInteger(options.limit) && options.limit > 0 ? Math.min(options.limit, 500) : interactive ? 200 : 500;
   const includeText = options.includeText ?? !interactive;
+  const docs = __owDocs();
+  const all = (selector) => docs.flatMap((doc) => { try { return [...doc.querySelectorAll(selector)]; } catch { return []; } });
+  const tag = (el, name) => el?.tagName === name;
+  // Site hints come from the browser guard configuration for this page's URL.
+  // A hint reports matching labels (for example SEI's rgb(204, 158, 128) tree
+  // labels for a process not shared with the current user) once per observation.
+  const hints = [];
+  for (const hint of Array.isArray(options.hints) ? options.hints : []) {
+    try {
+      if (!hint || typeof hint !== "object" || typeof hint.selector !== "string" || typeof hint.color !== "string") continue;
+      if (hint.titlePrefix && !(document.title || "").trim().startsWith(hint.titlePrefix)) continue;
+      const wantedColor = hint.color.replace(/\s+/g, "").toLowerCase();
+      const labels = [];
+      for (const doc of docs) {
+        let nodes = [];
+        try { nodes = [...doc.querySelectorAll(hint.selector)]; } catch { nodes = []; }
+        for (const node of nodes) {
+          const label = (node.innerText || node.textContent || "").trim();
+          if (!label) continue;
+          if (__owStyleOf(node).color.replace(/\s+/g, "").toLowerCase() === wantedColor) labels.push(label.slice(0, 80));
+        }
+      }
+      if (!labels.length) continue;
+      hints.push({ code: hint.code, message: hint.message, labels: [...new Set(labels)].slice(0, 8) });
+    } catch { /* malformed hint config */ }
+  }
+  // Chromium's embedded PDF viewer lives in an extension frame whose toolbar is
+  // not part of the page DOM. Report the viewer rectangle and the download arrow
+  // position so the model can click it from an image observation instead of
+  // guessing where the icon is.
+  try {
+    const viewers = [];
+    for (const doc of docs) {
+      try {
+        if (!/pdf/i.test(doc.contentType || "")) continue;
+        if (doc === document) {
+          viewers.push({ left: 0, top: 0, width: innerWidth, height: innerHeight });
+          continue;
+        }
+        const frame = doc.defaultView?.frameElement;
+        const rect = frame ? __owTopRect(frame) : null;
+        if (rect) viewers.push(rect);
+      } catch { /* frame went away */ }
+    }
+    for (const node of all('embed[type="application/pdf"], object[type="application/pdf"]')) {
+      const rect = __owTopRect(node);
+      if (rect) viewers.push(rect);
+    }
+    const viewer = viewers.find((rect) => rect && rect.width > 120 && rect.height > 120);
+    if (viewer) {
+      hints.push({
+        code: "embedded_pdf_viewer",
+        message: "This page shows an embedded PDF viewer. Its toolbar is not in the DOM. Observe with includeImage and click the download arrow at the top right of the viewer, then call browser_download with the workspace path. Do not use Print or the three-dot menu.",
+        viewer: { x: Math.round(viewer.left), y: Math.round(viewer.top), width: Math.round(viewer.width), height: Math.round(viewer.height) },
+        download: { x: Math.round(viewer.left + viewer.width - 100), y: Math.round(viewer.top + 32) },
+      });
+    }
+  } catch { /* best-effort viewer probe */ }
+  const hintFields = hints.length ? { hints, notice: hints.map((hint) => hint.message).filter(Boolean).join(" ") } : {};
   const registry = globalThis.__openworkBrowserRefs ??= { byElement: new WeakMap(), byRef: new Map(), identities: new WeakMap(), next: 0,
     observations: new Map(), latest: null, last: null, describe: null, identify: null };
   const elements = [];
@@ -109,15 +263,15 @@ function observePage(id, options = {}) {
     || autocomplete(element).some(token => ["current-password", "new-password", "one-time-code"].includes(token));
   // Passwords, one-time codes and card fields are never read back, even after the agent fills them.
   const isSensitive = element => isCredential(element) || isPayment(element);
-  const isTextValue = element => element instanceof HTMLTextAreaElement ||
-    element instanceof HTMLInputElement && !["button", "submit", "reset", "checkbox", "radio", "hidden", "file", "range", "color"].includes(element.type) ||
+  const isTextValue = element => tag(element, "TEXTAREA") ||
+    tag(element, "INPUT") && !["button", "submit", "reset", "checkbox", "radio", "hidden", "file", "range", "color"].includes(element.type) ||
     element.isContentEditable || ["textbox", "combobox"].includes(element.getAttribute("role"));
-  const candidates = document.querySelectorAll('a[href],button,input,textarea,select,[role],h1,h2,h3,h4,p,label,tr,table,main,aside,section,div,[contenteditable]:not([contenteditable="false"])');
+  const candidates = all('a[href],button,input,textarea,select,[role],h1,h2,h3,h4,p,label,tr,table,main,aside,section,div,[contenteditable]:not([contenteditable="false"])');
   const withheld = new Set();
   const identities = new Set();
   for (const element of candidates) {
-    if (!(element instanceof HTMLElement)) continue;
-    const input = element instanceof HTMLInputElement, textarea = element instanceof HTMLTextAreaElement, select = element instanceof HTMLSelectElement;
+    if (!element || element.nodeType !== 1) continue;
+    const input = tag(element, "INPUT"), textarea = tag(element, "TEXTAREA"), select = tag(element, "SELECT");
     const role = element.getAttribute("role");
     if (!input && !textarea && !select && !element.isContentEditable && !["textbox", "combobox"].includes(role)) continue;
     const value = input || textarea || select ? element.value : element.isContentEditable ? element.innerText : element.getAttribute("aria-valuetext") || element.textContent || "";
@@ -142,18 +296,19 @@ function observePage(id, options = {}) {
     return safe.trim().slice(0, limit);
   };
   // browser_extract reads page text, which includes editable content and can echo field values.
-  if (mode === "extract") return { title: text(document.title, 300), text: text(document.body?.innerText, 500_000) };
+  if (mode === "extract") return { title: text(document.title, 300), text: text(__owText(docs), 500_000), ...hintFields };
   const describe = (element, reveal = false) => {
+    const doc = element.ownerDocument;
     const referenced = (attribute) => (element.getAttribute(attribute) || "").split(/\s+/)
-      .map(id => document.getElementById(id)?.textContent || "").join(" ").trim();
+      .map(id => doc.getElementById(id)?.textContent || "").join(" ").trim();
     const labelText = (label) => {
       const copy = label.cloneNode(true);
-      if (copy instanceof HTMLElement) for (const control of copy.querySelectorAll("input,textarea,select,button")) control.remove();
+      if (copy && copy.nodeType === 1) for (const control of copy.querySelectorAll("input,textarea,select,button")) control.remove();
       return copy.textContent || "";
     };
-    const input = element instanceof HTMLInputElement;
-    const textarea = element instanceof HTMLTextAreaElement;
-    const select = element instanceof HTMLSelectElement;
+    const input = tag(element, "INPUT");
+    const textarea = tag(element, "TEXTAREA");
+    const select = tag(element, "SELECT");
     // One-time codes and payment-card fields (cc-number, cc-csc, cc-exp...) never leave the page.
     const sensitive = isSensitive(element);
     const role = element.getAttribute("role");
@@ -161,18 +316,23 @@ function observePage(id, options = {}) {
     // staleness check to the identity the page exposed when observed.
     const field = select || isTextValue(element) || reveal && input;
     const value = field ? input || textarea || select ? element.value : element.isContentEditable ? element.innerText : element.getAttribute("aria-valuetext") || element.textContent || "" : "";
+    const mediaLabel = element.getAttribute("title") || element.getAttribute("alt") ||
+      [...(typeof element.querySelectorAll === "function" ? element.querySelectorAll("[title],[alt]") : [])]
+        .map((node) => node.getAttribute("alt") || node.getAttribute("title")).filter(Boolean).join(" ");
     const name = referenced("aria-labelledby") || element.getAttribute("aria-label") ||
       (input || textarea || select ? [...(element.labels || [])].map(labelText).join(" ") : "") ||
       (input && ["submit", "button", "reset"].includes(element.type) ? element.value : "") ||
-      (!input && !textarea && !select ? element.innerText : "") || element.getAttribute("placeholder") || element.getAttribute("name") || "";
+      (!input && !textarea && !select ? (element.innerText || "").trim() : "") || mediaLabel ||
+      element.getAttribute("placeholder") || element.getAttribute("name") || "";
     /** @type {{ tag: string, role: string | null, name: string, disabled: boolean, sensitive: boolean, required: boolean, readOnly: boolean,
      * type?: string, value?: string, valueTruncated?: boolean, filled?: boolean, valueWithheld?: boolean, checked?: boolean | "mixed", expanded?: boolean, selected?: boolean,
      * multiple?: boolean, options?: { value: string, label: string, selected?: boolean, disabled: boolean }[], optionsTruncated?: boolean,
      * selectedValues?: string[], valid?: boolean, validationMessage?: string, description?: string }} */
     const state = {
       tag: element.tagName.toLowerCase(), role: role || (input ? ["checkbox", "radio"].includes(element.type) ? element.type : ["button", "submit", "reset"].includes(element.type) ? "button" : element.type === "search" ? "searchbox" : "textbox" :
-        { BUTTON: "button", A: "link", TEXTAREA: "textbox", SELECT: "combobox", H1: "heading", H2: "heading", H3: "heading", H4: "heading", TR: "row", TABLE: "table" }[element.tagName]) ||
-        (element.scrollHeight > element.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(element).overflowY) ? "region" : "text"),
+        { BUTTON: "button", A: "link", TEXTAREA: "textbox", SELECT: "combobox", H1: "heading", H2: "heading", H3: "heading", H4: "heading", TR: "row", TABLE: "table",
+          IMG: element.hasAttribute("onclick") || element.hasAttribute("tabindex") ? "button" : "img" }[element.tagName]) ||
+        (element.scrollHeight > element.clientHeight + 4 && /auto|scroll/.test(__owStyleOf(element).overflowY) ? "region" : "text"),
       name: text(name),
       disabled: element.matches(":disabled") || element.getAttribute("aria-disabled") === "true" || !!element.closest("[inert]"),
       sensitive,
@@ -193,7 +353,7 @@ function observePage(id, options = {}) {
       const shown = reveal || entered.get(element) === JSON.stringify(chosen);
       state.multiple = element.multiple;
       state.options = [...element.options].slice(0, 200).map(option => ({ value: optionRef(option), label: text(option.label),
-        ...(shown ? { selected: option.selected } : {}), disabled: option.disabled || (option.parentElement instanceof HTMLOptGroupElement && option.parentElement.disabled) }));
+        ...(shown ? { selected: option.selected } : {}), disabled: option.disabled || (tag(option.parentElement, "OPTGROUP") && option.parentElement.disabled) }));
       state.optionsTruncated = element.options.length > 200;
       if (shown) { state.selectedValues = [...element.selectedOptions].slice(0, 200).map(optionRef); delete state.value; delete state.valueTruncated; delete state.filled; delete state.valueWithheld; }
       else { delete state.value; delete state.valueTruncated; state.filled = chosen.length > 0; state.valueWithheld = true; }
@@ -211,7 +371,7 @@ function observePage(id, options = {}) {
   // same accessible name. Values, checked state and validity may change.
   // Editable text controls derive their name from content, so use only labels.
   const identify = (element, control) => JSON.stringify([control.tag, control.role, control.type ?? null, control.sensitive,
-    element.isContentEditable || ["textbox", "combobox", "searchbox"].includes(control.role) && !(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)
+    element.isContentEditable || ["textbox", "combobox", "searchbox"].includes(control.role) && !(tag(element, "INPUT") || tag(element, "TEXTAREA") || tag(element, "SELECT"))
       ? [element.getAttribute("aria-label"), element.getAttribute("aria-labelledby")] : control.name]);
   const compact = (ref, control, visible) => {
     /** @type {Record<string, unknown>} */
@@ -236,20 +396,20 @@ function observePage(id, options = {}) {
     if (!visible) item.offscreen = true;
     return item;
   };
-  const targets = document.querySelectorAll(interactive
-    ? 'a[href],button,input:not([type="hidden"]),textarea,select,summary,[contenteditable]:not([contenteditable="false"]),[tabindex]:not([tabindex="-1"]),[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"],[role="tab"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="option"],[role="combobox"],[role="textbox"],[role="searchbox"],[role="slider"],[role="spinbutton"],[role="listbox"],[role="treeitem"]'
+  const targets = all(interactive
+    ? 'a[href],button,input:not([type="hidden"]),textarea,select,summary,[contenteditable]:not([contenteditable="false"]),[tabindex]:not([tabindex="-1"]),[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"],[role="tab"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="option"],[role="combobox"],[role="textbox"],[role="searchbox"],[role="slider"],[role="spinbutton"],[role="listbox"],[role="treeitem"],img[onclick],img[title][tabindex]'
     : 'a[href],button,input,textarea,select,[role],h1,h2,h3,h4,p,label,tr,table,main,aside,section,div,[contenteditable]:not([contenteditable="false"])');
   const scrollRegions = [];
   const items = [];
   let scanned = 0, truncated = false;
   for (const element of targets) {
-    if (!(element instanceof HTMLElement)) continue;
+    if (!element || element.nodeType !== 1) continue;
     // An associated label already supplies the control's accessible name.
     // Returning it again makes ordinary name-based form targets ambiguous.
-    if (element instanceof HTMLLabelElement && element.control) continue;
+    if (tag(element, "LABEL") && element.control) continue;
     if (++scanned > 6000 || items.length >= limit) { truncated = true; break; }
     const rect = element.getBoundingClientRect();
-    const style = getComputedStyle(element);
+    const style = __owStyleOf(element);
     if (!rect.width || !rect.height || style.visibility !== "visible" || style.display === "none") continue;
     const scrollable = element.scrollHeight > element.clientHeight + 4 && /auto|scroll/.test(style.overflowY);
     if (!interactive && element.tagName === "DIV" && !element.hasAttribute("role") && !element.isContentEditable && !scrollable) continue;
@@ -264,20 +424,26 @@ function observePage(id, options = {}) {
     // A control moved out of and back into the document keeps its ref.
     if (registry.byRef.get(ref)?.deref() !== element) registry.byRef.set(ref, new WeakRef(element));
     registry.identities.set(element, identify(element, control));
-    let left = Math.max(0, rect.left), top = Math.max(0, rect.top), right = Math.min(innerWidth, rect.right), bottom = Math.min(innerHeight, rect.bottom);
+    // Coordinates are translated to the top-level viewport so image clicks,
+    // bounds and hit tests agree across iframes.
+    const topRect = __owTopRect(element);
+    let left = Math.max(0, rect.left), top = Math.max(0, rect.top), right = Math.min(__owWindowOf(element).innerWidth, rect.right), bottom = Math.min(__owWindowOf(element).innerHeight, rect.bottom);
     for (let parent = element.parentElement; parent && right > left && bottom > top; parent = parent.parentElement) {
-      const parentStyle = getComputedStyle(parent), clip = parent.getBoundingClientRect();
+      const parentStyle = __owStyleOf(parent), clip = parent.getBoundingClientRect();
       if (/auto|scroll|hidden|clip/.test(parentStyle.overflowX)) { left = Math.max(left, clip.left); right = Math.min(right, clip.right); }
       if (/auto|scroll|hidden|clip/.test(parentStyle.overflowY)) { top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom); }
     }
-    const visible = right > left && bottom > top;
+    const visible = (right > left && bottom > top) && !!topRect && topRect.width > 0 && topRect.height > 0
+      && topRect.right > 0 && topRect.bottom > 0 && topRect.left < innerWidth && topRect.top < innerHeight;
     const item = compact(ref, control, visible);
     items.push(item);
     // Only options the model was shown can be chosen; a truncated list hides the rest.
     if (Array.isArray(item.options)) registry.shownOptions.set(element, new Set((interactive ? item.options : control.options).map((option) => option.value)));
     // The real value the agent last observed: actions are refused if the page or person changed it since.
     registry.snapshots.set(element, JSON.stringify(describe(element, true)));
-    if (!interactive) elements.push({ ref, ...control, visible, needsReveal: left > rect.left || top > rect.top || right < rect.right || bottom < rect.bottom, bounds: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } });
+    if (!interactive) elements.push({ ref, ...control, visible, needsReveal: left > rect.left || top > rect.top || right < rect.right || bottom < rect.bottom,
+      bounds: topRect ? { x: topRect.left, y: topRect.top, width: topRect.width, height: topRect.height } : { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      ...(element.ownerDocument !== document ? { frame: __owDocUrl(element) } : {}) });
   }
   for (const [ref, weak] of registry.byRef) if (!weak.deref()?.isConnected) registry.byRef.delete(ref);
   registry.describe = describe;
@@ -300,64 +466,74 @@ function observePage(id, options = {}) {
     }
     registry.last = { mode, items: current };
   }
-  const focused = registry.byElement.get(document.activeElement);
+  const focused = registry.byElement.get(__owDeepActive());
   // A card field shows its digits in an image. Page script can copy a typed or autofilled
   // password or code into visible text, then clear, hide or remove the field: no image while
   // the document has such a field anywhere, or after the agent filled one in it.
   const onScreen = (element) => { const rect = element.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; };
-  const payment = [...candidates].some((element) => element instanceof HTMLElement && isPayment(element) && onScreen(element));
+  const payment = [...candidates].some((element) => element.nodeType === 1 && isPayment(element) && onScreen(element));
   const credential = globalThis.__openworkCredentialEntered === true
-    || [...candidates].some((element) => element instanceof HTMLElement && isCredential(element));
+    || [...candidates].some((element) => element.nodeType === 1 && isCredential(element));
   const page = { viewport: { width: innerWidth, height: innerHeight }, scroll: { x: scrollX, y: scrollY }, hasPaymentField: payment, hasCredentialField: credential };
+  const bodyText = () => __owText(docs);
   if (!interactive) {
-    return { truncated, scrollRegions, title: text(document.title, 300), ...(includeText ? { text: text(document.body?.innerText, 16000) } : {}), elements,
-      ...page, ...(diff ? { diff } : {}), ...(focused ? { focused } : {}),
-      limitations: ["DOM references cover the top document and open controls; use a fresh image for frames or canvas."] };
+    return { truncated, scrollRegions, title: text(document.title, 300), ...(includeText ? { text: text(bodyText(), 16000) } : {}), elements,
+      ...page, ...(diff ? { diff } : {}), ...(focused ? { focused } : {}), ...hintFields,
+      limitations: ["DOM references include same-origin frames; cross-origin frames and canvas are visible only in images."] };
   }
   const shown = diff ? items.filter((item) => diff.added.includes(item.ref) || diff.changed.includes(item.ref)) : items;
-  const status = [...document.querySelectorAll('[role="alert"],[role="status"],[aria-live]:not([aria-live="off"]),output')]
-    .filter((element) => element instanceof HTMLElement && element.getClientRects().length > 0)
-    .map((element) => text(element instanceof HTMLElement ? element.innerText : "", 300)).filter(Boolean).slice(0, 5);
+  const status = all('[role="alert"],[role="status"],[aria-live]:not([aria-live="off"]),output')
+    .filter((element) => element.nodeType === 1 && element.getClientRects().length > 0)
+    .map((element) => text(element.innerText || "", 300)).filter(Boolean).slice(0, 5);
   return { mode, title: text(document.title, 300), elements: shown, ...(diff ? { diff } : {}), ...(focused ? { focused } : {}),
-    ...(status.length ? { status } : {}), ...(truncated ? { truncated } : {}), ...(includeText ? { text: text(document.body?.innerText, 16000) } : {}),
-    ...page };
+    ...(status.length ? { status } : {}), ...(truncated ? { truncated } : {}), ...(includeText ? { text: text(bodyText(), 16000) } : {}),
+    ...hintFields, ...page };
 }
 // Records when the document last changed structure. Text-only changes (live
 // counters, clocks) are ignored; elements appearing, disappearing, showing,
 // hiding or turning busy are not.
 function readSettle(arm) {
   let state = globalThis.__openworkBrowserSettle;
-  if (!state) {
-    state = globalThis.__openworkBrowserSettle = { at: performance.now() };
-    new MutationObserver((records) => {
-      if (records.some((record) => record.type === "attributes" || [...record.addedNodes, ...record.removedNodes].some((node) => node.nodeType === Node.ELEMENT_NODE))) state.at = performance.now();
-    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled", "aria-busy", "aria-hidden", "open"] });
+  if (!state) state = globalThis.__openworkBrowserSettle = { at: performance.now(), observed: new WeakSet() };
+  state.observed ??= new WeakSet();
+  for (const doc of __owDocs()) {
+    if (state.observed.has(doc)) continue;
+    state.observed.add(doc);
+    try {
+      new MutationObserver((records) => {
+        if (records.some((record) => record.type === "attributes" || [...record.addedNodes, ...record.removedNodes].some((node) => node.nodeType === Node.ELEMENT_NODE))) state.at = performance.now();
+      }).observe(doc, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled", "aria-busy", "aria-hidden", "open"] });
+    } catch { /* document went away */ }
   }
   if (arm) state.at = performance.now();
-  return { quietMs: performance.now() - state.at, readyState: document.readyState, busy: !!document.querySelector('[aria-busy="true"]'), textChars: (document.body?.innerText || "").trim().length };
+  const docs = __owDocs();
+  const busy = docs.some((doc) => { try { return !!doc.querySelector('[aria-busy="true"]'); } catch { return false; } });
+  return { quietMs: performance.now() - state.at, readyState: document.readyState, busy, textChars: (__owText(docs) || "").trim().length };
 }
 // What stands between the agent and the page's content: a cookie or consent wall, or a human-verification check.
 // Only kinds and a character count leave the page, never its text.
 function readBlockers() {
-  const shown = (element) => { const rect = element.getBoundingClientRect(); return rect.width > 40 && rect.height > 20 && getComputedStyle(element).visibility !== "hidden"; };
-  const any = (selectors) => selectors.some((selector) => [...document.querySelectorAll(selector)].some(shown));
+  const docs = __owDocs();
+  const shown = (element) => { const rect = element.getBoundingClientRect(); return rect.width > 40 && rect.height > 20 && __owStyleOf(element).visibility !== "hidden"; };
+  const any = (selectors) => docs.some((doc) => selectors.some((selector) => { try { return [...doc.querySelectorAll(selector)].some(shown); } catch { return false; } }));
   const consent = /^consent\./.test(location.hostname) || any(["#onetrust-banner-sdk", "#onetrust-consent-sdk", "#CybotCookiebotDialog", "#didomi-host",
     ".fc-consent-root", "[id^='sp_message_container']", "#qc-cmp2-container", "#truste-consent-track", "#usercentrics-root", "#cmpbox",
     "form[action*='consent.']", "ytd-consent-bump-v2-lightbox", "[aria-modal='true'][aria-label*='cookie' i]", "[role='dialog'][aria-label*='cookie' i]", "[role='dialog'][aria-label*='consent' i]"]);
   const challenge = /^(just a moment|attention required|are you a robot|prove your humanity|verify you are human|security check|access denied)/i.test(document.title.trim())
     || any(["iframe[src*='challenges.cloudflare.com']", "iframe[src*='recaptcha']", "iframe[src*='hcaptcha.com']", "#challenge-form", "#px-captcha", "#captcha-container"]);
-  return { blocker: challenge ? "bot_check" : consent ? "consent" : null, textChars: (document.body?.innerText || "").trim().length };
+  return { blocker: challenge ? "bot_check" : consent ? "consent" : null, textChars: (__owText(docs) || "").trim().length };
 }
 const BLOCKER_NEXT = {
   consent: "A cookie or consent dialog covers this page. Observe it (mode interactive) and choose the option the person would want, the most private one such as Reject all unless they said otherwise, then continue.",
   bot_check: "The site is showing a human-verification check the agent must not solve. Tell the person and let them complete it in the browser view, then observe again.",
 };
 // Failures that are the page being busy, not something for a person to fix: the tab stays usable.
-const TRANSIENT_CODES = new Set(["page_changed", "busy", "navigation_timeout"]);
+const TRANSIENT_CODES = new Set(["page_changed", "busy", "navigation_timeout", "download_missing", "download_incomplete"]);
 function prepareAction(id, action) {
   const registry = globalThis.__openworkBrowserRefs;
   const observation = registry?.observations.get(id);
   if (!observation) throw new Error("stale_observation");
+  const tag = (el, name) => el?.tagName === name;
   // Image coordinates are only meaningful for the latest, unchanged view.
   if (action.type === "click" && !action.ref && (registry.latest !== id || performance.now() - observation.createdAt > 60_000
     || observation.width !== innerWidth || observation.height !== innerHeight || observation.x !== scrollX || observation.y !== scrollY)) throw new Error("stale_observation");
@@ -368,66 +544,98 @@ function prepareAction(id, action) {
   if (element && registry.identities.get(element) !== registry.identify(element, control)) throw new Error("stale_element");
   if (control?.disabled) throw new Error("element_disabled");
   if (action.type === "key") {
-    if (element && document.activeElement !== element) element.focus();
-    if (element && document.activeElement !== element) throw new Error("unverifiable_focus");
-    if (document.activeElement?.matches('input[type="file"]')) throw new Error("use_attach");
+    if (element) {
+      const doc = element.ownerDocument;
+      if (doc.activeElement !== element) element.focus();
+      if (doc.activeElement !== element) throw new Error("unverifiable_focus");
+    }
+    const active = __owDeepActive();
+    if (active?.matches?.('input[type="file"]')) throw new Error("use_attach");
     // Only a directly focused, observed control can receive keys. Frames and
     // generic containers can conceal a different focused descendant.
-    if (!document.activeElement?.matches('input,textarea,select,button,a,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="combobox"],[role="listbox"],[role="option"],[role="checkbox"],[role="radio"],[role="switch"]')
-      || !registry.byElement.has(document.activeElement)) throw new Error("unverifiable_focus");
+    if (!active?.matches?.('input,textarea,select,button,a,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="combobox"],[role="listbox"],[role="option"],[role="checkbox"],[role="radio"],[role="switch"]')
+      || !registry.byElement.has(active)) throw new Error("unverifiable_focus");
   }
   // Bind the action to what the agent observed: a value changed by the page or
   // person since then needs a fresh observation.
-  const target = element || (action.type === "key" ? document.activeElement : null);
+  const target = element || (action.type === "key" ? __owDeepActive() : null);
   if (target && registry.snapshots.get(target) !== JSON.stringify(registry.describe(target, true))) throw new Error("stale_observation");
+  const describeTarget = (el) => {
+    if (!el || el.nodeType !== 1) return null;
+    const parts = [];
+    const push = (value) => { const clean = typeof value === "string" ? value.trim() : ""; if (clean && clean.length <= 200 && !parts.includes(clean)) parts.push(clean); };
+    let node = el, href = null;
+    for (let depth = 0; node && node.nodeType === 1 && depth < 4; depth += 1, node = node.parentElement) {
+      for (const attribute of ["title", "aria-label", "alt", "value"]) push(node.getAttribute?.(attribute));
+      if (["A", "BUTTON", "LABEL"].includes(node.tagName)) {
+        push((node.innerText || "").trim());
+        if (typeof node.querySelectorAll === "function") {
+          for (const media of [...node.querySelectorAll("img[alt],img[title],[title]")].slice(0, 6)) {
+            push(media.getAttribute("title") || media.getAttribute("alt"));
+          }
+        }
+      }
+      if (node.tagName === "A" && node.href) { href = node.href; break; }
+      if (node.tagName === "FORM") { if (node.action) href = node.action; break; }
+      if (node.tagName === "BUTTON" || (node.tagName === "INPUT" && ["submit", "button", "image"].includes(node.type))) break;
+    }
+    if (!href) { try { const actionable = el.closest?.("a[href],form[action]"); if (actionable) href = actionable.href || actionable.action || null; } catch { /* detached */ } }
+    return { pageUrl: __owDocUrl(el), label: parts.join(" | ").slice(0, 600), href };
+  };
   let x = action.x, y = action.y;
+  let targetInfo = null;
   if (element) {
-    const style = getComputedStyle(element);
+    const style = __owStyleOf(element);
+    const win = __owWindowOf(element);
     let rect = element.getBoundingClientRect();
     if (style.visibility !== "visible" || style.display === "none" || !rect.width || !rect.height) throw new Error("stale_element");
     // Bring an observed control into view instead of asking for a scroll and
     // another observation; the hit test below still guards what is clicked.
-    if (action.type === "reveal" || rect.x + rect.width / 2 < 0 || rect.y + rect.height / 2 < 0 || rect.x + rect.width / 2 >= innerWidth || rect.y + rect.height / 2 >= innerHeight) {
+    if (action.type === "reveal" || rect.x + rect.width / 2 < 0 || rect.y + rect.height / 2 < 0 || rect.x + rect.width / 2 >= win.innerWidth || rect.y + rect.height / 2 >= win.innerHeight) {
       element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       rect = element.getBoundingClientRect();
     }
-    x = rect.x + rect.width / 2; y = rect.y + rect.height / 2;
+    const top = __owTopRect(element);
+    if (!top) throw new Error("element_outside_viewport");
+    x = top.left + top.width / 2; y = top.top + top.height / 2;
     if (action.type !== "reveal" && (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight)) throw new Error("element_outside_viewport");
-    const hit = document.elementFromPoint(x, y);
+    const hit = __owDeepPoint(x, y);
     if (action.type !== "reveal" && (!hit || (hit !== element && !element.contains(hit)))) throw new Error("element_obscured");
+    targetInfo = describeTarget(element);
   }
   if (action.type === "reveal" && !element) throw new Error("stale_element");
   if (action.type === "fill") {
-    const editable = element instanceof HTMLTextAreaElement || element?.isContentEditable || (element instanceof HTMLInputElement && ["text", "search", "email", "url", "tel", "number", "password", "date", "time", "datetime-local", "month", "week"].includes(element.type));
+    const editable = tag(element, "TEXTAREA") || element?.isContentEditable || (tag(element, "INPUT") && ["text", "search", "email", "url", "tel", "number", "password", "date", "time", "datetime-local", "month", "week"].includes(element.type));
     if (!editable || control.readOnly) throw new Error("not_editable");
   }
   if (action.type === "select") {
-    if (!(element instanceof HTMLSelectElement) || (!element.multiple && action.values.length > 1)) throw new Error("not_selectable");
+    if (!tag(element, "SELECT") || (!element.multiple && action.values.length > 1)) throw new Error("not_selectable");
     for (const value of action.values) {
       // Option refs are opaque, belong to this control and must have been shown.
       if (!registry.shownOptions.get(element)?.has(value)) throw new Error("option_unavailable");
       const option = [...element.options].find(option => registry.optionRefs.get(option)?.ref === value && registry.optionRefs.get(option)?.value === option.value);
-      if (!option || option.disabled || (option.parentElement instanceof HTMLOptGroupElement && option.parentElement.disabled)) throw new Error("option_unavailable");
+      if (!option || option.disabled || (tag(option.parentElement, "OPTGROUP") && option.parentElement.disabled)) throw new Error("option_unavailable");
     }
   }
   if (action.type === "set_checked") {
-    const native = element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type);
+    const native = tag(element, "INPUT") && ["checkbox", "radio"].includes(element.type);
     if ((!native && !["checkbox", "radio", "switch"].includes(element?.getAttribute("role"))) || control.readOnly) throw new Error("not_checkable");
     if ((element.type === "radio" || element.getAttribute("role") === "radio") && !action.checked) throw new Error("not_checkable");
   }
   if ((action.type === "click" || action.type === "scroll") && (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight)) throw new Error("outside_viewport");
   if (!element && action.type === "click") {
-    const hit = document.elementFromPoint(x, y);
-    if (hit?.matches('input[type="file"]')) throw new Error("use_attach");
+    const hit = __owDeepPoint(x, y);
+    if (hit?.matches?.('input[type="file"]')) throw new Error("use_attach");
+    targetInfo = describeTarget(hit);
   }
-  return { x, y, unchanged: action.type === "set_checked" && control.checked === action.checked };
+  return { x, y, unchanged: action.type === "set_checked" && control.checked === action.checked, ...(targetInfo ? { target: targetInfo } : {}) };
 }
 /** Whether this step would click, fill or press a key in a password or one-time-code field. */
 function credentialTarget(id, action) {
   const registry = globalThis.__openworkBrowserRefs;
   if (!registry?.observations.get(id)) return false;
   const point = action.type === "click" && Number.isFinite(action.x) && Number.isFinite(action.y);
-  const element = action.ref ? registry.byRef.get(action.ref)?.deref() : point ? document.elementFromPoint(action.x, action.y) : document.activeElement;
+  const element = action.ref ? registry.byRef.get(action.ref)?.deref() : point ? __owDeepPoint(action.x, action.y) : __owDeepActive();
   // Clicking a label, or anything inside one, focuses its field.
   const control = element?.closest?.("label")?.control ?? element;
   return control?.isConnected === true && registry.isCredential(control);
@@ -438,31 +646,34 @@ function applyFormAction(action) {
   if (!element?.isConnected) throw new Error("stale_element");
   if (registry.identities.get(element) !== registry.identify(element, registry.describe(element))) throw new Error("stale_element");
   if (registry.snapshots.get(element) !== JSON.stringify(registry.describe(element, true))) throw new Error("stale_observation");
+  const doc = element.ownerDocument;
+  const win = __owWindowOf(element);
+  const isTextarea = element.tagName === "TEXTAREA";
   // Once a password or code was filled in this document, it takes no more images.
   if (action.type === "fill" && registry.isCredential(element)) globalThis.__openworkCredentialEntered = true;
   // The agent may read back exactly what it entered.
   if (action.type === "fill" || action.type === "select") globalThis.__openworkAgentEntered?.set(element, action.type === "select"
     ? JSON.stringify([...element.options].filter(option => action.values.includes(registry.optionRefs.get(option)?.ref)).map(option => option.value))
-    : element instanceof HTMLTextAreaElement ? action.text.replace(/\r\n?/g, "\n") : action.text);
+    : isTextarea ? action.text.replace(/\r\n?/g, "\n") : action.text);
   element.focus();
-  if (document.activeElement !== element || !element.isConnected) throw new Error("stale_element");
+  if (doc.activeElement !== element || !element.isConnected) throw new Error("stale_element");
   if (action.type === "select") {
     for (const option of element.options) option.selected = action.values.includes(registry.optionRefs.get(option)?.ref);
     if (!action.values.length) element.selectedIndex = -1;
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-    element.dispatchEvent(new Event("change", { bubbles: true }));
+    element.dispatchEvent(new win.Event("input", { bubbles: true }));
+    element.dispatchEvent(new win.Event("change", { bubbles: true }));
     return { inserted: true };
   }
   if (action.type === "fill") {
-    if (element instanceof HTMLInputElement && ["date", "time", "datetime-local", "month", "week"].includes(element.type)) {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, action.text);
-      element.dispatchEvent(new Event("input", { bubbles: true }));
-      element.dispatchEvent(new Event("change", { bubbles: true }));
+    if (element.tagName === "INPUT" && ["date", "time", "datetime-local", "month", "week"].includes(element.type)) {
+      Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, "value").set.call(element, action.text);
+      element.dispatchEvent(new win.Event("input", { bubbles: true }));
+      element.dispatchEvent(new win.Event("change", { bubbles: true }));
       return { inserted: true };
     }
-    if (element.isContentEditable) document.getSelection()?.selectAllChildren(element);
+    if (element.isContentEditable) doc.getSelection()?.selectAllChildren(element);
     else element.select();
-    if (document.activeElement !== element || !element.isConnected) throw new Error("stale_element");
+    if (doc.activeElement !== element || !element.isConnected) throw new Error("stale_element");
   }
   return { inserted: false };
 }
@@ -476,7 +687,7 @@ async function verifyFormAction(action) {
     control = registry.describe(element, true);
     const matches = action.type === "set_checked" ? control.checked === action.checked
       : action.type === "select" ? control.selectedValues.length === new Set(action.values).size && action.values.every(value => control.selectedValues.includes(value))
-      : !control.valueTruncated && control.value === (element instanceof HTMLTextAreaElement ? action.text.replace(/\r\n?/g, "\n") : action.text);
+      : !control.valueTruncated && control.value === (element.tagName === "TEXTAREA" ? action.text.replace(/\r\n?/g, "\n") : action.text);
     matchingSince = matches ? matchingSince ?? performance.now() : null;
     if (matchingSince !== null && performance.now() - matchingSince >= 150) {
       // The agent's own verified entry is what it now knows; later actions in a batch bind to it.
@@ -502,10 +713,14 @@ async function isolated(webContents, fn, ...args) {
   // Electron strips exceptions crossing an isolated world to a generic error.
   // Carry our validation result as data so a refused control keeps its reason.
   const result = await webContents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `(async () => {
+    ${FRAME_HELPERS}
     try { return { ok: true, value: await (${fn.toString()})(...${JSON.stringify(args)}) }; }
-    catch (error) { return { ok: false, message: typeof error?.message === "string" ? error.message : "Browser page operation failed" }; }
+    catch (error) { return { ok: false, message: typeof error?.message === "string" ? error.message : "Browser page operation failed",
+      ...(typeof error?.code === "string" ? { code: error.code } : {}) }; }
   })()` }]);
-  if (!result.ok) throw new Error(result.message);
+  if (!result.ok) {
+    throw Object.assign(new Error(result.message), result.code ? { code: result.code } : {});
+  }
   return result.value;
 }
 
@@ -626,6 +841,19 @@ async function attachFiles(contents, point, files, signal, waitMs, beforeShare =
 export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isVisible, openTab, navigate,
   allowed, enabled, changed, siteTools, runSiteTool, beforeInput = async (_tab) => {}, inFlight = (_tab, _since) => 0,
   prepare = async (_tab) => {}, inputScale = (_tab) => 1, capture = (_tab, _viewport) => null,
+  // Once the agent drives a tab the person opened, that tab's downloads belong
+  // to the agent too: the host stops showing the native save dialog for it.
+  adoptTab = /** @type {(tabId: string) => void} */ ((_tabId) => {}),
+  // A download the page started is already captured in app staging; saving it
+  // is a host responsibility because only the host knows the authorized roots.
+  saveDownload = /** @type {(tabId: string, destinationPath: string, options: { signal: AbortSignal, timeoutMs: number, workspaceRoot?: string }) => Promise<{ path: string, bytes: number, name?: string, mime?: string }>} */ (async () => fail("download_unavailable", "Saving browser downloads is unavailable in this host.")),
+  downloadCount = /** @type {(tabId: string) => number} */ (() => 0),
+  // Protected-navigation counter: a click can make a subframe try a blocked
+  // navigation; the host reports that attempt instead of letting it land.
+  blockedNavigationCount = /** @type {(tabId: string) => number} */ (() => 0),
+  lastBlockedNavigation = /** @type {(tabId: string) => { code?: string, action?: string, message?: string, url?: string } | null} */ (() => null),
+  // Per-domain rules from browser-guards.json (built-in SEI profile by default).
+  guards = createBrowserGuards(),
   // A page receives files only after the person approves exactly these, in the chat.
   checkFiles = /** @type {(paths: string[]) => Promise<void>} */ (async () => { throw new Error("files_unavailable"); }),
   approveFiles = /** @type {(sessionId: string, request: { app: string, url: string, files: string[] }, signal: AbortSignal) => Promise<boolean | { allowed: boolean, code?: string, error?: string, revalidate?: (frameUrl?: string) => Promise<boolean> }>} */ (async (_sessionId, _request, _signal) => false),
@@ -804,8 +1032,10 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
     const id = randomUUID();
     const mode = options.mode === "interactive" ? "interactive" : "full";
     const limit = Number.isInteger(options.limit) && options.limit >= 1 && options.limit <= 500 ? options.limit : undefined;
+    const pageHints = typeof guards.hintsFor === "function" ? guards.hintsFor(url) : [];
     const page = await isolated(tab.view.webContents, observePage, id, { mode, query: query ?? null, ...(limit ? { limit } : {}),
-      ...(typeof options.includeText === "boolean" ? { includeText: options.includeText } : {}) });
+      ...(typeof options.includeText === "boolean" ? { includeText: options.includeText } : {}),
+      ...(pageHints.length ? { hints: pageHints } : {}) });
     let image, digest;
     if (includeImage) {
       if (page.hasPaymentField) fail("payment_required", "This page shows payment card fields. Take over and complete them directly in the browser, then resume.");
@@ -895,12 +1125,14 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
     const revision = tab.webMcpRevision;
     const url = tab.view.webContents.getURL();
     // Withheld field values are redacted exactly as observations redact them.
-    let page = await isolated(tab.view.webContents, observePage, null, { mode: "extract" });
+    const pageHints = typeof guards.hintsFor === "function" ? guards.hintsFor(url) : [];
+    const extractOptions = { mode: "extract", ...(pageHints.length ? { hints: pageHints } : {}) };
+    let page = await isolated(tab.view.webContents, observePage, null, extractOptions);
     // A page that has not drawn its text yet (an app still starting) gets one bounded wait before it is read again.
     let found = null;
     if (loadSettleMs && !page.text.trim()) {
       found = await settleLoad(tab, signal, Math.min(loadSettleMs, 4000), recovery, true);
-      page = await isolated(tab.view.webContents, observePage, null, { mode: "extract" });
+      page = await isolated(tab.view.webContents, observePage, null, extractOptions);
     }
     if (!await allowed(url)) fail("website_blocked", "Your organization does not allow this website.");
     if (revision !== tab.webMcpRevision || url !== tab.view.webContents.getURL()) fail("page_changed", "The page changed while reading it. Try again.");
@@ -913,17 +1145,17 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
       : !page.text.trim() ? "The page has no readable text yet. Observe with includeImage to see what it shows, or observe again in a moment if it is still loading."
       : "No passage matched. Try other words, or browser_observe with includeText.";
     return { ok: true, tabId: tab.tabId, url: safeUrl(url), title: page.title, trust: TRUST, question, passages, pageChars: page.text.length,
-      ...(found?.blocker ? { blocker: found.blocker } : {}), ...(passages.length ? {} : { next }) };
+      ...(page.hints ? { hints: page.hints, notice: page.notice } : {}), ...(found?.blocker ? { blocker: found.blocker } : {}), ...(passages.length ? {} : { next }) };
   }
   /**
    * @typedef {{ type?: string, ref?: string, text?: string, checked?: boolean, values?: string[], key?: string, modifiers?: string[], x?: number, y?: number, deltaY?: number, files?: string[] }} BrowserAction
-   * @param {{ sessionId?: string, operation?: string, args?: { tabId?: string, url?: string, provider?: string, includeImage?: boolean, mode?: string, limit?: number, includeText?: boolean,
+   * @param {{ sessionId?: string, operation?: string, workspaceRoot?: string, args?: { tabId?: string, url?: string, newTab?: boolean, provider?: string, includeImage?: boolean, mode?: string, limit?: number, includeText?: boolean,
    *   query?: {role?: string, name?: string, text?: string, exact?: boolean}, observationId?: string, toolId?: string, input?: unknown, question?: string, maxChars?: number,
-   *   action?: BrowserAction, actions?: BrowserAction[], request_id?: string } }} request
+   *   destinationPath?: string, timeoutMs?: number, action?: BrowserAction, actions?: BrowserAction[], request_id?: string } }} request
    * @param {{ signal?: AbortSignal, recovery?: boolean }} options
    */
-  async function request({ sessionId, operation, args = {} } = {}, { signal, recovery = false } = {}) {
-    let tab, state, dispatched = false, abort, controller, openingController;
+  async function request({ sessionId, operation, args = {}, workspaceRoot } = {}, { signal, recovery = false } = {}) {
+    let tab, state, dispatched = false, abort, controller, openingController, openedDownloadsBefore = 0;
     /** @type {{ id: string, input: string, receipt: Record<string, unknown> } | null} */
     let entry = null;
     try {
@@ -946,6 +1178,8 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
       if (operation === "open") {
         if (args.provider && !["builtin", "auto"].includes(args.provider)) fail("unsupported_browser", "External browser control is not connected. Use the built-in browser or open the requested external browser yourself.");
         const url = browserTaskUrl(args.url);
+        const protectedOpen = guards.blockedNavigation(url.href);
+        if (protectedOpen) fail(protectedOpen.code, protectedOpen.message);
         if (opening.has(sessionId)) fail("busy", "A tab is already opening for this conversation. List tabs after it finishes.");
         openingController = controller;
         opening.set(sessionId, openingController);
@@ -953,37 +1187,70 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         if (!enabled()) fail("browser_disabled", "Browser control was disabled while opening the page.");
         requestSignal.throwIfAborted();
         checkControl(sessionId, control);
-        const matches = tabsFor(sessionId).filter((item) => item.view.webContents.getURL() === url.href);
-        tab = args.tabId ? await Promise.race([resolve(sessionId, args.tabId), canceled]) : matches[0];
+        const ownTabs = tabsFor(sessionId);
+        const matches = ownTabs.filter((item) => item.view.webContents.getURL() === url.href);
+        const wantedOrigin = originOf(url.href);
+        const sameSite = (item) => originOf(item.view.webContents.getURL()) === wantedOrigin;
+        const activeTab = ownTabs.find((item) => item.tabId === activeFor(sessionId)) ?? null;
+        // Systems like SEI reject a second tab on the same session and can
+        // invalidate CSRF tokens already held by the signed-in tab. Reuse this
+        // conversation's tab on the site and navigate it instead.
+        const reusable = args.newTab
+          ? null
+          : (activeTab && sameSite(activeTab) ? activeTab : ownTabs.find(sameSite));
+        tab = args.tabId
+          ? await Promise.race([resolve(sessionId, args.tabId), canceled])
+          : (args.newTab ? null : (matches[0] ?? reusable));
         requestSignal.throwIfAborted();
         checkControl(sessionId, control);
         if (pausedSessions.has(sessionId)) fail("paused", "The user has browser control until they resume it or send their next message. End your turn and wait.");
         const opened = !tab;
         if (!tab) {
-          tab = await Promise.race([
-            openTab(url.href, sessionId, requestSignal, async (created) => {
-              // Keep the tab's identity even if loading fails: the agent can inspect it, not open another blindly.
-              tab = created;
-              state = stateFor(created.tabId);
-              state.controller = controller;
-              publish(created.tabId, "running", "open");
-              const validate = await authorizeNavigation(trackNavigation(sessionId, created, requestSignal), url.href);
-              validate();
-              dispatched = true;
-            }),
-            canceled,
-          ]);
-          requestSignal.throwIfAborted();
+          try {
+            tab = await Promise.race([
+              openTab(url.href, sessionId, requestSignal, async (created) => {
+                // Keep the tab's identity even if loading fails: the agent can inspect it, not open another blindly.
+                tab = created;
+                state = stateFor(created.tabId);
+                state.controller = controller;
+                openedDownloadsBefore = downloadCount(created.tabId);
+                publish(created.tabId, "running", "open");
+                const validate = await authorizeNavigation(trackNavigation(sessionId, created, requestSignal), url.href);
+                validate();
+                dispatched = true;
+              }),
+              canceled,
+            ]);
+            requestSignal.throwIfAborted();
+          } catch (error) {
+            // The address was a file: Chromium aborted the load after capturing
+            // the download. Keep the tab and hand the file to the agent.
+            if (!tab || downloadCount(tab.tabId) <= openedDownloadsBefore) throw error;
+            requestSignal.throwIfAborted();
+            publish(tab.tabId, "idle");
+            return { ok: true, provider: "builtin", tabId: tab.tabId, url: safeUrl(tab.view.webContents.getURL()),
+              visible: isVisible(tab.tabId), dispatched: true, outcome: "download_started", download: "captured",
+              next: "Call browser_download with an absolute workspace destinationPath to save the file." };
+          }
         }
-        else if (tab.view.webContents.getURL() !== url.href) fail("different_page", "Use navigate to change the selected tab's page.");
+        else if (tab.view.webContents.getURL() !== url.href) {
+          // The address differs from the reused tab: follow the navigate path
+          // for that tab, with the same authorization, adoption and download
+          // detection as browser_navigate instead of creating another tab.
+          operation = "navigate";
+          args = { ...args, tabId: tab.tabId, url: url.href };
+        }
         else {
           if (stateFor(tab.tabId).controller) fail("busy", "A browser operation is already running in this tab.");
           const validate = await Promise.race([authorizeNavigation(trackNavigation(sessionId, tab, requestSignal), url.href), canceled]);
           validate();
+          adoptTab(tab.tabId);
         }
-        const page = opened && loadSettleMs ? await Promise.race([settleLoad(tab, requestSignal, loadSettleMs, recovery), canceled]) : null;
-        publish(tab.tabId, "idle");
-        return { ok: true, provider: "builtin", tabId: tab.tabId, url: safeUrl(tab.view.webContents.getURL()), visible: isVisible(tab.tabId), next: "observe", ...(page ? loaded(page) : {}) };
+        if (operation === "open") {
+          const page = opened && loadSettleMs ? await Promise.race([settleLoad(tab, requestSignal, loadSettleMs, recovery), canceled]) : null;
+          publish(tab.tabId, "idle");
+          return { ok: true, provider: "builtin", tabId: tab.tabId, url: safeUrl(tab.view.webContents.getURL()), visible: isVisible(tab.tabId), next: "observe", ...(page ? loaded(page) : {}) };
+        }
       }
       tab = await Promise.race([resolve(sessionId, args.tabId, ["navigate", "pause", "handoff"].includes(operation)), canceled]);
       requestSignal.throwIfAborted();
@@ -1017,8 +1284,11 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         }
         if (operation === "navigate") {
           const url = browserTaskUrl(args.url);
+          const protectedNavigate = guards.blockedNavigation(url.href);
+          if (protectedNavigate) fail(protectedNavigate.code, protectedNavigate.message);
           const validate = await authorizeNavigation(navigationScope, url.href);
           validate();
+          adoptTab(tab.tabId);
           forget(state); dispatched = true;
           const stop = () => {
             const revision = tab.webMcpRevision;
@@ -1026,10 +1296,35 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
               && tab.webMcpRevision === revision && navigations.get(tab.tabId) === navigationScope);
           };
           requestSignal.addEventListener("abort", stop, { once: true });
-          try { await navigate(tab, url.href); requestSignal.throwIfAborted(); }
+          const downloadsBefore = downloadCount(tab.tabId);
+          try {
+            try { await navigate(tab, url.href); }
+            catch (error) {
+              // Chromium aborts a navigation that became a download. The file is
+              // already captured, so the address is not a failure: tell the
+              // model to save it instead of navigating again.
+              if (downloadCount(tab.tabId) > downloadsBefore) {
+                requestSignal.throwIfAborted();
+                return { ok: true, tabId: tab.tabId, dispatched: true, outcome: "download_started",
+                  url: safeUrl(tab.view.webContents.getURL()), next: "Call browser_download with an absolute workspace destinationPath to save the file." };
+              }
+              throw error;
+            }
+            requestSignal.throwIfAborted();
+          }
           finally { requestSignal.removeEventListener("abort", stop); }
           const page = loadSettleMs ? await settleLoad(tab, requestSignal, loadSettleMs, recovery) : null;
           return { ok: true, tabId: tab.tabId, dispatched: true, outcome: "navigation_finished", url: safeUrl(tab.view.webContents.getURL()), next: "observe", ...(page ? loaded(page) : {}) };
+        }
+        if (operation === "download") {
+          const destinationPath = typeof args.destinationPath === "string" ? args.destinationPath.trim() : "";
+          if (!destinationPath || destinationPath.length > 32_768) {
+            fail("invalid_destination", "Pass the absolute file path where the download should be saved, including its name.");
+          }
+          const timeoutMs = Number.isFinite(args.timeoutMs) ? Math.min(Math.max(Math.trunc(args.timeoutMs), 0), 120_000) : 30_000;
+          const saved = await saveDownload(tab.tabId, destinationPath, { signal: requestSignal, timeoutMs, workspaceRoot });
+          return { ok: true, tabId: tab.tabId, path: saved.path, bytes: saved.bytes, name: saved.name, mime: saved.mime,
+            retrySafe: false, next: "The file is saved at path. Continue the task; do not download it again." };
         }
         if (operation === "extract") return readAgain(tab, requestSignal, recovery, () => extract(tab, args, requestSignal, recovery));
         if (operation !== "act") fail("unknown_operation", "Use a supported browser operation.");
@@ -1115,8 +1410,10 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
           stored.set(entry.id, entry);
           for (const old of stored.keys()) { if (stored.size <= 64) break; stored.delete(old); }
         }
+        adoptTab(tab.tabId);
         const contents = tab.view.webContents;
         const steps = [];
+        const downloadsBefore = downloadCount(tab.tabId);
         let failure = null, page = null, interrupted = null;
         // A password or code goes only to the exact site the person confirmed, asked at the step
         // that clicks, fills or presses a key in its field: focusing it can autofill a saved
@@ -1127,6 +1424,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         const LEFT_SITE = "The page left the site the person confirmed, so nothing was sent to it.";
         for (const [index, action] of actions.entries()) {
           checkNavigation(navigationScope);
+          const blockedBefore = blockedNavigationCount(tab.tabId);
           if (!confirmedSite && observed.url === contents.getURL() && ["click", "fill", "key"].includes(action.type)
             && await isolated(contents, credentialTarget, observed.id, action)) {
             const site = new URL(observed.url).origin;
@@ -1158,6 +1456,14 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
             if (!batch) fail(code, message);
             failure = { index, type: action.type, ...(action.ref ? { ref: action.ref } : {}), code, error: message };
             break;
+          }
+          if ((action.type === "click" || action.type === "attach") && point?.target) {
+            const guard = guards.blockedClick(point.target);
+            if (guard) {
+              if (!batch) fail(guard.code, guard.message);
+              failure = { index, type: action.type, ...(action.ref ? { ref: action.ref } : {}), code: guard.code, error: guard.message };
+              break;
+            }
           }
           checkNavigation(navigationScope);
           requestSignal.throwIfAborted();
@@ -1260,7 +1566,19 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
             continue;
           }
           page = await settle(tab, observed, since, requestSignal);
-          if (!batch) return { ok: true, dispatched: true, outcome: page.outcome, ...(page.navigated ? { navigated: true } : {}), retrySafe: false, tabId: tab.tabId, next: "observe" };
+          if (blockedNavigationCount(tab.tabId) > blockedBefore) {
+            const blocked = lastBlockedNavigation(tab.tabId);
+            const code = blocked?.code || "protected_action";
+            const message = blocked?.message || "That navigation is blocked on this site.";
+            if (!batch) fail(code, message);
+            failure = { index, type: action.type, ...(action.ref ? { ref: action.ref } : {}), code, error: message };
+            break;
+          }
+          if (!batch) {
+            const downloaded = downloadCount(tab.tabId) > downloadsBefore;
+            return { ok: true, dispatched: true, outcome: page.outcome, ...(page.navigated ? { navigated: true } : {}), retrySafe: false, tabId: tab.tabId,
+              ...(downloaded ? { download: "captured", next: "Call browser_download with an absolute workspace destinationPath to save this file. Do not click the download control again." } : { next: "observe" }) };
+          }
           steps.push({ i: index, type: action.type, ...(action.ref ? { ref: action.ref } : {}), outcome: page.outcome });
           if (page.navigated) { interrupted = "navigated"; break; }
         }
@@ -1274,12 +1592,15 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
           observation = { ok: false, code: error instanceof BrowserTaskError ? error.code : "observation_unavailable", error: "The resulting page could not be read. Observe before continuing." };
         }
         const completed = steps.length, failed = failure ? 1 : 0, skipped = actions.length - completed - failed;
+        const downloaded = downloadCount(tab.tabId) > downloadsBefore;
         const receipt = { ok: !failure, tabId: tab.tabId, trust: TRUST, completed, failed, skipped,
           ...(failure ? { code: failure.code, error: failure.error, failedStep: failure } : {}),
           ...(skipped && interrupted ? { skippedBecause: interrupted } : {}),
-          steps, ...(page ? { page: page.outcome } : {}), dispatched, mayHaveChangedState: dispatched, retrySafe: false,
+          steps, ...(page ? { page: page.outcome } : {}), ...(downloaded ? { download: "captured" } : {}), dispatched, mayHaveChangedState: dispatched, retrySafe: false,
           ...(entry ? { request_id: entry.id } : {}), observation,
-          next: failure ? "Read observation, then fix or replan the failed step; completed steps are not repeated." : skipped ? "The page changed; plan the skipped steps from observation." : "Verify the result in observation; act on it directly." };
+          next: downloaded ? "Call browser_download with an absolute workspace destinationPath to save the file. Do not click the download control again."
+            : failure ? "Read observation, then fix or replan the failed step; completed steps are not repeated."
+            : skipped ? "The page changed; plan the skipped steps from observation." : "Verify the result in observation; act on it directly." };
         if (entry) entry.receipt = receipt;
         return receipt;
       };

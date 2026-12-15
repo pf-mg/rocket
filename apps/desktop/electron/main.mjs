@@ -34,6 +34,7 @@ import { createUiControlServer } from "./ui-control-server.mjs";
 import { createApplicationMenu } from "./app-menu.mjs";
 import { applyBrandAppName } from "./brand-app-name.mjs";
 import { createBrowserPanel } from "./browser-panel.mjs";
+import { loadBrowserGuardConfig } from "./browser-guards.mjs";
 import { deferBrowserStop } from "./browser-navigation.mjs";
 import { createWorkspaceStore } from "./workspace-store.mjs";
 import { extractSkillArchive, setSkillFrontmatterName } from "./skill-archive.mjs";
@@ -1069,10 +1070,24 @@ const IDLE_ROUTER_INFO = Object.freeze({
 let mainWindow = null;
 const pendingDeepLinks = [];
 
+// Per-domain browser guard rules. App-owned so a workspace cannot weaken them;
+// a missing or invalid file keeps the built-in profiles.
+const browserGuardConfigPath = process.env.OPENWORK_BROWSER_GUARDS_FILE?.trim()
+  || path.join(app.getPath("userData"), "browser-guards.json");
+const loadedBrowserGuardConfig = loadBrowserGuardConfig(browserGuardConfigPath);
+for (const warning of loadedBrowserGuardConfig.warnings) {
+  console.warn(`[browser-guards] ${warning}`);
+}
+
 const browserPanel = createBrowserPanel({
   remoteDebugPort,
   getWindow: () => mainWindow,
   onDeepLink: (urls) => queueDeepLinks(urls),
+  // Browser downloads may only be placed inside a local workspace that the
+  // app itself has on record, never in a path the page or the agent invents.
+  getAuthorizedRoots: () => workspaceStore.listLocalWorkspacePaths(),
+  guardConfig: /** @type {any} */ (loadedBrowserGuardConfig.config),
+  guardConfigPath: browserGuardConfigPath,
 });
 
 const workspaceStore = createWorkspaceStore({

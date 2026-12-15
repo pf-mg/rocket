@@ -31,6 +31,31 @@ test("browser tools use the authenticated bridge and the originating session", a
     expect(received).toEqual({ operation: "open", args: { url: "https://example.com" }, sessionId: "conversation-a" });
     const missing = await plugin.tool.browser_tabs.execute({}, {});
     expect(JSON.parse(missing as string).code).toBe("missing_session");
+
+    const download = await plugin.tool.browser_download.execute(
+      { tabId: "tab-1", destinationPath: "/workspace/sei/documento.pdf" },
+      { sessionID: "conversation-a" },
+    );
+    expect(JSON.parse(download as string)).toEqual({ ok: true, tabId: "tab-1" });
+    expect(received).toEqual({
+      operation: "download",
+      args: { tabId: "tab-1", destinationPath: "/workspace/sei/documento.pdf" },
+      sessionId: "conversation-a",
+    });
+
+    // The engine's own workspace travels with the request so a session opened
+    // outside the desktop's workspace registry can still save its downloads.
+    const scoped = await server({ directory: "/tmp/demo-workspace" });
+    await scoped.tool.browser_download.execute(
+      { tabId: "tab-1", destinationPath: "/tmp/demo-workspace/projeto/documento.pdf" },
+      { sessionID: "conversation-b" },
+    );
+    expect(received).toEqual({
+      operation: "download",
+      args: { tabId: "tab-1", destinationPath: "/tmp/demo-workspace/projeto/documento.pdf" },
+      sessionId: "conversation-b",
+      workspaceRoot: "/tmp/demo-workspace",
+    });
   } finally {
     await new Promise<void>((resolve) => http.close(() => resolve()));
     await rm(dir, { recursive: true, force: true });

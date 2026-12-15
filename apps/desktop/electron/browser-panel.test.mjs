@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { register } from "node:module";
+import os, { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 // browser-panel.mjs imports "electron" at module scope. Resolve that specifier
@@ -8,6 +12,8 @@ import test from "node:test";
 const electronStub = `
 export const app = {
   listeners: new Map(),
+  paths: {},
+  getPath(name) { return this.paths[name] ?? "/tmp"; },
   on(event, handler) {
     if (!this.listeners.has(event)) this.listeners.set(event, []);
     this.listeners.get(event).push(handler);
@@ -27,6 +33,14 @@ export const dialog = {
 };
 const browserSession = {
   verifyProc: null,
+  listeners: new Map(),
+  on(event, handler) {
+    if (!this.listeners.has(event)) this.listeners.set(event, []);
+    this.listeners.get(event).push(handler);
+  },
+  emit(event, ...args) {
+    for (const handler of this.listeners.get(event) ?? []) handler({}, ...args);
+  },
   setCertificateVerifyProc(proc) { this.verifyProc = proc; },
   async setProxy() {},
   async closeAllConnections() {},
@@ -49,7 +63,7 @@ export class WebContentsView {
       },
       on(event, handler) { listeners.set(event, handler); },
       once(event, handler) { listeners.set(event, handler); },
-      emit(event, ...args) { if (event === "render-process-gone") this.crashed = true; if (event === "dom-ready") this.crashed = false; listeners.get(event)?.(null, ...args); },
+      emit(event, ...args) { if (event === "render-process-gone") this.crashed = true; if (event === "dom-ready") this.crashed = false; if (event === "will-frame-navigate") { listeners.get(event)?.(...args); return; } listeners.get(event)?.(null, ...args); },
       setWindowOpenHandler() {},
       isDestroyed() { return false; },
       isCrashed() { return Boolean(this.crashed); },
@@ -58,7 +72,7 @@ export class WebContentsView {
       isLoading() { return false; },
       canGoBack() { return false; },
       canGoForward() { return false; },
-      loadURL(url) { this.url = url; return url.includes("slow.example") ? new Promise(() => {}) : Promise.resolve(); },
+      loadURL(url) { this.url = url; if (globalThis.__electronDownloadOnLoad) return globalThis.__electronDownloadOnLoad(this, url); return url.includes("slow.example") ? new Promise(() => {}) : Promise.resolve(); },
       focus() {},
       close() { this.closed = true; },
     };
@@ -90,7 +104,11 @@ const RESET_SEQUENCE = [
   { method: "Emulation.clearDeviceMetricsOverride", params: undefined },
 ];
 
-function createPanel(remoteDebugPort = 0) {
+/** @param {{ getAuthorizedRoots?: () => Promise<string[]>, guardConfig?: any, guardConfigPath?: string | null }} [options] */
+function createPanel(remoteDebugPort = 0, options = {}) {
+  const getAuthorizedRoots = options.getAuthorizedRoots;
+  const guardConfig = options.guardConfig;
+  const guardConfigPath = options.guardConfigPath;
   const children = [];
   const sent = [];
   const mainWindow = {
@@ -107,7 +125,7 @@ function createPanel(remoteDebugPort = 0) {
     handle(channel, handler) { handlers.set(channel, handler); },
     on(channel, handler) { handlers.set(channel, handler); },
   };
-  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {} });
+  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {}, getAuthorizedRoots, guardConfig, guardConfigPath });
   panel.registerIpc(ipcMain);
   const invoke = (channel, ...args) => handlers.get(channel)(null, ...args);
   // The on-screen tab is the attached view with real panel bounds; background
@@ -554,4 +572,367 @@ test("passes unrelated certificate errors to Chromium without prompting", async 
   });
   assert.equal(thirdParty, -3, "subresources from other hosts never trigger the prompt");
   assert.equal(electron.dialog.calls.length, dialogsBefore, "no dialog for unrelated certificate errors");
+});
+
+/** @returns {any} */
+function fakeDownloadItem(content, { name = "documento.pdf", mime = "application/pdf" } = {}) {
+  const item = /** @type {any} */ (new EventEmitter());
+  item.savedPath = null;
+  item.setSavePath = (value) => { item.savedPath = value; };
+  item.getFilename = () => name;
+  item.getMimeType = () => mime;
+  item.getReceivedBytes = () => Buffer.byteLength(content);
+  return item;
+}
+
+async function withDownloadWorkspace(run) {
+  const base = await mkdtemp(path.join(tmpdir(), "rocket-browser-downloads-"));
+  const root = path.join(base, "workspace");
+  await mkdir(root, { recursive: true });
+  /** @type {any} */ (electron.app).paths.userData = path.join(base, "userData");
+  try {
+    await run(root);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+}
+
+test("an agent tab download is captured in staging and saved into the workspace without a dialog", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+    assert.ok(view);
+
+    const content = "conteudo do processo";
+    const item = fakeDownloadItem(content);
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+    assert.ok(item.savedPath, "the download is given a path instead of the native dialog");
+    assert.equal(path.dirname(item.savedPath), path.join(/** @type {any} */ (electron.app).paths.userData, "browser-downloads", opened.tabId));
+    await writeFile(item.savedPath, content);
+    item.emit("done", {}, "completed");
+
+    const destination = path.join(root, "sei", "2026", "documento.pdf");
+    const saved = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: opened.tabId, destinationPath: destination } });
+
+    assert.equal(saved.ok, true);
+    assert.equal(saved.path, await realpath(destination));
+    assert.equal(saved.bytes, Buffer.byteLength(content));
+    assert.equal(saved.name, "documento.pdf");
+    assert.equal(saved.mime, "application/pdf");
+    assert.equal(await readFile(destination, "utf8"), content);
+
+    const repeated = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: opened.tabId, destinationPath: path.join(root, "again.pdf") } });
+    assert.equal(repeated.ok, false);
+    assert.equal(repeated.code, "download_missing");
+  });
+});
+
+test("a tab the person opened keeps the ordinary download dialog", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const created = invoke("openwork:browser:createTab", "https://www.google.com", "A");
+    const view = onScreen();
+    await flush();
+    assert.equal(view.webContents.getURL(), "https://www.google.com");
+
+    const item = fakeDownloadItem("manual");
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+    assert.equal(item.savedPath, null, "no capture path is set for a person's tab");
+
+    const saved = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: created.tabId, destinationPath: path.join(root, "manual.pdf") } });
+    assert.equal(saved.ok, false);
+    assert.equal(saved.code, "download_unavailable");
+  });
+});
+
+test("a navigation that became a download is reported as download_started", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+    const item = fakeDownloadItem("pdf");
+    view.webContents.loadURL = async () => {
+      electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+      throw Object.assign(new Error("ERR_ABORTED"), { code: "ERR_ABORTED" });
+    };
+
+    const result = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://sei.example/arquivo/123" } });
+    assert.equal(result.ok, true);
+    assert.equal(result.outcome, "download_started");
+    assert.match(result.next, /browser_download/);
+  });
+});
+
+test("a captured download is never placed outside the authorized workspace", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+    const item = fakeDownloadItem("secret");
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+    await writeFile(item.savedPath, "secret");
+    item.emit("done", {}, "completed");
+
+    const result = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: opened.tabId, destinationPath: path.join(root, "..", "escape.pdf") } });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "unauthorized_path");
+  });
+});
+
+test("opening an address that is a file keeps the tab and reports download_started", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const item = fakeDownloadItem("pdf file");
+    globalThis.__electronDownloadOnLoad = (webContents) => {
+      electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, webContents);
+      return Promise.reject(Object.assign(new Error("ERR_ABORTED"), { code: "ERR_ABORTED" }));
+    };
+    try {
+      const opened = await invoke("openwork:browser:openUrl", "https://sei.example/arquivo/123", "builtin", { sessionId: "A" });
+      assert.equal(opened.ok, true);
+      assert.equal(opened.outcome, "download_started");
+      assert.equal(opened.download, "captured");
+      assert.match(opened.next, /browser_download/);
+
+      await writeFile(item.savedPath, "pdf file");
+      item.emit("done", {}, "completed");
+      const saved = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: opened.tabId, destinationPath: path.join(root, "arquivo.pdf") } });
+      assert.equal(saved.ok, true);
+      assert.equal(await readFile(path.join(root, "arquivo.pdf"), "utf8"), "pdf file");
+    } finally {
+      delete globalThis.__electronDownloadOnLoad;
+    }
+  });
+});
+
+async function queueCapturedDownload(view, content = "pdf") {
+  const item = fakeDownloadItem(content);
+  electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+  await writeFile(item.savedPath, content);
+  item.emit("done", {}, "completed");
+  return item;
+}
+
+test("uses the session workspace when the desktop registry has no local workspace", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+    await queueCapturedDownload(view, "conteudo");
+
+    const destination = path.join(root, "projeto", "data", "documento.pdf");
+    const saved = await panel.browserTask({
+      sessionId: "A", operation: "download",
+      args: { tabId: opened.tabId, destinationPath: destination },
+      workspaceRoot: root,
+    });
+
+    assert.equal(saved.ok, true);
+    assert.equal(saved.path, await realpath(destination));
+    assert.equal(await readFile(destination, "utf8"), "conteudo");
+  });
+});
+
+test("refuses a volume root or the home directory as the session workspace", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://sei.example/documento", "builtin", { sessionId: "A" });
+    const view = onScreen();
+
+    await queueCapturedDownload(view);
+    const volume = await panel.browserTask({
+      sessionId: "A", operation: "download",
+      args: { tabId: opened.tabId, destinationPath: path.join(root, "volume.pdf") },
+      workspaceRoot: path.parse(root).root,
+    });
+    assert.equal(volume.ok, false);
+    assert.equal(volume.code, "unauthorized_path");
+
+    await queueCapturedDownload(view);
+    const home = await panel.browserTask({
+      sessionId: "A", operation: "download",
+      args: { tabId: opened.tabId, destinationPath: path.join(root, "home.pdf") },
+      workspaceRoot: os.homedir(),
+    });
+    assert.equal(home.ok, false);
+    assert.equal(home.code, "unauthorized_path");
+  });
+});
+
+test("an agent navigation adopts a tab the person opened, so its next download is captured", async () => {
+  await withDownloadWorkspace(async (root) => {
+    const { invoke, onScreen, panel } = createPanel(0, { getAuthorizedRoots: async () => [root] });
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const created = invoke("openwork:browser:createTab", "https://www.google.com", "A");
+    const view = onScreen();
+    await flush();
+
+    const manual = fakeDownloadItem("manual");
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", manual, view.webContents);
+    assert.equal(manual.savedPath, null, "a download on an untouched person's tab keeps the native dialog");
+
+    const navigation = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: created.tabId, url: "https://sei.example/documento" } });
+    assert.equal(navigation.ok, true);
+
+    const item = fakeDownloadItem("captured");
+    electron.session.fromPartition("persist:openwork-browser").emit("will-download", item, view.webContents);
+    assert.ok(item.savedPath, "after the agent drives the tab, the download is captured");
+    await writeFile(item.savedPath, "captured");
+    item.emit("done", {}, "completed");
+
+    const saved = await panel.browserTask({ sessionId: "A", operation: "download", args: { tabId: created.tabId, destinationPath: path.join(root, "adotado.pdf") } });
+    assert.equal(saved.ok, true);
+    assert.equal(await readFile(path.join(root, "adotado.pdf"), "utf8"), "captured");
+  });
+});
+
+test("browser_open reuses the conversation's tab on the same site instead of creating another", async () => {
+  const { invoke, panel } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  const first = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://sei.example/pagina-um" } });
+  assert.equal(first.ok, true);
+
+  const second = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://sei.example/pagina-dois" } });
+  assert.equal(second.ok, true);
+  assert.equal(second.tabId, first.tabId);
+  assert.equal(second.outcome, "navigation_finished");
+  assert.equal(invoke("openwork:browser:state").tabs.length, 1);
+  assert.equal(invoke("openwork:browser:state").tabs[0].url, "https://sei.example/pagina-dois");
+
+  const otherSite = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://outro.example/" } });
+  assert.equal(otherSite.ok, true);
+  assert.notEqual(otherSite.tabId, first.tabId);
+
+  const explicitTab = await panel.browserTask({ sessionId: "A", operation: "open", args: { tabId: otherSite.tabId, url: "https://outro.example/dois" } });
+  assert.equal(explicitTab.ok, true);
+  assert.equal(explicitTab.tabId, otherSite.tabId);
+
+  const forced = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://sei.example/pagina-tres", newTab: true } });
+  assert.equal(forced.ok, true);
+  assert.notEqual(forced.tabId, first.tabId);
+  assert.equal(invoke("openwork:browser:state").tabs.length, 3);
+});
+
+test("blocked main-window navigation reuses a tab on the same site", async () => {
+  const { invoke, panel } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://sei.example/um" } });
+
+  panel.routeBlockedMainWindowNavigation("https://sei.example/dois");
+  await waitFor(() => invoke("openwork:browser:state").tabs[0]?.url === "https://sei.example/dois");
+  assert.equal(invoke("openwork:browser:state").tabs.length, 1);
+
+  panel.routeBlockedMainWindowNavigation("https://outro.example/");
+  await waitFor(() => invoke("openwork:browser:state").tabs.length === 2);
+});
+
+test("agent tabs block mutating SEI navigations while the person's tab keeps working", async () => {
+  const { invoke, onScreen, panel } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  const opened = await invoke("openwork:browser:openUrl", "https://sei5.example.test/sei/controlador.php?acao=procedimento_trabalhar", "builtin", { sessionId: "A" });
+  const blockedUrl = "https://sei5.example.test/sei/controlador.php?acao=documento_alterar_recebido&id_documento=1";
+
+  const navigation = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: blockedUrl } });
+  assert.equal(navigation.ok, false);
+  assert.equal(navigation.code, "protected_action");
+  const open = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: blockedUrl, newTab: true } });
+  assert.equal(open.ok, false);
+  assert.equal(open.code, "protected_action");
+
+  const view = onScreen();
+  let prevented = false;
+  view.webContents.emit("will-frame-navigate", { url: blockedUrl, preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+
+  const allowed = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://sei5.example.test/sei/controlador.php?acao=arvore_visualizar&id_documento=2" } });
+  assert.equal(allowed.ok, true);
+
+  invoke("openwork:browser:createTab", "https://sei5.example.test/sei/controlador.php?acao=procedimento_trabalhar", "A");
+  await flush();
+  const userView = onScreen();
+  let preventedForPerson = false;
+  userView.webContents.emit("will-frame-navigate", { url: blockedUrl, preventDefault() { preventedForPerson = true; } });
+  assert.equal(preventedForPerson, false, "a tab the person opened keeps normal navigation");
+});
+
+test("browser guard config applies per domain and can be overridden", async () => {
+  const guardConfig = {
+    version: 1,
+    sites: [{
+      id: "teste",
+      domains: ["guard.example"],
+      navigation: { path: "/bloqueado", actionParam: "op", blockedActionPatterns: ["apagar*"], offLimitsPatterns: [] },
+      labels: { blockedTerms: ["apagar"] },
+      hints: [],
+    }],
+  };
+  const { invoke, onScreen, panel } = createPanel(0, { guardConfig });
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  const opened = await invoke("openwork:browser:openUrl", "https://guard.example/inicio", "builtin", { sessionId: "A" });
+
+  const blocked = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://guard.example/bloqueado?op=apagarTudo" } });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.code, "protected_action");
+
+  const view = onScreen();
+  let prevented = false;
+  view.webContents.emit("will-frame-navigate", { url: "https://guard.example/bloqueado?op=apagarTudo", preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+
+  const other = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://outro.example/bloqueado?op=apagarTudo" } });
+  assert.equal(other.ok, true, "other domains are not affected by the rule");
+});
+
+test("browser guard IPC reads, saves and resets the config and updates live guards", async () => {
+  const base = await mkdtemp(path.join(tmpdir(), "rocket-browser-guards-ipc-"));
+  const guardConfigPath = path.join(base, "browser-guards.json");
+  try {
+    const { invoke, panel } = createPanel(0, { guardConfigPath });
+    const initial = await invoke("openwork:browserGuards:get");
+    assert.equal(initial.path, guardConfigPath);
+    assert.equal(initial.config.sites[0].id, "sei");
+
+    const custom = {
+      version: 1,
+      sites: [{
+        id: "x",
+        domains: ["x.test"],
+        navigation: { path: "/x", actionParam: "op", blockedActionPatterns: ["go*"], offLimitsPatterns: [] },
+        labels: { blockedTerms: ["apagar"] },
+        hints: [],
+      }],
+    };
+    const saved = await invoke("openwork:browserGuards:save", custom);
+    assert.equal(saved.config.sites.length, 1);
+    assert.equal(saved.config.sites[0].id, "x");
+    assert.equal(JSON.parse(await readFile(guardConfigPath, "utf8")).sites[0].id, "x");
+
+    invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+    const opened = await invoke("openwork:browser:openUrl", "https://start.example/", "builtin", { sessionId: "A" });
+    const blockedCustom = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://x.test/x?op=going" } });
+    assert.equal(blockedCustom.ok, false);
+    assert.equal(blockedCustom.code, "protected_action");
+    const formerlySei = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://sei5.example.test/sei/controlador.php?acao=documento_excluir" } });
+    assert.equal(formerlySei.ok, true, "saving a custom config replaced the default SEI rules");
+
+    await assert.rejects(invoke("openwork:browserGuards:save", { version: 1, sites: [{}] }), /id|domains|navigation/);
+    assert.equal(JSON.parse(await readFile(guardConfigPath, "utf8")).sites[0].id, "x", "invalid save leaves the file untouched");
+
+    const reset = await invoke("openwork:browserGuards:reset");
+    assert.equal(reset.config.sites[0].id, "sei");
+    await assert.rejects(readFile(guardConfigPath), { code: "ENOENT" });
+    const blockedSei = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: opened.tabId, url: "https://sei5.example.test/sei/controlador.php?acao=documento_excluir" } });
+    assert.equal(blockedSei.ok, false);
+    assert.equal(blockedSei.code, "protected_action");
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
 });

@@ -409,6 +409,10 @@ describe("OpenWorkSpreadsheets", () => {
     expect(output.system[0]).toContain("spreadsheet_read");
     expect(output.system[0]).toContain("spreadsheet_write");
     expect(output.system[0]).toContain("never open them with the read tool");
+    expect(output.system[0]).toContain("never unzip the workbook");
+    expect(output.system[0]).toContain("xl/sharedStrings.xml");
+    expect(output.system[0]).toContain("Do not write workbook extracts");
+    expect(output.system[0]).toContain("Keep intermediates under the workspace");
   });
 
   test("is registered in runtime config and bundled by the build script", async () => {

@@ -21,6 +21,7 @@ import { pickDirectory } from "../../../../app/lib/desktop";
 import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { SettingsNotice } from "../settings-section";
 import {
@@ -61,7 +62,12 @@ type FormState = {
   directories: string[];
   operations: string[];
   artifactTypes: string[];
+  allowedCommands: string;
 };
+
+function splitLines(value: string): string[] {
+  return [...new Set(value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))];
+}
 
 function formFromConfig(config: OpenworkAutonomyConfig): FormState {
   return {
@@ -69,6 +75,7 @@ function formFromConfig(config: OpenworkAutonomyConfig): FormState {
     directories: config.allowedDirectories.slice(),
     operations: config.operations,
     artifactTypes: config.artifactTypes,
+    allowedCommands: config.allowedCommands.join("\n"),
   };
 }
 
@@ -86,7 +93,7 @@ function buildAutonomyUpdate(
     operations: form.operations,
     allowedDirectories: directories,
     artifactTypes: form.artifactTypes,
-    allowedCommands: config?.allowedCommands ?? [],
+    allowedCommands: splitLines(form.allowedCommands),
     maxAttempts: config?.maxAttempts ?? 2,
     maxConcurrency: config?.maxConcurrency ?? 1,
     onUnauthorized: form.mode === "fully" ? "block" : "ask",

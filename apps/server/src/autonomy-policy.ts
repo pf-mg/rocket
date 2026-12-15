@@ -10,8 +10,9 @@
  * engine decision other than `ask` untouched.
  */
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export const AUTONOMY_MODES = ["supervised", "semi", "fully"] as const;
@@ -340,9 +341,15 @@ export function normalizeAutonomyPolicy(
 ): AutonomyPolicy {
   const value = isRecord(input) ? input : {};
   const mode = isAutonomyMode(value.mode) ? value.mode : fallback.mode;
-  const allowedDirectories = value.allowedDirectories === undefined
-    ? fallback.allowedDirectories
-    : normalizeDirectoryList(value.allowedDirectories, workspaceRoot);
+  // OS scratch space is authorized for every session, including policies that
+  // were written before this rule existed. It is added on read as well as on
+  // creation, so a restart is enough for an older policy to gain it.
+  const allowedDirectories = unique([
+    ...(value.allowedDirectories === undefined
+      ? fallback.allowedDirectories
+      : normalizeDirectoryList(value.allowedDirectories, workspaceRoot)),
+    ...autonomyTempDirectories(),
+  ]);
   const onUnauthorized = normalizeUnauthorized(
     value.onUnauthorized,
     mode === "fully" ? "block" : fallback.onUnauthorized,
@@ -611,6 +618,32 @@ export function autonomyInternalDirectories(): string[] {
     join(home, ".local", "share", "opencode"),
     join(home, ".openwork", "openwork-server"),
   ].map((entry) => resolve(entry)));
+}
+
+/**
+ * OS temporary directory every session may use without a prompt. Scripts and
+ * tools commonly write to `/tmp` on macOS and Linux; Windows has no `/tmp`, so
+ * its user temporary directory is used instead. `/tmp` is a symbolic link on
+ * macOS, so the resolved spelling is kept as well.
+ *
+ * Only the shared temporary root is authorized, not the whole per-user macOS
+ * temp tree (`/var/folders/...`), which also holds application state.
+ */
+export function autonomyTempDirectories(): string[] {
+  const candidates = process.platform === "win32" ? [tmpdir()] : ["/tmp"];
+  const result: string[] = [];
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string" || !candidate.trim()) continue;
+    const resolved = resolve(candidate.trim());
+    if (isDangerouslyBroadDirectory(resolved)) continue;
+    result.push(resolved);
+    try {
+      result.push(resolve(realpathSync(resolved)));
+    } catch {
+      // The temporary directory may not exist yet in a minimal profile.
+    }
+  }
+  return unique(result.filter((entry) => !isDangerouslyBroadDirectory(entry)));
 }
 
 export function autonomyGlobalPoliciesDir(): string {

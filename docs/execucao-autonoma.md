@@ -56,8 +56,9 @@ ele volta ao estilo neutro.
 pré-autorizada (diretórios, operações e tipos de artefato). A execução é
 iniciada pelo compositor. O orquestrador de lotes continua disponível pela API
 para execuções prolongadas, mas não é o caminho normal do chat. Os diretórios
-aparecem como uma lista com **Adicionar pasta** e **Excluir**; os padrões de
-shell não são editáveis na interface.
+aparecem como uma lista com **Adicionar pasta** e **Excluir**. Ao autorizar
+**Executar comandos**, a tela exibe os padrões de shell permitidos, um por
+linha.
 
 ## Seleção por sessão no compositor
 
@@ -101,6 +102,13 @@ Regras de segurança:
   política da sessão autoriza ou bloqueia. Perguntas usam a primeira opção,
   que é a recomendada.
 - Diretórios amplos demais (`/`, raiz de volume e o próprio home) são rejeitados.
+- A pasta temporária do sistema entra automaticamente em todas as sessões:
+  `/tmp` no macOS e Linux e `%TEMP%` no Windows. Ela também vai para o
+  allowlist de `external_directory` do engine, inclusive para políticas já
+  gravadas. Use-a apenas para rascunhos; artefatos e downloads continuam
+  restritos ao workspace. Em macOS, `/tmp` é um link para `/private/tmp` e as
+  duas formas são aceitas. Como `/tmp` é gravável por outros usuários locais,
+  não coloque dados sensíveis ali.
 - Em `fully`, uma operação fora da política vira `deny` e é registrada no journal.
 - `shell` só é autorizado quando listado. Os padrões de comando têm um conjunto
   seguro embutido (inspeção de arquivos e ferramentas de documento) e podem ser
@@ -110,11 +118,162 @@ Regras de segurança:
   pergunta, que é a recomendada pela interface. Perguntas sem opções ficam
   pendentes para uma pessoa.
 
+### Downloads de páginas
+
+Em abas abertas pelo agente, um download iniciado pela página não abre o
+diálogo nativo de salvar. O Rocket intercepta o download na sessão do
+navegador, grava em um diretório de staging do próprio aplicativo e a
+ferramenta `browser_download` move o arquivo para o `destinationPath` absoluto
+informado pelo agente. O resultado da ação informa `download: "captured"`
+quando um clique ou navegação começou um download.
+
+- O destino precisa ficar dentro de uma raiz de workspace local registrada no
+  aplicativo. Arquivos existentes nunca são sobrescritos.
+- A cópia recusa componentes simbólicos, confere dispositivo e inode do
+  descritor aberto e não deixa arquivo vazio quando falha.
+- Abas abertas pela pessoa continuam com o diálogo normal do Electron até o
+  agente navegar ou agir nelas; a partir da primeira ação, os downloads dessa
+  aba passam a ser capturados também.
+- Cada aba mantém no máximo quatro capturas; o staging é apagado ao fechar a
+  aba. Nenhuma listagem de arquivos é exposta ao agente.
+
+Para manter downloads autônomos fora do workspace, registre a pasta de destino
+como workspace local. Nesta versão, `allowedDirectories` da política de
+autonomia e a pasta temporária do sistema não ampliam o destino de
+`browser_download`.
+
+### Abas do navegador
+
+`browser_open` reutiliza a aba desta conversa no mesmo site (mesma origem) e
+navega essa aba em vez de criar outra. É o que mantém funcionando sistemas
+como o SEI, que rejeitam uma segunda aba na mesma sessão ou invalidam tokens
+CSRF da aba já autenticada. Uma aba nova só é criada quando a conversa não tem
+aba naquele site ou quando o agente passa `newTab: true`. `browser_navigate`
+continua navegando apenas a aba indicada. A rota de navegação externa da
+janela principal também reutiliza uma aba do mesmo site.
+
+### Frames e proteções do SEI
+
+`browser_observe` lista controles de iframes de mesma origem — a árvore, a
+barra e os formulários do SEI — com `ref` e nome, inclusive imagens com
+`title`/`alt` dentro de links. `browser_act` resolve esses refs e traduz as
+coordenadas entre os frames e a área visível da página. Iframes de outra
+origem continuam visíveis apenas em imagens.
+
+O perfil padrão cobre o SEI em `sei5.example.test` e `sei*.example.test`. Nas abas
+controladas pelo agente:
+
+- Navegações para ações mutantes do SEI são bloqueadas na página principal e
+  em qualquer frame: `documento_alterar*`, `documento_excluir*`,
+  `documento_assinar*`, `documento_tramitar*`, `documento_cancelar*` e
+  `procedimento_concluir*`.
+- Cliques em controles do SEI cujo texto, título, alt ou valor contenha
+  Salvar, Atualizar, Assinar, Concluir, Tramitar, Cancelar, Excluir, Alterar,
+  Configurar ou Configurações são recusados, inclusive cliques por coordenada.
+- A resposta é `protected_action` e nada é enviado à página. Abas abertas pela
+  pessoa e não usadas pelo agente continuam normais.
+- Páginas de configuração do SEI (`usuario_configurar`, `usuario_alterar`,
+  `infra_configurar`) também são bloqueadas para o agente.
+
+Quando o SEI exibe um processo não compartilhado, as observações trazem
+`hints: [{ code: "sei_process_not_shared", ... }]` e um `notice` com a instrução
+de registrar `PROCESSO_NAO_COMPARTILHADO` e seguir. A detecção olha os rótulos
+da árvore renderizados em `rgb(204, 158, 128)`, que ficam com links inertes
+(`about:blank`); o agente não precisa adivinhar pela imagem nem tentar abrir os
+documentos. O mesmo aviso aparece no recibo de `browser_act` e em
+`browser_extract`.
+
+#### Configuração das guardas por domínio
+
+As regras são editadas em **Configurações → Permissões → Guardas do
+navegador**: à esquerda fica a lista de domínios com **Adicionar**, **Editar**
+e **Excluir**; ao clicar em um domínio, o JSON das regras dele aparece à
+direita com coloração de sintaxe e pode ser editado. **Salvar alterações**
+valida o arquivo inteiro, grava de forma atômica e aplica as regras às
+próximas ações do navegador sem reiniciar. **Restaurar padrões** apaga o
+arquivo do usuário e volta ao perfil SEI embutido.
+
+O arquivo fica em `browser-guards.json` dentro de `app.getPath("userData")`.
+No macOS: `~/Library/Application Support/<perfil>/browser-guards.json` (no
+perfil dev:
+`~/Library/Application Support/com.differentai.openwork.dev/browser-guards.json`).
+Também é possível apontar `OPENWORK_BROWSER_GUARDS_FILE` para outro caminho.
+Editado direto no disco, ele é lido na inicialização (reinicie o app);
+editado pela UI, vale na hora. [Exemplo completo com o perfil SEI](browser-guards.example.json).
+
+Quando o arquivo existe, ele é a configuração inteira: perfis que não estão
+nele não são herdados dos padrões. Sem o arquivo, valem os padrões embutidos.
+Para acrescentar um domínio mantendo o SEI, use **Adicionar** na UI ou copie o
+exemplo completo e adicione outro bloco em `sites`:
+
+```json
+{
+  "id": "outro-sistema",
+  "domains": ["painel.example.test", "*.example.test"],
+  "navigation": {
+    "path": "/admin/action",
+    "actionParam": "op",
+    "blockedActionPatterns": ["delete*", "aprovar*"],
+    "offLimitsPatterns": ["settings"]
+  },
+  "labels": { "blockedTerms": ["apagar", "excluir"] },
+  "hints": [{
+    "code": "painel_somente_leitura",
+    "when": { "titlePrefix": "Painel -", "selector": "span.trava", "color": "rgb(180, 180, 180)" },
+    "message": "Painel em somente leitura; registre a pendência e siga."
+  }]
+}
+```
+
+Regras do schema:
+
+- `version` deve ser `1`; `sites` é a lista completa de perfis, com `id` único.
+- `domains` aceita host exato ou `*` (`sei*.example.test`, `*.example.test`).
+- `navigation.blockedActionPatterns` e `offLimitsPatterns` aceitam `*` no fim
+  ou no meio do valor de `actionParam`, sem diferenciar maiúsculas.
+- `labels.blockedTerms` compara palavra inteira Unicode sobre
+  texto/título/alt/valor do controle e do ancestral acionável.
+- `hints[].when.selector` roda em todos os frames de mesma origem; o `color`
+  computado é comparado sem espaços. O hint só aparece se houver ao menos um
+  elemento casando seletor e cor (e `titlePrefix`, quando definido).
+- Mensagens aceitam `{action}`, `{term}` e `{host}`.
+- Um arquivo ausente usa os padrões; JSON inválido ou perfil inválido é
+  rejeitado com aviso no log e cai nos padrões; nunca desliga as guardas. A UI
+  não deixa salvar um JSON inválido.
+- O arquivo fica em `userData`, não no workspace, para que o agente não possa
+  enfraquecer as regras. Um workspace não consegue alterar essa configuração.
+
+#### Documentos externos com visualizador PDF embutido
+
+Quando o documento é um PDF externo, o SEI mostra o visualizador do
+Chromium em um iframe/frame de extensão cuja barra de ferramentas não faz parte
+do DOM da página. As observações, recibos de ação e `browser_extract` passam a
+trazer um hint extra:
+
+```json
+{
+  "code": "embedded_pdf_viewer",
+  "message": "This page shows an embedded PDF viewer. ...",
+  "viewer": { "x": 306, "y": 200, "width": 700, "height": 500 },
+  "download": { "x": 906, "y": 232 }
+}
+```
+
+`download` é a posição estimada (no viewport principal) do ícone de baixar
+(seta para baixo) na barra do visualizador: `viewer.x + viewer.width - 100`,
+`viewer.y + 32`. O agente deve observar com `includeImage` e clicar nessas
+coordenadas; o download disparado pelo visualizador cai no mesmo
+`will-download` da aba, é capturado em staging e `browser_download` salva no
+workspace como qualquer outro download. O smoke nativo cobre o fluxo completo
+com um PDF local em iframe.
+
 ### Padrões de shell
 
-A interface não expõe os padrões de comando. O padrão embutido cobre inspeção
-de arquivos e ferramentas usuais de documento. Para trocar a lista, defina
-`OPENWORK_AUTONOMY_ALLOWED_COMMANDS` no ambiente do servidor:
+Os padrões de comando são editáveis em **Configurações → Permissões** quando
+a operação **Executar comandos** está marcada. O valor inicial vem de
+`OPENWORK_AUTONOMY_ALLOWED_COMMANDS` ou do conjunto embutido, que cobre
+inspeção de arquivos e ferramentas usuais de documento. A variável de ambiente
+continua disponível para definir o padrão do servidor:
 
 ```sh
 OPENWORK_AUTONOMY_ALLOWED_COMMANDS="git status
@@ -305,3 +464,6 @@ de padrões.
   individuais.
 - `shell` continua desabilitado por padrão e deve ser habilitado com padrões de
   comando sempre que possível.
+- `browser_download` grava apenas dentro de workspaces locais registrados. Um
+  destino em `allowedDirectories` fora do workspace ainda exige que a pasta
+  seja registrada como workspace.

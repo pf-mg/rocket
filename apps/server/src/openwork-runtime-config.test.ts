@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import {
   buildOpenworkRuntimeConfig,
@@ -84,6 +84,9 @@ describe("openwork runtime config file", () => {
     expect(internalDirectories).toBeTruthy();
     expect(Object.values(internalDirectories ?? {})).toContain("allow");
     expect(Object.keys(internalDirectories ?? {}).some((key) => key.endsWith("/*"))).toBe(true);
+    const tempRoot = resolve(process.platform === "win32" ? tmpdir() : "/tmp");
+    expect(internalDirectories?.[`${tempRoot}/*`]).toBe("allow");
+    expect(internalDirectories?.[`${tempRoot}/**`]).toBe("allow");
     expect(parsed.agent).toMatchObject({
       openwork: {
         permission: {

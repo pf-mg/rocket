@@ -162,6 +162,11 @@ contextBridge.exposeInMainWorld("__OPENWORK_ELECTRON__", {
       return ipcRenderer.invoke("openwork:recovery:use", id);
     },
   },
+  browserGuards: {
+    get() { return ipcRenderer.invoke("openwork:browserGuards:get"); },
+    save(config) { return ipcRenderer.invoke("openwork:browserGuards:save", config); },
+    reset() { return ipcRenderer.invoke("openwork:browserGuards:reset"); },
+  },
   browser: {
     show(bounds, sessionId) { return ipcRenderer.invoke("openwork:browser:show", bounds, sessionId); },
     hide() { return ipcRenderer.invoke("openwork:browser:hide"); },

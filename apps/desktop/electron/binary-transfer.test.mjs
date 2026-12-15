@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   DESKTOP_TRANSFER_MAX_BYTES,
   downloadBinaryToPath,
+  placeDownloadedFile,
   uploadMultipartFromBytes,
 } from "./binary-transfer.mjs";
 
@@ -325,4 +326,106 @@ test("rejects a download whose workspace root is swapped for a symlink during th
     assert.deepEqual(await readdir(outsideRoot), []);
     assert.deepEqual(await readdir(stagingDir), []);
   });
+});
+
+async function withStagedDownload(run) {
+  const base = await mkdtemp(path.join(os.tmpdir(), "openwork-captured-download-"));
+  const root = path.join(base, "workspace");
+  const stagingDir = path.join(base, "staging");
+  const tabStaging = path.join(stagingDir, "tab_1");
+  await mkdir(root, { recursive: true });
+  await mkdir(tabStaging, { recursive: true });
+  const bytes = Buffer.from([37, 80, 68, 70, 45, 49, 0, 255, 10]);
+  const sourcePath = path.join(tabStaging, "dl_1-documento.pdf");
+  await writeFile(sourcePath, bytes);
+  try {
+    await run({ root, stagingDir, sourcePath, bytes, base });
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+}
+
+test("places a captured download in a nested workspace directory byte for byte", async () => {
+  await withStagedDownload(async ({ root, stagingDir, sourcePath, bytes }) => {
+    const destinationPath = path.join(root, "sei", "2026", "documento.pdf");
+    const result = await placeDownloadedFile({ sourcePath, destinationPath }, { authorizedRoots: [root], stagingDir });
+
+    assert.equal(result.path, await realpath(destinationPath));
+    assert.equal(result.bytes, bytes.byteLength);
+    assert.deepEqual(new Uint8Array(await readFile(destinationPath)), new Uint8Array(bytes));
+    assert.deepEqual(await readdir(path.dirname(path.dirname(destinationPath))), ["2026"]);
+
+    await assert.rejects(
+      placeDownloadedFile({ sourcePath, destinationPath }, { authorizedRoots: [root], stagingDir }),
+      (error) => matchesError(error, "destination-exists", /already exists/i),
+    );
+    assert.deepEqual(new Uint8Array(await readFile(destinationPath)), new Uint8Array(bytes));
+  });
+});
+
+test("refuses to place a captured download outside the authorized roots", async () => {
+  await withStagedDownload(async ({ root, stagingDir, sourcePath, base }) => {
+    const outside = path.join(base, "outside");
+    await mkdir(outside);
+    await assert.rejects(
+      placeDownloadedFile({ sourcePath, destinationPath: path.join(outside, "escape.pdf") }, { authorizedRoots: [root], stagingDir }),
+      (error) => matchesError(error, "unauthorized-path"),
+    );
+    assert.deepEqual(await readdir(outside), []);
+  });
+});
+
+test("refuses a destination directory or source file reached through a symbolic link", async () => {
+  await withStagedDownload(async ({ root, stagingDir, sourcePath, base }) => {
+    const outside = path.join(base, "outside");
+    await mkdir(outside);
+    await symlink(outside, path.join(root, "linked"), "dir");
+    await assert.rejects(
+      placeDownloadedFile({ sourcePath, destinationPath: path.join(root, "linked", "escape.pdf") }, { authorizedRoots: [root], stagingDir }),
+      (error) => matchesError(error, "unauthorized-path"),
+    );
+    assert.deepEqual(await readdir(outside), []);
+
+    const outsideFile = path.join(base, "outside.pdf");
+    await writeFile(outsideFile, "not a browser download");
+    const stagedLink = path.join(path.dirname(sourcePath), "linked.pdf");
+    await symlink(outsideFile, stagedLink);
+    await assert.rejects(
+      placeDownloadedFile({ sourcePath: stagedLink, destinationPath: path.join(root, "linked.pdf") }, { authorizedRoots: [root], stagingDir }),
+      (error) => matchesError(error, "unauthorized-source"),
+    );
+    await assert.rejects(readFile(path.join(root, "linked.pdf")), { code: "ENOENT" });
+  });
+});
+
+test("refuses a source outside the browser staging directory", async () => {
+  await withStagedDownload(async ({ root, stagingDir, base }) => {
+    const foreign = path.join(base, "foreign.pdf");
+    await writeFile(foreign, "host file");
+    await assert.rejects(
+      placeDownloadedFile({ sourcePath: foreign, destinationPath: path.join(root, "foreign.pdf") }, { authorizedRoots: [root], stagingDir }),
+      (error) => matchesError(error, "unauthorized-source"),
+    );
+    await assert.rejects(readFile(path.join(root, "foreign.pdf")), { code: "ENOENT" });
+  });
+});
+
+test("accepts an NFC destination inside a workspace directory stored in NFD", async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), "openwork-captured-nfd-"));
+  const nfdRoot = path.join(base, "Ana\u0301lise"); // macOS spells accents decomposed
+  const stagingDir = path.join(base, "staging");
+  const tabStaging = path.join(stagingDir, "tab_1");
+  await mkdir(nfdRoot);
+  await mkdir(tabStaging, { recursive: true });
+  const sourcePath = path.join(tabStaging, "dl_1-documento.pdf");
+  await writeFile(sourcePath, "pdf");
+  try {
+    // The destination comes from a model or prompt, which spells accents composed.
+    const destinationPath = path.join(base, "Análise", "sei", "documento.pdf");
+    const result = await placeDownloadedFile({ sourcePath, destinationPath }, { authorizedRoots: [nfdRoot], stagingDir });
+    assert.equal(await readFile(result.path, "utf8"), "pdf");
+    assert.deepEqual(await readdir(path.join(nfdRoot, "sei")), ["documento.pdf"]);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
 });

@@ -43,7 +43,7 @@ import {
 } from "./runtime-opencode-config-store.js";
 import { CONNECT_MCP_SERVER_NAME_PREFIX } from "./connect-mcp-server-catalog.js";
 import { OPENWORK_AGENT_PROMPT } from "./openwork-agent-prompt.js";
-import { autonomyInternalDirectories } from "./autonomy-policy.js";
+import { autonomyInternalDirectories, autonomyTempDirectories } from "./autonomy-policy.js";
 import { TEMPLATE_DESIGNER_AGENT, TEMPLATE_DESIGNER_PROMPT } from "./template-studio-prompt.js";
 
 export async function buildOpenworkRuntimeConfigObject(
@@ -63,8 +63,10 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
 ): Record<string, unknown> {
   const disabledProviders = runtimeDisabledProviderList(runtimeConfig);
   const provider = runtimeProviderMap(runtimeConfig);
+  // Product assets plus OS scratch space. Temporary files are never artifacts,
+  // but scripts and document tools use them without a permission question.
   const internalDirectoryPermissions = Object.fromEntries(
-    autonomyInternalDirectories().flatMap((directory) => [
+    [...autonomyInternalDirectories(), ...autonomyTempDirectories()].flatMap((directory) => [
       [`${directory}/*`, "allow"],
       [`${directory}/**`, "allow"],
     ]),
