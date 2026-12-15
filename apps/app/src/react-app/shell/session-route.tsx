@@ -18,7 +18,7 @@ import { downloadTextAsFile } from "@/app/lib/download";
 import { canCreateWorkspaces } from "@/app/lib/workspace-creation-policy";
 import { createClient, unwrap } from "@/app/lib/opencode";
 import { abortSessionSafe, forkSession, listCommands, revertSession, setSessionArchived, shellInSession, unrevertSession } from "@/app/lib/opencode-session";
-import { deleteNativeSession, getNativeSessionMessages } from "@/app/lib/opencode-session-native";
+import { deleteNativeSession, getNativeSessionMessages, renameNativeSession } from "@/app/lib/opencode-session-native";
 import { resolveProviderOriginFromProvider } from "@/app/lib/provider-origin";
 import { useExternalProvidersAllowed } from "@/react-app/domains/settings/inference-policy-store";
 import { useSessionManagementStore as sessionManagementStore } from "@/react-app/domains/session/sidebar/session-management-store";
@@ -81,6 +81,7 @@ import {
   describeTaskCreateRetry,
   describeWorkspaceCreateError,
   downloadWorkspaceJson,
+  findWorkspaceForSessionId,
   folderNameFromPath,
   getSessionStatus,
   isActiveSessionStatus,
@@ -2966,15 +2967,56 @@ export function SessionRoute() {
     setWorkspaces((current) => orderRouteWorkspaces(current, nextOrderIds));
   }, []);
 
+  const handleRenameSession = useCallback(
+    async (sessionId: string, nextTitle: string) => {
+      const title = nextTitle.trim();
+      if (!title) return;
+      // The sidebar lists sessions from every workspace, so resolve the
+      // session's owning workspace instead of assuming the selected one —
+      // session.update needs the directory and endpoint the session lives in.
+      const ownerWorkspaceId = findWorkspaceForSessionId(workspaceSessionGroups, sessionId)?.id;
+      const targetWorkspace = workspaces.find((workspace) => workspace.id === ownerWorkspaceId) ?? selectedWorkspace;
+      const directory = targetWorkspace?.path?.trim() || selectedWorkspaceRoot || undefined;
+      const isSelectedWorkspace = !targetWorkspace || targetWorkspace.id === selectedWorkspaceId;
+      const endpoint = isSelectedWorkspace
+        ? (opencodeBaseUrl ? { opencodeBaseUrl, token: selectedWorkspaceServerToken } : null)
+        : endpointForWorkspace(targetWorkspace);
+      if (!endpoint?.opencodeBaseUrl) {
+        const error = new Error("Workspace runtime is not connected.");
+        toast.error(t("session.rename_failed"), { description: describeRouteError(error) });
+        throw error;
+      }
+      try {
+        await renameNativeSession(endpoint, sessionId, title, directory);
+        if (targetWorkspace) await reloadWorkspaceSessions(targetWorkspace.id);
+        await refreshRouteState();
+      } catch (error) {
+        console.error("[session-route] rename session failed", error);
+        toast.error(t("session.rename_failed"), { description: describeRouteError(error) });
+        throw error;
+      }
+    },
+    [
+      endpointForWorkspace,
+      opencodeBaseUrl,
+      refreshRouteState,
+      reloadWorkspaceSessions,
+      selectedWorkspace,
+      selectedWorkspaceId,
+      selectedWorkspaceRoot,
+      selectedWorkspaceServerToken,
+      workspaceSessionGroups,
+      workspaces,
+    ],
+  );
+
   const handleArchiveSession = useCallback(
     async (sessionId: string, archived: boolean) => {
       if (!opencodeClient) return;
       // The sidebar lists sessions from every workspace, so resolve the
       // session's owning workspace instead of assuming the selected one —
       // session.update needs the directory the session actually lives in.
-      const ownerWorkspace = workspaceSessionGroups.find((group) =>
-        group.sessions.some((session) => session?.id === sessionId),
-      )?.workspace;
+      const ownerWorkspace = findWorkspaceForSessionId(workspaceSessionGroups, sessionId);
       try {
         await setSessionArchived(
           opencodeClient,
@@ -3570,20 +3612,7 @@ export function SessionRoute() {
       questionReplyBusy={questionReplyBusy}
       respondQuestion={respondQuestion}
       safeStringify={safeStringify}
-      onRenameSession={
-        opencodeClient
-          ? async (sessionId, nextTitle) => {
-              const trimmed = nextTitle.trim();
-              if (!trimmed) return;
-              await opencodeClient.session.update({
-                sessionID: sessionId,
-                title: trimmed,
-                directory: selectedWorkspaceRoot || undefined,
-              });
-              await refreshRouteState();
-            }
-          : undefined
-      }
+      onRenameSession={opencodeClient ? handleRenameSession : undefined}
       onDeleteSession={
         client && selectedWorkspaceId
           ? async (sessionId) => {

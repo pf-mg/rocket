@@ -8,11 +8,22 @@ import type { ResolvedWorkspaceEndpoint } from "./workspace-endpoint";
 type NativeSessionEndpoint = Pick<ResolvedWorkspaceEndpoint, "opencodeBaseUrl" | "token">;
 type RequestOptions = { signal?: AbortSignal };
 
+export type NativeSessionUpdateInput = {
+  title?: string;
+  time?: { archived?: number };
+};
+
 export type NativeSessionOperations = {
   get: (sessionId: string, options?: RequestOptions) => Promise<FieldsResult<Session>>;
   messages: (sessionId: string, limit: number | undefined, options?: RequestOptions) => Promise<FieldsResult<Array<{ info: Message; parts: Part[] }>>>;
   todo: (sessionId: string, options?: RequestOptions) => Promise<FieldsResult<Todo[]>>;
   status: (options?: RequestOptions) => Promise<FieldsResult<Record<string, SessionStatus>>>;
+  update: (
+    sessionId: string,
+    input: NativeSessionUpdateInput,
+    directory?: string,
+    options?: RequestOptions,
+  ) => Promise<FieldsResult<Session>>;
   delete: (sessionId: string, options?: RequestOptions) => Promise<FieldsResult<boolean>>;
 };
 
@@ -29,6 +40,11 @@ function createNativeOperations(endpoint: NativeSessionEndpoint): NativeSessionO
     messages: (sessionId, limit, options) => client.session.messages({ sessionID: sessionId, limit }, options),
     todo: (sessionId, options) => client.session.todo({ sessionID: sessionId }, options),
     status: (options) => client.session.status(undefined, options),
+    update: (sessionId, input, directory, options) => client.session.update({
+      sessionID: sessionId,
+      ...(directory ? { directory } : {}),
+      ...input,
+    }, options),
     delete: (sessionId, options) => client.session.delete({ sessionID: sessionId }, options),
   };
 }
@@ -101,5 +117,22 @@ export async function deleteNativeSession(
   dependencies?: NativeSessionDependencies,
 ) {
   const result = await sessionOperations(endpoint, dependencies).delete(sessionId, options);
+  return unwrapSessionResult(result, "session_not_found");
+}
+
+export async function renameNativeSession(
+  endpoint: NativeSessionEndpoint,
+  sessionId: string,
+  title: string,
+  directory?: string,
+  options?: RequestOptions,
+  dependencies?: NativeSessionDependencies,
+) {
+  const result = await sessionOperations(endpoint, dependencies).update(
+    sessionId,
+    { title },
+    directory,
+    options,
+  );
   return unwrapSessionResult(result, "session_not_found");
 }

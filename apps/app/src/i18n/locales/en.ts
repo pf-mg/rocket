@@ -1465,6 +1465,7 @@ export default {
   "session.rename_label": "Session name",
   "session.rename_placeholder": "Enter a new name",
   "session.rename_title": "Rename session",
+  "session.rename_failed": "Couldn't rename session",
   "session.resize_workspace_column": "Resize workspace column",
   "session.revert_label": "Revert",
   "session.scope_label": "Scope",

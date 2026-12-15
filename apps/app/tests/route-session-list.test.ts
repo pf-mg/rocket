@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import type { WorkspaceSessionGroup } from "../src/app/types";
 import { resolveWorkspaceEndpoint } from "../src/app/lib/workspace-endpoint";
-import { listRouteSessions, readRouteSessionsWithRetry } from "../src/react-app/shell/route-workspaces";
+import {
+  findWorkspaceForSessionId,
+  listRouteSessions,
+  readRouteSessionsWithRetry,
+} from "../src/react-app/shell/route-workspaces";
 
 describe("workspace route native session lists", () => {
   test("loads a bare session array through the local native transport input", async () => {
@@ -75,5 +80,24 @@ describe("workspace route native session lists", () => {
     ]);
     expect(endpoint.opencodeBaseUrl).toBe("https://remote.example.test/worker/workspace/server%2Fid/opencode");
     expect(endpoint.token).toBe("remote-token");
+  });
+
+  test("resolves the owning workspace for a session outside the selected workspace", () => {
+    const groups = [
+      {
+        workspace: { id: "ws_local", path: "/tmp/local" },
+        sessions: [{ id: "ses_local", title: "Local" }],
+        status: "ready",
+      },
+      {
+        workspace: { id: "ws_other", path: "/tmp/other" },
+        sessions: [{ id: "ses_other", title: "Other" }],
+        status: "ready",
+      },
+    ] as WorkspaceSessionGroup[];
+
+    expect(findWorkspaceForSessionId(groups, "ses_other")?.id).toBe("ws_other");
+    expect(findWorkspaceForSessionId(groups, "ses_missing")).toBeNull();
+    expect(findWorkspaceForSessionId(groups, "   ")).toBeNull();
   });
 });

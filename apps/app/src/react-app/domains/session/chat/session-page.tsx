@@ -1419,6 +1419,8 @@ export function SessionPage(props: SessionPageProps) {
     try {
       await props.onRenameSession(sessionId, nextTitle);
       setRenameOpen(false);
+    } catch (error) {
+      console.error("[session-page] rename session failed", error);
     } finally {
       setRenameBusy(false);
     }
