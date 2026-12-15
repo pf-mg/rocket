@@ -1,14 +1,16 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useRef } from "react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FileTree, useFileTree, useFileTreeSearch } from "@pierre/trees/react";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw, Search } from "lucide-react";
 
 import type { OpenworkServerClient, OpenworkWorkspaceCatalogEntry } from "@/app/lib/openwork-server";
+import { formatBytes } from "@/app/utils";
 import { useSessionActivityStore } from "@/react-app/domains/session/status/session-activity-store";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { t } from "@/i18n";
+import { currentLocale, t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const TREE_CSS = `
@@ -130,6 +132,7 @@ type WorkspaceFileTreeProps = {
    * Pierre's default for right-clicks and flip only the "..." trigger.
    */
   flipAllMenusLeft?: boolean;
+  style?: CSSProperties;
 };
 
 /**
@@ -175,7 +178,34 @@ export function isHiddenWorkspacePath(path: string): boolean {
     .some((segment) => segment.startsWith(".") && segment.length > 1);
 }
 
-export function WorkspaceFileTree({ client, workspaceId, sessionId, workspaceName, selectedPath, onOpenFile, fileActions, className, flipAllMenusLeft = false }: WorkspaceFileTreeProps) {
+type FileTreeTooltip = {
+  path: string;
+  x: number;
+  y: number;
+  below: boolean;
+};
+
+function rowPathFromPointer(event: ReactPointerEvent<HTMLElement>): { path: string; row: HTMLElement } | null {
+  const nativeEvent = event.nativeEvent;
+  if (nativeEvent.pointerType === "touch") return null;
+  for (const node of nativeEvent.composedPath()) {
+    if (!(node instanceof HTMLElement)) continue;
+    if (node.getAttribute("data-type") !== "item") continue;
+    const path = node.getAttribute("data-item-path");
+    if (!path) return null;
+    return { path: path.replace(/\/$/, ""), row: node };
+  }
+  return null;
+}
+
+function formatEntryTooltipMeta(entry: OpenworkWorkspaceCatalogEntry) {
+  const modified = t("panel.file_modified_at", {
+    date: new Date(entry.mtimeMs).toLocaleString(currentLocale()),
+  });
+  return entry.kind === "file" ? `${formatBytes(entry.size)} · ${modified}` : modified;
+}
+
+export function WorkspaceFileTree({ client, workspaceId, sessionId, workspaceName, selectedPath, onOpenFile, fileActions, className, flipAllMenusLeft = false, style }: WorkspaceFileTreeProps) {
   const query = useQuery({
     queryKey: ["workspace-file-tree", workspaceId] as const,
     queryFn: () => client.listWorkspaceFiles(workspaceId),
@@ -205,6 +235,41 @@ export function WorkspaceFileTree({ client, workspaceId, sessionId, workspaceNam
   const entriesByPath = useMemo(() => new Map(entries.map((entry) => [entry.path, entry])), [entries]);
   const entriesByPathRef = useRef(entriesByPath);
   entriesByPathRef.current = entriesByPath;
+  const [tooltip, setTooltip] = useState<FileTreeTooltip | null>(null);
+  const tooltipPathRef = useRef<string | null>(null);
+  const hideTooltip = () => {
+    if (tooltipPathRef.current === null) return;
+    tooltipPathRef.current = null;
+    setTooltip(null);
+  };
+  const updateTooltip = (event: ReactPointerEvent<HTMLElement>) => {
+    const hit = rowPathFromPointer(event);
+    const entry = hit ? entriesByPathRef.current.get(hit.path) : undefined;
+    if (!hit || !entry) {
+      hideTooltip();
+      return;
+    }
+    const rect = hit.row.getBoundingClientRect();
+    const below = rect.bottom + 88 <= window.innerHeight;
+    const y = below ? rect.bottom + 6 : rect.top - 6;
+    const tooltipMaxWidth = Math.max(120, Math.min(320, window.innerWidth - 16));
+    const x = Math.max(8, Math.min(rect.left + 8, window.innerWidth - tooltipMaxWidth - 8));
+    if (tooltipPathRef.current !== entry.path) {
+      tooltipPathRef.current = entry.path;
+      setTooltip({ path: entry.path, x, y, below });
+      return;
+    }
+    setTooltip((previous) => (
+      previous && previous.x === x && previous.y === y && previous.below === below
+        ? previous
+        : { path: entry.path, x, y, below }
+    ));
+  };
+  const tooltipEntry = tooltip ? entriesByPath.get(tooltip.path) : undefined;
+  const tooltipName = tooltipEntry ? (tooltipEntry.path.split("/").pop() || tooltipEntry.path) : "";
+  const tooltipDir = tooltipEntry && tooltipEntry.path.includes("/")
+    ? tooltipEntry.path.slice(0, tooltipEntry.path.lastIndexOf("/"))
+    : "";
   const fileActionsRef = useRef(fileActions);
   fileActionsRef.current = fileActions;
   const openLeftRef = useRef(flipAllMenusLeft);
@@ -259,6 +324,7 @@ export function WorkspaceFileTree({ client, workspaceId, sessionId, workspaceNam
         "flex h-full min-h-0 w-40 shrink-0 flex-col border-r border-border bg-muted/20",
         className,
       )}
+      style={style}
       data-workspace-file-tree
       data-workspace-file-count={entries.length}
     >
@@ -293,11 +359,35 @@ export function WorkspaceFileTree({ client, workspaceId, sessionId, workspaceNam
           aria-label={t("panel.search_workspace_files", { name: workspaceName })}
           className="relative min-h-0 flex-1 overflow-hidden"
           style={{ ["--trees-fg-override" as string]: "var(--foreground)" }}
+          onPointerMove={updateTooltip}
+          onPointerLeave={hideTooltip}
+          onPointerDown={hideTooltip}
+          onWheel={hideTooltip}
         />
       )}
       {query.data?.truncated ? (
         <p className="border-t border-border px-2 py-1 text-[10px] text-muted-foreground">{t("panel.workspace_files_truncated")}</p>
       ) : null}
+      {tooltip && tooltipEntry && typeof document !== "undefined"
+        ? createPortal(
+          <div
+            role="tooltip"
+            data-workspace-file-tooltip
+            className="pointer-events-none fixed z-[100] max-w-xs rounded-lg bg-foreground px-2.5 py-1.5 text-xs leading-4 text-background shadow-md"
+            style={{
+              left: tooltip.x,
+              top: tooltip.y,
+              maxWidth: "min(20rem, calc(100vw - 16px))",
+              transform: tooltip.below ? undefined : "translateY(-100%)",
+            }}
+          >
+            <div className="font-medium break-all">{tooltipName}</div>
+            {tooltipDir ? <div className="mt-0.5 break-all text-background/65">{tooltipDir}</div> : null}
+            <div className="mt-0.5 text-background/65">{formatEntryTooltipMeta(tooltipEntry)}</div>
+          </div>,
+          document.body,
+        )
+        : null}
     </aside>
   );
 }

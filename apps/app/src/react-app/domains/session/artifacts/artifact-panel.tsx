@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Ellipsis, ExternalLink, FolderOpen, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 
@@ -15,6 +15,7 @@ import {
 import { toast } from "@/components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { usePlatform } from "@/react-app/kernel/platform";
 import { type ArtifactPanelTab, usePanelTabStore } from "../panel/panel-tab-store";
 import { isCollectibleArtifactTarget, openTargetFromWorkspaceFile, type BinaryData, type Data, type OpenTarget, type TextData } from "./open-target";
@@ -36,6 +37,30 @@ const WorkspaceFileTree = lazy(() =>
 );
 
 const EMPTY_TRANSCRIPT_TARGETS: OpenTarget[] = [];
+const WORKSPACE_TREE_WIDTH_STORAGE_KEY = "openwork:workspace-file-tree-width";
+const WORKSPACE_TREE_DEFAULT_WIDTH = 200;
+const WORKSPACE_TREE_MIN_WIDTH = 140;
+const WORKSPACE_TREE_MAX_WIDTH = 480;
+const WORKSPACE_TREE_MIN_PREVIEW_WIDTH = 240;
+
+function clampWorkspaceTreeWidth(width: number, containerWidth?: number) {
+  const maxWidth = containerWidth && containerWidth > 0
+    ? Math.max(WORKSPACE_TREE_MIN_WIDTH, Math.min(WORKSPACE_TREE_MAX_WIDTH, containerWidth - WORKSPACE_TREE_MIN_PREVIEW_WIDTH))
+    : WORKSPACE_TREE_MAX_WIDTH;
+  return Math.min(maxWidth, Math.max(WORKSPACE_TREE_MIN_WIDTH, Math.round(width)));
+}
+
+function readStoredWorkspaceTreeWidth() {
+  try {
+    if (typeof window === "undefined") return WORKSPACE_TREE_DEFAULT_WIDTH;
+    const stored = Number(window.localStorage.getItem(WORKSPACE_TREE_WIDTH_STORAGE_KEY));
+    return Number.isFinite(stored) && stored > 0
+      ? clampWorkspaceTreeWidth(stored)
+      : WORKSPACE_TREE_DEFAULT_WIDTH;
+  } catch {
+    return WORKSPACE_TREE_DEFAULT_WIDTH;
+  }
+}
 type ArtifactPanelProps = {
   sessionId: string;
   tab: ArtifactPanelTab;
@@ -100,6 +125,8 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [treeOpen, setTreeOpen] = useState(true);
+  const [treeWidth, setTreeWidth] = useState(readStoredWorkspaceTreeWidth);
+  const [treeResizing, setTreeResizing] = useState(false);
   const [draft, setDraft] = useState("");
   const structuredKind = target.preview === "code" ? structuredDataKindForPath(target.value) : null;
   const [structuredView, setStructuredView] = useState<"tree" | "code">(structuredKind ? "tree" : "code");
@@ -119,6 +146,75 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
   const canUseDesktopWorkspaceActions = !isRemoteWorkspace && platform.capabilities.revealInFileManager;
   const canUseDesktopFileActions = target.kind === "file" && canUseDesktopWorkspaceActions;
   const workspaceName = workspaceRoot.split(/[/\\]/).filter(Boolean).pop() ?? "Workspace";
+  const treeLayoutRef = useRef<HTMLDivElement>(null);
+  const treeResizeCleanupRef = useRef<(() => void) | null>(null);
+
+  const stopTreeResize = useCallback(() => {
+    treeResizeCleanupRef.current?.();
+    treeResizeCleanupRef.current = null;
+    setTreeResizing(false);
+    if (typeof document === "undefined") return;
+    document.body.style.removeProperty("cursor");
+    document.body.style.removeProperty("user-select");
+  }, []);
+
+  useEffect(() => {
+    return () => stopTreeResize();
+  }, [stopTreeResize]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(WORKSPACE_TREE_WIDTH_STORAGE_KEY, String(treeWidth));
+    } catch {
+      // Ignore storage failures (private windows, quota, etc.).
+    }
+  }, [treeWidth]);
+
+  const startTreeResize = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    stopTreeResize();
+    setTreeResizing(true);
+    const containerWidth = treeLayoutRef.current?.getBoundingClientRect().width;
+    const startX = event.clientX;
+    const startWidth = treeWidth;
+    const handleMove = (moveEvent: PointerEvent) => {
+      setTreeWidth(clampWorkspaceTreeWidth(startWidth + (moveEvent.clientX - startX), containerWidth));
+    };
+    const handleStop = () => stopTreeResize();
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleStop);
+    window.addEventListener("pointercancel", handleStop);
+    treeResizeCleanupRef.current = () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleStop);
+      window.removeEventListener("pointercancel", handleStop);
+    };
+    if (typeof document !== "undefined") {
+      Object.assign(document.body.style, { cursor: "col-resize", userSelect: "none" });
+    }
+    event.preventDefault();
+  }, [stopTreeResize, treeWidth]);
+
+  const adjustTreeWidth = useCallback((delta: number) => {
+    const containerWidth = treeLayoutRef.current?.getBoundingClientRect().width;
+    setTreeWidth((current) => clampWorkspaceTreeWidth(current + delta, containerWidth));
+  }, []);
+
+  const setTreeWidthWithinLayout = useCallback((width: number) => {
+    const containerWidth = treeLayoutRef.current?.getBoundingClientRect().width;
+    setTreeWidth(clampWorkspaceTreeWidth(width, containerWidth));
+  }, []);
+
+  useEffect(() => {
+    const layout = treeLayoutRef.current;
+    if (!layout || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const containerWidth = layout.getBoundingClientRect().width;
+      setTreeWidth((current) => clampWorkspaceTreeWidth(current, containerWidth));
+    });
+    observer.observe(layout);
+    return () => observer.disconnect();
+  }, []);
 
   const openWorkspaceFile = (entry: { path: string; size: number; mtimeMs: number }) => {
     const nextTarget = openTargetFromWorkspaceFile(entry.path, { size: entry.size, updatedAt: entry.mtimeMs });
@@ -418,28 +514,63 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
           </div>
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div ref={treeLayoutRef} className="flex min-h-0 flex-1 overflow-hidden">
         {treeOpen ? (
-          <Suspense fallback={<div className="w-40 shrink-0 border-r border-border bg-muted/20" />}>
-            <WorkspaceFileTree
-              client={client}
-              workspaceId={workspaceId}
-              sessionId={sessionId}
-              workspaceName={workspaceName}
-              selectedPath={target.value}
-              onOpenFile={openWorkspaceFile}
-              fileActions={[
-                { id: "download", label: t("panel.download"), run: (entry) => void downloadFile(entry.path, entry.path.split(/[/\\]/).pop() ?? entry.path) },
-                ...(canUseDesktopWorkspaceActions
-                  ? [
-                    { id: "reveal", label: t("panel.show_in_folder"), run: (entry: OpenworkWorkspaceCatalogEntry) => void revealFile(entry.path) },
-                    { id: "open-external", label: t("panel.open_externally"), run: (entry: OpenworkWorkspaceCatalogEntry) => void openFileExternally(entry.path) },
-                  ]
-                  : []),
-              ]}
-              flipAllMenusLeft
+          <>
+            <Suspense fallback={<div className="shrink-0 border-r border-border bg-muted/20" style={{ width: treeWidth }} />}>
+              <WorkspaceFileTree
+                client={client}
+                workspaceId={workspaceId}
+                sessionId={sessionId}
+                workspaceName={workspaceName}
+                selectedPath={target.value}
+                onOpenFile={openWorkspaceFile}
+                fileActions={[
+                  { id: "download", label: t("panel.download"), run: (entry) => void downloadFile(entry.path, entry.path.split(/[/\\]/).pop() ?? entry.path) },
+                  ...(canUseDesktopWorkspaceActions
+                    ? [
+                      { id: "reveal", label: t("panel.show_in_folder"), run: (entry: OpenworkWorkspaceCatalogEntry) => void revealFile(entry.path) },
+                      { id: "open-external", label: t("panel.open_externally"), run: (entry: OpenworkWorkspaceCatalogEntry) => void openFileExternally(entry.path) },
+                    ]
+                    : []),
+                ]}
+                flipAllMenusLeft
+                className="border-r-0"
+                style={{ width: treeWidth }}
+              />
+            </Suspense>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("panel.resize_workspace_files")}
+              aria-valuemin={WORKSPACE_TREE_MIN_WIDTH}
+              aria-valuemax={WORKSPACE_TREE_MAX_WIDTH}
+              aria-valuenow={treeWidth}
+              tabIndex={0}
+              title={t("panel.resize_workspace_files")}
+              onPointerDown={startTreeResize}
+              onDoubleClick={() => setTreeWidthWithinLayout(WORKSPACE_TREE_DEFAULT_WIDTH)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  adjustTreeWidth(-16);
+                } else if (event.key === "ArrowRight") {
+                  event.preventDefault();
+                  adjustTreeWidth(16);
+                } else if (event.key === "Home") {
+                  event.preventDefault();
+                  setTreeWidthWithinLayout(WORKSPACE_TREE_MIN_WIDTH);
+                } else if (event.key === "End") {
+                  event.preventDefault();
+                  setTreeWidthWithinLayout(WORKSPACE_TREE_MAX_WIDTH);
+                }
+              }}
+              className={cn(
+                "relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-border outline-none after:absolute after:inset-y-0 after:-inset-x-1 after:content-[''] hover:bg-primary/50 focus-visible:bg-primary",
+                treeResizing && "bg-primary",
+              )}
             />
-          </Suspense>
+          </>
         ) : null}
         <div className="min-w-0 flex-1 overflow-hidden">
           {isLoading || (data?.kind === "binary" && !binaryObjectUrl) ? (
