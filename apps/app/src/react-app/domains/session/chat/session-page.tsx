@@ -65,6 +65,7 @@ import {
 } from "@/components/ui/resizable";
 import { ShareWorkspaceModal } from "../../workspace/share-workspace-modal";
 import { SessionEmptyHero } from "./session-empty-hero";
+import { WorkspaceRagStatus } from "./workspace-rag-status";
 import type { NewTaskComposerContext } from "./new-task-composer";
 import type { SessionCloudMcpMaintenanceState } from "../../connections/use-session-mcp-maintenance";
 import { OwDotTicker } from "../../../shell/dot-ticker";
@@ -1565,7 +1566,7 @@ export function SessionPage(props: SessionPageProps) {
               one forces an extra full-pane blur pass every frame the transcript
               repaints. Keep the pane as the only backdrop surface. */}
           <header className="z-10 flex h-9 shrink-0 items-center justify-between border-b border-border px-3 max-lg:h-12 lg:px-6 mac:titlebar-drag @container/titlebar">
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               {shellConfig.sidebar ? <SidebarTrigger className="mac:hidden" /> : null}
               {parentSessionLink && !props.primarySlot && !hasMainContentTakeover ? (
                 <Tooltip>
@@ -1589,7 +1590,7 @@ export function SessionPage(props: SessionPageProps) {
                   <TooltipContent>Back to parent chat</TooltipContent>
                 </Tooltip>
               ) : null}
-              <h1 className="truncate text-[13px] font-medium text-dls-text">
+              <h1 className="min-w-0 flex-1 truncate text-[13px] font-medium text-dls-text">
                 {props.primaryTitle
                   ? props.primaryTitle
                   : props.mainContentTitle
@@ -1602,7 +1603,7 @@ export function SessionPage(props: SessionPageProps) {
                 // Pinned and archived sessions are listed across workspaces, so
                 // the header names the workspace the open session belongs to.
                 <span
-                  className="flex min-w-0 shrink-0 items-center gap-1.5 text-[12px] text-dls-secondary"
+                  className="flex min-w-0 max-w-[55%] items-center gap-1.5 text-[12px] text-dls-secondary"
                   data-session-header-workspace={workspaceName}
                 >
                   <span aria-hidden="true">·</span>
@@ -1613,7 +1614,12 @@ export function SessionPage(props: SessionPageProps) {
                     imageUrl={workspaceAvatar?.imageUrl}
                     sizeClass="size-3.5"
                   />
-                  <span className="max-w-40 truncate">{workspaceName}</span>
+                  <span className="min-w-0 truncate">{workspaceName}</span>
+                  <WorkspaceRagStatus
+                    client={props.openworkServerClient}
+                    workspaceId={props.runtimeWorkspaceId ?? props.selectedWorkspaceId}
+                    disabled={props.selectedWorkspaceDisplay.workspaceType === "remote"}
+                  />
                 </span>
               ) : null}
               {props.developerMode ? (

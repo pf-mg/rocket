@@ -43,3 +43,4 @@ export const openworkPdfAttachmentsPluginPath = () => openworkPluginPath("openwo
 export const openworkTemplateStudioPluginPath = () => openworkPluginPath("openwork-template-studio");
 export const openworkSkillMemoryPluginPath = () => openworkPluginPath("openwork-skill-memory");
 export const openworkAutonomyPluginPath = () => openworkPluginPath("openwork-autonomy");
+export const openworkWorkspaceRagPluginPath = () => openworkPluginPath("openwork-workspace-rag");

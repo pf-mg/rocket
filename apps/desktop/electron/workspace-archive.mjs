@@ -71,6 +71,9 @@ async function collectWorkspaceEntries(workspaceRoot) {
     }
   }
 
+  const rocketDir = path.join(workspaceRoot, ".rocket");
+  if (await pathExists(rocketDir)) excluded.push(".rocket/");
+
   const opencodeDir = path.join(workspaceRoot, ".opencode");
   if (await pathExists(opencodeDir)) {
     for (const file of await collectFiles(workspaceRoot, opencodeDir)) {

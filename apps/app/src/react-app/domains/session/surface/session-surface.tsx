@@ -1344,6 +1344,34 @@ export function SessionSurface(props: SessionSurfaceProps) {
 
     return [...baseRenderedMessages, ...evalMarkdownMessages];
   }, [baseRenderedMessages, evalMarkdownMessages]);
+  const [ragSourcesByMessage, setRagSourcesByMessage] = useState<Record<string, Array<{ path: string; ordinal?: number; score: number; locator?: Record<string, unknown> | null; snippet: string }>>>({});
+  useEffect(() => {
+    if (!props.client || !props.workspaceId || !props.sessionId) {
+      setRagSourcesByMessage({});
+      return undefined;
+    }
+    let cancelled = false;
+    const load = () => {
+      props.client
+        ?.getRagSources(props.workspaceId, props.sessionId)
+        .then((result) => {
+          if (cancelled) return;
+          const next: Record<string, Array<{ path: string; ordinal?: number; score: number; locator?: Record<string, unknown> | null; snippet: string }>> = {};
+          for (const trace of result.items) {
+            if (!trace.messageId || !trace.sources?.length) continue;
+            next[trace.messageId] = trace.sources;
+          }
+          setRagSourcesByMessage(next);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [props.client, props.workspaceId, props.sessionId, renderedMessages.length]);
   const renderedMessagesRef = useRef(renderedMessages);
   useEffect(() => {
     renderedMessagesRef.current = renderedMessages;
@@ -2945,6 +2973,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                         activityStatus={effectiveActivityStatus}
                         retryStatus={liveStatus.type === "retry" ? liveStatus : null}
                         syncHealth={runSyncHealth}
+                        ragSourcesByMessage={ragSourcesByMessage}
                       />
                     </MessageListProvider>
                   </EnvironmentVariableProvider>

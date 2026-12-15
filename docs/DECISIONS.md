@@ -376,7 +376,7 @@ Reutilizar o gate de permissão e o runtime de sessões existentes sem duplicar 
 **RAG local do workspace**
 
 - **Data:** 2026-12-15
-- **Status:** adotada; especificada
+- **Status:** adotada; Fase 1 implementada (Fase 0 pendente)
 - **Responsáveis:** desenvolvimento do harness
 - **Referência:** [RAG local do workspace](rag-workspace.md)
 

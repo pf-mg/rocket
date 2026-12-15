@@ -98,6 +98,8 @@ import { serveStaticUi } from "./static-ui.js";
 import { externalFetch, loopbackFetch } from "./server-fetch.js";
 import { registerCoreRoutes } from "./routes/core.js";
 import { registerAutonomyRoutes } from "./routes/autonomy.js";
+import { registerRagRoutes } from "./routes/rag.js";
+import { WorkspaceRagService } from "./workspace-rag/service.js";
 import { registerFileRoutes } from "./routes/files.js";
 import { registerTranscribeRoutes } from "./routes/transcribe.js";
 import { registerOperationRoutes } from "./routes/operations.js";
@@ -156,6 +158,7 @@ import {
   writeOpenworkWorkspaceConfig,
 } from "./openwork-workspace-config-store.js";
 import { buildOpenworkRuntimeConfigObject, openworkRuntimeConfigFilePath, writeOpenworkRuntimeConfigFile } from "./openwork-runtime-config.js";
+import { runtimeStorageDir } from "./runtime-db.js";
 import {
   buildProviderModelsConfig,
   fetchProviderModelCatalog,
@@ -1038,6 +1041,11 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
     logger: toManagedProviderAuthLogger(logger),
   });
   const engineV2Preview = createEngineV2Preview({ config, env });
+  const workspaceRagService = new WorkspaceRagService({
+    logger,
+    localSecretPath: join(runtimeStorageDir(config), "rag-secrets.json"),
+    traceFilePath: join(runtimeStorageDir(config), "rag-traces.json"),
+  });
   const routes = createRoutes(
     config,
     approvals,
@@ -1048,6 +1056,7 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
     logger,
     cloudProviderSync,
     engineV2Preview,
+    workspaceRagService,
   );
 
   const serverOptions: {
@@ -1303,6 +1312,7 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
     invalidateEngineMcpServerState(config, engineMcpServerState);
     watcherHandle.close();
     reloadBaselineRefreshers.delete(config);
+    await workspaceRagService.dispose().catch(() => undefined);
     throw error;
   }
 
@@ -1333,6 +1343,7 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
     .catch(() => undefined);
 
   engineInstanceReaper.start();
+  void workspaceRagService.refreshWorkspaces(config.workspaces).catch(() => undefined);
 
   return {
     ...server,
@@ -1344,6 +1355,7 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
       invalidateEngineMcpServerState(config, engineMcpServerState);
       watcherHandle.close();
       reloadBaselineRefreshers.delete(config);
+      await workspaceRagService.dispose().catch(() => undefined);
       await server.stop();
     },
   };
@@ -2462,6 +2474,7 @@ function createRoutes(
   logger: ServerLogger,
   cloudProviderSync: CloudProviderSync,
   engineV2Preview: EngineV2Preview,
+  workspaceRagService: WorkspaceRagService,
 ): Route[] {
   const routes: Route[] = [];
   // A rollover-capable pool can apply this immediately without disposing
@@ -2500,10 +2513,24 @@ function createRoutes(
     },
   });
 
+  registerRagRoutes({
+    routes,
+    config,
+    jsonResponse,
+    readJsonBody,
+    ensureWritable,
+    requireClientScope,
+    resolveWorkspace,
+    service: workspaceRagService,
+  });
+
   registerWorkspaceRoutes({
     routes,
     config,
-    onWorkspacesChanged,
+    onWorkspacesChanged: () => {
+      onWorkspacesChanged();
+      void workspaceRagService.refreshWorkspaces(config.workspaces);
+    },
     jsonResponse,
     readJsonBody,
     readOptionalJsonBody,

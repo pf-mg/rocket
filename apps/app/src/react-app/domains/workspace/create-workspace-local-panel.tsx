@@ -55,6 +55,8 @@ export type CreateWorkspaceLocalPanelProps = {
   projectLabel: string;
   onProjectLabelInput: (value: string) => void;
   showProjectLabel: boolean;
+  ragEnabled?: boolean;
+  onRagEnabledChange?: (enabled: boolean) => void;
   submitting: boolean;
   localError: string | null;
   onClose: () => void;
@@ -191,6 +193,35 @@ export function CreateWorkspaceLocalPanel(
                   </AccordionContent>
                 </AccordionItem>
               </Accordion>
+            ) : null}
+            {props.onRagEnabledChange ? (
+              <div className="mt-4 flex items-start justify-between gap-3 rounded-[16px] border border-dls-border bg-dls-hover/60 px-3.5 py-3">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-dls-text">
+                    Base de conhecimento (RAG)
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] leading-4 text-dls-secondary">
+                    Indexa os documentos do workspace (texto, PDF, Office e ZIPs) para responder com base neles.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={props.ragEnabled === true}
+                  aria-label="Ativar RAG neste workspace"
+                  disabled={props.submitting}
+                  onClick={() => props.onRagEnabledChange?.(!props.ragEnabled)}
+                  className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition-colors ${
+                    props.ragEnabled ? "border-sky-500 bg-sky-500" : "border-dls-border bg-dls-surface"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-transform ${
+                      props.ragEnabled ? "translate-x-4" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
             ) : null}
             <div className="mt-4">
               <button

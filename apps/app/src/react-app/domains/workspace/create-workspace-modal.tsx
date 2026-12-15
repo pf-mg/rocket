@@ -4,6 +4,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type SetStateAction,
 } from "react";
 import { ArrowLeft, FolderPlus, Globe, Loader2 } from "lucide-react";
@@ -44,6 +45,7 @@ import type {
 export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
   const remoteUrlRef = useRef<HTMLInputElement | null>(null);
 
+  const [ragEnabled, setRagEnabled] = useState(false);
   const [localState, dispatchLocal] = useReducer(
     createWorkspaceLocalReducer,
     undefined,
@@ -192,6 +194,7 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
   const handleLocalSubmit = async () => {
     props.onConfirm(preset, selectedFolder, {
       projectLabel: showProjectLabel ? projectLabel.trim() || null : null,
+      ragEnabled,
     });
   };
 
@@ -286,6 +289,8 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
             projectLabel={showProjectLabel ? projectLabel : ""}
             onProjectLabelInput={setProjectLabel}
             showProjectLabel={showProjectLabel}
+            ragEnabled={ragEnabled}
+            onRagEnabledChange={setRagEnabled}
             submitting={submitting}
             localError={localError}
             onClose={props.onClose}

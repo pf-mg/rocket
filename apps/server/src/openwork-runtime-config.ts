@@ -28,6 +28,7 @@ import {
   openworkTemplateStudioPluginPath,
   openworkSkillMemoryPluginPath,
   openworkAutonomyPluginPath,
+  openworkWorkspaceRagPluginPath,
 } from "./openwork-extensions-plugin-path.js";
 import type { ServerConfig } from "./types.js";
 import { runtimeStorageDir } from "./runtime-db.js";
@@ -145,6 +146,9 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
       // Autonomy resolves only permission prompts authorized by a per-session
       // policy written by the execution orchestrator. Engine denies stay denies.
       openworkAutonomyPluginPath(),
+      // Workspace RAG retrieves chunks for the current prompt and exposes
+      // workspace_search; it fails open when the index is disabled/absent.
+      openworkWorkspaceRagPluginPath(),
       openworkTemplateStudioPluginPath(),
       openworkAnthropicAdaptiveThinkingPluginPath(),
       openworkAnthropicToolSchemaPluginPath(),

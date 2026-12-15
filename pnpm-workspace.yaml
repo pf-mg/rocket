@@ -118,6 +118,7 @@ allowBuilds:
   msgpackr-extract: false
   msw: false
   node-pty: true
+  onnxruntime-node: true
   protobufjs: true
   sharp: true
 patchedDependencies:

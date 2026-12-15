@@ -3065,6 +3065,9 @@ export function SessionRoute() {
         throw new Error("OpenWork server is unavailable. Start or reconnect the server before creating a workspace.");
       }
       const createdId = resolveWorkspaceListSelectedId(list) || list.workspaces[list.workspaces.length - 1]?.id || "";
+      if (createdId && options?.ragEnabled && client) {
+        await client.updateRagConfig(createdId, { config: { enabled: true } }).catch(() => undefined);
+      }
       let targetWorkspaceId = createdId;
       let targetWorkspace = list.workspaces.find((workspace: WorkspaceInfo) => workspace.id === createdId) ?? null;
       if (createdId) {
