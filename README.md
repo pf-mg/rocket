@@ -93,6 +93,7 @@ Esses comandos passaram em 2026-09-24 no macOS. O build também compila o helper
 - [Execução autônoma e batch](docs/execucao-autonoma.md)
 - [Biblioteca de prompts e variáveis](docs/biblioteca-de-prompts.md)
 - [Especificação de modelos de documentos e apresentações](docs/modelos-de-documentos.md)
+- [RAG local do workspace](docs/rag-workspace.md)
 - [Histórico do Rocket no repositório antigo](docs/historico/README.md)
 
 Issues, board e milestones serão vinculados aqui quando estiverem definidos no novo projeto.

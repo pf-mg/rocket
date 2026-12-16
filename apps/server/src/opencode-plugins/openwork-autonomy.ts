@@ -15,6 +15,7 @@ import {
   evaluateAutonomyPermission,
   readAutonomySessionPolicy,
 } from "../autonomy-policy.js";
+import { appendAgentInstructions, createInstructionSection } from "./agent-instruction-compose.js";
 
 type PluginInputLike = {
   directory?: string;
@@ -169,6 +170,44 @@ export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
           },
         });
       }
+    },
+
+    "experimental.chat.system.transform": async (
+      input: { sessionID?: string },
+      output: { system: string[] },
+    ): Promise<void> => {
+      const sessionID = typeof input?.sessionID === "string" ? input.sessionID.trim() : "";
+      if (!sessionID) return;
+      const policy = await policyForSession(roots, sessionID);
+      if (!policy || policy.mode === "supervised") return;
+      const shellEnabled = policy.operations.includes("shell");
+      const lines = [
+        "## Autonomy policy for this session",
+        "",
+        `Execution mode: ${policy.mode}.`,
+        `Pre-authorized operations: ${policy.operations.join(", ") || "(none)"}.`,
+        policy.mode === "fully"
+          ? "Unauthorized operations are blocked automatically; do not attempt to bypass the policy."
+          : "Unauthorized operations may wait for the user or be blocked; do not attempt to bypass the policy.",
+        shellEnabled
+          ? "Shell commands are pre-authorized only when the entire command string matches one of these patterns:"
+          : "Shell commands are not pre-authorized in this session. Do not attempt to run shell commands unless the policy changes.",
+      ];
+      if (shellEnabled) {
+        if (policy.allowedCommands.length > 0) {
+          for (const pattern of policy.allowedCommands) lines.push(`- ${pattern}`);
+        } else {
+          lines.push("- (no patterns configured; shell commands will be denied)");
+        }
+        lines.push("If no allowed pattern fits the command you need, do not try to work around the restriction; use another authorized approach or report the limitation.");
+      }
+      lines.push(`Pre-authorized directories: ${policy.allowedDirectories.join(", ") || "(none)"}.`);
+      lines.push(
+        policy.allowQuestions
+          ? "If a question is needed, the first/recommended option is answered automatically."
+          : "Do not ask interactive questions; they will not be answered automatically.",
+      );
+      appendAgentInstructions(output.system, createInstructionSection("autonomy-policy", lines.join("\n")));
     },
 
     event: async ({ event }: { event?: { type?: string; properties?: unknown } }): Promise<void> => {

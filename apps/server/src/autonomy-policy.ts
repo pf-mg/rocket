@@ -60,7 +60,8 @@ export interface AutonomyPolicy {
   allowQuestions: boolean;
   /**
    * Shell command patterns. Defaults come from
-   * OPENWORK_AUTONOMY_ALLOWED_COMMANDS or the built-in read-only/doc tool set.
+   * ROCKET_AUTONOMY_ALLOWED_COMMANDS (legacy: OPENWORK_AUTONOMY_ALLOWED_COMMANDS)
+   * or the built-in read-only/doc tool set.
    */
   allowedCommands: string[];
   maxAttempts: number;
@@ -184,7 +185,9 @@ function normalizeUnauthorized(value: unknown, fallback: UnauthorizedBehavior): 
   return value === "ask" || value === "block" || value === "fail-task" ? value : fallback;
 }
 
-export const AUTONOMY_ALLOWED_COMMANDS_ENV = "OPENWORK_AUTONOMY_ALLOWED_COMMANDS";
+export const AUTONOMY_ALLOWED_COMMANDS_ENV = "ROCKET_AUTONOMY_ALLOWED_COMMANDS";
+/** Legacy name kept readable for environments configured before the rename. */
+export const LEGACY_AUTONOMY_ALLOWED_COMMANDS_ENV = "OPENWORK_AUTONOMY_ALLOWED_COMMANDS";
 
 const DEFAULT_ALLOWED_COMMANDS = [
   "pwd",
@@ -193,22 +196,21 @@ const DEFAULT_ALLOWED_COMMANDS = [
   "cat *",
   "head *",
   "tail *",
-  "find *",
-  "grep *",
   "wc *",
   "stat *",
   "file *",
   "which *",
-  "python *",
-  "python3 *",
-  "node *",
-  "bun *",
-  "pandoc *",
-  "libreoffice *",
+  "du *",
+  "df *",
+  "grep *",
+  "diff *",
+  "pdftotext *",
+  "pdfinfo *",
 ];
 
 export function defaultAutonomyAllowedCommands(): string[] {
-  const configured = process.env[AUTONOMY_ALLOWED_COMMANDS_ENV]?.trim();
+  const configured = process.env[AUTONOMY_ALLOWED_COMMANDS_ENV]?.trim()
+    || process.env[LEGACY_AUTONOMY_ALLOWED_COMMANDS_ENV]?.trim();
   if (configured) {
     return unique(
       configured
@@ -489,13 +491,23 @@ export function permissionPaths(permission: PermissionLike): string[] {
   return unique(paths);
 }
 
+const SHELL_CONTROL_CHARS = /[;&|<>`$\n\r()]/;
+
 function matchesCommandPattern(command: string, patterns: string[]): boolean {
-  if (patterns.length === 0) return true;
+  if (patterns.length === 0) return false;
   return patterns.some((pattern) => {
     if (pattern.includes("*")) {
-      const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+      const escaped = pattern
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*\*/g, "\u0000")
+        // A single `*` does not cross shell control operators, so patterns
+        // such as `cat *` cannot be turned into `cat file; rm ...`.
+        .replace(/\*/g, "[^;&|<>`$\n\r()]*")
+        .replace(/\u0000/g, ".*");
       return new RegExp(`^${escaped}$`, process.platform === "win32" ? "si" : "s").test(command);
     }
+    if (SHELL_CONTROL_CHARS.test(pattern)) return command === pattern;
+    if (SHELL_CONTROL_CHARS.test(command)) return false;
     return command === pattern || command.startsWith(`${pattern} `);
   });
 }

@@ -14,6 +14,8 @@ export type RemoteWorkspaceInput = {
 
 export type CreateWorkspaceOptions = {
   projectLabel?: string | null;
+  /** Enable the local workspace knowledge base (RAG) when the workspace is created. */
+  ragEnabled?: boolean | null;
   /** Saved as the first session's composer draft after the workspace is created. */
   firstTaskPrompt?: string | null;
   /** Seeded into the first session's composer with the draft, then sent by auto-send. */

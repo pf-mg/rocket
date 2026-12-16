@@ -7,6 +7,7 @@ import {
   deleteNativeSession,
   getNativeSession,
   getNativeSessionMessages,
+  renameNativeSession,
   type NativeSessionOperations,
 } from "../src/app/lib/opencode-session-native";
 
@@ -51,6 +52,7 @@ function operations(overrides: Partial<NativeSessionOperations> = {}): NativeSes
     messages: async () => result(messages),
     todo: async () => result(todos),
     status: async () => result<Record<string, SessionStatus>>({ [session.id]: { type: "busy" } }),
+    update: async () => result(session),
     delete: async () => result(true),
     ...overrides,
   };
@@ -106,6 +108,25 @@ describe("native OpenCode session operations", () => {
     expect(await getNativeSession(endpoint, session.id, undefined, dependencies)).toBe(session);
     expect(await getNativeSessionMessages(endpoint, session.id, { limit: 40 }, dependencies)).toBe(messages);
     expect(await deleteNativeSession(endpoint, session.id, undefined, dependencies)).toBe(false);
+  });
+
+  test("renames through the owning endpoint with the session directory", async () => {
+    const calls: Array<{ sessionId: string; input: unknown; directory: string | undefined }> = [];
+    const renamed = await renameNativeSession(endpoint, session.id, "Novo nome", "/workspace/native", undefined, {
+      createOperations: () => operations({
+        update: async (sessionId, input, directory) => {
+          calls.push({ sessionId, input, directory });
+          return result({ ...session, title: "Novo nome" });
+        },
+      }),
+    });
+
+    expect(calls).toEqual([{
+      sessionId: session.id,
+      input: { title: "Novo nome" },
+      directory: "/workspace/native",
+    }]);
+    expect(renamed.title).toBe("Novo nome");
   });
 
   test("preserves native response status and not-found semantics", async () => {

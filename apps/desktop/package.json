@@ -32,15 +32,18 @@
     "pretest:core": "pnpm --filter @openwork/headless-threads build"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "@modelcontextprotocol/client": "^2.0.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@opencode-ai/sdk": "^1.18.15",
     "@openwork/browser-tabs": "workspace:*",
+    "@openwork/document-templates": "workspace:*",
     "@openwork/enterprise-mcp-client": "workspace:*",
     "@openwork/headless-threads": "workspace:*",
     "@openwork/paths": "workspace:*",
     "@openwork/sandbox": "workspace:*",
     "@openwork/sandbox-microsandbox": "workspace:*",
+    "@openwork/workbook": "workspace:*",
     "@sentry/electron": "^7.16.0",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
@@ -53,6 +56,7 @@
     "minimatch": "^10.2.5",
     "node-pty": "npm:@lydell/node-pty@1.2.0-beta.12",
     "undici": "6.28.0",
+    "ws": "^8.18.3",
     "yaml": "^2.9.0",
     "zod": "^4.3.6"
   },

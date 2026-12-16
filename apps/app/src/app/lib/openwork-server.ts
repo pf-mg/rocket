@@ -77,6 +77,79 @@ export type OpenworkTemplateArchive = {
 };
 
 export type OpenworkTemplateRenderResponse = TemplateRenderResult & { revision: string };
+export type OpenworkRagProviderConfig =
+  | {
+      kind: "local";
+      id: string;
+      model: string;
+      dimensions: number;
+      maxInputTokens: number;
+      cacheDir?: string;
+    }
+  | {
+      kind: "openai";
+      id: string;
+      baseUrl: string;
+      model: string;
+      dimensions?: number;
+      apiKeyEnv?: string;
+    };
+
+export type OpenworkRagConfig = {
+  version: 1;
+  enabled: boolean;
+  provider: OpenworkRagProviderConfig;
+  retrieval: {
+    candidateK: number;
+    topK: number;
+    minSimilarity: number | null;
+    maxChunksPerFile: number;
+    timeoutMs: number;
+  };
+  chunking: {
+    targetTokens: number;
+    overlapTokens: number;
+  };
+};
+
+export type OpenworkRagStatus = {
+  workspaceId: string;
+  enabled: boolean;
+  state: "disabled" | "idle" | "syncing" | "up_to_date" | "paused" | "error";
+  percent: number | null;
+  totalFiles: number;
+  completedFiles: number;
+  failedFiles: number;
+  skippedFiles: number;
+  queuedFiles: number;
+  chunks: number;
+  stage: string | null;
+  model: string;
+  providerKind: string;
+  signature: string;
+  lastIndexedAt: number | null;
+  lastError: string | null;
+  paused: boolean;
+  lockOwner: string | null;
+};
+
+export type OpenworkRagSource = {
+  path: string;
+  ordinal: number;
+  score: number;
+  locator: Record<string, unknown> | null;
+  snippet: string;
+};
+
+export type OpenworkRagSourceTrace = {
+  workspaceId: string;
+  sessionId: string;
+  messageId: string | null;
+  at: number;
+  sources: OpenworkRagSource[];
+  model: string;
+  providerKind: string;
+};
 
 export type OpenworkTemplateStudioEvent = {
   event: string;
@@ -2022,6 +2095,57 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
           timeoutMs: timeouts.config,
         },
       ),
+    getRagConfig: (workspaceId: string) =>
+      requestJson<{ config: OpenworkRagConfig; status: OpenworkRagStatus }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/rag/config`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    updateRagConfig: (workspaceId: string, input: { config?: Partial<OpenworkRagConfig>; apiKey?: string } & Partial<OpenworkRagConfig>) =>
+      requestJson<{ config: OpenworkRagConfig; status: OpenworkRagStatus }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/rag/config`,
+        {
+          token,
+          hostToken,
+          method: "PATCH",
+          body: input,
+          timeoutMs: timeouts.config,
+        },
+      ),
+    getRagStatus: (workspaceId: string) =>
+      requestJson<{ status: OpenworkRagStatus }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/rag/status`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    ragReindex: (workspaceId: string) =>
+      requestJson<{ status: OpenworkRagStatus }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/rag/reindex`,
+        { token, hostToken, method: "POST", timeoutMs: timeouts.config },
+      ),
+    ragPause: (workspaceId: string) =>
+      requestJson<{ status: OpenworkRagStatus }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/rag/pause`,
+        { token, hostToken, method: "POST", timeoutMs: timeouts.config },
+      ),
+    ragResume: (workspaceId: string) =>
+      requestJson<{ status: OpenworkRagStatus }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/rag/resume`,
+        { token, hostToken, method: "POST", timeoutMs: timeouts.config },
+      ),
+    getRagSources: (workspaceId: string, sessionId: string, messageId?: string | null) => {
+      const query = new URLSearchParams({ sessionId });
+      if (messageId) query.set("messageId", messageId);
+      return requestJson<{ items: OpenworkRagSourceTrace[] }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/rag/sources?${query.toString()}`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      );
+    },
     decideSessionPermission: (
       workspaceId: string,
       sessionId: string,

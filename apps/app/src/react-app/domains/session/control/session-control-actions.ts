@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { useCallback, useMemo } from "react";
 
-import type { createClient } from "../../../../app/lib/opencode";
+import { unwrap, type createClient } from "../../../../app/lib/opencode";
 import type { OpenworkServerClient, OpenworkWorkspaceInfo } from "../../../../app/lib/openwork-server";
-import { deleteNativeSession } from "../../../../app/lib/opencode-session-native";
+import { deleteNativeSession, renameNativeSession } from "../../../../app/lib/opencode-session-native";
 import { setSessionArchived } from "../../../../app/lib/opencode-session";
 import type { ResolvedWorkspaceEndpoint } from "../../../../app/lib/workspace-endpoint";
 import { getDisplaySessionTitle } from "../../../../app/lib/session-title";
@@ -183,15 +183,24 @@ export function useSessionControlActions(input: UseSessionControlActionsInput) {
       if (!opencodeClient) return { ok: false, error: "OpenCode client is not connected" };
 
       const targetWorkspace = findSessionWorkspace(workspaces, sessionsByWorkspaceId, sessionId);
-      await opencodeClient.session.update({
-        sessionID: sessionId,
-        title,
-        directory: targetWorkspace?.path || selectedWorkspaceRoot || undefined,
-      });
+      const directory = targetWorkspace?.path?.trim() || selectedWorkspaceRoot || undefined;
+      if (targetWorkspace && targetWorkspace.id !== selectedWorkspaceId) {
+        const endpoint = endpointForWorkspace(targetWorkspace);
+        if (!endpoint?.opencodeBaseUrl) {
+          return { ok: false, error: "Workspace runtime is not connected" };
+        }
+        await renameNativeSession(endpoint, sessionId, title, directory);
+      } else {
+        unwrap(await opencodeClient.session.update({
+          sessionID: sessionId,
+          title,
+          directory,
+        }));
+      }
       await refreshRouteState();
       return { ok: true, sessionId, title };
     },
-  }), [opencodeClient, refreshRouteState, selectedWorkspaceRoot, sessionsByWorkspaceId, workspaces]);
+  }), [endpointForWorkspace, opencodeClient, refreshRouteState, selectedWorkspaceId, selectedWorkspaceRoot, sessionsByWorkspaceId, workspaces]);
   useControlAction(renameSessionControlAction);
 
   const deleteSessionControlAction = useMemo<OpenworkControlAction>(() => ({

@@ -21,6 +21,7 @@ Este registro contém apenas decisões que afetam o **harness Rocket**. O projet
 | 2026-12-09 | [DEC-009 — Pausas para perguntas e revisão de artefatos](#dec-009) | Adotada |
 | 2026-12-10 | [DEC-010 — Workspace arquivado](#dec-010) | Adotada |
 | 2026-12-11 | [DEC-011 — Autonomia separada das permissões](#dec-011) | Adotada |
+| 2026-12-15 | [DEC-012 — RAG local do workspace](#dec-012) | Adotada; especificada |
 
 ---
 
@@ -369,3 +370,36 @@ Reutilizar o gate de permissão e o runtime de sessões existentes sem duplicar 
 - O modo supervisionado não cria execução em segundo plano.
 - O compositor ganhou o seletor de modo por sessão e uma pílula de aviso; **Configurações → Permissões** define apenas o padrão e a política pré-autorizada, sem iniciar execuções.
 - A validação de conteúdo por um segundo agente e a retomada automática após reinício ficam fora desta primeira versão.
+
+## DEC-012
+
+**RAG local do workspace**
+
+- **Data:** 2026-12-15
+- **Status:** adotada; Fase 1 implementada (Fase 0 pendente)
+- **Responsáveis:** desenvolvimento do harness
+- **Referência:** [RAG local do workspace](rag-workspace.md)
+
+### Contexto
+
+O Rocket permitia conversar sobre um workspace, mas não usava os documentos do próprio workspace como base de conhecimento de forma automática. A proposta era criar um RAG local, configurável, com banco vetorial escondido dentro do workspace, atualização incremental e fallback para embeddings locais em CPUs medianas.
+
+### Decisão
+
+Indexar os documentos do workspace em segundo plano em um SQLite local em `.rocket/rag/`, com vetores `Float32Array` normalizados em `BLOB` e similaridade de cosseno em memória, sem extensões vetoriais nativas. O banco é derivado dos arquivos, acompanha-os e não é apagado ao remover o workspace; fica excluído de git e de exportação/arquivamento.
+
+A configuração compartilhada do workspace fica em `.rocket/rag/config.json` (modelo/provedor, `topK`, chunk/overlap, limiar e toggle), sem segredos; credenciais pertencem a cada instalação. Embeddings usam o contrato OpenAI-compatible `POST /v1/embeddings` — com Pleiades como provedor institucional — e o fallback local é usado apenas quando nenhum provedor está configurado. O modelo local padrão do MVP é `multilingual-e5-small` (MIT, 384 dimensões, ~118 MB q8), com distribuição embutida no instalador ou download do Hugging Face confirmado pelo usuário; `granite-embedding-97m-multilingual-r2` fica como upgrade candidato a benchmark e `embeddinggemma-300m` como tier de qualidade não padrão.
+
+Antes de cada prompt em workspace habilitado, um plugin do motor recupera candidatos por cosseno, filtra por limiar mínimo do modelo e injeta no máximo `topK` chunks (padrão 5), registrando e exibindo as fontes usadas; falha ou timeout do provedor não bloqueia a conversa. A evolução para um modelo de decisão de necessidade de busca fica para fase posterior. O índice compartilhado em disco de rede funciona com `journal_mode=DELETE`, lease de indexador, retry e conciliação periódica, com validação real em SMB/NFS adiada. A interface ganha toggle na criação/edição do workspace e anel discreto de status junto ao nome do workspace no cabeçalho da conversa, com popover de detalhes e ações de reindexar/pausar.
+
+### Motivo
+
+Atender ao perfil local-first e institucional do Rocket sem novo serviço ou dependência nativa de banco vetorial, manter o delta pequeno e usar mecanismos existentes de SQLite, plugins do engine, watcher e extração de documentos. A escala de 0–1.000 documentos e 10–100 MB por workspace não exige infraestrutura vetorial dedicada.
+
+### Impactos
+
+- Novos módulos de indexação e busca no sidecar, plugin `openwork-workspace-rag`, rotas de configuração/status e UI de status/fontes.
+- Formatos iniciais: texto, Markdown, código, PDF, DOCX, XLSX e PPTX, além de ZIPs contendo esses formatos (exportações do SEI), extraídos em memória com limites contra ZIP bombs, caminho virtual `ZIP!membro` e ZIPs aninhados adiados; limite inicial de 100 MB; exclusões de `.git`, `node_modules`, `.rocket`, `.opencode`, binários e segredos.
+- Nuvem externa exige consentimento explícito e respeita a política de inferência local (DEC-007); Pleiades é permitido.
+- `.rocket` passa a ser excluído das rotinas de arquivamento/exportação do workspace.
+- Benchmark de modelos e runtime local (WASM vs `onnxruntime-node`) antecede a fixação definitiva do modelo opcional e dos limiares.

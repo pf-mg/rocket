@@ -93,6 +93,18 @@ export function workspaceLabel(workspace: OpenworkWorkspaceInfo) {
   );
 }
 
+/** The sidebar lists sessions from every workspace; resolve the owning one. */
+export function findWorkspaceForSessionId(
+  groups: WorkspaceSessionGroup[],
+  sessionId: string,
+): WorkspaceSessionGroup["workspace"] | null {
+  const id = sessionId.trim();
+  if (!id) return null;
+  return groups.find((group) =>
+    group.sessions.some((session) => session?.id === id)
+  )?.workspace ?? null;
+}
+
 export function workspaceExportFilename(workspace: OpenworkWorkspaceInfo) {
   const slug = workspaceLabel(workspace).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
   return `${slug || "workspace"}-openwork-export.json`;

@@ -131,6 +131,55 @@ import { messageMarkdown, printMessageHtml, saveMessageHtml, saveMessageMarkdown
 import type { AnyToolPart } from "@/lib/tool-aggregate"
 import { resolveConnectorToolIdentity } from "@/react-app/domains/connections/connector-tool-identity"
 
+type RagSourceItem = {
+  path: string
+  ordinal?: number
+  score: number
+  locator?: Record<string, unknown> | null
+  snippet: string
+}
+const RagSourcesContext = React.createContext<Record<string, RagSourceItem[]>>({})
+
+function ragLocatorLabel(locator: Record<string, unknown> | null | undefined): string {
+  if (!locator) return ""
+  const parts: string[] = []
+  if (typeof locator.page === "number") parts.push(`p. ${locator.page}`)
+  if (typeof locator.sheet === "string") parts.push(`planilha ${locator.sheet}`)
+  if (typeof locator.slide === "number") parts.push(`slide ${locator.slide}`)
+  if (typeof locator.heading === "string") parts.push(locator.heading)
+  if (typeof locator.startLine === "number") parts.push(`linha ${locator.startLine}`)
+  return parts.length ? ` (${parts.join(", ")})` : ""
+}
+
+function RagSourcesBlock({ sources }: { sources: RagSourceItem[] }) {
+  if (!sources.length) return null
+  return (
+    <details
+      className="group mt-1 w-full max-w-3xl rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground"
+      data-rag-sources
+    >
+      <summary className="cursor-pointer select-none font-medium text-foreground/80">
+        Fontes ({sources.length})
+      </summary>
+      <ul className="mt-2 space-y-2">
+        {sources.map((source, index) => (
+          <li key={`${source.path}-${source.ordinal ?? index}-${index}`} className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="break-all font-mono text-[11px] text-foreground/90">
+                {source.path}{ragLocatorLabel(source.locator)}
+              </span>
+              <span className="text-[10px] tabular-nums opacity-70">{source.score.toFixed(3)}</span>
+            </div>
+            <div className="mt-0.5 line-clamp-3 whitespace-pre-wrap text-[11px] leading-4 opacity-80">
+              {source.snippet}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
 const SEARCH_HIGHLIGHT_MARK_CLASS = "rounded px-0.5 bg-amber-4/70 text-current"
 
 /** Above this many step rows a finished turn folds into one summary line. */
@@ -629,6 +678,7 @@ type AssistantMessageProps = {
 const AssistantMessage = React.memo(
   ({ message, isStreaming, hideReasoning }: AssistantMessageProps) => {
     const { showThinking, highlightQuery } = useMessageList()
+    const ragSources = React.useContext(RagSourcesContext)[message.id]
     const assistantRenderGroups = React.useMemo(
       () => {
         const groups = getAssistantRenderGroups(message.parts, showThinking)
@@ -691,6 +741,7 @@ const AssistantMessage = React.memo(
               </div>
             )
           })}
+          {ragSources && ragSources.length > 0 ? <RagSourcesBlock sources={ragSources} /> : null}
         </div>
       </Message>
     )
@@ -1348,6 +1399,7 @@ function MessageGroup({
   isStreaming,
 }: AssistantMessageGroupProps) {
   const { onRevertToUserMessage, onForkAtMessage, onRegenerateMessage, showThinking } = useMessageList()
+  const ragSourcesByMessage = React.useContext(RagSourcesContext)
   const groupRef = React.useRef<HTMLDivElement>(null)
   const lastItem = items[items.length - 1]
   // Branch/revert must target a real server-side message id. Synthetic
@@ -1598,6 +1650,7 @@ interface MessageListProps {
   activityStatus: SessionActivityStatus
   retryStatus?: RetryStatus | null
   syncHealth?: RunSyncHealth
+  ragSourcesByMessage?: Record<string, RagSourceItem[]>
 }
 
 export function shouldShowMessageListLoading(
@@ -1614,7 +1667,7 @@ export function shouldShowRunReconnecting(status: ThreadStatus, syncDegraded: bo
   return status === "submitted" || status === "streaming" || status === "retrying"
 }
 
-export function MessageList({ messages, status, activityStatus, retryStatus, syncHealth }: MessageListProps) {
+export function MessageList({ messages, status, activityStatus, retryStatus, syncHealth, ragSourcesByMessage }: MessageListProps) {
   const isStreaming = status === "streaming" || status === "retrying"
   const runActive = status === "submitted" || status === "streaming" || status === "retrying"
   const syncDegraded = syncHealth?.degraded === true
@@ -1673,6 +1726,7 @@ export function MessageList({ messages, status, activityStatus, retryStatus, syn
       activityStatus={activityStatus}
       currentToolCallIds={currentToolCallIds}
     >
+      <RagSourcesContext.Provider value={ragSourcesByMessage ?? {}}>
       <div className={cn("flex flex-col gap-2 @container/message-list")}>
         {messages.length === 0 && <TaskSuggestions className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 md:px-5 md:pb-5 grow" />}
 
@@ -1708,6 +1762,7 @@ export function MessageList({ messages, status, activityStatus, retryStatus, syn
         {retryStatus ? <RetryMessage status={retryStatus} /> : null}
         {error && !hasSessionErrorMessage ? <ErrorMessage error={error} /> : null}
       </div>
+      </RagSourcesContext.Provider>
     </CurrentToolLifecycleProvider>
   )
 }
