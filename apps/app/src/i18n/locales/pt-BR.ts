@@ -657,6 +657,7 @@ export default {
   "session.cmd_switch": "Alternar",
   "session.jump_to_latest": "Ir para o final",
   "session.jump_to_start": "Ir para o início",
+  "session.loading_history": "Carregando histórico…",
   "session.create_or_connect_workspace": "Criar ou conectar um workspace",
   "session.default_agent": "Agente padrão",
   "session.default_title": "Nova sessão",

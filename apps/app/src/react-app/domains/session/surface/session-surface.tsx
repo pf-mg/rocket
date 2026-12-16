@@ -9,7 +9,11 @@ import { toast } from "@/components/ui/sonner";
 import { captureAnalyticsEvent } from "@/app/lib/analytics";
 import { createClient, unwrap } from "@/app/lib/opencode";
 import { abortSessionSafe } from "@/app/lib/opencode-session";
-import { composeNativeSessionSnapshot } from "@/app/lib/opencode-session-native";
+import {
+  composeNativeSessionSnapshot,
+  getNativeSessionMessages,
+  SESSION_SNAPSHOT_MESSAGE_LIMIT,
+} from "@/app/lib/opencode-session-native";
 import { setThemeMode } from "@/app/theme";
 import { t } from "@/i18n";
 import type { ComposerSettingsSection } from "@/react-app/domains/settings/library";
@@ -147,6 +151,7 @@ import {
 import { connectPluginsForComposer, EMPTY_CONNECT_CAPABILITY_INVENTORY } from "@/react-app/domains/session/surface/connect-capability-inventory";
 import { consumeComposerAutoSend, markComposerAutoSend } from "./composer-auto-send";
 import { getMessagesText } from "@/components/chat/utils";
+import { getReactQueryClient } from "@/react-app/infra/query-client";
 import { PromptEditorDialog } from "@/react-app/domains/prompts/prompt-editor-dialog";
 import { usePromptLibraryStore } from "@/react-app/domains/prompts/prompt-library-store";
 import { useOrgMcpConnections } from "@/react-app/domains/connections/use-org-mcp-connections";
@@ -154,6 +159,7 @@ import { buildConnectorToolIdentities } from "@/react-app/domains/connections/co
 
 const EMPTY_TRANSCRIPT: UIMessage[] = [];
 const IDLE_STATUS: SessionStatus = { type: "idle" };
+const HISTORY_LOAD_TOP_THRESHOLD_PX = 80;
 const DEFAULT_COMPOSER_CONTROL_TEXT = "Help me outline the next OpenWork task.";
 const SESSION_SURFACE_SELECTOR = "[data-session-surface-id]";
 const MARKDOWN_PRIMITIVE_EVAL_TEXT = `# Markdown proof heading
@@ -1107,6 +1113,11 @@ export function SessionSurface(props: SessionSurfaceProps) {
   // assistant result surfaces a bounded recovery card instead of plain idle.
   const [admissionOutcomeUnresolved, setAdmissionOutcomeUnresolved] = useState(false);
   const [rendered, setRendered] = useState<{ sessionId: string; snapshot: OpenworkSessionSnapshot } | null>(null);
+  const [historyLoadedSessionIds, setHistoryLoadedSessionIds] = useState<Set<string>>(() => new Set());
+  const [historyLoadingSessionId, setHistoryLoadingSessionId] = useState<string | null>(null);
+  const fullHistoryLoadedSessionsRef = useRef<Set<string>>(new Set());
+  const fullHistoryLoadPromisesRef = useRef<Map<string, Promise<void>>>(new Map());
+  const pendingJumpToStartRef = useRef<ScrollBehavior | null>(null);
   const [toolSkills, setToolSkills] = useState<SkillCard[]>([]);
   const [toolMcpServers, setToolMcpServers] = useState<McpServerEntry[]>([]);
   const [toolMcpStatus, setToolMcpStatus] = useState<string | null>(null);
@@ -1172,7 +1183,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
       const item = await composeNativeSessionSnapshot(
         { opencodeBaseUrl: props.opencodeBaseUrl, token: props.openworkToken },
         props.sessionId,
-        { limit: 140, signal },
+        { limit: SESSION_SNAPSHOT_MESSAGE_LIMIT, signal },
       );
       markSessionSnapshotFetchStart(item, startedAt);
       return item;
@@ -1214,6 +1225,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
     // switching sessions preserves each session's own in-progress composer.
     autoOpenedTargetRef.current = null;
     initializedAutoOpenSessionRef.current = null;
+    pendingJumpToStartRef.current = null;
     setVerifiedOpenTargets([]);
   }, [props.sessionId]);
 
@@ -1290,6 +1302,11 @@ export function SessionSurface(props: SessionSurfaceProps) {
     currentSnapshot,
     cachedRendered: rendered,
   });
+  const hasTruncatedHistory = Boolean(
+    snapshot
+    && snapshot.messages.length >= SESSION_SNAPSHOT_MESSAGE_LIMIT
+    && !historyLoadedSessionIds.has(props.sessionId),
+  );
   const revertMessageId = snapshot?.session.revert?.messageID ?? null;
   const revertedMessageCount = snapshot && revertMessageId ? hiddenMessageCount(snapshot, revertMessageId) : 0;
   const liveStatus = statusState ?? snapshot?.status ?? IDLE_STATUS;
@@ -2480,6 +2497,72 @@ export function SessionSurface(props: SessionSurfaceProps) {
     contentRef,
   });
 
+  const loadFullSessionHistory = useCallback((sessionId: string): Promise<void> => {
+    if (fullHistoryLoadedSessionsRef.current.has(sessionId)) return Promise.resolve();
+    const inFlight = fullHistoryLoadPromisesRef.current.get(sessionId);
+    if (inFlight) return inFlight;
+
+    setHistoryLoadingSessionId(sessionId);
+    const promise = getNativeSessionMessages(
+      { opencodeBaseUrl: props.opencodeBaseUrl, token: props.openworkToken },
+      sessionId,
+    ).then((messages) => {
+      const queryClient = getReactQueryClient();
+      queryClient.setQueryData<OpenworkSessionSnapshot>(
+        reactSnapshotKey(props.workspaceId, sessionId),
+        (current) => {
+          if (!current || current.session.id !== sessionId) return current;
+          if (messages.length <= current.messages.length) return current;
+          return { ...current, messages };
+        },
+      );
+      fullHistoryLoadedSessionsRef.current.add(sessionId);
+      setHistoryLoadedSessionIds((current) => {
+        if (current.has(sessionId)) return current;
+        const next = new Set(current);
+        next.add(sessionId);
+        return next;
+      });
+    }).catch((cause) => {
+      console.error("[session-history] failed to load full session history", cause);
+    }).finally(() => {
+      fullHistoryLoadPromisesRef.current.delete(sessionId);
+      setHistoryLoadingSessionId((current) => (current === sessionId ? null : current));
+    });
+
+    fullHistoryLoadPromisesRef.current.set(sessionId, promise);
+    return promise;
+  }, [props.opencodeBaseUrl, props.openworkToken, props.workspaceId]);
+
+  const handleJumpToStart = useCallback((behavior: ScrollBehavior = "smooth") => {
+    if (!hasTruncatedHistory) {
+      sessionScroll.jumpToStart(behavior);
+      return;
+    }
+    pendingJumpToStartRef.current = behavior;
+    void loadFullSessionHistory(props.sessionId);
+  }, [hasTruncatedHistory, loadFullSessionHistory, props.sessionId, sessionScroll.jumpToStart]);
+
+  useEffect(() => {
+    if (!pendingJumpToStartRef.current) return;
+    if (!historyLoadedSessionIds.has(props.sessionId)) return;
+    const behavior = pendingJumpToStartRef.current;
+    pendingJumpToStartRef.current = null;
+    const sessionId = props.sessionId;
+    const frame = window.requestAnimationFrame(() => {
+      if (sessionId !== props.sessionId) return;
+      sessionScroll.jumpToStart(behavior);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [historyLoadedSessionIds, props.sessionId, sessionScroll.jumpToStart]);
+
+  const handleScroll = useCallback<React.UIEventHandler<HTMLDivElement>>((event) => {
+    sessionScroll.handleScroll(event);
+    if (!hasTruncatedHistory) return;
+    if (event.currentTarget.scrollTop > HISTORY_LOAD_TOP_THRESHOLD_PX) return;
+    void loadFullSessionHistory(props.sessionId);
+  }, [hasTruncatedHistory, loadFullSessionHistory, props.sessionId, sessionScroll.handleScroll]);
+
   const handleFindBeforeJump = useCallback(() => {
     sessionScroll.markScrollGesture(scrollRef.current);
   }, [sessionScroll.markScrollGesture]);
@@ -2750,10 +2833,10 @@ export function SessionSurface(props: SessionSurfaceProps) {
     execute: () => {
       const container = scrollRef.current;
       if (!container) return { ok: false, error: "Session transcript is not mounted" };
-      sessionScroll.jumpToStart("smooth");
+      handleJumpToStart("smooth");
       return { ok: true, position: "top" };
     },
-  }), [sessionScroll.jumpToStart]);
+  }), [handleJumpToStart]);
   useControlAction(props.isControlTarget ? sessionScrollTopControlAction : null);
 
   const sessionScrollBottomControlAction = useMemo<OpenworkControlAction>(() => ({
@@ -2863,7 +2946,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
             if (event.target !== event.currentTarget) return;
             sessionScroll.markScrollGesture(event.currentTarget);
           }}
-          onScroll={sessionScroll.handleScroll}
+          onScroll={handleScroll}
           // Extra top padding while the find bar is open so it never covers
           // the first message (short transcripts cannot scroll it clear).
           className={`absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-y-contain touch-pan-y px-3 pb-4 sm:px-5 ${findOwned ? "pt-16" : "pt-4"}${showStarterSuggestions ? " flex flex-col" : ""}`}
@@ -2992,8 +3075,9 @@ export function SessionSurface(props: SessionSurfaceProps) {
         <SessionScrollOverlay
           sessionId={props.sessionId}
           isStreaming={chatStreaming}
+          isLoadingHistory={historyLoadingSessionId === props.sessionId}
           onJumpToLatest={sessionScroll.jumpToLatest}
-          onJumpToStart={sessionScroll.jumpToStart}
+          onJumpToStart={handleJumpToStart}
         />
         <SessionFindBar
           sessionId={props.sessionId}

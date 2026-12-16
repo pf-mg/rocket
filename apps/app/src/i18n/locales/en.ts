@@ -1357,6 +1357,7 @@ export default {
   "session.cmd_switch": "Switch",
   "session.jump_to_latest": "Jump to latest",
   "session.jump_to_start": "Jump to start",
+  "session.loading_history": "Loading history…",
   "session.palette_no_matches": "No matches.",
   "session.palette_placeholder_agents": "Search agents...",
   "session.create_or_connect_workspace": "Create or connect a workspace",

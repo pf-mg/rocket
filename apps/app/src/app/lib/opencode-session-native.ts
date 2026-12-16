@@ -8,6 +8,13 @@ import type { ResolvedWorkspaceEndpoint } from "./workspace-endpoint";
 type NativeSessionEndpoint = Pick<ResolvedWorkspaceEndpoint, "opencodeBaseUrl" | "token">;
 type RequestOptions = { signal?: AbortSignal };
 
+/**
+ * Initial snapshot window. Old sessions can contain hundreds of messages, so
+ * the first paint only loads this tail and the full transcript is fetched on
+ * demand when the user reaches for older history.
+ */
+export const SESSION_SNAPSHOT_MESSAGE_LIMIT = 140;
+
 export type NativeSessionUpdateInput = {
   title?: string;
   time?: { archived?: number };
