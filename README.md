@@ -1,52 +1,134 @@
----
-up:
-  - "[[UGE_SR_PF_MG]]"
----
 # Rocket
 
-> Harness desktop institucional em Electron e Node.js, derivado do OpenWork e preparado para integrar o projeto externo Pleiades de inferência distribuída.
+> Aplicativo desktop institucional para trabalhar com agentes e modelos de IA no seu computador, com controle sobre onde a inferência acontece.
 
-Este repositório contém o código do **harness Rocket** copiado do `PleiadesRocket-backup` no commit `0818b59623d55a110931219603fd3596eff6763e`. O servidor e os nodes de inferência pertencem ao projeto separado `pleiades` e não foram copiados. A [documentação histórica](docs/historico/README.md) continua disponível para rastrear os deltas do fork.
+**Português (Brasil)** | [English](README.en.md)
 
-## Situação
+## Índice
 
-| Informação | Valor |
+- [Visão geral](#visão-geral)
+- [Funcionalidades](#funcionalidades)
+- [Instalação para usuários](#instalação-para-usuários)
+- [Primeiros passos](#primeiros-passos)
+- [Ecossistema e integrações](#ecossistema-e-integrações)
+- [Controle e privacidade](#controle-e-privacidade)
+- [Documentação](#documentação)
+- [Desenvolvimento](#desenvolvimento)
+- [Status e acompanhamento](#status-e-acompanhamento)
+- [Licença](#licença)
+
+## Visão geral
+
+O **Rocket** é um *harness* desktop, derivado da parte aberta do OpenWork, para conversar com modelos de IA, organizar workspaces e executar tarefas com agentes e ferramentas. A interface é em português do Brasil e em inglês, com identidade visual própria.
+
+Ele foi pensado para um uso **local-first** e institucional: pode usar modelos executados no próprio computador, um serviço de inferência da instituição (como o [Pleiades](#pleiades)) ou, quando permitido pela política local, provedores de nuvem externa. O Rocket não exige que você execute os modelos localmente e também não inclui o servidor de inferência: essa responsabilidade é do Pleiades ou do provedor configurado.
+
+## Funcionalidades
+
+- **Workspaces e sessões.** Organize arquivos, conversas e configurações por workspace. Sessões e workspaces podem ser arquivados sem apagar dados.
+- **Modelos e provedores.** Use modelos locais (como Ollama ou LM Studio), o serviço institucional Pleiades ou endpoints compatíveis com OpenAI. O seletor agrupa os modelos por origem: **Neste computador**, **Rede institucional** e **Nuvem externa**.
+- **Agentes e ferramentas.** O agente trabalha com arquivos do workspace, terminal, navegador integrado, MCPs, plugins, skills e comandos.
+- **Autonomia supervisionada.** Escolha no compositor entre execução supervisionada, semiautônoma e totalmente autônoma, com política de permissões, diretórios e tipos de artefato autorizados.
+- **Biblioteca.** Gerencie skills, plugins, MCPs, comandos, agentes e modelos de documentos, no escopo do workspace ou global. Skills podem ser importadas de uma pasta ou arquivo ZIP e acumular memória operacional entre execuções.
+- **Biblioteca de prompts.** Guarde prompts globais com variáveis, tags, favoritos, busca, contagem de uso, importação e exportação em JSON.
+- **Modelos de documentos e apresentações.** Crie e edite modelos visualmente com auxílio de IA e gere documentos com aparência consistente em PDF, HTML e Markdown.
+- **Artefatos e visualização.** Visualize PDFs, imagens, Markdown, JSON/XML em árvore e diagramas Mermaid ou GraphViz; exporte respostas e tabelas em diferentes formatos.
+- **Navegador integrado.** Abra abas, observe e interaja com páginas, baixe arquivos para o workspace e use guardas de proteção contra ações destrutivas em sistemas institucionais, como o SEI.
+- **RAG local do workspace.** Indexe os documentos do workspace em um banco SQLite local, incluindo PDF, DOCX, XLSX, PPTX e ZIPs de exportação do SEI, e mostre as fontes usadas em cada resposta.
+- **Execução em lote.** Execute tarefas prolongadas com dependências, validação de artefatos, diário de execução e retomada explícita.
+- **Isolamento local.** O pacote para macOS Apple Silicon inclui um modo de sandbox obrigatório com microVM local; consulte a [documentação do sandbox](docs/sandbox-local.md) para requisitos e limitações.
+
+## Instalação para usuários
+
+As distribuições prontas são publicadas em **[Releases](https://github.com/agnoldo/rocket/releases)**. Para usar o Rocket não é necessário clonar o repositório nem instalar Node.js, pnpm ou Bun.
+
+> [!NOTE]
+> As versões publicadas aparecem em Releases. Se a lista ainda estiver vazia, o projeto está em preparação da primeira entrega — consulte o [Roadmap](ROADMAP.md). O pacote próprio validado até o momento é o DMG para macOS Apple Silicon.
+
+### macOS Apple Silicon
+
+1. Baixe o arquivo `Rocket-mac-arm64-<versão>.dmg` na página de Releases.
+2. Abra o DMG e arraste **Rocket** para a pasta **Aplicativos**.
+3. Abra o Rocket e selecione ou crie um workspace local.
+
+O pacote para Apple Silicon usa o sandbox local obrigatório e requer suporte a virtualização no Mac. Detalhes de provisionamento, transferência de arquivos e limitações estão em [Sandbox local](docs/sandbox-local.md).
+
+### Outras plataformas
+
+Ainda não há instaladores próprios validados para Windows ou Linux. É possível executar a aplicação a partir do código-fonte; veja [Desenvolvimento](#desenvolvimento).
+
+## Primeiros passos
+
+1. **Crie um workspace.** Escolha uma pasta local para o projeto ou conjunto de documentos com o qual vai trabalhar.
+2. **Configure a inferência.** Use um provedor local, o Pleiades institucional ou outro endpoint compatível com OpenAI. No caso do Pleiades, informe URL, credencial da aplicação e modelos no painel Pleiades da Biblioteca.
+3. **Escolha o modelo e o modo de autonomia.** O modelo é selecionado ao lado da caixa de prompt; o modo de autonomia vale para a sessão corrente.
+4. **Converse e produza.** Peça análises, edições de arquivos, pesquisas no navegador, geração de documentos ou automações. Respostas e artefatos podem ser revisados, exportados e salvos no workspace.
+5. **Opcionalmente, ative recursos do workspace.** Configure o RAG local, importe skills ou crie modelos de documentos na Biblioteca.
+
+## Ecossistema e integrações
+
+O Rocket faz parte de um conjunto de projetos complementares:
+
+```mermaid
+flowchart LR
+    R["Rocket<br/>Desktop"] --> P["Pleiades<br/>Inferência distribuída"]
+    W["Rocket Web<br/>Chatbot corporativo"] --> P
+    R -.-> L["Provedores locais<br/>Ollama, LM Studio etc."]
+    P --> M["Modelos e GPUs<br/>institucionais"]
+```
+
+### Pleiades
+
+O **[Pleiades](https://github.com/agnoldo/pleiades)** é o projeto separado responsável pelo servidor, pelos nodes e pela infraestrutura de inferência distribuída. O Rocket atua como cliente: identifica o serviço, consulta os modelos disponíveis e envia solicitações de chat. O contrato conhecido usa `/v1/app-version`, `/models` e `/v1/chat/completions`; a versão efetiva deve ser acompanhada junto ao projeto Pleiades.
+
+### Rocket Web
+
+O **[Rocket Web](https://github.com/agnoldo/rocket-web)** é uma evolução de uma versão antiga do OpenWebUI (fork) voltada a chatbot corporativo e à configuração de chaves de API pelos usuários. Ele também se integra ao Pleiades como cliente.
+
+### Outros provedores
+
+Além do Pleiades, o Rocket pode usar modelos locais em loopback, como Ollama e LM Studio, e endpoints compatíveis com a API OpenAI. Provedores externos de nuvem são sinalizados na interface e podem ser bloqueados pela política de inferência.
+
+## Controle e privacidade
+
+- **Origem da inferência visível.** Modelos locais e institucionais ficam silenciosos; o uso de nuvem externa recebe sinalização própria e pode ser bloqueado em **Biblioteca → Pleiades → Configuração → Política de inferência**.
+- **Permissões separadas da autonomia.** A autonomia só responde a pedidos de permissão já autorizados; regras de bloqueio do motor nunca são ampliadas.
+- **Dados no workspace e no perfil local.** Conversas, arquivos, configurações e índices RAG permanecem na sua instalação, salvo o que você decidir compartilhar.
+- **Guardas do navegador.** Ações consideradas destrutivas em sistemas configurados podem ser bloqueadas nas abas controladas pelo agente.
+- **Proxy institucional.** O encaminhamento pelo proxy do sistema pode ser ativado por configuração local; veja [Proxy do sistema](docs/proxy-do-sistema.md).
+
+## Documentação
+
+- [Roadmap](ROADMAP.md) — macroentregas e próximos passos.
+- [Changelog](CHANGELOG.md) — alterações registradas neste repositório.
+- [Decisões do projeto](docs/DECISIONS.md) — decisões de arquitetura e produto.
+- [Arquitetura Rocket, Pleiades e Rocket Web](docs/arquitetura-rocket-pleiades-openwebui.md) — visão integrada do ecossistema.
+- [Execução autônoma e batch](docs/execucao-autonoma.md)
+- [Biblioteca de prompts e variáveis](docs/biblioteca-de-prompts.md)
+- [Modelos de documentos e apresentações](docs/modelos-de-documentos.md)
+- [RAG local do workspace](docs/rag-workspace.md)
+- [Skill Memory](docs/skill-memory.md)
+- [Sandbox local](docs/sandbox-local.md)
+- [Proxy do sistema](docs/proxy-do-sistema.md)
+- [Revisão de restrições de diretórios](docs/revisao-restricoes-diretorios.md)
+
+## Desenvolvimento
+
+O código preserva nomes internos herdados da base aberta OpenWork, como os pacotes `@openwork/*`, para reduzir alterações em relação ao upstream. A estrutura principal é:
+
+| Caminho | Conteúdo |
 |---|---|
-| Status | Código fonte importado; build e testes principais verificados |
-| Versão atual neste repositório | Nenhuma versão publicada |
-| Próxima entrega | `v0.1` — revisão do recorte e validação de integração |
-| Previsão | A definir |
-| Responsável | UGE/SR/PF/MG |
-| Última atualização | 2026-09-24 |
+| `apps/desktop/` | Shell Electron, empacotamento e integração com o sistema |
+| `apps/app/` | Interface React do Rocket |
+| `apps/server/` | Sidecar OpenWork usado pelo desktop e plugins do motor |
+| `packages/` | Pacotes compartilhados, sandbox, templates, tipos e utilitários |
+| `docs/` | Documentação técnica e decisões |
 
-## Progresso
+### Requisitos
 
-| Entrega | Situação | Referência |
-|---|---|---|
-| Adaptar a documentação do Rocket | ● Concluído | [Histórico do Rocket](docs/historico/README.md) |
-| Importar o código do harness e as dependências de build | ● Concluído | [Roadmap](ROADMAP.md) |
-| Reproduzir build, typecheck e testes principais | ● Concluído | [Comandos abaixo](#desenvolvimento-local) |
-| Validar o cliente Rocket contra o Pleiades externo | ○ Não iniciado | [Roadmap](ROADMAP.md) |
+Use **Node.js 24** (`.nvmrc`), **pnpm 11.4.0** (`packageManager`) e **Bun**. O Bun é necessário porque o build de `apps/server` usa `bun build` para empacotar os plugins do OpenCode.
 
-**Legenda:** ○ Não iniciado · ◐ Em andamento · ● Concluído · ! Bloqueado
-
-## Escopo do Rocket
-
-- Aplicativo e harness desktop derivados da parte aberta do OpenWork: sessões, ferramentas e interação do usuário com agentes.
-- Identidade visual Rocket, interface em pt-BR e configuração de destinos de inferência locais ou institucionais.
-- Cliente e painel de integração com **Pleiades**, serviço externo de inferência distribuída. No backup, o adapter do Rocket foi alinhado ao contrato real; o aceite visual do painel ainda constava como pendente.
-
-O projeto `pleiades`, ainda a ser criado, será responsável pelo servidor, nodes, autenticação do serviço, catálogo e execução distribuída. O `apps/server/` deste fork é o **sidecar OpenWork usado pelo desktop**, não o Pleiades Server. Este repositório mantém apenas o que o **cliente Rocket** precisa para se integrar ao serviço externo.
-
-O código importado preserva os nomes internos do fork OpenWork para reduzir alterações na base. Nenhuma versão do Rocket foi publicada a partir deste repositório.
-
-## Integração externa com Pleiades
-
-O cliente Rocket identifica o serviço por `/v1/app-version`, consulta os modelos disponíveis em `/models` e envia solicitações a `/v1/chat/completions`. URL, credencial da aplicação e modelos são configurados no lado Rocket. Os 19 testes do adapter passaram após a importação. O contrato e sua versão ainda deverão ser confirmados com o projeto `pleiades`; [a especificação histórica](docs/historico/rocket-etapa3.md) é a referência inicial.
-
-## Desenvolvimento local
-
-Use Node.js 24, pnpm 11.4.0 e Bun, conforme `.nvmrc` e `package.json`. O Bun é necessário porque o build do `apps/server` usa `bun build` para empacotar os plugins do OpenCode.
+### Preparar e executar
 
 ```sh
 pnpm install --frozen-lockfile
@@ -55,7 +137,7 @@ pnpm dev
 
 Os scripts de desenvolvimento funcionam em macOS, Linux e Windows (PowerShell ou cmd).
 
-Para validar a base importada:
+### Validar
 
 ```sh
 pnpm build
@@ -64,45 +146,33 @@ pnpm test:core
 pnpm --filter @openwork/app exec bun test tests/pleiades-adapter.test.ts
 ```
 
-Esses comandos passaram em 2026-09-24 no macOS. O build também compila o helper nativo do desktop; os testes do adapter não substituem uma prova contra uma instalação real do Pleiades.
+O build também compila o helper nativo do desktop. Os testes do adapter não substituem uma prova contra uma instância real do Pleiades.
 
-## Em andamento
+### Empacotar para macOS Apple Silicon
 
-- Revisão do recorte importado e planejamento da validação com o projeto externo `pleiades`.
+```sh
+# DMG de teste com assinatura ad hoc
+pnpm --filter @openwork/desktop run package:rocket:mac --local
 
-## Próximos passos
+# DMG de distribuição assinado e notarizado
+pnpm --filter @openwork/desktop run package:rocket:mac
+```
 
-1. Revisar os pacotes e scripts herdados do OpenWork que não participam da distribuição desktop e definir seu destino.
-2. Alinhar a versão do contrato com o futuro projeto `pleiades` e testar uma instância externa.
-3. Concluir o aceite visual do painel Pleiades e preparar a primeira entrega do Rocket.
+O segundo comando exige uma identidade **Developer ID Application** no chaveiro e `ROCKET_NOTARY_KEYCHAIN_PROFILE` com um perfil válido do `notarytool`. Se houver mais de uma identidade, selecione o hash com `ROCKET_MAC_SIGN_IDENTITY`. Consulte [Sandbox local](docs/sandbox-local.md) para o fluxo completo.
 
-## Riscos e bloqueios
-
-| Item | Impacto | Ação |
-|---|---|---|
-| Pacotes e scripts herdados do fork ainda incluem superfícies OpenWork fora do fluxo desktop | A distribuição final pode exigir recorte adicional | Revisar antes da primeira release |
-| Dependência e licença de componentes upstream | Pode afetar a distribuição | Conferir licenças e avisos da versão importada |
-| Projeto `pleiades` ainda não criado e aceite visual do painel pendente | Integração final depende do serviço externo e de validação de interface | Definir contrato entre projetos e repetir o aceite no build migrado |
-
-## Onde acompanhar
-
-- [Direção e macroentregas](ROADMAP.md)
-- [Entregas deste repositório](CHANGELOG.md)
-- [Decisões do projeto](docs/DECISIONS.md)
-- [Memória operacional de skills](docs/skill-memory.md)
-- [Execução autônoma e batch](docs/execucao-autonoma.md)
-- [Biblioteca de prompts e variáveis](docs/biblioteca-de-prompts.md)
-- [Especificação de modelos de documentos e apresentações](docs/modelos-de-documentos.md)
-- [RAG local do workspace](docs/rag-workspace.md)
-- [Histórico do Rocket no repositório antigo](docs/historico/README.md)
-
-Issues, board e milestones serão vinculados aqui quando estiverem definidos no novo projeto.
-
-## Fluxo de trabalho
+### Fluxo de trabalho
 
 **Planejar → Executar → Revisar → Entregar → Registrar**
 
 - **Planejar:** macroentregas no `ROADMAP.md`; tarefas detalhadas nas Issues quando criadas.
 - **Executar e revisar:** mudanças pequenas, com revisão do código e das provas relevantes.
 - **Entregar:** registrar apenas versões efetivamente publicadas em `CHANGELOG.md`.
-- **Registrar:** decisões em `docs/DECISIONS.md` e histórico técnico junto ao código migrado.
+- **Registrar:** decisões em `docs/DECISIONS.md` e histórico técnico junto ao código.
+
+## Status e acompanhamento
+
+O Rocket está em desenvolvimento institucional pela UGE/SR/PF/MG. Nenhuma versão pública foi publicada até o momento; acompanhe o [Roadmap](ROADMAP.md), o [Changelog](CHANGELOG.md) e a página de [Releases](https://github.com/agnoldo/rocket/releases).
+
+## Licença
+
+O projeto preserva a licença da base aberta e as licenças de componentes de terceiros. Consulte [LICENSE](LICENSE), [LICENSES/](LICENSES/) e [REUSE.toml](REUSE.toml).
