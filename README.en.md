@@ -1,6 +1,16 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0B0C0E,55:2A2410,100:D4AF37&height=200&section=header&text=Rocket&fontSize=60&fontColor=F5F1E8&animation=fadeIn&fontAlignY=36&desc=Institutional%20desktop%20harness%20for%20AI&descAlignY=58&descSize=18" alt="Rocket" width="100%" />
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0B0C0E,55:2A2410,100:D4AF37&height=130&section=header" alt="" width="100%" />
+
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/app/public/rocket-mark-dark.svg" />
+    <img src="apps/app/public/rocket-mark.svg" alt="Rocket icon" height="64" align="absmiddle" />
+  </picture>
+  Rocket
+</h1>
+
+<p><em>Institutional desktop harness for AI</em></p>
 
 <img src="https://img.shields.io/badge/status-under%20development-D4AF37?style=for-the-badge" alt="Under development" />
 <img src="https://img.shields.io/badge/Electron-Desktop-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron Desktop" />
