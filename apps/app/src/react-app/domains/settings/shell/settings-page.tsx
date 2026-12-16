@@ -12,6 +12,7 @@ import {
   Paintbrush,
   Puzzle,
   RefreshCcw,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -64,6 +65,8 @@ import { SidebarDestination } from "../../session/sidebar/sidebar-destination";
 
 export function getSettingsTabIcon(tab: SettingsTab) {
   switch (tab) {
+    case "workspace":
+      return Settings;
     case "ai":
       return Zap;
     case "prompts":
@@ -103,6 +106,8 @@ export function getSettingsTabIcon(tab: SettingsTab) {
 
 export function getSettingsTabLabel(tab: SettingsTab) {
   switch (tab) {
+    case "workspace":
+      return t("settings.tab_workspace");
     case "ai":
       return t("settings.overview_ai_title");
     case "prompts":
@@ -144,6 +149,8 @@ export function getSettingsTabLabel(tab: SettingsTab) {
 
 export function getSettingsTabDescription(tab: SettingsTab) {
   switch (tab) {
+    case "workspace":
+      return t("settings.tab_description_workspace");
     case "ai":
       return t("settings.overview_ai_desc");
     case "prompts":
@@ -184,7 +191,7 @@ export function getSettingsTabDescription(tab: SettingsTab) {
 }
 
 export function getWorkspaceSettingsTabs(): SettingsTab[] {
-  return ["preferences", "permissions", "extensions", "advanced"];
+  return ["workspace", "preferences", "permissions", "extensions", "advanced"];
 }
 
 export function getGlobalSettingsTabs(

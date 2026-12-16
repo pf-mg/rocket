@@ -166,6 +166,7 @@ import {
 } from "@/app/utils";
 import { CreateRemoteWorkspaceModal } from "@/react-app/domains/workspace/create-remote-workspace-modal";
 import { RenameWorkspaceModal } from "@/react-app/domains/workspace/rename-workspace-modal";
+import { WorkspaceSettingsView } from "@/react-app/domains/workspace/workspace-settings-view";
 import { ShareWorkspaceModal } from "@/react-app/domains/workspace/share-workspace-modal";
 import { useShareWorkspaceState } from "@/react-app/domains/workspace/share-workspace-state";
 import { useRemoteWorkspaceConnectionEditor } from "@/react-app/domains/workspace/use-remote-workspace-connection-editor";
@@ -310,6 +311,7 @@ export function parseSettingsPath(pathname: string): {
   const [head, tail] = trimmed.split("/");
   switch (head) {
     case "general":
+    case "workspace":
     case "ai":
     case "prompts":
     case "preferences":
@@ -2492,6 +2494,20 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
 
   const settingsView = (() => {
     switch (route.tab) {
+      case "workspace":
+        return (
+          <WorkspaceSettingsView
+            workspace={selectedWorkspace ? {
+              id: selectedWorkspace.id,
+              name: workspaceLabel(selectedWorkspace),
+              path: selectedWorkspaceRoot,
+              workspaceType: selectedWorkspace.workspaceType === "remote" ? "remote" : "local",
+            } : null}
+            runtimeWorkspaceId={runtimeWorkspaceId}
+            openworkServerClient={selectedWorkspaceEndpoint?.client ?? openworkClient}
+            onRenameWorkspace={handleOpenRenameWorkspace}
+          />
+        );
       case "general":
         return (
           <GeneralSettingsView

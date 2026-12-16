@@ -1979,6 +1979,10 @@ export function SessionRoute() {
     setCreateWorkspaceOpen(true);
   }, [checkDesktopRestriction, restrictionNotice, workspaces.length]);
 
+  const handleOpenWorkspaceSettings = useCallback((workspaceId: string) => {
+    handleOpenSettings("/settings/workspace", workspaceId);
+  }, [handleOpenSettings]);
+
   const handleOpenRenameWorkspace = useCallback((workspaceId: string) => {
     const workspace = workspaces.find((item) => item.id === workspaceId);
     if (!workspace) return;
@@ -3553,6 +3557,7 @@ export function SessionRoute() {
             }
           })();
         },
+        onOpenWorkspaceSettings: handleOpenWorkspaceSettings,
         onOpenRenameWorkspace: handleOpenRenameWorkspace,
         onShareWorkspace: handleShareWorkspace,
         onRevealWorkspace: (id) => void handleRevealWorkspace(id),

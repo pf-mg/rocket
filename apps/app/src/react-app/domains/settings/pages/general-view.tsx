@@ -35,6 +35,7 @@ type SettingsCardDefinition = { tab: SettingsTab; icon: typeof Sparkles } & (
 );
 
 const workspaceCards: SettingsCardDefinition[] = [
+  { tab: "workspace", icon: Cog, titleKey: "settings.tab_workspace", descKey: "settings.tab_description_workspace" },
   { tab: "preferences", icon: Cog, titleKey: "settings.overview_preferences_title", descKey: "settings.overview_preferences_desc" },
   { tab: "permissions", icon: FolderLock, titleKey: "settings.overview_permissions_title", descKey: "settings.overview_permissions_desc" },
   { tab: "extensions", icon: Puzzle, titleKey: "settings.tab_extensions", descKey: "settings.tab_description_extensions" },
