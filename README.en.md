@@ -1,29 +1,47 @@
-# Rocket
+<div align="center">
 
-> An institutional desktop application for working with AI agents and models on your computer, with control over where inference happens.
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0B0C0E,55:2A2410,100:D4AF37&height=200&section=header&text=Rocket&fontSize=60&fontColor=F5F1E8&animation=fadeIn&fontAlignY=36&desc=Institutional%20desktop%20harness%20for%20AI&descAlignY=58&descSize=18" alt="Rocket" width="100%" />
+
+<img src="https://img.shields.io/badge/status-under%20development-D4AF37?style=for-the-badge" alt="Under development" />
+<img src="https://img.shields.io/badge/Electron-Desktop-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron Desktop" />
+<img src="https://img.shields.io/badge/Node.js-24-5FA04E?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 24" />
+<br />
+<img src="https://img.shields.io/badge/Pleiades-external%20integration-0B0C0E?style=for-the-badge" alt="External Pleiades integration" />
+<img src="https://img.shields.io/badge/Interface-pt--BR%20%7C%20English-2A2410?style=for-the-badge" alt="Portuguese and English interface" />
+<img src="https://img.shields.io/badge/License-MIT-D4AF37?style=for-the-badge" alt="MIT License" />
+
+<br /><br />
 
 [Português (Brasil)](README.md) | **English**
 
-## Table of contents
+<br />
 
-- [Overview](#overview)
-- [Features](#features)
-- [Installation for users](#installation-for-users)
-- [Getting started](#getting-started)
-- [Ecosystem and integrations](#ecosystem-and-integrations)
-- [Control and privacy](#control-and-privacy)
-- [Documentation](#documentation)
-- [Development](#development)
-- [Status and tracking](#status-and-tracking)
-- [License](#license)
+**[🧭 Overview](#-overview)** ·
+**[✨ Features](#-features)** ·
+**[📦 Installation](#-installation-for-users)**
+<br />
+**[🚀 Getting started](#-getting-started)** ·
+**[🧩 Ecosystem](#-ecosystem-and-integrations)** ·
+**[🔒 Control and privacy](#-control-and-privacy)**
+<br />
+**[📚 Documentation](#-documentation)** ·
+**[🔧 Development](#-development)** ·
+**[📍 Status](#-status-and-tracking)** ·
+**[📄 License](#-license)**
 
-## Overview
+</div>
+
+---
+
+> An institutional desktop application for working with AI agents and models on your computer, with control over where inference happens.
+
+## 🧭 Overview
 
 **Rocket** is a desktop *harness*, derived from the open-source part of OpenWork, for chatting with AI models, organizing workspaces and running tasks with agents and tools. The interface is available in Brazilian Portuguese and English, with its own visual identity.
 
-It is designed for **local-first**, institutional use: it can use models running on your own computer, an institutional inference service (such as [Pleiades](#pleiades)) or, when allowed by local policy, external cloud providers. Rocket does not require you to run models locally, and it does not include the inference server: that responsibility belongs to Pleiades or to the configured provider.
+It is designed for **local-first**, institutional use: it can use models running on your own computer, an institutional inference service (such as [Pleiades](#-pleiades)) or, when allowed by local policy, external cloud providers. Rocket does not require you to run models locally, and it does not include the inference server: that responsibility belongs to Pleiades or to the configured provider.
 
-## Features
+## ✨ Features
 
 - **Workspaces and sessions.** Organize files, conversations and settings by workspace. Sessions and workspaces can be archived without deleting data.
 - **Models and providers.** Use local models (such as Ollama or LM Studio), the institutional Pleiades service or OpenAI-compatible endpoints. The model selector groups entries by origin: **On this computer**, **Institutional network** and **External cloud**.
@@ -38,14 +56,14 @@ It is designed for **local-first**, institutional use: it can use models running
 - **Batch execution.** Run long tasks with dependencies, artifact validation, an execution journal and explicit resume.
 - **Local isolation.** The macOS Apple Silicon package includes a mandatory sandbox mode with a local microVM; see the [sandbox documentation](docs/sandbox-local.md) for requirements and limitations.
 
-## Installation for users
+## 📦 Installation for users
 
 Prebuilt distributions are published on **[Releases](https://github.com/agnoldo/rocket/releases)**. You do not need to clone the repository or install Node.js, pnpm or Bun to use Rocket.
 
 > [!NOTE]
 > Published versions appear under Releases. If the list is still empty, the project is preparing its first release — see the [Roadmap](ROADMAP.md). The validated native package so far is the DMG for macOS Apple Silicon.
 
-### macOS Apple Silicon
+### 🍎 macOS Apple Silicon
 
 1. Download `Rocket-mac-arm64-<version>.dmg` from the Releases page.
 2. Open the DMG and drag **Rocket** to the **Applications** folder.
@@ -53,11 +71,11 @@ Prebuilt distributions are published on **[Releases](https://github.com/agnoldo/
 
 The Apple Silicon package uses the mandatory local sandbox and requires virtualization support on the Mac. Provisioning, file transfer details and limitations are covered in [Local sandbox](docs/sandbox-local.md) (in Portuguese).
 
-### Other platforms
+### 🖥️ Other platforms
 
-There are no validated native installers for Windows or Linux yet. You can run the application from source; see [Development](#development).
+There are no validated native installers for Windows or Linux yet. You can run the application from source; see [Development](#-development).
 
-## Getting started
+## 🚀 Getting started
 
 1. **Create a workspace.** Choose a local folder for the project or set of documents you will work with.
 2. **Configure inference.** Use a local provider, the institutional Pleiades service or another OpenAI-compatible endpoint. For Pleiades, enter the URL, application credential and models in the Pleiades panel in the Library.
@@ -65,31 +83,31 @@ There are no validated native installers for Windows or Linux yet. You can run t
 4. **Chat and produce.** Ask for analyses, file edits, browser research, document generation or automations. Answers and artifacts can be reviewed, exported and saved to the workspace.
 5. **Optionally enable workspace features.** Configure local RAG, import skills or create document templates in the Library.
 
-## Ecosystem and integrations
+## 🧩 Ecosystem and integrations
 
 Rocket is part of a set of complementary projects:
 
 ```mermaid
 flowchart LR
-    R["Rocket<br/>Desktop"] --> P["Pleiades<br/>Distributed inference"]
-    W["Rocket Web<br/>Corporate chatbot"] --> P
-    R -.-> L["Local providers<br/>Ollama, LM Studio etc."]
-    P --> M["Institutional<br/>models and GPUs"]
+    R["🚀 Rocket<br/>Desktop"] --> P["⚙️ Pleiades<br/>Distributed inference"]
+    W["💬 Rocket Web<br/>Corporate chatbot"] --> P
+    R -.-> L["💻 Local providers<br/>Ollama, LM Studio etc."]
+    P --> M["🖥️ Institutional<br/>models and GPUs"]
 ```
 
-### Pleiades
+### ⚙️ Pleiades
 
 **[Pleiades](https://github.com/agnoldo/pleiades)** is the separate project responsible for the server, nodes and distributed inference infrastructure. Rocket acts as a client: it identifies the service, queries available models and sends chat requests. The known contract uses `/v1/app-version`, `/models` and `/v1/chat/completions`; the effective version should be tracked with the Pleiades project.
 
-### Rocket Web
+### 💬 Rocket Web
 
 **[Rocket Web](https://github.com/agnoldo/rocket-web)** is an evolution of an older OpenWebUI version (a fork) aimed at a corporate chatbot and user API key configuration. It also integrates with Pleiades as a client.
 
-### Other providers
+### 🔌 Other providers
 
 Besides Pleiades, Rocket can use local loopback models such as Ollama and LM Studio, as well as OpenAI-compatible endpoints. External cloud providers are clearly marked in the interface and can be blocked by the inference policy.
 
-## Control and privacy
+## 🔒 Control and privacy
 
 - **Visible inference origin.** Local and institutional models stay quiet; external cloud usage gets its own visual marker and can be blocked in **Library → Pleiades → Settings → Inference policy**.
 - **Permissions separate from autonomy.** Autonomy only responds to permission requests already authorized; engine deny rules are never widened.
@@ -97,38 +115,40 @@ Besides Pleiades, Rocket can use local loopback models such as Ollama and LM Stu
 - **Browser guards.** Actions considered destructive on configured systems can be blocked in tabs controlled by the agent.
 - **Institutional proxy.** Forwarding through the system proxy can be enabled by local configuration; see [System proxy](docs/proxy-do-sistema.md) (in Portuguese).
 
-## Documentation
+## 📚 Documentation
 
-- [Roadmap](ROADMAP.md) — major milestones and next steps.
-- [Changelog](CHANGELOG.md) — changes recorded in this repository.
-- [Project decisions](docs/DECISIONS.md) — architecture and product decisions.
-- [Rocket, Pleiades and Rocket Web architecture](docs/arquitetura-rocket-pleiades-openwebui.md) — integrated view of the ecosystem.
-- [Autonomous and batch execution](docs/execucao-autonoma.md)
-- [Prompt library and variables](docs/biblioteca-de-prompts.md)
-- [Document and presentation templates](docs/modelos-de-documentos.md)
-- [Local workspace RAG](docs/rag-workspace.md)
-- [Skill Memory](docs/skill-memory.md)
-- [Local sandbox](docs/sandbox-local.md)
-- [System proxy](docs/proxy-do-sistema.md)
-- [Directory restriction review](docs/revisao-restricoes-diretorios.md)
+| Document | Contents |
+|---|---|
+| [Roadmap](ROADMAP.md) | Major milestones and next steps |
+| [Changelog](CHANGELOG.md) | Changes recorded in this repository |
+| [Project decisions](docs/DECISIONS.md) | Architecture and product decisions |
+| [Rocket, Pleiades and Rocket Web architecture](docs/arquitetura-rocket-pleiades-openwebui.md) | Integrated view of the ecosystem |
+| [Autonomous and batch execution](docs/execucao-autonoma.md) | Autonomy modes, permissions, batches and execution journal |
+| [Prompt library and variables](docs/biblioteca-de-prompts.md) | Global prompts, variables, tags and import/export |
+| [Document and presentation templates](docs/modelos-de-documentos.md) | Specification and use of document templates |
+| [Local workspace RAG](docs/rag-workspace.md) | Local indexing, supported formats and sources |
+| [Skill Memory](docs/skill-memory.md) | Persistent operational memory for skills |
+| [Local sandbox](docs/sandbox-local.md) | Requirements, file transfer and sandbox limitations |
+| [System proxy](docs/proxy-do-sistema.md) | Engine connections forwarded through the system proxy |
+| [Directory restriction review](docs/revisao-restricoes-diretorios.md) | Analysis of environment directory restrictions |
 
-## Development
+## 🔧 Development
 
 The code preserves internal names inherited from the open-source OpenWork base, such as the `@openwork/*` packages, to reduce changes relative to upstream. The main structure is:
 
 | Path | Contents |
 |---|---|
-| `apps/desktop/` | Electron shell, packaging and system integration |
-| `apps/app/` | Rocket React interface |
-| `apps/server/` | OpenWork sidecar used by the desktop app and engine plugins |
-| `packages/` | Shared packages, sandbox, templates, types and utilities |
-| `docs/` | Technical documentation and decisions |
+| `apps/desktop/` | 🖥️ Electron shell, packaging and system integration |
+| `apps/app/` | 🎨 Rocket React interface |
+| `apps/server/` | ⚙️ OpenWork sidecar used by the desktop app and engine plugins |
+| `packages/` | 📦 Shared packages, sandbox, templates, types and utilities |
+| `docs/` | 📚 Technical documentation and decisions |
 
-### Requirements
+### 🧰 Requirements
 
 Use **Node.js 24** (`.nvmrc`), **pnpm 11.4.0** (`packageManager`) and **Bun**. Bun is required because the `apps/server` build uses `bun build` to bundle the OpenCode plugins.
 
-### Setup and run
+### ▶️ Setup and run
 
 ```sh
 pnpm install --frozen-lockfile
@@ -137,7 +157,7 @@ pnpm dev
 
 Development scripts work on macOS, Linux and Windows (PowerShell or cmd).
 
-### Validate
+### ✅ Validate
 
 ```sh
 pnpm build
@@ -148,7 +168,7 @@ pnpm --filter @openwork/app exec bun test tests/pleiades-adapter.test.ts
 
 The build also compiles the native desktop helper. Adapter tests do not replace a test against a real Pleiades instance.
 
-### Package for macOS Apple Silicon
+### 🍎 Package for macOS Apple Silicon
 
 ```sh
 # Local test DMG with ad hoc signing
@@ -160,7 +180,7 @@ pnpm --filter @openwork/desktop run package:rocket:mac
 
 The second command requires a **Developer ID Application** identity in the keychain and `ROCKET_NOTARY_KEYCHAIN_PROFILE` pointing to a valid `notarytool` profile. If there is more than one identity, select its hash with `ROCKET_MAC_SIGN_IDENTITY`. See [Local sandbox](docs/sandbox-local.md) (in Portuguese) for the complete flow.
 
-### Workflow
+### 🔄 Workflow
 
 **Plan → Execute → Review → Deliver → Record**
 
@@ -169,10 +189,14 @@ The second command requires a **Developer ID Application** identity in the keych
 - **Deliver:** record only versions actually published in `CHANGELOG.md`.
 - **Record:** decisions in `docs/DECISIONS.md` and technical history alongside the code.
 
-## Status and tracking
+## 📍 Status and tracking
 
 Rocket is under institutional development by UGE/SR/PF/MG. No public version has been released yet; follow the [Roadmap](ROADMAP.md), the [Changelog](CHANGELOG.md) and the [Releases](https://github.com/agnoldo/rocket/releases) page.
 
-## License
+## 📄 License
 
 The project preserves the license of the open-source base and the licenses of third-party components. See [LICENSE](LICENSE), [LICENSES/](LICENSES/) and [REUSE.toml](REUSE.toml).
+
+<div align="center">
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:D4AF37,45:2A2410,100:0B0C0E&height=110&section=footer" alt="" width="100%" />
+</div>
