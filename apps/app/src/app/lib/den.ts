@@ -64,7 +64,6 @@ declare global {
 }
 
 export const STORAGE_BASE_URL = "openwork.den.baseUrl";
-const LEGACY_STORAGE_API_BASE_URL = "openwork.den.apiBaseUrl";
 const STORAGE_AUTH_TOKEN = "openwork.den.authToken";
 /**
  * Origin comparison key (see denOriginComparisonKey) of the Den control plane
@@ -1603,7 +1602,6 @@ export function writeDenSettings(
   } else {
     window.localStorage.setItem(STORAGE_BASE_URL, baseUrl);
   }
-  window.localStorage.removeItem(LEGACY_STORAGE_API_BASE_URL);
   if (previous.baseUrl !== baseUrl || (previous.authToken ?? "") !== authToken) {
     window.localStorage.removeItem(CLOUD_MCP_SYNC_MARKER_STORAGE_KEY);
   }
@@ -1679,7 +1677,6 @@ export function clearDenSession(options?: { includeBaseUrls?: boolean }) {
 
   if (options?.includeBaseUrls) {
     window.localStorage.removeItem(STORAGE_BASE_URL);
-    window.localStorage.removeItem(LEGACY_STORAGE_API_BASE_URL);
   }
 
   window.localStorage.removeItem(STORAGE_AUTH_TOKEN);

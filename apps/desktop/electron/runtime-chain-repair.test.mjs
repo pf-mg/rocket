@@ -1,31 +1,29 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 
 import { resolveSystemCaEnv } from "./runtime.mjs";
+import { writeChain } from "./testdata/chain-repair/generate.mjs";
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "testdata", "chain-repair");
-const rootPem = await readFixtureText("root.pem");
-const intermediatePem = await readFixtureText("intermediate.pem");
-const intermediateDer = await readFixtureBuffer("intermediate.der");
-const leafPem = await readFixtureText("leaf.pem");
-const leafKey = await readFixtureText("leaf.key.pem");
+// The certificate chain and keys are generated at run time into a temp dir and
+// removed afterwards; only the JSON bootstrap fixtures are committed.
+const chainDir = await mkdtemp(path.join(tmpdir(), "openwork-chain-fixtures-"));
+await writeChain(chainDir);
+after(() => rm(chainDir, { recursive: true, force: true }));
+const rootPem = await readFile(path.join(chainDir, "root.pem"), "utf8");
+const intermediatePem = await readFile(path.join(chainDir, "intermediate.pem"), "utf8");
+const intermediateDer = await readFile(path.join(chainDir, "intermediate.der"));
+const leafPem = await readFile(path.join(chainDir, "leaf.pem"), "utf8");
+const leafKey = await readFile(path.join(chainDir, "leaf.key.pem"), "utf8");
 const systemCert = "-----BEGIN CERTIFICATE-----\nsystem\n-----END CERTIFICATE-----";
 
 function fixturePath(name) {
   return path.join(fixtureDir, name);
-}
-
-function readFixtureText(name) {
-  return readFile(fixturePath(name), "utf8");
-}
-
-function readFixtureBuffer(name) {
-  return readFile(fixturePath(name));
 }
 
 function arrayBufferFromBuffer(buffer) {

@@ -80,3 +80,14 @@ evals/results/
 
 # Local Kiro specs and settings (never published)
 .kiro/
+# Certificates and keys (platform TLS): never commit
+*.key
+*.pem
+*.crt
+*.cer
+*.p12
+*.pfx
+*.csr
+**/tls/
+# Local scanner patterns (institution-specific, never commit)
+.scan-local.txt

@@ -45,7 +45,6 @@ type DraftStoreOptions = {
 };
 
 export const SESSION_DRAFT_STORAGE_KEY = "openwork.session-drafts.v2";
-export const LEGACY_SESSION_DRAFT_STORAGE_KEY = "openwork.session-drafts.v1";
 export const LOCAL_SESSION_DRAFT_SCOPE = "local";
 export const MAX_SESSION_DRAFT_COUNT = 100;
 
@@ -146,7 +145,6 @@ function documentFingerprint(document: DraftDocument) {
 export function createSessionDraftStore(options: DraftStoreOptions) {
   let cache: DraftDocument | null = null;
   let cacheFingerprint = "";
-  let legacyHandled = false;
   const listeners = new Set<() => void>();
   const visibleSnapshots = new WeakMap<StoredDraft, SessionDraftSnapshot>();
 
@@ -162,21 +160,6 @@ export function createSessionDraftStore(options: DraftStoreOptions) {
     }
   };
 
-  const removeAmbiguousLegacyDrafts = () => {
-    if (legacyHandled) return;
-    legacyHandled = true;
-    try {
-      if (options.storage.getItem(LEGACY_SESSION_DRAFT_STORAGE_KEY) !== null) {
-        // v1 has no identity or organization boundary. It cannot be safely
-        // attributed even to the unsigned local scope, so migration is
-        // deliberately fail-closed rather than exposing ambiguous text.
-        options.storage.removeItem(LEGACY_SESSION_DRAFT_STORAGE_KEY);
-      }
-    } catch {
-      // Storage may be unavailable in privacy modes; drafts remain in-memory.
-    }
-  };
-
   const replaceCache = (document: DraftDocument) => {
     const nextFingerprint = documentFingerprint(document);
     const changed = cache !== null && cacheFingerprint !== nextFingerprint;
@@ -186,13 +169,11 @@ export function createSessionDraftStore(options: DraftStoreOptions) {
   };
 
   const loadCache = () => {
-    removeAmbiguousLegacyDrafts();
     if (!cache) replaceCache(parseDocument(readRaw()));
     return cache ?? EMPTY_DOCUMENT;
   };
 
   const reconcile = (raw = readRaw()) => {
-    removeAmbiguousLegacyDrafts();
     replaceCache(parseDocument(raw));
   };
 

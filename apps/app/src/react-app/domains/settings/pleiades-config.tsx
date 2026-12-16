@@ -58,6 +58,7 @@ import {
   resolvePleiadesBaseUrls,
   type PleiadesModelSummary,
 } from "../../../app/lib/pleiades";
+import { PleiadesExtraRoot } from "./pleiades-extra-root";
 import type { LocalProviderInstallInput } from "./openai-image-extension";
 import { registerExtensionConfig, type ExtensionConfigContext } from "./extension-registry";
 
@@ -231,6 +232,7 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
                 {t("pleiades.key_desc")}
               </FieldDescription>
             </Field>
+            <PleiadesExtraRoot serverUrl={baseUrl} />
           </FieldGroup>
         </FieldSet>
 

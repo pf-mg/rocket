@@ -59,7 +59,6 @@ type ResetModalMode = "onboarding" | "all";
 
 const ONBOARDING_LOCAL_STORAGE_KEYS = [
   "openwork.acknowledgedProviders",
-  "openwork.orgOnboardingSeen",
   "openwork.reloadAfterOrgOnboarding",
   "openwork.seenProviderIds",
 ];
