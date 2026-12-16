@@ -325,6 +325,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@huggingface/transformers':
+        specifier: ^3.8.1
+        version: 3.8.1(@types/node@24.13.3)
       '@modelcontextprotocol/client':
         specifier: ^2.0.0
         version: 2.0.0(patch_hash=702e2000a3f78e99cfa6971ac4c90466d482174e49340634c0f5b1f346285c12)
@@ -337,6 +340,9 @@ importers:
       '@openwork/browser-tabs':
         specifier: workspace:*
         version: link:../../packages/browser-tabs
+      '@openwork/document-templates':
+        specifier: workspace:*
+        version: link:../../packages/document-templates
       '@openwork/enterprise-mcp-client':
         specifier: workspace:*
         version: link:../../packages/enterprise-mcp-client
@@ -352,6 +358,9 @@ importers:
       '@openwork/sandbox-microsandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox-microsandbox
+      '@openwork/workbook':
+        specifier: workspace:*
+        version: link:../../packages/workbook
       '@sentry/electron':
         specifier: ^7.16.0
         version: 7.16.0(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))
@@ -388,6 +397,9 @@ importers:
       undici:
         specifier: 6.28.0
         version: 6.28.0
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
       yaml:
         specifier: ^2.9.0
         version: 2.9.0
@@ -440,6 +452,9 @@ importers:
       '@openwork/sandbox-microsandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox-microsandbox
+      '@openwork/workbook':
+        specifier: workspace:*
+        version: link:../../packages/workbook
       better-sqlite3:
         specifier: ^13.0.2
         version: 13.0.2
@@ -483,9 +498,6 @@ importers:
       '@openwork/types':
         specifier: workspace:*
         version: link:../../packages/types
-      '@openwork/workbook':
-        specifier: workspace:*
-        version: link:../../packages/workbook
       '@types/better-sqlite3':
         specifier: ^7.6.13
         version: 7.6.13
@@ -7198,6 +7210,15 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
+  '@huggingface/transformers@3.8.1(@types/node@24.13.3)':
+    dependencies:
+      '@huggingface/jinja': 0.5.13
+      onnxruntime-node: 1.21.0
+      onnxruntime-web: 1.22.0-dev.20250409-89f8206ba4
+      sharp: 0.35.3(@types/node@24.13.3)
+    transitivePeerDependencies:
+      - '@types/node'
+
   '@hyzyla/pdfium@2.1.13': {}
 
   '@iconify/types@2.0.0': {}
@@ -11842,7 +11863,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.3
       '@img/sharp-win32-x64': 0.35.3
       '@types/node': 24.13.3
-    optional: true
 
   shebang-command@2.0.0:
     dependencies:

@@ -7,14 +7,18 @@
   "exports": {
     ".": {
       "types": "./src/index.ts",
+      "bun": "./src/index.ts",
       "development": "./src/index.ts",
-      "default": "./src/index.ts"
+      "browser": "./src/index.ts",
+      "default": "./dist/index.js"
     }
   },
   "files": [
+    "dist",
     "src"
   ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "test": "bun test",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { extname } from "node:path";
 import JSZip from "jszip";
-import { openXlsxWorkbook, renderSheetTable } from "@openwork/workbook";
 import { withPdfDocument } from "../pdf-attachments/pdfium.js";
 import type { RagSegment } from "./chunk.js";
 import {
@@ -129,7 +128,21 @@ async function extractPptx(bytes: Buffer): Promise<RagSegment[]> {
   return segments;
 }
 
+type WorkbookModule = typeof import("@openwork/workbook");
+let workbookModulePromise: Promise<WorkbookModule> | null = null;
+
+async function loadWorkbook(): Promise<WorkbookModule> {
+  // Load lazily: a missing workbook build must not prevent the embedded
+  // Node server from starting. Only .xlsx extraction depends on it.
+  workbookModulePromise ??= import("@openwork/workbook").catch((error) => {
+    workbookModulePromise = null;
+    throw error;
+  });
+  return await workbookModulePromise;
+}
+
 async function extractXlsx(bytes: Buffer): Promise<RagSegment[]> {
+  const { openXlsxWorkbook, renderSheetTable } = await loadWorkbook();
   const workbook = await openXlsxWorkbook(bytes);
   const segments: RagSegment[] = [];
   for (const info of workbook.sheets) {
