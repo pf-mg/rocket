@@ -74,7 +74,15 @@ export function WelcomePage({
                   alt=""
                   width={26}
                   height={26}
-                  className="shrink-0 dark:invert"
+                  className="shrink-0 dark:hidden"
+                  aria-hidden="true"
+                />
+                <img
+                  src={resolveExtensionIconSrc("/rocket-mark-dark.svg")}
+                  alt=""
+                  width={26}
+                  height={26}
+                  className="hidden shrink-0 dark:block"
                   aria-hidden="true"
                 />
                 <span className="text-[15px] font-semibold tracking-tight text-foreground">

@@ -37,6 +37,7 @@ import { LazyMotion, Reorder, domMax, m, useDragControls } from "motion/react";
 import { getDisplaySessionTitle } from "../../../../app/lib/session-title";
 import type { WorkspaceInfo } from "../../../../app/lib/desktop";
 import { OpenWorkDenHelpLink } from "../../workspace/openwork-den-help-link";
+import { BrandOriginPopover } from "./brand-origin-popover";
 import { NotificationBell } from "../../../shell/notification-center";
 import { useUiStateStore } from "../../../shell/ui-state-store";
 import type {
@@ -1148,22 +1149,10 @@ export function AppSidebar(props: AppSidebarProps) {
           </div>
         ) : (
           <div data-sidebar-brand className="flex h-11 shrink-0 items-center gap-2 px-4 mac:titlebar-drag">
-            <img src={resolveExtensionIconSrc("/rocket-mark.svg")} alt="" className="size-5 shrink-0 object-contain dark:invert" />
+            <img src={resolveExtensionIconSrc("/rocket-mark.svg")} alt="" className="size-5 shrink-0 object-contain dark:hidden" />
+            <img src={resolveExtensionIconSrc("/rocket-mark-dark.svg")} alt="" className="hidden size-5 shrink-0 object-contain dark:block" />
             <span className="truncate text-[15px] font-medium tracking-[-0.4px]" title={brandAppName}>{brandAppName}</span>
-            {brandAppName === "Rocket" ? (
-              <a
-                href="https://openworklabs.com/"
-                target="_blank"
-                rel="noreferrer"
-                title="Rocket é derivado do OpenWork — visitar openworklabs.com"
-                aria-label="OpenWork — Rocket é derivado do OpenWork"
-                data-sidebar-brand-origin
-                onClick={(event) => event.stopPropagation()}
-                className="mac:titlebar-no-drag mt-[6px] shrink-0 text-[9px] font-semibold uppercase leading-none tracking-[0.08em] text-sidebar-foreground/50 transition-colors hover:text-sidebar-foreground hover:underline hover:underline-offset-2"
-              >
-                OpenWork
-              </a>
-            ) : null}
+            {brandAppName === "Rocket" ? <BrandOriginPopover /> : null}
           </div>
         )}
         {props.conversationHistory ? (

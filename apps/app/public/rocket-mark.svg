@@ -1,17 +1,1 @@
-<svg
-  xmlns="http://www.w3.org/2000/svg"
-  viewBox="0 0 1024 1024"
-  fill="none"
->
-  <title>Rocket</title>
-  <!-- Institutional Rocket mark: deep-navy tile, bold white ascending rocket
-       with solid gold porthole, thick gold trajectory arc. Serious tone,
-       legible at small sizes. -->
-  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="#10233F"/>
-  <circle cx="512" cy="1060" r="330" stroke="#C9A227" stroke-width="104"/>
-  <polygon points="432,520 432,676 344,716 384,580" fill="#FFFFFF"/>
-  <polygon points="592,520 592,676 680,716 640,580" fill="#FFFFFF"/>
-  <polygon points="512,220 432,360 592,360" fill="#FFFFFF"/>
-  <rect x="432" y="360" width="160" height="288" fill="#FFFFFF"/>
-  <circle cx="512" cy="470" r="48" fill="#C9A227"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="se-light-t"><title id="se-light-t">Rocket, símbolo, modo claro</title><defs><path id="se-light-s" d="M0 -1C0.05 -0.16 0.16 -0.05 1 0C0.16 0.05 0.05 0.16 0 1C-0.05 0.16 -0.16 0.05 -1 0C-0.16 -0.05 -0.05 -0.16 0 -1Z"/><radialGradient id="se-light-h"><stop offset="0" stop-color="#F2D675" stop-opacity="0.3"/><stop offset="0.45" stop-color="#D4AF37" stop-opacity="0.1"/><stop offset="1" stop-color="#D4AF37" stop-opacity="0"/></radialGradient></defs><path d="M76 124L60 140L46 154L37 166L30 176L25 185" fill="none" stroke="#856A1A" stroke-opacity="0.55" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(24 52) scale(3.4)"><use href="#se-light-s" transform="rotate(45) scale(0.52)" fill="#A98A22" opacity="0.8"/><use href="#se-light-s" fill="#856A1A"/><circle r="0.2" fill="#F2E3A6"/></g><g transform="translate(66 22) scale(2.4)"><use href="#se-light-s" transform="rotate(45) scale(0.52)" fill="#A98A22" opacity="0.8"/><use href="#se-light-s" fill="#856A1A"/><circle r="0.2" fill="#F2E3A6"/></g><g transform="translate(120 80) rotate(45) scale(1.55)"><path d="M-12.3 4C-19 14 -25 26 -26 40L-11.2 27Z" fill="#7A611A"/><path d="M12.3 4C19 14 25 26 26 40L11.2 27Z" fill="#5C4A12"/><path d="M0 -52C-7 -46 -12.5 -24 -12.5 -4L-11 30H0Z" fill="#B8962B"/><path d="M0 -52C7 -46 12.5 -24 12.5 -4L11 30H0Z" fill="#967A1F"/><path d="M-7 30H7L5.5 38H-5.5Z" fill="#4A3A0A"/><circle cy="-14" r="6.4" fill="#2A2410"/><circle cy="-14" r="6.4" fill="none" stroke="#F2E3A6" stroke-width="1.6"/></g><g transform="translate(60 140) scale(13)"><circle r="2.8" fill="url(#se-light-h)"/><use href="#se-light-s" transform="rotate(45) scale(0.52)" fill="#A98A22" opacity="0.8"/><use href="#se-light-s" fill="#967A1F"/><circle r="0.2" fill="#F2E3A6"/></g><g transform="translate(46 154) scale(8.6)"><use href="#se-light-s" transform="rotate(45) scale(0.52)" fill="#A98A22" opacity="0.8"/><use href="#se-light-s" fill="#856A1A"/><circle r="0.2" fill="#F2E3A6"/></g><g transform="translate(37 166) scale(6.2)"><use href="#se-light-s" transform="rotate(45) scale(0.52)" fill="#A98A22" opacity="0.8"/><use href="#se-light-s" fill="#856A1A"/><circle r="0.2" fill="#F2E3A6"/></g><g transform="translate(30 176) scale(4.8)"><use href="#se-light-s" transform="rotate(45) scale(0.52)" fill="#A98A22" opacity="0.8"/><use href="#se-light-s" fill="#856A1A"/><circle r="0.2" fill="#F2E3A6"/></g><g transform="translate(25 185) scale(3.6)"><use href="#se-light-s" transform="rotate(45) scale(0.52)" fill="#A98A22" opacity="0.8"/><use href="#se-light-s" fill="#856A1A"/><circle r="0.2" fill="#F2E3A6"/></g></svg>
