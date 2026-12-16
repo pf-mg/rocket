@@ -141,9 +141,15 @@ export function registerRagRoutes(options: RegisterRagRoutesOptions): void {
       throw new ApiError(404, "workspace_not_found", "Workspace não encontrado para a consulta RAG");
     }
     const query = typeof body.query === "string" ? body.query : "";
+    const topK = typeof body.topK === "number" && Number.isFinite(body.topK)
+      ? Math.max(1, Math.min(50, Math.round(body.topK)))
+      : undefined;
+    const path = typeof body.path === "string" && body.path.trim() ? body.path.trim() : undefined;
     const result = await service.query(workspace, query, {
       ...(typeof body.sessionId === "string" && body.sessionId.trim() ? { sessionId: body.sessionId.trim() } : {}),
       ...(typeof body.messageId === "string" && body.messageId.trim() ? { messageId: body.messageId.trim() } : {}),
+      ...(topK !== undefined ? { topK } : {}),
+      ...(path ? { path } : {}),
     });
     return options.jsonResponse(result);
   });

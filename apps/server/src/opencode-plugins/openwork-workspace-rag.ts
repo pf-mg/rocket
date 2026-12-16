@@ -35,6 +35,7 @@ type RagResponse = {
 const searchArgsSchema = z.object({
   query: z.string().trim().min(1).describe("Consulta em linguagem natural ou termos exatos para buscar nos documentos do workspace."),
   topK: z.number().int().positive().max(20).optional().describe("Número máximo de trechos a retornar (padrão do workspace, máximo 20)."),
+  path: z.string().trim().optional().describe("Filtro opcional por caminho relativo (busca apenas trechos cujo caminho contém o texto informado)."),
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -73,6 +74,7 @@ async function postRagQuery(
   const url = serverUrl();
   const token = serverToken();
   if (!url || !token) return { error: "Servidor Rocket indisponível para o RAG" };
+  const directory = context.directory ?? context.worktree;
   try {
     const response = await fetch(`${url}/rag/query`, {
       method: "POST",
@@ -82,8 +84,7 @@ async function postRagQuery(
       },
       body: JSON.stringify({
         ...(context.workspaceId || context.workspaceID ? { workspaceId: context.workspaceId ?? context.workspaceID } : {}),
-        ...(context.directory ? { directory: context.directory } : {}),
-        ...(context.worktree ? { directory: context.worktree } : {}),
+        ...(directory ? { directory } : {}),
         ...body,
       }),
     });
@@ -204,6 +205,8 @@ export const OpenWorkWorkspaceRag = async (factoryInput?: unknown) => {
           };
           const result = await postRagQuery(effectiveContext, {
             query: args.query,
+            ...(args.topK ? { topK: args.topK } : {}),
+            ...(args.path ? { path: args.path } : {}),
             ...(toolContext?.sessionID ? { sessionId: toolContext.sessionID } : {}),
             ...(toolContext?.messageID ? { messageId: toolContext.messageID } : {}),
           });
