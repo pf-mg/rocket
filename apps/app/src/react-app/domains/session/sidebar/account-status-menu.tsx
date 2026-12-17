@@ -5,6 +5,7 @@ import {
   BookOpen,
   ChevronDown,
   ChevronUp,
+  Cpu,
   LogOut,
   MessageCircleMore,
   MoreHorizontal,
@@ -285,20 +286,13 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
     status: denAuth.status,
     hasUser: user !== null,
   });
+  const providerCount = props.providerConnectedIds.length;
+  const pleiadesConnected = !shellConfig.cloudSignin
+    && props.providerConnectedIds.includes(PLEIADES_PROVIDER_ID);
   const accountLabel = signedIn
     ? user.name?.trim() || user.email
     : restoringSession ? "OpenWork Cloud"
-      : shellConfig.cloudSignin ? t("account.sign_in") : t("account.pleiades_title");
-  // Rocket has no login: the footer mirrors the Pleiades provider state for
-  // this workspace (installed + credentialed) instead of promising a sign-in.
-  const pleiadesConnected = !shellConfig.cloudSignin
-    && props.providerConnectedIds.includes(PLEIADES_PROVIDER_ID);
-  const accountDetail = signedIn
-    ? (user.name ? user.email : "OpenWork Cloud")
-    : restoringSession ? "Restoring your session"
-      : shellConfig.cloudSignin ? t("account.sync_cloud")
-        : pleiadesConnected ? t("account.pleiades_connected") : t("account.pleiades_not_configured");
-
+      : shellConfig.cloudSignin ? t("account.sign_in") : t("account.models_title");
   const runtimeStatus = props.showConnectionStatus
     ? resolveRuntimeStatus({
       clientConnected: props.clientConnected,
@@ -308,6 +302,22 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
       reloadError: props.reloadError,
     })
     : null;
+  const providerStatusVariant: StatusDotVariant =
+    runtimeStatus?.variant === "disconnected" || runtimeStatus?.variant === "loading"
+      ? runtimeStatus.variant
+      : providerCount > 0 ? "connected" : "partial";
+  // Rocket has no login: the footer summarizes available model providers
+  // instead of presenting a single provider (Pleiades) as the app identity.
+  const providerSummary = providerCount === 0
+    ? t("account.no_providers_configured")
+    : pleiadesConnected && providerCount === 1
+      ? t("account.pleiades_ready")
+      : t("account.providers_connected", { count: providerCount });
+  const accountDetail = signedIn
+    ? (user.name ? user.email : "OpenWork Cloud")
+    : restoringSession ? "Restoring your session"
+      : shellConfig.cloudSignin ? t("account.sync_cloud")
+        : providerSummary;
   const connectStatus = resolveOpenWorkConnectStatus(
     denAuth.isSignedIn
       || (denAuth.status === "checking" && Boolean(readDenSettings().authToken?.trim())),
@@ -373,16 +383,31 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
             data-connect-state={connectStatus?.state}
             /* ps-1.5 puts the 24px avatar 12px from the edge, so the name lands on the sidebar label lane. */
             className="flex w-full items-center gap-2 rounded-lg ps-1.5 pe-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent max-lg:min-h-11"
-            aria-label={signedIn ? `${user.email} — account and status` : "Account and status"}
+            aria-label={
+              signedIn
+                ? `${user.email} — account and status`
+                : !shellConfig.cloudSignin
+                  ? `${accountLabel} — ${accountDetail}`
+                  : "Account and status"
+            }
             title={connectNeedsAttention
               ? openWorkConnectAttentionTitle(connectStatus.description)
-              : connectStatus
-                ? `${runtimeStatus ? `${runtimeStatus.label} · ` : ""}OpenWork Connect: ${connectStatus.label}`
-                : runtimeStatus?.label}
+              : !signedIn && !shellConfig.cloudSignin
+                ? `${accountLabel} · ${accountDetail}`
+                : connectStatus
+                  ? `${runtimeStatus ? `${runtimeStatus.label} · ` : ""}OpenWork Connect: ${connectStatus.label}`
+                  : runtimeStatus?.label}
           >
               {signedIn ? (
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">
                   {accountInitials(user.name, user.email)}
+                </span>
+              ) : !shellConfig.cloudSignin ? (
+                <span className="relative flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-background text-muted-foreground">
+                  <Cpu size={13} />
+                  <span className="absolute -bottom-0.5 -right-0.5 flex size-2.5 items-center justify-center rounded-full bg-background">
+                    <StatusDot variant={providerStatusVariant} />
+                  </span>
                 </span>
               ) : (
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground">
@@ -505,10 +530,16 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
           </DropdownMenuItem>
         ) : null}
         {!signedIn && !shellConfig.cloudSignin ? (
-          <DropdownMenuItem onClick={() => navigate("/settings/extensions/pleiades")}>
-            <Server className="size-3.5" />
-            {t("account.setup_pleiades")}
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuItem onClick={() => navigate("/settings/ai")}>
+              <Cpu className="size-3.5" />
+              {t("account.setup_providers")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate("/settings/extensions/pleiades")}>
+              <Server className="size-3.5" />
+              {t("account.setup_pleiades")}
+            </DropdownMenuItem>
+          </>
         ) : null}
         {shellConfig.docsButton ? (
           <DropdownMenuItem onClick={openDocs}>
