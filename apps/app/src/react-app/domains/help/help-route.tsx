@@ -270,7 +270,9 @@ export function HelpRoute() {
 
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground" dir={direction}>
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-3 mac:titlebar-drag">
+      {/* On macOS the window uses hiddenInset title bar controls: reserve the
+          traffic-light area on the left while keeping normal padding on Windows. */}
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border pl-3 pr-3 mac:pl-20 mac:titlebar-drag">
         <div className="flex min-w-0 items-center gap-2 mac:titlebar-no-drag">
           <button
             type="button"
@@ -295,7 +297,7 @@ export function HelpRoute() {
           </button>
         </div>
 
-        <div className="mx-auto hidden w-full max-w-md items-center md:flex">
+        <div className="mx-auto hidden w-full max-w-md items-center md:flex mac:titlebar-no-drag">
           <div className="relative w-full">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
