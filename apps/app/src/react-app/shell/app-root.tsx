@@ -44,6 +44,7 @@ import { OpenworkContextPublisher } from "./openwork-context-publisher";
 import { SessionRoute } from "./session-route";
 import { HelpRoute } from "../domains/help/help-route";
 import { HelpFeedbackHost } from "../domains/help/help-feedback-host";
+import { ProductTour } from "../domains/help/product-tour";
 import { DesktopUpdaterProvider } from "../domains/settings/state/desktop-updater-provider";
 import { SettingsRoute } from "./settings-route";
 import { ShellConfigProvider } from "./shell-config";
@@ -57,6 +58,13 @@ type DenSigninGateProps = {
 };
 
 const readDenBootstrapSnapshot = () => readDenBootstrapConfig();
+
+function GlobalProductTour() {
+  const location = useLocation();
+  const pathname = location.pathname.toLowerCase();
+  const readyToTour = /^\/(session|workspace\/[^/]+\/session)(\/|$)/.test(pathname);
+  return <ProductTour readyToTour={readyToTour} />;
+}
 
 const subscribeToDenBootstrap = (onStoreChange: () => void) => {
   if (typeof window === "undefined") return () => {};
@@ -527,6 +535,7 @@ export function AppRoot() {
                   <LoadingOverlay />
                   <CloudWorkspaceOverlay />
                   <HelpFeedbackHost />
+                  <GlobalProductTour />
                 </CloudWorkspaceStatusProvider>
               </OpenWorkWebAccessGate>
             </DenSigninGate>

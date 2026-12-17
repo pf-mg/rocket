@@ -736,7 +736,7 @@ describe("openwork-cloud MCP strict reconcile", () => {
 
   test("reports extension canary missing when docs canary is present but extension canary is absent", async () => {
     const root = await createRoot();
-    const mock = startMockOpencode({ toolIds: [...OPENWORK_CLOUD_EXPECTED_TOOLS, "openwork_docs_search"] });
+    const mock = startMockOpencode({ toolIds: [...OPENWORK_CLOUD_EXPECTED_TOOLS, "rocket_docs_search"] });
     const openwork = await startOpenwork([workspace("ws_1", root, `http://127.0.0.1:${mock.server.port}`)]);
 
     const body = await responseRecord(await reconcile(openwork.base));

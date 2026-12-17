@@ -244,6 +244,7 @@ export function HelpRoute() {
   const { markRouteReady } = useBootState();
   const locale = resolveHelpLocale(currentLocale());
   const bundle = getHelpBundle(locale);
+  const direction = bundle.dir === "rtl" ? "rtl" : "ltr";
   const slug = slugFromPathname(location.pathname);
   const article = slug ? getHelpArticle(locale, slug) : null;
   const [query, setQuery] = useState("");
@@ -268,7 +269,7 @@ export function HelpRoute() {
   const activeSlug = article?.slug ?? null;
 
   return (
-    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground" dir={direction}>
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-3 mac:titlebar-drag">
         <div className="flex min-w-0 items-center gap-2 mac:titlebar-no-drag">
           <button
@@ -402,7 +403,7 @@ export function HelpRoute() {
                 locale={locale}
                 onNavigate={navigateHelp}
                 onReplayTour={() => {
-                  requestProductTour();
+                  requestProductTour("essential");
                   navigate("/session");
                 }}
               />

@@ -50,7 +50,6 @@ import { useDenAuth } from "../../cloud/den-auth-provider";
 import ProviderAuthModal, { type ProviderAuthModalProps } from "../../connections/provider-auth/provider-auth-modal";
 import { RenameSessionModal } from "../modals/rename-session-modal";
 import { AppSidebar } from "../sidebar/app-sidebar";
-import { ProductTour } from "../../help/product-tour";
 import { useSessionManagementStore } from "../sidebar/session-management-store";
 import { SessionSurface, type SessionSurfaceProps } from "../surface/session-surface";
 import { useSessionFindStore } from "../surface/find-store";
@@ -1465,7 +1464,10 @@ export function SessionPage(props: SessionPageProps) {
   ) : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[radial-gradient(circle_at_top,rgba(74,111,255,0.12),transparent_42%),var(--app-bg,#0b1020)] text-dls-text max-lg:pt-[env(safe-area-inset-top)] mac:bg-transparent">
+    <div
+      data-rocket-workspace-ready={props.selectedWorkspaceId && !props.selectedWorkspaceError ? "true" : "false"}
+      className="flex h-full min-h-0 flex-col bg-[radial-gradient(circle_at_top,rgba(74,111,255,0.12),transparent_42%),var(--app-bg,#0b1020)] text-dls-text max-lg:pt-[env(safe-area-inset-top)] mac:bg-transparent"
+    >
       <SidebarProvider
         open={effectiveSidebarOpen}
         onOpenChange={setSidebarOpen}
@@ -2267,9 +2269,6 @@ export function SessionPage(props: SessionPageProps) {
       </Dialog>
 
       {props.shareWorkspaceModal ? <ShareWorkspaceModal {...props.shareWorkspaceModal} /> : null}
-      <ProductTour
-        readyToTour={Boolean(props.selectedWorkspaceId) && !props.selectedWorkspaceError}
-      />
 
       {/* Cloud provider notifications are now handled globally by CloudProvidersToast in app-root.tsx */}
     </div>

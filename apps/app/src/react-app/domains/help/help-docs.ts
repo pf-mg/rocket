@@ -1,7 +1,8 @@
 import rawManifest from "../../../generated/help-docs.json";
 import type { Language } from "../../../i18n";
 
-export type HelpLocale = "pt-BR" | "en";
+export type HelpLocale = string;
+export type HelpDirection = "ltr" | "rtl";
 
 export type HelpArticle = {
   slug: string;
@@ -17,6 +18,7 @@ export type HelpArticle = {
 export type HelpLocaleBundle = {
   label: string;
   shortLabel: string;
+  dir: HelpDirection;
   sections: Record<string, string>;
   articles: HelpArticle[];
 };
@@ -24,19 +26,30 @@ export type HelpLocaleBundle = {
 type HelpManifest = {
   version: number;
   defaultLocale: HelpLocale;
+  fallbackLocale: HelpLocale;
   locales: Record<HelpLocale, HelpLocaleBundle>;
 };
 
 export const HELP_MANIFEST = rawManifest as unknown as HelpManifest;
-export const DEFAULT_HELP_LOCALE: HelpLocale = "pt-BR";
+export const DEFAULT_HELP_LOCALE: HelpLocale = HELP_MANIFEST.defaultLocale || "pt-BR";
+export const FALLBACK_HELP_LOCALE: HelpLocale = HELP_MANIFEST.fallbackLocale || "en";
 export const HELP_SITE_URL = "https://pf-mg.github.io/rocket";
 
 export function resolveHelpLocale(language: Language | string): HelpLocale {
-  return String(language).toLowerCase().startsWith("pt") ? "pt-BR" : "en";
+  const raw = String(language);
+  if (HELP_MANIFEST.locales[raw]) return raw;
+  const normalized = raw.toLowerCase();
+  if (normalized.startsWith("pt") && HELP_MANIFEST.locales[DEFAULT_HELP_LOCALE]) {
+    return DEFAULT_HELP_LOCALE;
+  }
+  if (HELP_MANIFEST.locales[normalized]) return normalized;
+  return HELP_MANIFEST.locales[FALLBACK_HELP_LOCALE] ? FALLBACK_HELP_LOCALE : DEFAULT_HELP_LOCALE;
 }
 
 export function getHelpBundle(locale: HelpLocale): HelpLocaleBundle {
-  return HELP_MANIFEST.locales[locale] ?? HELP_MANIFEST.locales[DEFAULT_HELP_LOCALE];
+  return HELP_MANIFEST.locales[locale]
+    ?? HELP_MANIFEST.locales[FALLBACK_HELP_LOCALE]
+    ?? HELP_MANIFEST.locales[DEFAULT_HELP_LOCALE];
 }
 
 export function getHelpArticle(locale: HelpLocale, slug: string): HelpArticle | null {
@@ -67,7 +80,8 @@ export function helpArticleRoute(slug: string): string {
 
 export function helpSitePageUrl(locale: HelpLocale, slug?: string | null): string {
   const base = (import.meta.env.VITE_ROCKET_DOCS_SITE_URL ?? HELP_SITE_URL).replace(/\/+$/g, "");
-  const localePrefix = locale === "en" ? "/en" : "";
+  const resolvedLocale = resolveHelpLocale(locale);
+  const localePrefix = resolvedLocale === DEFAULT_HELP_LOCALE ? "" : `/${resolvedLocale}`;
   const slugPart = slug ? `/${slug.replace(/^\/+|\/+$/g, "")}/` : "/";
   return `${base}${localePrefix}${slugPart}`;
 }

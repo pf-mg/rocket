@@ -178,7 +178,8 @@ export function WorkspaceRagPanel({ client, workspaceId, isRemote = false }: Wor
   const label = useMemo(() => (status ? stateLabel(status) : ""), [status]);
 
   return (
-    <LayoutSection>
+    <div data-tour="rag-panel">
+      <LayoutSection>
       <LayoutSectionHeader>
         <LayoutSectionTitle>Base de conhecimento (RAG)</LayoutSectionTitle>
         <LayoutSectionDescription>
@@ -203,7 +204,7 @@ export function WorkspaceRagPanel({ client, workspaceId, isRemote = false }: Wor
           {error ?? "Não foi possível carregar a configuração do RAG."}
         </SettingsNotice>
       ) : (
-        <div className="flex flex-col gap-4 rounded-2xl border border-dls-border bg-dls-surface p-4">
+        <div className="flex flex-col gap-4 rounded-2xl border border-dls-border bg-dls-surface p-4" data-tour="rag-toggle">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="text-sm font-medium text-dls-text">Ativar RAG neste workspace</div>
@@ -385,7 +386,7 @@ export function WorkspaceRagPanel({ client, workspaceId, isRemote = false }: Wor
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3" data-tour="rag-actions">
             <Button
               size="sm"
               variant="outline"
@@ -419,6 +420,7 @@ export function WorkspaceRagPanel({ client, workspaceId, isRemote = false }: Wor
           </div>
         </div>
       )}
-    </LayoutSection>
+      </LayoutSection>
+    </div>
   );
 }

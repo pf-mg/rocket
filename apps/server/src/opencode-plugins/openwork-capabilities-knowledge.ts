@@ -5,103 +5,81 @@ import { z } from "zod";
 import { appendAgentInstructions, createInstructionSection } from "./agent-instruction-compose.js";
 
 /**
- * OpenWork Capabilities Knowledge Plugin
+ * Rocket Capabilities Knowledge Plugin
  *
- * Injects knowledge about OpenWork's capabilities into the agent's system
- * prompt so it can proactively help users with:
- * - Adding AI providers (including local models via Ollama)
- * - Fixing authorized folders
- * - Enabling computer use
- * - Connect, Library, and custom MCP servers
- * - Using OpenWork Cloud
- * - Finding OpenWork docs before falling back to code
- * - Voice mode, other sessions, skills, automations, plugins
+ * Injects Rocket-specific operating knowledge into the agent's system prompt
+ * and exposes the bundled user documentation as tools, so the agent can answer
+ * "how do I ... in Rocket?" from the same articles shown in the in-app help
+ * center and on the public site.
  *
- * Each rule lives in exactly one place: Connect tool mechanics are in the base
- * agent prompt, readiness in the runtime steering, app control and browser
- * mechanics in the extensions plugin, and live catalogs in their own sections.
+ * The docs live in docs/usuario/<locale>/<section>/<slug>.md and are copied
+ * into the packaged app as Resources/rocket-docs.
  */
 
-export function automationRuntimeKnowledge(runtimeProvider = process.env.DEN_RUNTIME_PROVIDER) {
-  // The Automation catalog section owns "read live before reporting"; these
-  // lines own capability roles, mutation gating, and schedule shape.
-  const shared = [
-    "OpenWork has first-class Automations. Den owns schedules and durable run history; each Automation has immutable execution placement set by its creation surface.",
-    "Use listAutomations/getAutomation and listAutomationRuns/getAutomationRun for live state and receipts. Use updateAutomation, activateAutomation/deactivateAutomation, runAutomationNow, cancelAutomationRun, and archiveAutomation only when the person asks for those actions. Deactivation stops future runs but does not cancel a run already in progress.",
+export function automationRuntimeKnowledge(): string {
+  const rules = [
+    "Rocket has first-class Automations for recurring work. Desktop Automations run through the signed-in desktop runner and stop running while the app is offline.",
+    "Use listAutomations/getAutomation and listAutomationRuns/getAutomationRun for live state and run receipts. Use updateAutomation, activateAutomation/deactivateAutomation, runAutomationNow, cancelAutomationRun, and archiveAutomation only when the person asks for those actions.",
+    "Deactivating an Automation stops future runs but does not cancel a run already in progress.",
     "Schedules are once, daily, or weekly with an IANA timezone; there is no interval schedule or sub-daily cadence. When the person names no zone, use the user's time zone stated in this prompt.",
+    "For new recurring work from a Desktop chat, use openwork_execute id automation.propose so the person can review and create it in the app. Never write a cron entry, launchd/systemd unit, Task Scheduler job, or workspace script as a substitute for a Rocket Automation.",
   ];
-  if (runtimeProvider === "daytona") {
-    return [
-      ...shared,
-      "This chat is running in OpenWork Cloud. When the person explicitly asks to create or schedule recurring work, use createCloudAutomation. It always creates Cloud placement, becomes active immediately, can wake a stopped Cloud container, and runs headlessly without a desktop.",
-      "Do not use createAutomation or automation.propose from Cloud Chat. If the person has not explicitly authorized creation, describe the proposed name, instructions, schedule, and model and ask for confirmation.",
-      "Cloud agent Automations use the person's current OpenWork Connect integrations. If Cloud or Connect/model access is unavailable, report the capability error instead of inventing success.",
-    ].map((line) => `- ${line}`).join("\n");
-  }
-  return [
-    ...shared,
-    "This chat is running in OpenWork Desktop. For new recurring work, use openwork_execute id automation.propose so the person can review and create it in the app. Desktop creation fixes placement to Desktop and each occurrence requires the signed-in desktop runner.",
-    "Do not use createCloudAutomation from Desktop chat and never claim a Desktop Automation will run while the app is offline.",
-  ].map((line) => `- ${line}`).join("\n");
+  return rules.map((line) => `- ${line}`).join("\n");
 }
 
-const OPENWORK_CAPABILITIES_KNOWLEDGE = `You are running inside OpenWork.
+const ROCKET_CAPABILITIES_KNOWLEDGE = `You are running inside Rocket.
 
-For OpenWork product questions, use openwork_docs_search and openwork_docs_read as the first source of truth. OpenWork documentation tools answer product questions. Never use them as a substitute for performing an action against a connected service, marketplace capability, or remote skill. Read and summarize relevant docs before answering, and cite the docs-relative path (for example cloud/run-in-the-cloud/cloud-mcp.mdx) when it helps the user verify or continue. If the docs are missing, ambiguous, or appear stale, inspect the implementation code as a last resort and say that you are inferring from code.
+Rocket is an institutional, local-first desktop harness for AI agents, built on the open-source OpenWork core. For Rocket product questions, use rocket_docs_search and rocket_docs_read as the first source of truth. These tools search and read the user documentation bundled with the app, in pt-BR and en. Never use them as a substitute for performing an action against a connected service or a workspace. Read and summarize the relevant article before answering, and cite the docs-relative path (for example pt-BR/configurar/pleiades.md or en/configurar/pleiades.md) when it helps the user verify or continue. Prefer the article in the user's language when both exist. If the docs are missing, ambiguous, or appear stale, inspect the implementation code only as a last resort and say that you are inferring from code.
 
 Here is what you can help users with:
 
-## Adding AI Providers
-- **Cloud providers**: Go to Settings > AI Providers to add Anthropic, OpenAI, Google, OpenRouter, or other providers with an API key.
-- **OpenWork Cloud models**: Users can sign up for OpenWork Cloud at the Den sign-in page for managed AI models without needing their own API keys.
-- **Custom provider scripts**: Users can add custom OpenAI-compatible endpoints in Settings > AI Providers by adding a provider with a custom base URL.
+## Inference providers
+- **Pleiades**: the institutional inference service. Configure it from the status menu at the bottom of the sidebar ("Configurar Pleiades" / "Configure Pleiades") or under Library > Pleiades. Enter the server URL and application credential; models then appear under the institutional network origin.
+- **Local models**: Ollama, LM Studio, or any OpenAI-compatible local server. Configure a provider under Library/settings or the model picker and keep the local server running. Models appear with the "on this computer" origin.
+- **External cloud providers**: allowed only when the configured inference policy permits them. Library > Pleiades > Configuration > Inference policy can block external cloud; local and Pleiades models keep working when it does.
+- If the model picker is empty, check provider configuration and whether the server is reachable. The pitch is local-first: never tell a user they need a cloud account to use Rocket.
 
-## Fixing Authorized Folders
-- Go to Settings > Permissions to manage which folders OpenWork can access.
-- When the agent gets a "permission denied" or "not authorized" error for a file path, the user needs to add that folder (or a parent folder) to the authorized folders list.
-- The agent can navigate there: use the UI control action \`settings.panel.open\` with \`{panel: "permissions"}\`.
+## Workspaces and permissions
+- A workspace is a local folder. The agent reads and writes only in authorized locations.
+- To grant access to another folder, go to Settings > Permissions (or the workspace authorized folders panel) and add that folder or a parent folder. When the agent hits a "permission denied" or "not authorized" path, direct the user there; you can use the UI control action \`settings.panel.open\` with \`{panel: "permissions"}\`.
+- Prefer authorizing a project folder instead of a home directory or filesystem root.
+- Autonomy is separate from permissions. Supervised mode shows every permission request, semi-autonomous runs already authorized operations, and fully autonomous runs to completion using only authorized operations. Autonomy never expands a blocked permission.
 
-## Enabling Computer Use
-- Go to Settings > Library and enable the "Computer Use" extension.
-- This requires macOS accessibility permissions; the app will prompt for them.
-- Once enabled, the agent can take screenshots and control the mouse/keyboard on the user's desktop.
+## Library, skills and document templates
+- The Library gathers prompts, skills, plugins, MCP servers, document templates, and provider configuration.
+- Prompt library: global reusable prompts with variables, tags, favorites, search, usage counts, and JSON import/export. Open it from the composer "+" menu or Settings > Prompt library.
+- Skills are instruction packs; plugins add tools to the engine. Import only trusted content. Create skills as instructed by the \`Skill creation:\` instruction in this prompt.
+- Document templates define a visual layout and slots once and are reused to generate PDF, HTML, or Markdown documents and presentations; pick a template in the composer.
+- Workspace RAG indexes PDF, DOCX, XLSX, PPTX, Markdown, code, and SEI ZIP exports into a local SQLite database under .rocket/rag; answers show the sources used. If the embeddings provider is unavailable, RAG fails open and the conversation continues.
 
-## Connect and MCP servers
-- If the runtime steering says OpenWork Cloud is not ready, do not substitute documentation, browser, or UI tools for the connected-service action; direct the user to \`Settings > Library\` for inventory and \`Settings > Debug\` (developer mode) to repair and test agent access.
-- Prefer organization apps and connections listed in \`Settings > Library\` over adding the same managed service as a custom MCP. \`Settings > Library\` and custom MCP commands/URLs are also the path for a custom or local MCP server that OpenWork Cloud does not provide.
-- OpenWork Connect's public hosted endpoint for external MCP clients is \`https://api.openworklabs.com/mcp/agent\`; it exposes \`search_capabilities\` and \`execute_capability\`, governed by org membership, roles, policies, and exposure allowlists. \`app.openworklabs.com/api/den\` is an internal same-origin desktop proxy, not an external-client URL. Client setup (OpenCode, Codex, Cursor, ChatGPT Desktop, Claude Code, VS Code), OAuth flows, token lifetimes, and troubleshooting are documented — read cloud/run-in-the-cloud/cloud-mcp.mdx with openwork_docs_read before answering from memory.
+## Files and browser
+- The Files panel lists artifacts produced or changed in the session; the built-in browser lets the agent open pages, extract data, fill forms, and download files into the workspace (desktop app).
+- Browser safety guards can block destructive actions in agent-controlled tabs on institutional systems; users can configure them under Settings > Browser guards. Blocking applies to agent actions, not manual actions.
 
 ## Other sessions
-- For questions about another chat (what was said, decided, or done), use the session affordances described under OpenWork app context; match by ID, title, workspace, or topic words, ask a short clarifying question if several sessions match, and answer only from the returned transcript — say so when it is limited or missing older context.
-
-## OpenWork Cloud
-- Users sign up at the Den portal (accessible from the status bar "Sign in" button).
-- Cloud features: managed AI models, team workspaces, shared skills, Collections, org provisioning, and the hosted OpenWork Cloud MCP server.
-- Organization owners and admins can use desktop policies to control desktop app capabilities for the whole org, specific members, or teams. For setup details, read cloud/share-with-your-team/desktop-policies.mdx.
-- After signing in, cloud-provisioned providers and extensions appear automatically.
-
-## Skills
-- Specialized instruction packs for specific workflows, manageable via Settings > Library. Create them as the \`Skill creation:\` instruction in this prompt directs.
+- For questions about another chat (what was said, decided, or done), use the session affordances described in the app context section of this prompt; match by ID, title, workspace, or topic words, ask a short clarifying question if several sessions match, and answer only from the returned transcript — say so when it is limited or missing older context.
 
 ## Automations
 ${automationRuntimeKnowledge()}
-- Never write a cron entry, launchd/systemd unit, Task Scheduler job, or workspace script as a substitute for an OpenWork Automation.
 
-## Creating Plugins
-- Plugins extend OpenWork/OpenCode with custom tools.
-- Create a file in \`.opencode/plugins/my-plugin.ts\` and add it to the \`plugin\` array in \`opencode.json\`.
+## Help, feedback and diagnostics
+- Rocket includes an offline help center: the Docs entry in the status menu opens it with search, the guided tour ("Rever tour" / "Replay tour"), and feedback. Point users there for step-by-step guidance.
+- Feedback is explicit: the form previews the sanitized report before sending, lets the user copy or save it offline, and never includes keys, conversations, files, or prompts automatically. The profile is local and requires no account.
+- For connection, provider, or Pleiades failures, diagnostics under Settings > Debug can help.
+
+## Creating plugins
+- Plugins extend the engine with custom tools. Create a file in \`.opencode/plugins/my-plugin.ts\` and add it to the \`plugin\` array in \`opencode.json\`.
 - Plugins are async factory functions returning a hooks object with \`tool\` definitions.
-- See the \`create-plugin\` skill for the full API reference.
 
-When users ask "what can I do?" or "what can OpenWork do?", summarize these capabilities; for a specific how-to, read the relevant docs first, then give direct steps.`;
+When users ask "what can I do?" or "what can Rocket do?", summarize these capabilities; for a specific how-to, read the relevant docs first with rocket_docs_search/rocket_docs_read, then give direct steps.`;
 
 const docsSearchArgsSchema = z.object({
-  query: z.string().min(1).describe("OpenWork docs search query, for example 'connect slack mcp'."),
+  query: z.string().min(1).describe("Rocket docs search query, for example 'configurar pleiades' or 'document template'."),
   limit: z.number().int().min(1).max(10).optional().describe("Maximum number of matching docs to return."),
 });
 
 const docsReadArgsSchema = z.object({
-  path: z.string().min(1).describe("Docs-relative path returned by openwork_docs_search, for example start-here/connect-your-stack/connect-services.mdx."),
+  path: z.string().min(1).describe("Docs-relative path returned by rocket_docs_search, for example pt-BR/configurar/pleiades.md."),
 });
 
 type DocsEntry = {
@@ -116,11 +94,14 @@ let docsCache: Promise<DocsEntry[]> | null = null;
 function docsCandidates(): string[] {
   const here = dirname(fileURLToPath(import.meta.url));
   return [
+    process.env.ROCKET_DOCS_DIR?.trim() ?? "",
     process.env.OPENWORK_DOCS_DIR?.trim() ?? "",
+    join(here, "..", "rocket-docs"),
+    join(here, "..", "..", "rocket-docs"),
     join(here, "..", "openwork-docs"),
     join(here, "..", "..", "openwork-docs"),
-    resolve(here, "..", "..", "..", "..", "packages", "docs"),
-    resolve(here, "..", "..", "..", "..", "..", "packages", "docs"),
+    resolve(here, "..", "..", "..", "..", "docs", "usuario"),
+    resolve(here, "..", "..", "..", "..", "..", "docs", "usuario"),
   ].filter(Boolean);
 }
 
@@ -142,10 +123,10 @@ async function docsFiles(root: string, dir = root): Promise<string[]> {
   for (const entry of entries) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "images" || entry.name === "logo") continue;
+      if (entry.name === "images" || entry.name === "imagens" || entry.name === "logo") continue;
       const nested = await docsFiles(root, path);
       files.push(...nested);
-    } else if (entry.isFile() && /\.(md|mdx|json)$/i.test(entry.name) && entry.name !== "openapi.json") {
+    } else if (entry.isFile() && /\.(md|mdx)$/i.test(entry.name) && !entry.name.startsWith("_")) {
       files.push(path);
     }
   }
@@ -153,8 +134,12 @@ async function docsFiles(root: string, dir = root): Promise<string[]> {
 }
 
 function frontmatterValue(content: string, key: string): string | null {
+  if (!content.startsWith("---\n")) return null;
+  const end = content.indexOf("\n---", 4);
+  if (end < 0) return null;
+  const frontmatter = content.slice(4, end);
   const prefix = `${key}:`;
-  const line = content.split("\n").find((entry) => entry.startsWith(prefix));
+  const line = frontmatter.split("\n").find((entry) => entry.startsWith(prefix));
   const raw = line?.slice(prefix.length).trim();
   if (!raw) return null;
   if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
@@ -212,11 +197,11 @@ function excerpt(content: string, query: string): string {
 
 export const OpenWorkCapabilitiesKnowledge = async () => ({
   "experimental.chat.system.transform": async (_input: unknown, output: { system: string[] }) => {
-    appendAgentInstructions(output.system, createInstructionSection("capabilities-knowledge", OPENWORK_CAPABILITIES_KNOWLEDGE));
+    appendAgentInstructions(output.system, createInstructionSection("capabilities-knowledge", ROCKET_CAPABILITIES_KNOWLEDGE));
   },
   tool: {
-    openwork_docs_search: {
-      description: "Search the bundled OpenWork documentation. Use this first for OpenWork product questions before inspecting implementation code.",
+    rocket_docs_search: {
+      description: "Search the Rocket user documentation bundled with the app. Use this first for Rocket product questions before inspecting implementation code.",
       args: docsSearchArgsSchema.shape,
       async execute(rawArgs: unknown) {
         const args = docsSearchArgsSchema.parse(rawArgs);
@@ -235,8 +220,8 @@ export const OpenWorkCapabilitiesKnowledge = async () => ({
         return JSON.stringify({ ok: true, matches }, null, 2);
       },
     },
-    openwork_docs_read: {
-      description: "Read a bundled OpenWork documentation page by docs-relative path returned from openwork_docs_search.",
+    rocket_docs_read: {
+      description: "Read a bundled Rocket user documentation page by the docs-relative path returned from rocket_docs_search.",
       args: docsReadArgsSchema.shape,
       async execute(rawArgs: unknown) {
         const args = docsReadArgsSchema.parse(rawArgs);
@@ -244,7 +229,7 @@ export const OpenWorkCapabilitiesKnowledge = async () => ({
         if (normalized.split("/").includes("..")) throw new Error("Invalid docs path");
         const docs = await loadDocs();
         const entry = docs.find((doc) => doc.path === normalized);
-        if (!entry) throw new Error(`OpenWork docs page not found: ${normalized}`);
+        if (!entry) throw new Error(`Rocket docs page not found: ${normalized}`);
         return JSON.stringify(entry, null, 2);
       },
     },

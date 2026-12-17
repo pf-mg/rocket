@@ -23,12 +23,10 @@ extraResources:
     filter:
       - "*.js"
       - "*.wasm"
-  - from: ../../packages/docs
-    to: openwork-docs
+  - from: ../../docs/usuario
+    to: rocket-docs
     filter:
       - "**/*.md"
-      - "**/*.mdx"
-      - "docs.json"
 asar: true
 asarUnpack:
   - "**/node_modules/microsandbox/**"

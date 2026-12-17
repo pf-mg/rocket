@@ -87,7 +87,17 @@ const UI = {
   },
 };
 
-const LOCALE_PREFIX = { "pt-BR": "", en: "en/" };
+const DEFAULT_LOCALE = manifest.defaultLocale || "pt-BR";
+const FALLBACK_LOCALE = manifest.fallbackLocale || "en";
+const LOCALE_PREFIX = Object.fromEntries(
+  Object.keys(manifest.locales).map((locale) => [locale, locale === DEFAULT_LOCALE ? "" : `${locale}/`]),
+);
+function uiFor(locale) {
+  return UI[locale] ?? UI[FALLBACK_LOCALE] ?? UI.en;
+}
+function alternateLocale(locale) {
+  return locale === DEFAULT_LOCALE ? FALLBACK_LOCALE : DEFAULT_LOCALE;
+}
 const CONTRIBUTORS = await fetchContributors();
 
 async function fetchContributors() {
@@ -139,7 +149,7 @@ function docsHomeUrl(locale) {
 }
 
 function landingUrl(locale) {
-  return locale === "en" ? `${base}en/` : base;
+  return `${base}${LOCALE_PREFIX[locale] ?? ""}`;
 }
 
 function editUrl(locale, slug) {
@@ -157,13 +167,13 @@ function brandMark() {
 }
 
 function renderHeader(locale, alternateHref, options = {}) {
-  const ui = UI[locale];
-  const otherLocale = locale === "en" ? "pt-BR" : "en";
-  const otherLabel = locale === "en" ? "Português" : "English";
+  const ui = uiFor(locale);
+  const otherLocale = alternateLocale(locale);
+  const otherLabel = locale === DEFAULT_LOCALE ? "English" : "Português";
   const navLinks = [
     `<a href="${docsHomeUrl(locale)}">${ui.docs}</a>`,
     `<a class="hide-mobile" href="${repoUrl}" rel="noreferrer">${ui.github}</a>`,
-    `<a class="hide-mobile" href="${localePageUrl(locale, locale === "en" ? "privacy/" : "privacidade/")}">${ui.privacy}</a>`,
+    `<a class="hide-mobile" href="${localePageUrl(locale, locale === DEFAULT_LOCALE ? "privacidade/" : "privacy/")}">${ui.privacy}</a>`,
   ].join("");
   const search = options.search
     ? `<div class="search-box"><input type="search" data-site-search placeholder="${escapeHtml(ui.searchPlaceholder)}" aria-label="${escapeHtml(ui.searchPlaceholder)}" autocomplete="off"><div class="search-results" id="site-search-results"></div></div>`
@@ -181,7 +191,7 @@ function renderHeader(locale, alternateHref, options = {}) {
 }
 
 function renderFooter(locale, alternateHref) {
-  const ui = UI[locale];
+  const ui = uiFor(locale);
   return `<footer class="site-footer">
   <div class="container footer-grid">
     <div>
@@ -192,9 +202,9 @@ function renderFooter(locale, alternateHref) {
       <a href="${docsHomeUrl(locale)}">${ui.footerDocs}</a>
       <a href="${repoUrl}" rel="noreferrer">${ui.footerGitHub}</a>
       <a href="${issuesUrl}" rel="noreferrer">${ui.footerIssues}</a>
-      <a href="${localePageUrl(locale, locale === "en" ? "privacy/" : "privacidade/")}">${ui.footerPrivacy}</a>
-      <a href="${localePageUrl(locale, locale === "en" ? "contact/" : "contato/")}">${ui.footerContact}</a>
-      <a href="${alternateHref}" hreflang="${locale === "en" ? "pt-BR" : "en"}">${locale === "en" ? "Português" : "English"}</a>
+      <a href="${localePageUrl(locale, locale === DEFAULT_LOCALE ? "privacidade/" : "privacy/")}">${ui.footerPrivacy}</a>
+      <a href="${localePageUrl(locale, locale === DEFAULT_LOCALE ? "contato/" : "contact/")}">${ui.footerContact}</a>
+      <a href="${alternateHref}" hreflang="${alternateLocale(locale)}">${locale === DEFAULT_LOCALE ? "English" : "Português"}</a>
     </div>
   </div>
 </footer>`;
@@ -204,7 +214,7 @@ function renderPage({ locale, title, description, body, alternateHref, canonical
   const fullTitle = title ? `${title} — Rocket` : "Rocket";
   const canonical = `${origin}${base.replace(/\/$/, "")}/${canonicalPath.replace(/^\//, "")}`;
   return `<!doctype html>
-<html lang="${locale}" data-base="${escapeHtml(base)}" data-locale="${locale}">
+<html lang="${locale}"${manifest.locales[locale]?.dir === "rtl" ? ' dir="rtl"' : ""} data-base="${escapeHtml(base)}" data-locale="${locale}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -212,7 +222,7 @@ function renderPage({ locale, title, description, body, alternateHref, canonical
   <meta name="description" content="${escapeHtml(description)}">
   <link rel="canonical" href="${escapeHtml(canonical)}">
   <link rel="icon" type="image/svg+xml" href="${base}assets/rocket-mark.svg">
-  <link rel="alternate" hreflang="${locale === "en" ? "pt-BR" : "en"}" href="${escapeHtml(alternateHref)}">
+  <link rel="alternate" hreflang="${alternateLocale(locale)}" href="${escapeHtml(alternateHref)}">
   <link rel="stylesheet" href="${base}assets/site.css">
 </head>
 <body>
@@ -232,7 +242,7 @@ function writePage(relativePath, html) {
 }
 
 function renderContributors(locale) {
-  const ui = UI[locale];
+  const ui = uiFor(locale);
   if (CONTRIBUTORS.length === 0) {
     return `<section class="section"><div class="container"><div class="section-head"><h2>${ui.contributorsTitle}</h2><p>${ui.contributorsDesc}</p></div><p><a href="${contributorsGraphUrl}" rel="noreferrer">${ui.seeAllContributors}</a></p></div></section>`;
   }
@@ -241,7 +251,7 @@ function renderContributors(locale) {
 }
 
 function renderLanding(locale) {
-  const isEn = locale === "en";
+  const isEn = locale !== DEFAULT_LOCALE;
   const t = {
     eyebrow: isEn ? "Desktop app · local-first · open source" : "Aplicativo desktop · local-first · código aberto",
     title: isEn ? "Your computer, working for you." : "Seu computador, trabalhando para você.",
@@ -351,13 +361,13 @@ function renderLanding(locale) {
       ? "Rocket is an institutional, local-first desktop workspace for AI agents, with Pleiades, local models, RAG, browser, and offline help."
       : "O Rocket é um espaço de trabalho desktop institucional e local-first para agentes de IA, com Pleiades, modelos locais, RAG, navegador e ajuda offline.",
     body,
-    alternateHref: landingUrl(locale === "en" ? "pt-BR" : "en"),
-    canonicalPath: locale === "en" ? "en/" : "",
+    alternateHref: landingUrl(alternateLocale(locale)),
+    canonicalPath: LOCALE_PREFIX[locale],
   });
 }
 
 function renderSidebar(locale, bundle, activeSlug) {
-  const home = `<a class="${activeSlug ? "" : "active"}" href="${docsHomeUrl(locale)}">${escapeHtml(UI[locale].home)}</a>`;
+  const home = `<a class="${activeSlug ? "" : "active"}" href="${docsHomeUrl(locale)}">${escapeHtml(uiFor(locale).home)}</a>`;
   const groups = Object.entries(bundle.sections).map(([sectionId, title]) => {
     const articles = bundle.articles.filter((article) => article.section === sectionId);
     if (articles.length === 0) return "";
@@ -368,10 +378,10 @@ function renderSidebar(locale, bundle, activeSlug) {
 }
 
 function renderDocsShell(locale, bundle, activeSlug, mainHtml, alternateHref, canonicalPath, title, description) {
-  const ui = UI[locale];
+  const ui = uiFor(locale);
   const sidebar = renderSidebar(locale, bundle, activeSlug);
-  const sidebarBox = `<aside class="docs-sidebar" aria-label="${escapeHtml(locale === "en" ? "Docs navigation" : "Navegação da documentação")}">${sidebar}</aside>`;
-  const mobile = `<details class="docs-mobile-nav"><summary>${escapeHtml(locale === "en" ? "Browse docs" : "Navegar na documentação")}</summary>${sidebar}</details>`;
+  const sidebarBox = `<aside class="docs-sidebar" aria-label="${escapeHtml(locale === DEFAULT_LOCALE ? "Navegação da documentação" : "Docs navigation")}">${sidebar}</aside>`;
+  const mobile = `<details class="docs-mobile-nav"><summary>${escapeHtml(locale === DEFAULT_LOCALE ? "Navegar na documentação" : "Browse docs")}</summary>${sidebar}</details>`;
   const body = `<main><div class="container docs-layout">${sidebarBox}<div class="min-width-0">${mobile}${mainHtml}</div></div></main>`;
   return renderPage({
     locale,
@@ -385,8 +395,8 @@ function renderDocsShell(locale, bundle, activeSlug, mainHtml, alternateHref, ca
 }
 
 function renderDocsHome(locale, bundle) {
-  const isEn = locale === "en";
-  const ui = UI[locale];
+  const isEn = locale !== DEFAULT_LOCALE;
+  const ui = uiFor(locale);
   const cards = Object.entries(bundle.sections).map(([sectionId, sectionTitle]) => {
     const articles = bundle.articles.filter((article) => article.section === sectionId);
     if (articles.length === 0) return "";
@@ -399,15 +409,15 @@ function renderDocsHome(locale, bundle) {
     bundle,
     null,
     mainHtml,
-    docsHomeUrl(locale === "en" ? "pt-BR" : "en"),
-    locale === "en" ? "en/docs/" : "docs/",
+    docsHomeUrl(alternateLocale(locale)),
+    `${LOCALE_PREFIX[locale]}docs/`,
     ui.allDocs,
     ui.allDocsDesc,
   );
 }
 
 function renderDocArticle(locale, bundle, article, previous, next) {
-  const ui = UI[locale];
+  const ui = uiFor(locale);
   const html = rewriteDocLinks(article.html, locale);
   const prevNext = `<div class="article-meta"><a href="${editUrl(locale, article.slug)}" rel="noreferrer">${escapeHtml(ui.editPage)}</a><div style="display:flex;gap:14px">${previous ? `<a href="${docSlugUrl(locale, previous.slug)}">← ${escapeHtml(previous.title)}</a>` : ""}${next ? `<a href="${docSlugUrl(locale, next.slug)}">${escapeHtml(next.title)} →</a>` : ""}</div></div>`;
   const mainHtml = `<article class="article"><a class="breadcrumb" href="${docsHomeUrl(locale)}">← ${escapeHtml(ui.backToDocs)}</a><div class="article-body">${html}</div>${prevNext}</article>`;
@@ -416,7 +426,7 @@ function renderDocArticle(locale, bundle, article, previous, next) {
     bundle,
     article.slug,
     mainHtml,
-    docSlugUrl(locale === "en" ? "pt-BR" : "en", article.slug),
+    docSlugUrl(alternateLocale(locale), article.slug),
     `${LOCALE_PREFIX[locale]}${article.slug}/`,
     article.title,
     article.description,
@@ -424,20 +434,11 @@ function renderDocArticle(locale, bundle, article, previous, next) {
 }
 
 function renderStaticPage(locale, kind, title, bodyHtml) {
-  const alternate = locale === "en" ? `pt-BR` : "en";
-  const altPath = {
-    about: "about/",
-    contact: "contact/",
-    privacy: "privacy/",
-    sobre: "sobre/",
-    contato: "contato/",
-    privacidade: "privacidade/",
-  }[kind];
-  const altLangKind = locale === "en"
-    ? (kind === "about" ? "sobre" : kind === "contact" ? "contato" : "privacidade")
-    : (kind === "sobre" ? "about" : kind === "contato" ? "contact" : "privacy");
-  const alternatePath = locale === "en" ? altLangKind + "/" : `en/${altLangKind}/`;
-  const relPath = locale === "en" ? `${kind}/` : `${kind}/`;
+  const englishKind = kind === "about" ? "about" : kind === "contact" ? "contact" : "privacy";
+  const portugueseKind = kind === "sobre" ? "sobre" : kind === "contato" ? "contato" : "privacidade";
+  const isDefault = locale === DEFAULT_LOCALE;
+  const alternatePath = isDefault ? `en/${englishKind}/` : `${portugueseKind}/`;
+  const relPath = `${kind}/`;
   const body = `<main><div class="container" style="padding-top:48px;padding-bottom:48px"><div class="page-prose">${bodyHtml}</div></div></main>`;
   return renderPage({
     locale,
@@ -450,7 +451,7 @@ function renderStaticPage(locale, kind, title, bodyHtml) {
 }
 
 function renderInstitutionalPages(locale) {
-  const isEn = locale === "en";
+  const isEn = locale !== DEFAULT_LOCALE;
   const pages = [];
   if (isEn) {
     pages.push({
@@ -542,7 +543,7 @@ function renderInstitutionalPages(locale) {
 }
 
 function buildSearchIndex(locale, bundle) {
-  const ui = UI[locale];
+  const ui = uiFor(locale);
   const entries = [
     {
       title: ui.allDocs,
@@ -574,7 +575,7 @@ safeWrite(".nojekyll", "");
 if (existsSync(logoLightPath)) copyFileSync(logoLightPath, resolve(distRoot, "assets", "rocket-mark.svg"));
 if (existsSync(logoDarkPath)) copyFileSync(logoDarkPath, resolve(distRoot, "assets", "rocket-mark-dark.svg"));
 
-for (const locale of ["pt-BR", "en"]) {
+for (const locale of Object.keys(manifest.locales)) {
   const bundle = manifest.locales[locale];
   if (!bundle) throw new Error(`locale ausente no manifesto: ${locale}`);
   const prefix = LOCALE_PREFIX[locale];

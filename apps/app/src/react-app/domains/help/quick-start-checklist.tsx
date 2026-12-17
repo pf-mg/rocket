@@ -9,6 +9,7 @@ import {
   requestProductTour,
   setHelpProgress,
   useHelpProgress,
+  type ProductTourId,
 } from "./help-progress";
 
 type QuickStartChecklistProps = {
@@ -20,6 +21,7 @@ type QuickStartItem = {
   id: string;
   labelKey: string;
   route: (workspaceId: string) => string;
+  tourId?: ProductTourId;
 };
 
 const QUICK_START_ITEMS: QuickStartItem[] = [
@@ -34,16 +36,19 @@ const QUICK_START_ITEMS: QuickStartItem[] = [
     route: (workspaceId) => workspaceId
       ? `/workspace/${encodeURIComponent(workspaceId)}/settings/workspace`
       : "/settings/workspace",
+    tourId: "rag",
   },
   {
     id: "templates",
     labelKey: "quick_start.templates",
     route: () => "/settings/extensions/templates",
+    tourId: "documents",
   },
   {
     id: "prompts",
     labelKey: "quick_start.prompts",
     route: () => "/settings/prompts",
+    tourId: "prompts",
   },
   {
     id: "browser",
@@ -113,7 +118,10 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
                 className={`min-w-0 flex-1 rounded-md px-1 py-0.5 text-left text-[11.5px] leading-snug transition-colors hover:bg-sidebar-accent ${
                   done ? "text-muted-foreground line-through" : "text-sidebar-foreground/85"
                 }`}
-                onClick={() => navigate(item.route(workspaceId))}
+                onClick={() => {
+                  if (item.tourId) requestProductTour(item.tourId);
+                  navigate(item.route(workspaceId));
+                }}
               >
                 {t(item.labelKey)}
               </button>
@@ -125,7 +133,7 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
         <button
           type="button"
           className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[10.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
-          onClick={() => requestProductTour()}
+          onClick={() => requestProductTour("essential")}
         >
           <RotateCcw className="size-3" />
           {t("quick_start.replay_tour")}

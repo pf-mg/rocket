@@ -7,7 +7,7 @@ up:
 Especificação da central de ajuda interna do Rocket, do primeiro uso guiado, do site público no GitHub Pages e do canal de feedback.
 
 - **Data:** 2026-12-17
-- **Status:** especificada; implementação em fases
+- **Status:** Fase 1 e parte local da Fase 2 implementadas; publicação do Pages, deploy do Worker e revisão editorial pendentes
 - **Escopo:** usuário final. Não altera o servidor de inferência nem o contrato com o Pleiades.
 
 ## Objetivos
@@ -51,6 +51,8 @@ docs/usuario/
 ```
 
 Cada artigo é Markdown com frontmatter (`title`, `description`, `sidebar.order`, `tags`) e o mesmo slug nos dois idiomas. Imagens ficam em `docs/usuario/imagens/` e são referenciadas pelo mesmo caminho relativo nos dois idiomas.
+
+`docs/usuario/locales.json` define os idiomas habilitados, rótulos, direção (`ltr`/`rtl`) e ordem das seções. pt-BR e inglês estão habilitados; espanhol, francês, chinês, japonês e árabe (RTL) já estão declarados com `enabled: false` para tradução futura sem reorganizar a estrutura.
 
 ### Artigos iniciais
 
@@ -210,11 +212,11 @@ Chaves versionadas e isoladas da configuração do app, por exemplo `rocket.help
 
 ### Fase 2 — Apoio contínuo
 
-- Deploy do Worker e ativação do envio.
-- Grounding do agente nas docs do Rocket.
-- Tours opcionais por recurso e ampliação do checklist.
-- Mais tutoriais e revisão editorial.
-- Estrutura para novos idiomas (espanhol, francês, chinês, japonês, árabe, com RTL).
+- ○ Deploy do Worker e ativação do envio (código e passo a passo prontos; depende de conta Cloudflare e repositório privado).
+- ● Grounding do agente nas docs do Rocket: prompt próprio, ferramentas `rocket_docs_search`/`rocket_docs_read`, docs empacotadas em `Resources/rocket-docs` e testes.
+- ● Tours opcionais por recurso (modelos de documentos, prompts e RAG) e ampliação do checklist.
+- ○ Mais tutoriais e revisão editorial.
+- ◐ Estrutura para novos idiomas (espanhol, francês, chinês, japonês, árabe com RTL): metadados em `locales.json`, fallback para inglês e direção RTL suportada na ajuda; traduções ainda não habilitadas.
 
 ## Critérios de aceite da Fase 1
 

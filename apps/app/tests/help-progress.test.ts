@@ -9,6 +9,7 @@ const {
   getHelpProgress,
   hasProductTourRequest,
   markProductTourSeen,
+  pendingProductTourId,
   requestProductTour,
   setHelpProgress,
 } = await import("../src/react-app/domains/help/help-progress");
@@ -45,9 +46,20 @@ describe("help progress", () => {
     expect(hasProductTourRequest()).toBe(false);
     requestProductTour();
     expect(hasProductTourRequest()).toBe(true);
+    expect(pendingProductTourId()).toBe("essential");
     clearProductTourRequest();
     expect(hasProductTourRequest()).toBe(false);
     markProductTourSeen();
     expect(getHelpProgress().tourSeen).toBe(true);
+    expect(getHelpProgress().toursSeen.essential).toBe(true);
+  });
+
+  test("tracks optional tours independently from the essential tour", () => {
+    requestProductTour("documents");
+    expect(pendingProductTourId()).toBe("documents");
+    clearProductTourRequest();
+    markProductTourSeen("documents");
+    expect(getHelpProgress().tourSeen).toBe(false);
+    expect(getHelpProgress().toursSeen.documents).toBe(true);
   });
 });

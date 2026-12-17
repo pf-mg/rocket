@@ -14,32 +14,22 @@ const checkMode = process.argv.includes("--check");
 const requireFromApp = createRequire(resolve(repoRoot, "apps", "app", "package.json"));
 const { marked } = requireFromApp("marked");
 
-const LOCALES = [
-  {
-    id: "pt-BR",
-    label: "Português (Brasil)",
-    shortLabel: "PT",
-    sections: {
-      comecar: "Comece aqui",
-      configurar: "Configurar",
-      trabalhar: "Trabalhar",
-      recursos: "Recursos",
-      problemas: "Problemas comuns",
-    },
-  },
-  {
-    id: "en",
-    label: "English",
-    shortLabel: "EN",
-    sections: {
-      comecar: "Start here",
-      configurar: "Configure",
-      trabalhar: "Work",
-      recursos: "Features",
-      problemas: "Troubleshooting",
-    },
-  },
-];
+const localesConfigPath = resolve(docsRoot, "locales.json");
+if (!existsSync(localesConfigPath)) {
+  throw new Error("docs/usuario/locales.json ausente");
+}
+const localeConfig = JSON.parse(readFileSync(localesConfigPath, "utf8"));
+const DEFAULT_LOCALE = localeConfig.defaultLocale || "pt-BR";
+const FALLBACK_LOCALE = localeConfig.fallbackLocale || "en";
+const LOCALES = (localeConfig.locales || [])
+  .filter((locale) => locale.enabled === true)
+  .map((locale) => ({
+    id: locale.id,
+    label: locale.label,
+    shortLabel: locale.shortLabel,
+    dir: locale.dir === "rtl" ? "rtl" : "ltr",
+    sections: locale.sections ?? {},
+  }));
 
 function fail(message) {
   console.error(`user-docs: ${message}`);
@@ -173,9 +163,9 @@ function build() {
     parsedByLocale.set(locale.id, docs);
   }
 
-  const reference = [...knownSlugsByLocale.get("pt-BR")].sort();
+  const reference = [...knownSlugsByLocale.get(DEFAULT_LOCALE)].sort();
   for (const locale of LOCALES) {
-    if (locale.id === "pt-BR") continue;
+    if (locale.id === DEFAULT_LOCALE) continue;
     const slugs = [...knownSlugsByLocale.get(locale.id)].sort();
     const missing = reference.filter((slug) => !slugs.includes(slug));
     const extra = slugs.filter((slug) => !reference.includes(slug));
@@ -215,12 +205,14 @@ function build() {
     appLocales[locale.id] = {
       label: locale.label,
       shortLabel: locale.shortLabel,
+      dir: locale.dir,
       sections: locale.sections,
       articles: docs,
     };
     siteLocales[locale.id] = {
       label: locale.label,
       shortLabel: locale.shortLabel,
+      dir: locale.dir,
       sections: locale.sections,
       articles: docs.map(({ siteHtml, searchText, ...rest }) => ({
         ...rest,
@@ -230,8 +222,8 @@ function build() {
     };
   }
 
-  const appManifest = JSON.stringify({ version: 1, defaultLocale: "pt-BR", locales: appLocales }, null, 2) + "\n";
-  const siteManifest = JSON.stringify({ version: 1, defaultLocale: "pt-BR", locales: siteLocales }, null, 2) + "\n";
+  const appManifest = JSON.stringify({ version: 1, defaultLocale: DEFAULT_LOCALE, fallbackLocale: FALLBACK_LOCALE, locales: appLocales }, null, 2) + "\n";
+  const siteManifest = JSON.stringify({ version: 1, defaultLocale: DEFAULT_LOCALE, fallbackLocale: FALLBACK_LOCALE, locales: siteLocales }, null, 2) + "\n";
 
   return { appManifest, siteManifest };
 }

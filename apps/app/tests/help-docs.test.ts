@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -52,6 +53,15 @@ describe("bundled user docs", () => {
     expect(resolveHelpLocale("pt-BR")).toBe("pt-BR");
     expect(resolveHelpLocale("en")).toBe("en");
     expect(resolveHelpLocale("es")).toBe("en");
+    expect(getHelpBundle("pt-BR").dir).toBe("ltr");
     expect(helpArticleRoute("comecar/visao-geral")).toBe("/help/comecar/visao-geral");
+  });
+
+  test("declares future locale metadata, including RTL for Arabic", () => {
+    const locales = JSON.parse(readFileSync(new URL("../../../docs/usuario/locales.json", import.meta.url), "utf8"));
+    const arabic = locales.locales.find((locale: { id: string }) => locale.id === "ar");
+    expect(arabic.dir).toBe("rtl");
+    expect(arabic.enabled).toBe(false);
+    expect(locales.locales.filter((locale: { enabled: boolean }) => locale.enabled).map((locale: { id: string }) => locale.id)).toEqual(["pt-BR", "en"]);
   });
 });

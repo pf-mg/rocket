@@ -35,3 +35,10 @@ Toda mudança de tela, fluxo ou comportamento de usuário atualiza a documentaç
 ### Prints e dados de demonstração
 
 Capturas e exemplos nunca podem conter dados reais ou internos: use um workspace/perfil de demonstração com nomes fictícios, sem e-mails, caminhos pessoais, URLs internas do Pleiades ou tokens.
+
+## Adicionar um novo idioma à documentação
+
+1. Crie `docs/usuario/<locale>/` com os mesmos slugs de `pt-BR/`.
+2. Em `docs/usuario/locales.json`, preencha `label`, `shortLabel`, `sections` e mude `enabled` para `true`. Para idiomas de escrita da direita para a esquerda, use `"dir": "rtl"`.
+3. Rode `pnpm docs:build` e valide a paridade com `pnpm docs:check`.
+4. Atualize os textos de interface do site em `apps/site/src/site.js`/`build-site.mjs` (o app usa as chaves de `apps/app/src/i18n/locales/`). Enquanto um idioma não estiver habilitado, o app e a ajuda usam o idioma de fallback (`en`).

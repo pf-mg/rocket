@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import {
   clearProductTourRequest,
-  hasProductTourRequest,
+  getHelpProgress,
   markProductTourSeen,
   OPEN_PRODUCT_TOUR_EVENT,
+  pendingProductTourId,
+  type ProductTourId,
 } from "./help-progress";
 
 type TourStep = {
@@ -19,16 +21,33 @@ type TourStep = {
   bodyKey: string;
 };
 
-const TOUR_STEPS: TourStep[] = [
-  { id: "workspace", selector: '[data-tour="workspace"]', titleKey: "tour.workspace.title", bodyKey: "tour.workspace.body" },
-  { id: "session", selector: '[data-tour="session"]', titleKey: "tour.session.title", bodyKey: "tour.session.body" },
-  { id: "model", selector: '[data-tour="model"]', titleKey: "tour.model.title", bodyKey: "tour.model.body" },
-  { id: "providers", selector: '[data-tour="providers"]', titleKey: "tour.providers.title", bodyKey: "tour.providers.body" },
-  { id: "files", selector: '[data-tour="files"]', titleKey: "tour.files.title", bodyKey: "tour.files.body" },
-  { id: "browser", selector: '[data-tour="browser"]', titleKey: "tour.browser.title", bodyKey: "tour.browser.body" },
-  { id: "library", selector: '[data-tour="library"]', titleKey: "tour.library.title", bodyKey: "tour.library.body" },
-  { id: "help", selector: null, titleKey: "tour.help.title", bodyKey: "tour.help.body" },
-];
+const TOUR_STEPS: Record<ProductTourId, TourStep[]> = {
+  essential: [
+    { id: "workspace", selector: '[data-tour="workspace"]', titleKey: "tour.workspace.title", bodyKey: "tour.workspace.body" },
+    { id: "session", selector: '[data-tour="session"]', titleKey: "tour.session.title", bodyKey: "tour.session.body" },
+    { id: "model", selector: '[data-tour="model"]', titleKey: "tour.model.title", bodyKey: "tour.model.body" },
+    { id: "providers", selector: '[data-tour="providers"]', titleKey: "tour.providers.title", bodyKey: "tour.providers.body" },
+    { id: "files", selector: '[data-tour="files"]', titleKey: "tour.files.title", bodyKey: "tour.files.body" },
+    { id: "browser", selector: '[data-tour="browser"]', titleKey: "tour.browser.title", bodyKey: "tour.browser.body" },
+    { id: "library", selector: '[data-tour="library"]', titleKey: "tour.library.title", bodyKey: "tour.library.body" },
+    { id: "help", selector: null, titleKey: "tour.help.title", bodyKey: "tour.help.body" },
+  ],
+  documents: [
+    { id: "documents-new", selector: '[data-tour="templates-new"]', titleKey: "tour.documents_new.title", bodyKey: "tour.documents_new.body" },
+    { id: "documents-import", selector: '[data-tour="templates-import"]', titleKey: "tour.documents_import.title", bodyKey: "tour.documents_import.body" },
+    { id: "documents-use", selector: '[data-tour="templates-view"]', titleKey: "tour.documents_use.title", bodyKey: "tour.documents_use.body" },
+  ],
+  prompts: [
+    { id: "prompts-new", selector: '[data-tour="prompts-new"]', titleKey: "tour.prompts_new.title", bodyKey: "tour.prompts_new.body" },
+    { id: "prompts-io", selector: '[data-tour="prompts-io"]', titleKey: "tour.prompts_io.title", bodyKey: "tour.prompts_io.body" },
+    { id: "prompts-search", selector: '[data-tour="prompts-search"]', titleKey: "tour.prompts_search.title", bodyKey: "tour.prompts_search.body" },
+  ],
+  rag: [
+    { id: "rag-panel", selector: '[data-tour="rag-panel"]', titleKey: "tour.rag_panel.title", bodyKey: "tour.rag_panel.body" },
+    { id: "rag-toggle", selector: '[data-tour="rag-toggle"]', titleKey: "tour.rag_toggle.title", bodyKey: "tour.rag_toggle.body" },
+    { id: "rag-actions", selector: '[data-tour="rag-actions"]', titleKey: "tour.rag_actions.title", bodyKey: "tour.rag_actions.body" },
+  ],
+};
 
 type TargetRect = {
   top: number;
@@ -46,48 +65,62 @@ type ProductTourProps = {
 
 export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps) {
   const [open, setOpen] = useState(false);
+  const [activeTour, setActiveTour] = useState<ProductTourId>("essential");
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
-  const step = TOUR_STEPS[stepIndex] ?? TOUR_STEPS[0];
+  const steps = TOUR_STEPS[activeTour];
+  const step = steps[stepIndex] ?? steps[0];
 
   const close = useCallback(() => {
     setOpen(false);
-    markProductTourSeen();
+    markProductTourSeen(activeTour);
     clearProductTourRequest();
-  }, []);
+  }, [activeTour]);
 
-  const openAtStart = useCallback(() => {
+  const openTour = useCallback((tourId: ProductTourId) => {
+    setActiveTour(tourId);
     setStepIndex(0);
+    setTargetRect(null);
     setOpen(true);
   }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handleRequest = () => openAtStart();
+    const handleRequest = (event: Event) => {
+      const detail = (event as CustomEvent<{ tourId?: ProductTourId }>).detail;
+      openTour(detail?.tourId && TOUR_STEPS[detail.tourId] ? detail.tourId : "essential");
+    };
     window.addEventListener(OPEN_PRODUCT_TOUR_EVENT, handleRequest);
     return () => window.removeEventListener(OPEN_PRODUCT_TOUR_EVENT, handleRequest);
-  }, [openAtStart]);
+  }, [openTour]);
 
   useEffect(() => {
-    if (!readyToTour) return;
-    if (hasProductTourRequest()) {
+    if (!readyToTour || open) return;
+    const requested = pendingProductTourId();
+    if (requested) {
       clearProductTourRequest();
-      openAtStart();
+      openTour(requested);
       return;
     }
-    if (hasProductTourRequest() || open) return;
     if (!autoStart) return;
-    let progressTourSeen = false;
-    try {
-      const raw = window.localStorage.getItem("rocket.help.progress.v1");
-      progressTourSeen = Boolean(raw && JSON.parse(raw).tourSeen === true);
-    } catch {
-      progressTourSeen = false;
-    }
-    if (progressTourSeen) return;
-    const timer = window.setTimeout(() => openAtStart(), 650);
-    return () => window.clearTimeout(timer);
-  }, [autoStart, open, openAtStart, readyToTour]);
+    const progress = getHelpProgress();
+    if (progress.tourSeen || progress.toursSeen.essential) return;
+
+    let elapsed = 0;
+    const timer = window.setInterval(() => {
+      elapsed += 250;
+      if (
+        document.querySelector('[data-tour="session"]')
+        && document.querySelector('[data-rocket-workspace-ready="true"]')
+      ) {
+        window.clearInterval(timer);
+        openTour("essential");
+      } else if (elapsed >= 30_000) {
+        window.clearInterval(timer);
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [autoStart, open, openTour, readyToTour]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,44 +129,62 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
         event.preventDefault();
         close();
       } else if (event.key === "ArrowRight") {
-        setStepIndex((current) => (current >= TOUR_STEPS.length - 1 ? current : current + 1));
+        setStepIndex((current) => (current >= steps.length - 1 ? current : current + 1));
       } else if (event.key === "ArrowLeft") {
         setStepIndex((current) => Math.max(0, current - 1));
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [close, open]);
+  }, [close, open, steps.length]);
 
   const measureTarget = useCallback(() => {
     if (!open || !step.selector) {
       setTargetRect(null);
-      return;
+      return false;
     }
     const element = document.querySelector(step.selector) as HTMLElement | null;
     if (!element) {
       setTargetRect(null);
-      return;
+      return false;
     }
-    element.scrollIntoView({ block: "nearest", inline: "nearest" });
     const rect = element.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) {
       setTargetRect(null);
-      return;
+      return false;
     }
+    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const next = element.getBoundingClientRect();
     setTargetRect({
-      top: rect.top,
-      left: rect.left,
-      width: rect.width,
-      height: rect.height,
-      bottom: rect.bottom,
-      right: rect.right,
+      top: next.top,
+      left: next.left,
+      width: next.width,
+      height: next.height,
+      bottom: next.bottom,
+      right: next.right,
     });
+    return true;
   }, [open, step.selector]);
 
   useLayoutEffect(() => {
-    measureTarget();
-  }, [measureTarget, stepIndex, open]);
+    if (!open) return;
+    let cancelled = false;
+    let tries = 0;
+    let timer: number | null = null;
+    const attempt = () => {
+      if (cancelled) return;
+      const found = measureTarget();
+      if (!found && tries < 25) {
+        tries += 1;
+        timer = window.setTimeout(attempt, 100);
+      }
+    };
+    attempt();
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [measureTarget, open, stepIndex, activeTour]);
 
   useEffect(() => {
     if (!open) return;
@@ -165,7 +216,7 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
   if (!open || typeof document === "undefined") return null;
 
   const isFirst = stepIndex === 0;
-  const isLast = stepIndex === TOUR_STEPS.length - 1;
+  const isLast = stepIndex === steps.length - 1;
   const hasTarget = targetRect !== null;
 
   return createPortal(
@@ -196,7 +247,7 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              {t("tour.step_of", { current: stepIndex + 1, total: TOUR_STEPS.length })}
+              {t("tour.step_of", { current: stepIndex + 1, total: steps.length })}
             </div>
             <h2 className="mt-1.5 text-sm font-semibold text-foreground">{t(step.titleKey)}</h2>
           </div>
@@ -235,7 +286,7 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
               size="sm"
               onClick={() => {
                 if (isLast) close();
-                else setStepIndex((current) => Math.min(TOUR_STEPS.length - 1, current + 1));
+                else setStepIndex((current) => Math.min(steps.length - 1, current + 1));
               }}
             >
               {isLast ? t("tour.finish") : t("tour.next")}

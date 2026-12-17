@@ -1,10 +1,12 @@
 {
   "version": 1,
   "defaultLocale": "pt-BR",
+  "fallbackLocale": "en",
   "locales": {
     "pt-BR": {
       "label": "Português (Brasil)",
       "shortLabel": "PT",
+      "dir": "ltr",
       "sections": {
         "comecar": "Comece aqui",
         "configurar": "Configurar",
@@ -184,6 +186,7 @@
     "en": {
       "label": "English",
       "shortLabel": "EN",
+      "dir": "ltr",
       "sections": {
         "comecar": "Start here",
         "configurar": "Configure",
