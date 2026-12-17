@@ -143,6 +143,7 @@ Além do [Pleiades](https://github.com/agnoldo/pleiades), o Rocket pode usar mod
 | [Sandbox local](docs/sandbox-local.md) | Requisitos, transferência de arquivos e limitações do sandbox |
 | [Proxy do sistema](docs/proxy-do-sistema.md) | Encaminhamento de conexões da engine pelo proxy do sistema |
 | [Revisão de restrições de diretórios](docs/revisao-restricoes-diretorios.md) | Análise das restrições de diretórios do ambiente |
+| [Ajuda do usuário, tour guiado e site público](docs/ajuda-do-usuario.md) | Central de ajuda offline, primeiro uso guiado, site e feedback |
 
 ## 🔧 Desenvolvimento
 

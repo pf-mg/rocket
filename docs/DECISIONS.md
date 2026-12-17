@@ -22,6 +22,7 @@ Este registro contém apenas decisões que afetam o **harness Rocket**. O projet
 | 2026-12-10 | [DEC-010 — Workspace arquivado](#dec-010) | Adotada |
 | 2026-12-11 | [DEC-011 — Autonomia separada das permissões](#dec-011) | Adotada |
 | 2026-12-15 | [DEC-012 — RAG local do workspace](#dec-012) | Adotada; especificada |
+| 2026-12-17 | [DEC-013 — Ajuda do usuário, tour guiado e site público](#dec-013) | Adotada; especificada |
 
 ---
 
@@ -403,3 +404,33 @@ Atender ao perfil local-first e institucional do Rocket sem novo serviço ou dep
 - Nuvem externa exige consentimento explícito e respeita a política de inferência local (DEC-007); Pleiades é permitido.
 - `.rocket` passa a ser excluído das rotinas de arquivamento/exportação do workspace.
 - Benchmark de modelos e runtime local (WASM vs `onnxruntime-node`) antecede a fixação definitiva do modelo opcional e dos limiares.
+
+## DEC-013
+
+**Ajuda do usuário, tour guiado e site público**
+
+- **Data:** 2026-12-17
+- **Status:** adotada; especificada
+- **Responsáveis:** desenvolvimento do harness
+- **Referência:** [Ajuda do usuário, tour guiado e site público](ajuda-do-usuario.md)
+
+### Contexto
+
+O Rocket herdou o menu `Docs` apontando para a documentação do OpenWork e não tem orientação própria para usuários iniciantes. A documentação de produto precisa funcionar em ambientes institucionais sem internet, acompanhar o idioma da interface (pt-BR e inglês) e servir também como site público e base de conhecimento do agente.
+
+### Decisão
+
+Manter uma única fonte de conteúdo em `docs/usuario/{pt-BR,en}/`, compilada para três destinos: central de ajuda interna e offline em `/help`, site público em `apps/site/` no GitHub Pages da organização `pf-mg` e, na Fase 2, ferramentas de consulta do agente.
+
+O primeiro uso combina um tour essencial com holofote, incluindo arquivos e navegador, e um checklist não bloqueante “Comece por aqui” na barra lateral; o estado fica no perfil local, sem login. O feedback usa formulário interno com prévia do diagnóstico sanitizado e ações de copiar/salvar, com envio opcional para um Cloudflare Worker que abre issue em repositório privado. O Rocket continua sem conta de usuário; não há nova caixa de e-mail.
+
+### Motivo
+
+Atender ao perfil local-first e institucional sem duplicar conteúdo nem introduzir autenticação ou infraestrutura de suporte desnecessárias, mantendo pequeno o delta sobre a base aberta (DEC-001).
+
+### Impactos
+
+- Novo contrato de conteúdo em `docs/usuario/` e script de compilação com validação de paridade entre idiomas.
+- Nova rota `/help` e componentes de tour, checklist e feedback no app; links de Docs do Electron e do command palette passam a apontar para o Rocket.
+- Novo app `apps/site/` e workflow de GitHub Pages; código do Worker em `services/feedback-worker/`.
+- Regra de manutenção: mudança de tela ou fluxo atualiza a documentação e o tour no mesmo PR.
