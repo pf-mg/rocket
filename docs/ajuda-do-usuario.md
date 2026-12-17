@@ -32,7 +32,7 @@ Especificação da central de ajuda interna do Rocket, do primeiro uso guiado, d
 | Central de ajuda no app | Rota interna `/help` (e `/help/:slug`), offline, com busca local; botão opcional para abrir a versão pública no navegador |
 | Site público | App estático em `apps/site/` (Astro Starlight) lendo o mesmo conteúdo, publicado no GitHub Pages com landing page, download e páginas institucionais |
 | Repositório e URL | Organização `pf-mg`, repositório `rocket`; Pages padrão em `https://pf-mg.github.io/rocket/`, com base configurável para domínio próprio futuro |
-| Idioma padrão | Recomendação: pt-BR na raiz (`/`) e inglês em `/en/`; decisão final antes do primeiro deploy do Pages |
+| Idioma padrão | pt-BR na raiz (`/`) e inglês em `/en/`, com link visível para troca de idioma |
 | Primeiro uso | Tour com holofote em passos essenciais + checklist não bloqueante “Comece por aqui” na barra lateral |
 | Persistência do tour | Preferências locais do perfil, sem login; “Rever tour” na Ajuda e nas Configurações |
 | Feedback | Formulário interno com prévia do diagnóstico e ações de copiar/salvar; envio opcional para Cloudflare Worker que abre issue em repositório privado |
@@ -157,6 +157,7 @@ Chaves versionadas e isoladas da configuração do app, por exemplo `rocket.help
 - Contribuidores listados automaticamente no build a partir da API do GitHub, usando o `GITHUB_TOKEN` da Action, sem expor e-mails; lista manual de mantenedores pode complementar.
 - Build com `base` configurável (`/rocket/` por padrão), favicon e identidade visual do Rocket.
 - Páginas institucionais sem e-mail novo: contato via feedback do app e/ou issues do GitHub; política de privacidade descreve o perfil local, ausência de telemetria e o conteúdo enviado no feedback.
+- pt-BR na raiz (`/`) e inglês em `/en/`, com seletor de idioma visível na landing e na documentação.
 - Workflow `.github/workflows/pages.yml`: valida docs, faz build do site e publica no Pages a cada push em `main`.
 - A organização precisa ser `pf-mg` (handle válido; `PF_MG` não é permitido pelo GitHub) e o repositório público. O endereço padrão será `https://pf-mg.github.io/rocket/`; domínio próprio é opcional via CNAME.
 
