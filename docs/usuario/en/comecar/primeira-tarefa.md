@@ -1,0 +1,56 @@
+---
+title: Your first task
+description: Pick a workspace and a model, send a request, and review the result.
+order: 2
+tags: first task, getting started, workspace, model
+---
+# Your first task
+
+You can ask Rocket to do something in just a few steps.
+
+## 1. Choose or create a workspace
+
+A **workspace** is a folder on your computer. The agent can read and write only in authorized locations. In the sidebar, choose an existing workspace or click **+** to add a folder.
+
+To edit documents in another folder, see [authorized folders and permissions](doc:trabalhar/autonomia-e-permissoes).
+
+## 2. Choose a model
+
+Use the model picker in the message box. If the list is empty or the model is unavailable:
+
+- for the institutional network, [configure Pleiades](doc:configurar/pleiades);
+- for offline use, [configure a local provider](doc:configurar/provedores-locais).
+
+## 3. Choose an autonomy mode
+
+Next to the model, the autonomy selector controls what the agent can do without asking for confirmation:
+
+- **Supervised** — shows every permission request to you.
+- **Semi-autonomous** — runs what is already authorized and asks for the rest.
+- **Fully autonomous** — runs to completion using only authorized operations, without stopping to ask.
+
+Start with **Supervised** on your first try. See details in [autonomy and permissions](doc:trabalhar/autonomia-e-permissoes).
+
+## 4. Send a request
+
+Type what you need and press Enter. Examples:
+
+> Summarize the files in this folder and list the points that need attention.
+
+> Create a `summary.md` file with the decisions from the meeting described in `notes.txt`.
+
+> Open the indicated site in the built-in browser and extract the schedule table.
+
+The agent may ask for permission to read files, run commands, or open pages. Reply in the conversation.
+
+## 5. Review the result
+
+Files created or changed appear in the **Files** panel on the right. You can open, compare, and export the result before continuing.
+
+## If something goes wrong
+
+- No models available: check the provider and credentials.
+- Access denied to a folder: add it to authorized folders.
+- Interrupted response: check whether the inference server is running and try again.
+
+More cases in [common problems](doc:problemas/comuns).

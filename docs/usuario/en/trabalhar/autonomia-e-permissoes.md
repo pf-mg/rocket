@@ -1,0 +1,45 @@
+---
+title: Autonomy and permissions
+description: Understand the difference between agent permissions and the session autonomy mode.
+order: 3
+tags: autonomy, permissions, security, authorized folders
+---
+# Autonomy and permissions
+
+Rocket separates two things:
+
+- **Permissions** — what the agent may do on this computer and in this workspace. The execution engine and folder/tool settings decide this.
+- **Autonomy** — how the agent handles permission requests during a task.
+
+Autonomy **never expands** a permission blocked by the engine. It only avoids interruptions for what is already authorized.
+
+## Autonomy modes
+
+The selector sits in the message box next to the model:
+
+| Mode | Behavior |
+|---|---|
+| **Supervised** | Every permission request is shown to you. |
+| **Semi-autonomous** | Already authorized operations run without asking; the rest keeps waiting for you. |
+| **Fully autonomous** | Runs the task to the end; unauthorized operations are blocked and logged without stopping to ask. |
+
+Start with **Supervised** and increase autonomy when you trust the flow.
+
+## Authorized folders
+
+The agent only accesses the current workspace and folders you explicitly add. To add a folder:
+
+1. Open **Settings → General** or the workspace authorized folders panel.
+2. Add the folder that needs to be read or edited.
+3. Go back to the conversation and ask again.
+
+Avoid authorizing broad folders such as your entire home directory or the system root. Prefer the project folder.
+
+## Best practices
+
+- Review permission requests before approving.
+- Use semi-autonomous mode for repetitive, known tasks.
+- Check produced files before sending or publishing.
+- On institutional systems, keep the [browser guards](doc:trabalhar/arquivos-e-navegador) reviewed.
+
+See also [workspace RAG](doc:recursos/rag-do-workspace) and [common problems](doc:problemas/comuns).

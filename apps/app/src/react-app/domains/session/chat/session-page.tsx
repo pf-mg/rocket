@@ -50,6 +50,7 @@ import { useDenAuth } from "../../cloud/den-auth-provider";
 import ProviderAuthModal, { type ProviderAuthModalProps } from "../../connections/provider-auth/provider-auth-modal";
 import { RenameSessionModal } from "../modals/rename-session-modal";
 import { AppSidebar } from "../sidebar/app-sidebar";
+import { ProductTour } from "../../help/product-tour";
 import { useSessionManagementStore } from "../sidebar/session-management-store";
 import { SessionSurface, type SessionSurfaceProps } from "../surface/session-surface";
 import { useSessionFindStore } from "../surface/find-store";
@@ -2131,6 +2132,7 @@ export function SessionPage(props: SessionPageProps) {
                   panelRailHighlight.browser && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
                 )}
                 onClick={openBrowserRailPane}
+                data-tour="browser"
                 title="Browser"
                 aria-label="Browser"
                 aria-pressed={panelRailHighlight.browser}
@@ -2162,6 +2164,7 @@ export function SessionPage(props: SessionPageProps) {
                 panelRailHighlight.files && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
               )}
               onClick={openArtifactRailPane}
+              data-tour="files"
               title={`Files (${artifactTargetCount})`}
               aria-label={`Files (${artifactTargetCount})`}
               aria-pressed={panelRailHighlight.files}
@@ -2264,6 +2267,9 @@ export function SessionPage(props: SessionPageProps) {
       </Dialog>
 
       {props.shareWorkspaceModal ? <ShareWorkspaceModal {...props.shareWorkspaceModal} /> : null}
+      <ProductTour
+        readyToTour={Boolean(props.selectedWorkspaceId) && !props.selectedWorkspaceError}
+      />
 
       {/* Cloud provider notifications are now handled globally by CloudProvidersToast in app-root.tsx */}
     </div>

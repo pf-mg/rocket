@@ -1,14 +1,10 @@
 /** @jsxImportSource react */
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useNavigate } from "react-router";
 import type { Agent } from "@opencode-ai/sdk/v2/client";
 
 import { t } from "@/i18n";
+import { openFeedbackDialog } from "../domains/help/help-feedback-host";
 import {
   Command,
   CommandCollection,
@@ -145,6 +141,7 @@ export type CommandPaletteProps = {
  */
 export function CommandPalette(props: CommandPaletteProps) {
   const platform = usePlatform();
+  const navigate = useNavigate();
   const { config: shellConfig } = useShellConfig();
   const [mode, setMode] = useState<CommandPaletteMode>("root");
   const [query, setQuery] = useState("");
@@ -189,14 +186,6 @@ export function CommandPalette(props: CommandPaletteProps) {
       cancelled = true;
     };
   }, [mode, listAgents]);
-
-  const openUrl = (url: string) => {
-    if (props.onOpenUrl) {
-      props.onOpenUrl(url);
-    } else {
-      window.open(url, "_blank", "noopener");
-    }
-  };
 
   const accessibleTargetCount = props.accessibleTargets?.length ?? 0;
   const sessionGroupCount = props.sessionGroups?.length ?? 0;
@@ -346,7 +335,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       group: ACTIONS_GROUP,
       action: () => {
         props.onClose();
-        openUrl("https://openwork.dev/docs");
+        navigate("/help");
       },
     },
     {
@@ -357,10 +346,10 @@ export function CommandPalette(props: CommandPaletteProps) {
       group: ACTIONS_GROUP,
       action: () => {
         props.onClose();
-        openUrl("https://openwork.dev/feedback");
+        openFeedbackDialog();
       },
     },
-  ], [accessibleTargetCount, canMoveCurrentSessionToGroup, hasNestedModelPicker, props, sessionGroupCount, sessionNumberHelp]);
+  ], [accessibleTargetCount, canMoveCurrentSessionToGroup, hasNestedModelPicker, navigate, props, sessionGroupCount, sessionNumberHelp]);
 
   const sessionItems = useMemo<PaletteItem[]>(
     () =>

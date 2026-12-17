@@ -158,7 +158,7 @@ export function GeneralSettingsView(props: GeneralSettingsViewProps) {
                 size="sm"
                 onClick={props.onJoinDiscord}
               >
-                {t("settings.join_discord")}
+                {t("quick_start.open_help")}
                 <ArrowUpRight size={11} />
               </Button>
               <Button

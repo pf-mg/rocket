@@ -59,7 +59,6 @@ import {
   useOpenWorkModelsPromoEligibility,
 } from "../../cloud/openwork-models-promo";
 
-const DOCS_URL = "https://openworklabs.com/docs";
 const BOOT_STARTED_AT = Date.now();
 const INITIALIZING_MS = 15_000;
 
@@ -236,7 +235,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
   }, [initializing]);
 
   const openSettings = props.onOpenAccountSettings;
-  const openDocs = useCallback(() => platform.openLink(DOCS_URL), [platform]);
+  const openDocs = useCallback(() => navigate("/help"), [navigate]);
   // When the organization blocks settings control, the settings surface is the
   // Cloud account page only, so the entry is labelled for where it lands and
   // the Debug shortcut is hidden.
@@ -246,9 +245,9 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
 
   const docsControlAction = useMemo<OpenworkControlAction>(() => ({
     id: "status.docs.open",
-    label: "Open OpenWork docs",
-    description: "Open the documentation from the account menu.",
-    sideEffect: "external",
+    label: "Open Rocket help",
+    description: "Open the bundled Rocket help center.",
+    sideEffect: "navigation",
     targetRef: triggerRef,
     execute: openDocs,
   }), [openDocs]);
@@ -257,7 +256,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
   const feedbackControlAction = useMemo<OpenworkControlAction>(() => ({
     id: "status.feedback.open",
     label: "Send feedback",
-    description: "Open the OpenWork feedback surface from the account menu.",
+    description: "Open the Rocket feedback form from the account menu.",
     sideEffect: "external",
     disabled: !props.onSendFeedback,
     targetRef: triggerRef,
@@ -369,6 +368,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
             ref={triggerRef}
             type="button"
             data-testid="account-status-menu"
+            data-tour="providers"
             data-runtime-state={runtimeStatus?.variant}
             data-connect-state={connectStatus?.state}
             /* ps-1.5 puts the 24px avatar 12px from the edge, so the name lands on the sidebar label lane. */

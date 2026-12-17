@@ -42,6 +42,8 @@ import {
 } from "./control/control-provider";
 import { OpenworkContextPublisher } from "./openwork-context-publisher";
 import { SessionRoute } from "./session-route";
+import { HelpRoute } from "../domains/help/help-route";
+import { HelpFeedbackHost } from "../domains/help/help-feedback-host";
 import { DesktopUpdaterProvider } from "../domains/settings/state/desktop-updater-provider";
 import { SettingsRoute } from "./settings-route";
 import { ShellConfigProvider } from "./shell-config";
@@ -90,13 +92,15 @@ function DenSigninGate({ children }: DenSigninGateProps) {
   const path = location.pathname.toLowerCase();
   const onSignin = path === "/signin" || path.startsWith("/signin/");
   const onOnboarding = path === "/onboarding" || path.startsWith("/onboarding/");
+  const onHelp = path === "/help" || path.startsWith("/help/");
   const hasPreparedBootstrap = Boolean(bootstrap.prepared);
   const redirectingPreparedWorkspace =
     denAuth.status !== "checking" &&
     !requireSignin &&
     !denAuth.isSignedIn &&
     hasPreparedBootstrap &&
-    !onOnboarding;
+    !onOnboarding &&
+    !onHelp;
 
   useEffect(() => {
     // Wait for the first auth check so we don't bounce the user between
@@ -117,7 +121,7 @@ function DenSigninGate({ children }: DenSigninGateProps) {
       }
     } else if (onSignin) {
       navigate("/session", { replace: true });
-    } else if (!denAuth.isSignedIn && hasPreparedBootstrap && !onOnboarding) {
+    } else if (!denAuth.isSignedIn && hasPreparedBootstrap && !onOnboarding && !onHelp) {
       navigate("/onboarding", { replace: true });
     } else if (
       denAuth.isSignedIn &&
@@ -140,6 +144,7 @@ function DenSigninGate({ children }: DenSigninGateProps) {
     hasPreparedBootstrap,
     location,
     navigate,
+    onHelp,
     onOnboarding,
     onSignin,
     requireSignin,
@@ -414,6 +419,22 @@ export function AppRoot() {
                   </DevProfiler>
                 }
               />
+              <Route
+                path="/help"
+                element={
+                  <DevProfiler id="HelpRoute">
+                    <HelpRoute />
+                  </DevProfiler>
+                }
+              />
+              <Route
+                path="/help/*"
+                element={
+                  <DevProfiler id="HelpRoute">
+                    <HelpRoute />
+                  </DevProfiler>
+                }
+              />
 
               <Route
                 path="/session"
@@ -505,6 +526,7 @@ export function AppRoot() {
                   </Routes>
                   <LoadingOverlay />
                   <CloudWorkspaceOverlay />
+                  <HelpFeedbackHost />
                 </CloudWorkspaceStatusProvider>
               </OpenWorkWebAccessGate>
             </DenSigninGate>

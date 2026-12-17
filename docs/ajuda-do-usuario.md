@@ -30,7 +30,7 @@ Especificação da central de ajuda interna do Rocket, do primeiro uso guiado, d
 |---|---|
 | Fonte de conteúdo | `docs/usuario/{pt-BR,en}/` no repositório, com imagens compartilhadas em `docs/usuario/imagens/` |
 | Central de ajuda no app | Rota interna `/help` (e `/help/:slug`), offline, com busca local; botão opcional para abrir a versão pública no navegador |
-| Site público | App estático em `apps/site/` (Astro Starlight) lendo o mesmo conteúdo, publicado no GitHub Pages com landing page, download e páginas institucionais |
+| Site público | Gerador estático próprio em `apps/site/` + `scripts/user-docs/build-site.mjs` lendo o mesmo conteúdo, publicado no GitHub Pages com landing page, download e páginas institucionais |
 | Repositório e URL | Organização `pf-mg`, repositório `rocket`; Pages padrão em `https://pf-mg.github.io/rocket/`, com base configurável para domínio próprio futuro |
 | Idioma padrão | pt-BR na raiz (`/`) e inglês em `/en/`, com link visível para troca de idioma |
 | Primeiro uso | Tour com holofote em passos essenciais + checklist não bloqueante “Comece por aqui” na barra lateral |
@@ -151,9 +151,9 @@ Chaves versionadas e isoladas da configuração do app, por exemplo `rocket.help
 
 ## Site público
 
-- App `apps/site/` com Astro Starlight: landing page, download, documentação, “Quem somos”, “Contato” e “Privacidade”.
+- Gerador estático próprio (`scripts/user-docs/build-site.mjs`, sem dependências novas) a partir do manifesto de `docs/usuario/`: landing page, download, documentação, “Quem somos”, “Contato” e “Privacidade”.
 - Landing com link para a última release no GitHub; sem release publicada, mostra estado “em breve” e aponta para a página de Releases.
-- Documentação nas duas línguas com busca Pagefind e link “editar no GitHub”.
+- Documentação nas duas línguas com busca local no cliente (índice JSON gerado no build) e link “editar no GitHub”. O CSS/JS do site fica em `apps/site/src/` e o build em `apps/site/dist/` (não versionado).
 - Contribuidores listados automaticamente no build a partir da API do GitHub, usando o `GITHUB_TOKEN` da Action, sem expor e-mails; lista manual de mantenedores pode complementar.
 - Build com `base` configurável (`/rocket/` por padrão), favicon e identidade visual do Rocket.
 - Páginas institucionais sem e-mail novo: contato via feedback do app e/ou issues do GitHub; política de privacidade descreve o perfil local, ausência de telemetria e o conteúdo enviado no feedback.

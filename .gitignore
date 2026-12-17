@@ -77,3 +77,6 @@ evals/results/
 
 # Warden local run logs
 .warden/logs/
+
+# Generated public site build
+apps/site/dist/

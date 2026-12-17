@@ -1,0 +1,44 @@
+---
+title: Common problems
+description: Fixes for the most frequent issues with configuration, models, permissions, and help.
+order: 1
+tags: problems, support, diagnostics, errors
+---
+# Common problems
+
+## The model picker is empty
+
+- Confirm a provider is configured: [Pleiades](doc:configurar/pleiades) or a [local provider](doc:configurar/provedores-locais).
+- Check that the server is running and the address is correct.
+- For local providers, confirm the model was downloaded and the service is running.
+- Open the status menu at the bottom of the sidebar to see the connection state.
+
+## The agent cannot access a file
+
+Add the folder to authorized folders and try again. Use the absolute path or the workspace folder as a starting point. Avoid authorizing broad directories.
+
+## Pleiades access fails
+
+- Check URL and credential under **Library → Pleiades**.
+- Check that the computer has a network route to the server.
+- If the internal network uses a proxy or custom certificate, contact infrastructure staff.
+- Diagnostics under **Settings → Debug** can help identify connection failures.
+
+## The built-in browser does not open a page
+
+- The built-in browser is available in the desktop app.
+- Confirm the computer has access to the desired page.
+- Actions blocked by **browser guards** are intentional; review the rules in Settings.
+- In an offline environment, external pages will not be reachable.
+
+## Answers are slow or interrupted
+
+- Check that the model is still loaded on the inference server.
+- Try a smaller model or a local provider.
+- If the workspace has large documents, temporarily disable RAG or reduce `topK`.
+
+## Where to find help
+
+- The in-app help center works offline: open **Docs** in the status menu.
+- Use **Help → Send feedback** to report a problem or suggest an improvement. The report shows diagnostics before sending and can be copied or saved when there is no network.
+- If you use the public repository, you can also open a GitHub issue.

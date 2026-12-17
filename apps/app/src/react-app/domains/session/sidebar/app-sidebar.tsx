@@ -115,6 +115,7 @@ import {
 
 import { SidebarContext, useSidebarContext } from "./app-sidebar-provider";
 import { AccountStatusMenu, type AccountStatusMenuProps } from "./account-status-menu";
+import { QuickStartChecklist } from "../../help/quick-start-checklist";
 import { usePlatform } from "../../../kernel/platform";
 import {
   sessionNumberAriaKeyShortcut,
@@ -1193,6 +1194,7 @@ export function AppSidebar(props: AppSidebarProps) {
               <SidebarMenuButton
                 type="button"
                 data-sidebar-new-chat
+                data-tour="session"
                 aria-label={t("session.new_task")}
                 tooltip={t("session.new_task")}
                 disabled={props.newTaskDisabled}
@@ -1249,6 +1251,7 @@ export function AppSidebar(props: AppSidebarProps) {
               active={props.extensionsActive === true}
               icon={LayoutGrid}
               label={t("settings.tab_extensions")}
+              dataTour="library"
               onSelect={props.onOpenExtensions}
             />
             <SidebarMenuItem>
@@ -1273,7 +1276,11 @@ export function AppSidebar(props: AppSidebarProps) {
             {pinnedSessions.length > 0 ? (
               <GlobalPinnedSessions entries={pinnedSessions} />
             ) : null}
-            <div className={cn("group/workspaces-header flex h-6 items-center mt-4", SIDEBAR_SECTION_LANE)}>
+            <QuickStartChecklist
+              workspaceId={props.selectedWorkspaceId}
+              connectedProviderIds={props.status.providerConnectedIds}
+            />
+            <div data-tour="workspace" className={cn("group/workspaces-header flex h-6 items-center mt-4", SIDEBAR_SECTION_LANE)}>
               <span className={SIDEBAR_SECTION_LABEL}>
                 {t("workspace_list.title")}
               </span>

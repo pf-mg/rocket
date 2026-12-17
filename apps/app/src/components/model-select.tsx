@@ -488,6 +488,7 @@ export function ModelSelect({
           render={
             <PopoverTrigger
               type="button"
+              data-tour="model"
               disabled={disabled}
               aria-label={t("model.change_model")}
               aria-keyshortcuts="Meta+Alt+/"

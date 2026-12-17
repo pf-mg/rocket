@@ -29,10 +29,16 @@
     "test:document-templates": "pnpm --filter @openwork/document-templates test",
     "test:autonomy": "pnpm --filter openwork-server test:autonomy && pnpm --filter @openwork/app exec bun test tests/autonomy-panel.test.tsx tests/session-autonomy-store.test.ts",
     "test:core": "pnpm --filter @openwork/document-templates test && pnpm --filter @openwork/app test:core && pnpm --filter openwork-server test:core && pnpm --filter @openwork/desktop test:core",
-    "test:extended": "pnpm --filter @openwork/app test && pnpm --filter openwork-server test && pnpm --filter @openwork/desktop test && pnpm test:e2e"
+    "test:extended": "pnpm --filter @openwork/app test && pnpm --filter openwork-server test && pnpm --filter @openwork/desktop test && pnpm test:e2e",
+    "docs:build": "node scripts/user-docs/build.mjs",
+    "docs:check": "node scripts/user-docs/build.mjs --check",
+    "docs:site": "node scripts/user-docs/build-site.mjs",
+    "docs:screenshots": "node scripts/docs-screenshots.mjs",
+    "test:docs": "bun test --isolate apps/app/tests/help-docs.test.ts apps/app/tests/feedback-report.test.ts apps/app/tests/help-progress.test.ts services/feedback-worker/src/index.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "playwright": "1.56.0",
     "turbo": "^2.10.7",
     "typescript": "^5.9.0"
   },
