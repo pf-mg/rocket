@@ -2922,6 +2922,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
               String(import.meta.env.VITE_OPENWORK_APP_VERSION ?? "").trim() ||
               null
             }
+            onSendFeedback={openFeedbackDialog}
           />
         );
       case "environment":

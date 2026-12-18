@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Bug, ExternalLink, Github, Scale } from "lucide-react";
+import { Bug, ExternalLink, Github, MessageCircle, Scale } from "lucide-react";
 
 import { openDesktopUrl } from "@/app/lib/desktop";
 import {
@@ -40,6 +40,7 @@ const projectLinks = [
 
 export type AboutViewProps = {
   appVersion: string | null;
+  onSendFeedback: () => void;
 };
 
 function normalizeVersion(value: string | null | undefined) {
@@ -112,6 +113,21 @@ export function AboutView(props: AboutViewProps) {
               </a>
             );
           })}
+          <button
+            type="button"
+            data-about-action="feedback"
+            className="group flex items-center justify-between gap-3 rounded-xl border border-dls-border bg-dls-surface px-4 py-3 text-left text-sm font-medium text-dls-text transition-colors hover:bg-dls-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={props.onSendFeedback}
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <MessageCircle className="size-4 shrink-0 text-dls-secondary" aria-hidden="true" />
+              <span className="truncate">{t("about.feedback")}</span>
+            </span>
+            <ExternalLink
+              className="size-3.5 shrink-0 text-dls-secondary transition-colors group-hover:text-dls-text"
+              aria-hidden="true"
+            />
+          </button>
         </div>
       </LayoutSectionItem>
 
