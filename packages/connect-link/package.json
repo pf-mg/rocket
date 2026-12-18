@@ -1,5 +1,6 @@
 {
   "name": "@openwork/connect-link",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "exports": {

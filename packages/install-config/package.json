@@ -1,5 +1,6 @@
 {
   "name": "@openwork/install-config",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "exports": {

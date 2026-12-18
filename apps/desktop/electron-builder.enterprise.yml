@@ -9,8 +9,8 @@ protocols:
       - openwork
 publish:
   - provider: github
-    owner: different-ai
-    repo: openwork
+    owner: pf-mg
+    repo: rocket
     releaseType: release
     channel: enterprise
 linux:

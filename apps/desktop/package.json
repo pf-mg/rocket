@@ -1,13 +1,11 @@
 {
   "name": "@openwork/desktop",
+  "license": "MIT",
   "private": true,
   "version": "0.0.0-dev",
   "desktopName": "com.differentai.openwork",
   "description": "Rocket desktop shell",
-  "author": {
-    "name": "Rocket",
-    "email": "support@openworklabs.com"
-  },
+  "author": "Rocket contributors",
   "main": "electron/main.mjs",
   "type": "module",
   "scripts": {

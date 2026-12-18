@@ -68,7 +68,7 @@ It is designed for **local-first**, institutional use: it can use models running
 
 ## 📦 Installation for users
 
-Prebuilt distributions are published on **[Releases](https://github.com/agnoldo/rocket/releases)**. You do not need to clone the repository or install Node.js, pnpm or Bun to use Rocket.
+Prebuilt distributions are published on **[Releases](https://github.com/pf-mg/rocket/releases)**. You do not need to clone the repository or install Node.js, pnpm or Bun to use Rocket.
 
 > [!NOTE]
 > Published versions appear under Releases. If the list is still empty, the project is preparing its first release — see the [Roadmap](ROADMAP.md). The validated native package so far is the DMG for macOS Apple Silicon.
@@ -203,11 +203,11 @@ The second command requires a **Developer ID Application** identity in the keych
 
 ## 📍 Status and tracking
 
-Rocket is under institutional development by UGE/SR/PF/MG. No public version has been released yet; follow the [Roadmap](ROADMAP.md), the [Changelog](CHANGELOG.md) and the [Releases](https://github.com/agnoldo/rocket/releases) page.
+Rocket is under institutional development by UGE/SR/PF/MG. No public version has been released yet; follow the [Roadmap](ROADMAP.md), the [Changelog](CHANGELOG.md) and the [Releases](https://github.com/pf-mg/rocket/releases) page.
 
 ## 📄 License
 
-The project preserves the license of the open-source base and the licenses of third-party components. See [LICENSE](LICENSE), [LICENSES/](LICENSES/) and [REUSE.toml](REUSE.toml).
+The project preserves the license of the open-source base and the licenses of third-party components. Rocket is derived from the open-source part of OpenWork (Copyright 2026-present Different AI, Inc., licensed under MIT); the upstream `ee/` directory is not part of this distribution. See [LICENSE](LICENSE), [LICENSES/](LICENSES/) and [REUSE.toml](REUSE.toml).
 
 <div align="center">
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:D4AF37,45:2A2410,100:0B0C0E&height=110&section=footer" alt="" width="100%" />

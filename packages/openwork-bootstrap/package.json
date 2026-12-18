@@ -1,5 +1,6 @@
 {
   "name": "openwork-bootstrap",
+  "license": "MIT",
   "version": "0.1.0",
   "description": "Script-installable OpenWork bootstrap CLI for agents",
   "private": true,

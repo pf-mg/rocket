@@ -186,8 +186,8 @@ if (BLANK_SLATE_LAUNCH.enabled || process.env.OPENWORK_ELECTRON_USE_MOCK_KEYCHAI
   // system keychain normally.
   app.commandLine.appendSwitch("use-mock-keychain");
 }
-const RELEASE_DOWNLOAD_BASE_URL = "https://github.com/different-ai/openwork/releases/latest/download";
-const RELEASE_PAGE_URL = "https://github.com/different-ai/openwork/releases/latest";
+const RELEASE_DOWNLOAD_BASE_URL = "https://github.com/pf-mg/rocket/releases/latest/download";
+const RELEASE_PAGE_URL = "https://github.com/pf-mg/rocket/releases/latest";
 const applicationMenu = createApplicationMenu({
   appName: APP_NAME,
   getWindow: () => createMainWindow(),

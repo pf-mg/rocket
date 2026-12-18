@@ -68,7 +68,7 @@ Ele foi pensado para um uso **local-first** e institucional: pode usar modelos e
 
 ## 📦 Instalação para usuários
 
-As distribuições prontas são publicadas em **[Releases](https://github.com/agnoldo/rocket/releases)**. Para usar o Rocket não é necessário clonar o repositório nem instalar Node.js, pnpm ou Bun.
+As distribuições prontas são publicadas em **[Releases](https://github.com/pf-mg/rocket/releases)**. Para usar o Rocket não é necessário clonar o repositório nem instalar Node.js, pnpm ou Bun.
 
 > [!NOTE]
 > As versões publicadas aparecem em Releases. Se a lista ainda estiver vazia, o projeto está em preparação da primeira entrega — consulte o [Roadmap](ROADMAP.md). O pacote próprio validado até o momento é o DMG para macOS Apple Silicon.
@@ -215,11 +215,11 @@ O segundo comando exige uma identidade **Developer ID Application** no chaveiro 
 
 ## 📍 Status e acompanhamento
 
-O Rocket está em desenvolvimento institucional pela UGE/SR/PF/MG. Nenhuma versão pública foi publicada até o momento; acompanhe o [Roadmap](ROADMAP.md), o [Changelog](CHANGELOG.md) e a página de [Releases](https://github.com/agnoldo/rocket/releases).
+O Rocket está em desenvolvimento institucional pela UGE/SR/PF/MG. Nenhuma versão pública foi publicada até o momento; acompanhe o [Roadmap](ROADMAP.md), o [Changelog](CHANGELOG.md) e a página de [Releases](https://github.com/pf-mg/rocket/releases).
 
 ## 📄 Licença
 
-O projeto preserva a licença da base aberta e as licenças de componentes de terceiros. Consulte [LICENSE](LICENSE), [LICENSES/](LICENSES/) e [REUSE.toml](REUSE.toml).
+O projeto preserva a licença da base aberta e as licenças de componentes de terceiros. O Rocket é derivado da parte aberta do OpenWork (Copyright 2026-present Different AI, Inc., licenciada sob MIT); o diretório `ee/` do upstream não faz parte desta distribuição. Consulte [LICENSE](LICENSE), [LICENSES/](LICENSES/) e [REUSE.toml](REUSE.toml).
 
 <div align="center">
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:D4AF37,45:2A2410,100:0B0C0E&height=110&section=footer" alt="" width="100%" />

@@ -4,6 +4,11 @@ useDefault = true
 [allowlist]
 description = "Triage allowlist for synthetic fixtures, example URLs, and the public PostHog client key. None are active credentials."
 paths = [
+  '''(^|/)node_modules/.*''',
+  '''(^|/)dist/.*''',
+  '''(^|/)dist-electron/.*''',
+  '''(^|/)\.electron-runtime/.*''',
+  '''(^|/)\.git/.*''',
   '''apps/app/src/app/lib/analytics-key\.ts$''',
   '''apps/app/tests/connect-link-parse\.test\.ts$''',
   '''apps/app/tests/diagnostics-bundle\.test\.ts$''',

@@ -155,7 +155,7 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Alterado
 
-- Repositório migrado para o GitHub privado em [agnoldo/rocket](https://github.com/agnoldo/rocket), após a indisponibilidade do GitLab. A branch `main` foi enviada ao novo `origin`; o endereço anterior foi preservado localmente como remote `gitlab`.
+- Repositório migrado para o GitHub em [pf-mg/rocket](https://github.com/pf-mg/rocket); o endereço anterior do GitLab foi descontinuado.
 - Revisada a correção upstream de políticas corporativas para agentes legados [#6822](https://github.com/different-ai/openwork/pull/6822): o Rocket usa v1 por padrão, mas ainda não possui a fonte de política institucional do Den; a recusa de execução não foi portada. A [análise](docs/revisao-restricoes-diretorios.md) registra a distinção e as condições para uma implementação futura. A descrição de pastas autorizadas em português e inglês agora informa que a configuração é compartilhada pela engine e não constitui isolamento de processos.
 - Boilerplate substituído por informações do Rocket e pela fronteira de integração com o projeto externo `pleiades`.
 - Workspace e comandos de raiz ajustados para os pacotes importados, sem depender de `ee/` nem do avaliador que permaneceu no backup.

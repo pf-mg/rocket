@@ -6,7 +6,7 @@ import { openDesktopUrl } from "@/app/lib/desktop";
 import { t } from "@/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-export const ROCKET_GITHUB_URL = "https://github.com/agnoldo/rocket";
+export const ROCKET_GITHUB_URL = "https://github.com/pf-mg/rocket";
 export const OPENWORK_GITHUB_URL = "https://github.com/different-ai/openwork/";
 
 const originLinks = [
