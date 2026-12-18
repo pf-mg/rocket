@@ -6,6 +6,15 @@ const { Arch } = require("electron-builder");
 
 const computerUseHelperAppName = "OpenWork Computer Use.app";
 
+// These packages are imported by the compiled in-process server (server/dist)
+// but are not dependencies of @openwork/desktop. The release build stages them
+// through prepare-runtime-node-modules.mjs; fail packaging if any is missing.
+const requiredPackagedServerModules = [
+  "@hyzyla/pdfium",
+  "fast-png",
+  "jpeg-js",
+];
+
 const sidecarBases = [
   "opencode",
 ];
@@ -95,6 +104,12 @@ function verifyRuntimeDependencies(context) {
   for (const packageJsonPath of packageJsonPaths) {
     if (!packagedFiles.has(packageJsonPath)) {
       throw new Error(`Missing staged MCP runtime package from app.asar: ${packageJsonPath}`);
+    }
+  }
+  for (const packageName of requiredPackagedServerModules) {
+    const packageJsonPath = `/node_modules/${packageName}/package.json`;
+    if (!packagedFiles.has(packageJsonPath)) {
+      throw new Error(`Missing packaged server runtime package from app.asar: ${packageName}`);
     }
   }
 }
