@@ -6,14 +6,18 @@ directories:
   output: dist-rocket-mac
 extraMetadata:
   rocketMandatorySandbox: true
-publish: null
 mac:
   target:
     - target: dmg
+      arch:
+        - arm64
+    - target: zip
       arch:
         - arm64
   signIgnore:
     - '/@superradcompany/microsandbox-darwin-arm64/bin/msb$'
 dmg:
   title: Rocket
+  # The DMG is notarized after electron-builder runs and is not used by
+  # Squirrel.Mac. Generate latest-mac.yml from the zip target only.
   writeUpdateInfo: false

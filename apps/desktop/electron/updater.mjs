@@ -16,6 +16,7 @@ import {
   verifyCachedRecoveryArtifact,
 } from "./recovery.mjs";
 import { resolveDesktopAppVersion } from "./app-version.mjs";
+import { resolveShipItDefaultsDomain } from "./shipit-domain.mjs";
 
 const ELECTRON_UPDATER_CHANNEL_FILENAME = "electron-updater-channel.v1.json";
 
@@ -223,8 +224,10 @@ function runDefaults(args) {
 }
 
 // Squirrel.Mac's `ShipIt` helper (which swaps the .app on macOS) reads its
-// options from this NSUserDefaults domain.
-const SHIP_IT_DEFAULTS_DOMAIN = "com.differentai.openwork.ShipIt";
+// options from the NSUserDefaults domain `<bundle id>.ShipIt`. Derive it from
+// the installed bundle so Rocket (`com.github.agnoldo.rocket`) and OpenWork
+// builds each address their own domain.
+const SHIP_IT_DEFAULTS_DOMAIN = resolveShipItDefaultsDomain();
 
 // Squirrel.Mac defaults to moving the *entire* app bundle through a temp
 // directory. On repeat installs that move can leave the staged bundle missing,

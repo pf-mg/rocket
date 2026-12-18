@@ -195,10 +195,10 @@ O build também compila o helper nativo do desktop. Os testes do adapter não su
 ### 🍎 Empacotar para macOS Apple Silicon
 
 ```sh
-# DMG de teste com assinatura ad hoc
+# DMG + ZIP + latest-mac.yml de teste com assinatura ad hoc
 pnpm --filter @openwork/desktop run package:rocket:mac --local
 
-# DMG de distribuição assinado e notarizado
+# DMG + ZIP + latest-mac.yml de distribuição assinados e notarizados
 pnpm --filter @openwork/desktop run package:rocket:mac
 ```
 

@@ -183,10 +183,10 @@ The build also compiles the native desktop helper. Adapter tests do not replace 
 ### 🍎 Package for macOS Apple Silicon
 
 ```sh
-# Local test DMG with ad hoc signing
+# Local test DMG, ZIP, and latest-mac.yml with ad hoc signing
 pnpm --filter @openwork/desktop run package:rocket:mac --local
 
-# Signed and notarized distribution DMG
+# Signed and notarized distribution DMG, ZIP, and latest-mac.yml
 pnpm --filter @openwork/desktop run package:rocket:mac
 ```
 

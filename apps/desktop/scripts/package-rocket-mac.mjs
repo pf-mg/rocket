@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout } from "node:timers/promises";
@@ -78,8 +78,6 @@ async function main() {
       `-c.mac.identity=${identity}`, `-c.dmg.sign=${!local}`, `-c.forceCodeSigning=${!local}`];
     run("pnpm", [...builder, "--mac", "--dir"], { env });
     const app = path.join(staging, "mac-arm64", "Rocket.app");
-    const name = `Rocket-mac-arm64-${version}.dmg`;
-    const dmg = path.join(staging, name);
     const contents = path.join(app, "Contents");
     const runtime = path.join(contents, "Resources/app.asar.unpacked/node_modules/@superradcompany/microsandbox-darwin-arm64");
     const msb = path.join(runtime, "bin/msb");
@@ -99,7 +97,24 @@ async function main() {
       await notarize(archive, app, profile);
       run("spctl", ["--assess", "--type", "execute", "--verbose=2", app]);
     }
-    run("pnpm", [...builder, "--mac", "dmg", "--prepackaged", app], { env });
+    run("pnpm", [...builder, "--mac", "dmg", "zip", "--prepackaged", app], { env });
+    const name = `Rocket-mac-arm64-${version}.dmg`;
+    const zipName = `Rocket-mac-arm64-${version}.zip`;
+    const dmg = path.join(staging, name);
+    const zip = path.join(staging, zipName);
+    const zipBlockmap = `${zip}.blockmap`;
+    const manifest = path.join(staging, "latest-mac.yml");
+    if (!existsSync(dmg)) throw new Error(`DMG do Rocket não foi gerado: ${name}`);
+    if (!existsSync(zip)) throw new Error(`ZIP do Rocket não foi gerado: ${zipName}`);
+    if (!existsSync(manifest)) throw new Error("electron-builder não gerou latest-mac.yml para o Rocket.");
+    const manifestContent = readFileSync(manifest, "utf8");
+    if (!manifestContent.includes(zipName)) {
+      throw new Error("latest-mac.yml não referencia o ZIP do Rocket.");
+    }
+    const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`^version:\\s*['"]?${escapedVersion}['"]?\\s*$`, "m").test(manifestContent)) {
+      throw new Error(`latest-mac.yml não contém a versão ${version}.`);
+    }
     if (local) run("codesign", ["--sign", "-", "--timestamp=none", dmg]);
     run("codesign", ["--verify", "--strict", dmg]);
     run("hdiutil", ["verify", dmg]);
@@ -110,6 +125,9 @@ async function main() {
     }
     const artifact = path.join(output, local ? name.replace(/\.dmg$/, "-teste-local.dmg") : name);
     renameSync(dmg, artifact);
+    renameSync(zip, path.join(output, zipName));
+    if (existsSync(zipBlockmap)) renameSync(zipBlockmap, path.join(output, `${zipName}.blockmap`));
+    renameSync(manifest, path.join(output, "latest-mac.yml"));
     console.log(artifact);
   } finally {
     rmSync(staging, { recursive: true, force: true });

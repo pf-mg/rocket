@@ -41,14 +41,19 @@ describe("Electron distribution configs", () => {
     assert.equal(config.artifactName, "openwork-${os}-${arch}-${version}.${ext}");
   });
 
-  it("packages the Rocket installer as an arm64 DMG with mandatory sandbox and no update feed", async () => {
+  it("packages the Rocket installer as arm64 DMG and ZIP with inherited update metadata", async () => {
     const config = await readConfig("electron-builder.rocket-mac.yml");
     assert.equal(config.extends, "./electron-builder.base.yml");
     assert.equal(config.appId, "com.github.agnoldo.rocket");
+    assert.equal(config.productName, "Rocket");
+    assert.equal(config.artifactName, "Rocket-mac-arm64-${version}.${ext}");
     assert.equal(config.extraMetadata.rocketMandatorySandbox, true);
-    assert.equal(config.publish, null);
+    assert.equal(config.publish, undefined);
     assert.equal(config.dmg.writeUpdateInfo, false);
-    assert.deepEqual(config.mac.target, [{ target: "dmg", arch: ["arm64"] }]);
+    assert.deepEqual(config.mac.target, [
+      { target: "dmg", arch: ["arm64"] },
+      { target: "zip", arch: ["arm64"] },
+    ]);
   });
 
   it("defines an enterprise flavor with the standard app identity and release provider", async () => {
