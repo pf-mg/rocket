@@ -16,7 +16,7 @@
 <img src="https://img.shields.io/badge/Electron-Desktop-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron Desktop" />
 <img src="https://img.shields.io/badge/Node.js-24-5FA04E?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 24" />
 <br />
-<a href="https://github.com/agnoldo/pleiades"><img src="https://img.shields.io/badge/Pleiades-external%20integration-0B0C0E?style=for-the-badge" alt="External Pleiades integration" /></a>
+<a href="https://github.com/pf-mg/pleiades"><img src="https://img.shields.io/badge/Pleiades-external%20integration-0B0C0E?style=for-the-badge" alt="External Pleiades integration" /></a>
 <img src="https://img.shields.io/badge/Interface-pt--BR%20%7C%20English-2A2410?style=for-the-badge" alt="Portuguese and English interface" />
 <img src="https://img.shields.io/badge/License-MIT-D4AF37?style=for-the-badge" alt="MIT License" />
 
@@ -49,12 +49,12 @@
 
 **Rocket** is a desktop *harness*, derived from the open-source part of OpenWork, for chatting with AI models, organizing workspaces and running tasks with agents and tools. The interface is available in Brazilian Portuguese and English, with its own visual identity.
 
-It is designed for **local-first**, institutional use: it can use models running on your own computer, an institutional inference service (such as [Pleiades](https://github.com/agnoldo/pleiades)) or, when allowed by local policy, external cloud providers. Rocket does not require you to run models locally, and it does not include the inference server: that responsibility belongs to [Pleiades](https://github.com/agnoldo/pleiades) or to the configured provider.
+It is designed for **local-first**, institutional use: it can use models running on your own computer, an institutional inference service (such as [Pleiades](https://github.com/pf-mg/pleiades)) or, when allowed by local policy, external cloud providers. Rocket does not require you to run models locally, and it does not include the inference server: that responsibility belongs to [Pleiades](https://github.com/pf-mg/pleiades) or to the configured provider.
 
 ## ✨ Features
 
 - **Workspaces and sessions.** Organize files, conversations and settings by workspace. Sessions and workspaces can be archived without deleting data.
-- **Models and providers.** Use local models (such as Ollama or LM Studio), the institutional [Pleiades](https://github.com/agnoldo/pleiades) service or OpenAI-compatible endpoints. The model selector groups entries by origin: **On this computer**, **Institutional network** and **External cloud**.
+- **Models and providers.** Use local models (such as Ollama or LM Studio), the institutional [Pleiades](https://github.com/pf-mg/pleiades) service or OpenAI-compatible endpoints. The model selector groups entries by origin: **On this computer**, **Institutional network** and **External cloud**.
 - **Agents and tools.** The agent works with workspace files, the terminal, the built-in browser, MCPs, plugins, skills and commands.
 - **Supervised autonomy.** Choose between supervised, semi-autonomous and fully autonomous execution in the composer, with a policy for permissions, directories and allowed artifact types.
 - **Library.** Manage skills, plugins, MCPs, commands, agents and document templates at workspace or global scope. Skills can be imported from a folder or ZIP file and accumulate operational memory across runs.
@@ -88,7 +88,7 @@ There are no validated native installers for Windows or Linux yet. You can run t
 ## 🚀 Getting started
 
 1. **Create a workspace.** Choose a local folder for the project or set of documents you will work with.
-2. **Configure inference.** Use a local provider, the institutional [Pleiades](https://github.com/agnoldo/pleiades) service or another OpenAI-compatible endpoint. For [Pleiades](https://github.com/agnoldo/pleiades), enter the URL, application credential and models in the Pleiades panel in the Library.
+2. **Configure inference.** Use a local provider, the institutional [Pleiades](https://github.com/pf-mg/pleiades) service or another OpenAI-compatible endpoint. For [Pleiades](https://github.com/pf-mg/pleiades), enter the URL, application credential and models in the Pleiades panel in the Library.
 3. **Choose the model and autonomy mode.** The model is selected next to the prompt box; the autonomy mode applies to the current session.
 4. **Chat and produce.** Ask for analyses, file edits, browser research, document generation or automations. Answers and artifacts can be reviewed, exported and saved to the workspace.
 5. **Optionally enable workspace features.** Configure local RAG, import skills or create document templates in the Library.
@@ -103,21 +103,21 @@ flowchart LR
     W["💬 Rocket-Web<br/>Corporate chatbot"] --> P
     R -.-> L["💻 Local providers<br/>Ollama, LM Studio etc."]
     P --> M["🖥️ Institutional<br/>models and GPUs"]
-    click P "https://github.com/agnoldo/pleiades"
-    click W "https://github.com/agnoldo/rocket-web"
+    click P "https://github.com/pf-mg/pleiades"
+    click W "https://github.com/pf-mg/rocket-web"
 ```
 
-### ⚙️ [Pleiades](https://github.com/agnoldo/pleiades)
+### ⚙️ [Pleiades](https://github.com/pf-mg/pleiades)
 
-**[Pleiades](https://github.com/agnoldo/pleiades)** is the separate project responsible for the server, nodes and distributed inference infrastructure. Rocket acts as a client: it identifies the service, queries available models and sends chat requests. The known contract uses `/v1/app-version`, `/models` and `/v1/chat/completions`; the effective version should be tracked with the [Pleiades](https://github.com/agnoldo/pleiades) project.
+**[Pleiades](https://github.com/pf-mg/pleiades)** is the separate project responsible for the server, nodes and distributed inference infrastructure. Rocket acts as a client: it identifies the service, queries available models and sends chat requests. The known contract uses `/v1/app-version`, `/models` and `/v1/chat/completions`; the effective version should be tracked with the [Pleiades](https://github.com/pf-mg/pleiades) project.
 
-### 💬 [Rocket-Web](https://github.com/agnoldo/rocket-web)
+### 💬 [Rocket-Web](https://github.com/pf-mg/rocket-web)
 
-**[Rocket-Web](https://github.com/agnoldo/rocket-web)** is an evolution of an older OpenWebUI version (a fork) aimed at a corporate chatbot and user API key configuration. It also integrates with [Pleiades](https://github.com/agnoldo/pleiades) as a client.
+**[Rocket-Web](https://github.com/pf-mg/rocket-web)** is an evolution of an older OpenWebUI version (a fork) aimed at a corporate chatbot and user API key configuration. It also integrates with [Pleiades](https://github.com/pf-mg/pleiades) as a client.
 
 ### 🔌 Other providers
 
-Besides [Pleiades](https://github.com/agnoldo/pleiades), Rocket can use local loopback models such as Ollama and LM Studio, as well as OpenAI-compatible endpoints. External cloud providers are clearly marked in the interface and can be blocked by the inference policy.
+Besides [Pleiades](https://github.com/pf-mg/pleiades), Rocket can use local loopback models such as Ollama and LM Studio, as well as OpenAI-compatible endpoints. External cloud providers are clearly marked in the interface and can be blocked by the inference policy.
 
 ## 🔒 Control and privacy
 
@@ -178,7 +178,7 @@ pnpm test:core
 pnpm --filter @openwork/app exec bun test tests/pleiades-adapter.test.ts
 ```
 
-The build also compiles the native desktop helper. Adapter tests do not replace a test against a real [Pleiades](https://github.com/agnoldo/pleiades) instance.
+The build also compiles the native desktop helper. Adapter tests do not replace a test against a real [Pleiades](https://github.com/pf-mg/pleiades) instance.
 
 ### 🍎 Package for macOS Apple Silicon
 

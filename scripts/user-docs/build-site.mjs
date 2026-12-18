@@ -458,7 +458,7 @@ function renderInstitutionalPages(locale) {
       kind: "about",
       title: "About Rocket",
       body: `<h1>About Rocket</h1>
-<p><strong>Rocket</strong> is an institutional, local-first desktop workspace for AI agents, built from the open-source core of <a href="https://github.com/different-ai/openwork" rel="noreferrer">OpenWork</a> with its own identity, Portuguese (Brazil) and English interface, and institutional integrations such as <a href="https://github.com/agnoldo/pleiades" rel="noreferrer">Pleiades</a>.</p>
+<p><strong>Rocket</strong> is an institutional, local-first desktop workspace for AI agents, built from the open-source core of <a href="https://github.com/different-ai/openwork" rel="noreferrer">OpenWork</a> with its own identity, Portuguese (Brazil) and English interface, and institutional integrations such as <a href="https://github.com/pf-mg/pleiades" rel="noreferrer">Pleiades</a>.</p>
 <h2>Principles</h2>
 <ul>
 <li><strong>Local-first:</strong> conversations, files, settings, and indexes stay on your computer.</li>
@@ -501,7 +501,7 @@ function renderInstitutionalPages(locale) {
       kind: "sobre",
       title: "Sobre o Rocket",
       body: `<h1>Sobre o Rocket</h1>
-<p>O <strong>Rocket</strong> é um espaço de trabalho desktop institucional e local-first para agentes de IA, construído a partir do núcleo aberto do <a href="https://github.com/different-ai/openwork" rel="noreferrer">OpenWork</a>, com identidade própria, interface em português do Brasil e inglês e integrações institucionais como o <a href="https://github.com/agnoldo/pleiades" rel="noreferrer">Pleiades</a>.</p>
+<p>O <strong>Rocket</strong> é um espaço de trabalho desktop institucional e local-first para agentes de IA, construído a partir do núcleo aberto do <a href="https://github.com/different-ai/openwork" rel="noreferrer">OpenWork</a>, com identidade própria, interface em português do Brasil e inglês e integrações institucionais como o <a href="https://github.com/pf-mg/pleiades" rel="noreferrer">Pleiades</a>.</p>
 <h2>Princípios</h2>
 <ul>
 <li><strong>Local-first:</strong> conversas, arquivos, configurações e índices ficam no seu computador.</li>
