@@ -1,8 +1,6 @@
 import { readFile, mkdir, writeFile, rm } from "node:fs/promises";
-import { readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   cacheVerifiedRecoveryArtifact,
   compatibleRecoveryReleases,
@@ -17,31 +15,12 @@ import {
   stableVersion,
   verifyCachedRecoveryArtifact,
 } from "./recovery.mjs";
+import { resolveDesktopAppVersion } from "./app-version.mjs";
 
 const ELECTRON_UPDATER_CHANNEL_FILENAME = "electron-updater-channel.v1.json";
 
-// In dev mode, app.getVersion() returns the Electron framework version
-// (e.g. "35.7.5") instead of the OpenWork app version. Read from
-// package.json so the UI always shows the correct version.
-const __updater_dirname = path.dirname(fileURLToPath(import.meta.url));
-let _cachedAppVersion = null;
 function resolveAppVersion(app) {
-  if (_cachedAppVersion) return _cachedAppVersion;
-  const electronVersion = app.getVersion();
-  // If packaged, app.getVersion() is correct (set by electron-builder).
-  if (app.isPackaged) {
-    _cachedAppVersion = electronVersion;
-    return electronVersion;
-  }
-  // In dev, read from package.json.
-  try {
-    const pkgPath = path.resolve(__updater_dirname, "..", "package.json");
-    const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
-    _cachedAppVersion = pkg.version || electronVersion;
-  } catch {
-    _cachedAppVersion = electronVersion;
-  }
-  return _cachedAppVersion;
+  return resolveDesktopAppVersion(app);
 }
 const ELECTRON_UPDATER_FEEDS = Object.freeze({
   stable: "https://github.com/pf-mg/rocket/releases/latest/download",

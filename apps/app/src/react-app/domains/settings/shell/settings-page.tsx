@@ -9,6 +9,7 @@ import {
   CloudCog,
   Cog,
   FolderLock,
+  Info,
   Paintbrush,
   Puzzle,
   RefreshCcw,
@@ -99,6 +100,8 @@ export function getSettingsTabIcon(tab: SettingsTab) {
       return ShieldCheck;
     case "debug":
       return Bug;
+    case "about":
+      return Info;
     default:
       return Cog;
   }
@@ -140,6 +143,8 @@ export function getSettingsTabLabel(tab: SettingsTab) {
       return t("settings.tab_recovery");
     case "debug":
       return t("settings.tab_debug");
+    case "about":
+      return t("settings.tab_about");
     case "general":
       return t("settings.overview_settings_title");
     default:
@@ -183,6 +188,8 @@ export function getSettingsTabDescription(tab: SettingsTab) {
       return t("settings.tab_description_recovery");
     case "debug":
       return t("settings.tab_description_debug");
+    case "about":
+      return t("settings.tab_description_about");
     case "general":
       return t("settings.overview_settings_desc");
     default:
@@ -200,6 +207,7 @@ export function getGlobalSettingsTabs(
 ): SettingsTab[] {
   const tabs: SettingsTab[] = ["ai", "prompts", "appearance", "environment"];
   if (capabilities.autoUpdate) tabs.push("updates");
+  tabs.push("about");
   if (developerMode) tabs.push("debug");
   return tabs;
 }

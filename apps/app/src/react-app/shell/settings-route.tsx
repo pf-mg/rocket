@@ -93,6 +93,7 @@ import { EffectivePermissionsPanel } from "@/react-app/domains/settings/panels/e
 import { SettingsStack } from "@/react-app/domains/settings/settings-section";
 import { AdvancedView } from "@/react-app/domains/settings/pages/advanced-view";
 import { AppearanceView } from "@/react-app/domains/settings/pages/appearance-view";
+import { AboutView } from "@/react-app/domains/settings/pages/about-view";
 import { CloudAccountView } from "@/react-app/domains/settings/pages/cloud-account-view";
 import {
   connectPluginsForComposer,
@@ -321,6 +322,7 @@ export function parseSettingsPath(pathname: string): {
     case "environment":
     case "updates":
     case "debug":
+    case "about":
       return { tab: head, redirectPath: null };
     case "cloud-account":
     case "cloud-providers":
@@ -2909,6 +2911,16 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
               isMacPlatform() &&
               readDesktopDistributionInfo().flavor === "public" &&
               desktopConfig.config.allowAlphaUpdates !== false
+            }
+          />
+        );
+      case "about":
+        return (
+          <AboutView
+            appVersion={
+              electronUpdaterState.appVersion ||
+              String(import.meta.env.VITE_OPENWORK_APP_VERSION ?? "").trim() ||
+              null
             }
           />
         );

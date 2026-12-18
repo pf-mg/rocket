@@ -6,6 +6,7 @@ import {
   Cloud,
   Cog,
   FolderLock,
+  Info,
   LifeBuoy,
   MessageCircle,
   Paintbrush,
@@ -49,6 +50,7 @@ const globalCards: SettingsCardDefinition[] = [
   { tab: "appearance", icon: Paintbrush, titleKey: "settings.overview_appearance_title", descKey: "settings.overview_appearance_desc" },
   { tab: "environment", icon: Terminal, titleKey: "settings.overview_environment_title", descKey: "settings.overview_environment_desc" },
   { tab: "updates", icon: RefreshCcw, titleKey: "settings.overview_updates_title", descKey: "settings.overview_updates_desc" },
+  { tab: "about", icon: Info, titleKey: "settings.overview_about_title", descKey: "settings.overview_about_desc" },
 ];
 
 function cardTitle(card: SettingsCardDefinition) {

@@ -2,7 +2,7 @@
   "name": "@different-ai/openwork-workspace",
   "license": "MIT",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:worktree": "node scripts/dev.mjs worktree",

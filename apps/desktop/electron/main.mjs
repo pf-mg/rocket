@@ -56,6 +56,8 @@ import {
 import { resolveConnectLinkPublicKeys } from "./connect-link-keys.mjs";
 import { openExternalUrl } from "./open-external.mjs";
 import { resolveAppIdentifier, resolveUserDataPath } from "./dev-profile.mjs";
+import { resolveDesktopAppVersion } from "./app-version.mjs";
+import { applyAboutPanelOptions, buildAboutPanelOptions } from "./about-panel.mjs";
 import { fetchAgentContextDiagnosticsResponse } from "./agent-context-diagnostics-fetch.mjs";
 import { downloadBinaryToPath, uploadMultipartFromBytes } from "./binary-transfer.mjs";
 import {
@@ -160,6 +162,7 @@ const BLANK_SLATE_LAUNCH = resolveBlankSlateLaunch({
   profile: processBlankSlateProfile,
 });
 const APP_NAME = BLANK_SLATE_LAUNCH.appName;
+const APP_VERSION = resolveDesktopAppVersion(app, desktopPackageMetadata);
 let currentDisplayAppName = APP_NAME;
 installStdioErrorHandlers();
 installSocketTypeOfServiceGuard();
@@ -405,10 +408,19 @@ async function resolveCorrectArchitectureDownloadUrl(arch) {
   }
 }
 
+function configureAboutPanel() {
+  applyAboutPanelOptions(app, buildAboutPanelOptions({
+    appName: currentDisplayAppName,
+    version: APP_VERSION,
+    iconPath: APP_ICON_PATH,
+    platform: process.platform,
+  }));
+}
+
 async function resolveArchitectureInfo() {
   const appArch = normalizeRuntimeArch(process.arch);
   const systemArch = resolveSystemArch();
-  const version = app.getVersion();
+  const version = APP_VERSION;
   const targetArch = systemArch === "arm64" || systemArch === "x64" ? systemArch : appArch;
   const assetName = `openwork-${platformDownloadSlug()}-${downloadAssetArch(targetArch)}-${version}.${downloadAssetExtension()}`;
   const latestDownloadUrl = await resolveCorrectArchitectureDownloadUrl(targetArch);
@@ -828,7 +840,7 @@ async function writeBrandIconCache(image, sourceUrl) {
     await writeFile(sidecarTempPath, JSON.stringify({
       sourceUrl,
       appliedAt: new Date().toISOString(),
-      appVersion: app.getVersion(),
+      appVersion: APP_VERSION,
     }, null, 2), "utf8");
     await rename(cacheTempPath, cachePath);
     if (windowsIcon) await rename(windowsTempPath, windowsPath);
@@ -1938,7 +1950,7 @@ const desktopCommandHandlers = {
   },
   "appBuildInfo": async (event, ...args) => {
       return {
-        version: app.getVersion(),
+        version: APP_VERSION,
         gitSha: process.env.OPENWORK_GIT_SHA ?? null,
         buildEpoch: process.env.OPENWORK_BUILD_EPOCH ?? null,
         openworkDevMode: process.env.OPENWORK_DEV_MODE === "1",
@@ -2385,6 +2397,7 @@ const desktopCommandHandlers = {
       window: mainWindow,
       },
     );
+    configureAboutPanel();
     if (process.platform === "win32" && !BLANK_SLATE_LAUNCH.enabled) {
       await registerWindowsDisplayShortcut();
     }
@@ -2999,6 +3012,7 @@ or use: pnpm dev:worktree`);
       applicationMenu,
       },
     );
+    configureAboutPanel();
     if (process.platform === "win32" && !BLANK_SLATE_LAUNCH.enabled) {
       await registerWindowsDisplayShortcut();
     }

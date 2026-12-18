@@ -2,7 +2,7 @@
   "name": "@openwork/app",
   "license": "MIT",
   "private": true,
-  "version": "0.0.0-dev",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "test": "bun test --isolate tests/",
