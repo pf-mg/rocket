@@ -44,7 +44,7 @@ describe("Electron distribution configs", () => {
   it("packages the Rocket installer as an arm64 DMG with mandatory sandbox and no update feed", async () => {
     const config = await readConfig("electron-builder.rocket-mac.yml");
     assert.equal(config.extends, "./electron-builder.base.yml");
-    assert.equal(config.appId, "com.github.agnoldo.rocket");
+    assert.equal(config.appId, "com.github.pf-mg.rocket");
     assert.equal(config.extraMetadata.rocketMandatorySandbox, true);
     assert.equal(config.publish, null);
     assert.equal(config.dmg.writeUpdateInfo, false);
