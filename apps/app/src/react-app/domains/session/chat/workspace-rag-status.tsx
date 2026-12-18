@@ -9,6 +9,7 @@ import type {
 } from "@/app/lib/openwork-server";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 type WorkspaceRagStatusProps = {
@@ -183,22 +184,28 @@ export function WorkspaceRagStatus({ client, workspaceId, disabled }: WorkspaceR
         }
       }}
     >
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            className={cn(
-              "inline-flex size-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              !isEnabled && "opacity-60",
-            )}
-            aria-label={label}
-            title={label}
-            data-rag-status-trigger={workspaceId}
-          >
-            <RagRing status={status} />
-          </button>
-        }
-      />
+      <Tooltip>
+        <PopoverTrigger
+          render={
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  className={cn(
+                    "inline-flex size-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring mac:titlebar-no-drag",
+                    !isEnabled && "opacity-60",
+                  )}
+                  aria-label={label}
+                  data-rag-status-trigger={workspaceId}
+                >
+                  <RagRing status={status} />
+                </button>
+              }
+            />
+          }
+        />
+        <TooltipContent side="bottom" sideOffset={6}>{label}</TooltipContent>
+      </Tooltip>
       <PopoverContent align="start" side="bottom" className="w-80 gap-3 p-4" data-rag-popover>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

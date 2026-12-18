@@ -96,6 +96,34 @@ describe("workspace RAG plugin", () => {
     }
   });
 
+  test("uses the session directory instead of the project worktree root", async () => {
+    process.env.OPENWORK_SERVER_URL = "http://rocket.test";
+    process.env.OPENWORK_SERVER_TOKEN = "token";
+    const server = fakeServer(() => ({ hits: [hit], sources: [] }));
+    try {
+      const hooks = await OpenWorkWorkspaceRag({ directory: "/workspace", worktree: "/" }) as any;
+      await hooks["chat.message"](
+        { sessionID: "ses_1", messageID: "msg_1" },
+        { parts: [{ type: "text", text: "pergunta" }] },
+      );
+      expect(server.requests[0]?.body.directory).toBe("/workspace");
+      expect(server.requests[0]?.body).not.toHaveProperty("worktree");
+      const raw = await hooks.tool.workspace_search.execute(
+        { query: "prazo", topK: 3, path: "processo" },
+        { directory: "/workspace", worktree: "/", sessionID: "ses_1" },
+      );
+      expect(server.requests[1]?.body).toMatchObject({
+        directory: "/workspace",
+        query: "prazo",
+        topK: 3,
+        path: "processo",
+      });
+      expect(JSON.parse(raw).ok).toBe(true);
+    } finally {
+      server.restore();
+    }
+  });
+
   test("workspace_search returns structured hits", async () => {
     process.env.OPENWORK_SERVER_URL = "http://rocket.test";
     process.env.OPENWORK_SERVER_TOKEN = "token";

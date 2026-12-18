@@ -93,7 +93,7 @@ function health(input?: {
         missing: projectionPresent.length ? [] : ["openwork-cloud_search_capabilities", "openwork-cloud_execute_capability"],
       },
     },
-    pluginCanaries: { expected: ["openwork_docs_search"], present: usable ? ["openwork_docs_search"] : [], missing: usable ? [] : ["openwork_docs_search"] },
+    pluginCanaries: { expected: ["rocket_docs_search"], present: usable ? ["rocket_docs_search"] : [], missing: usable ? [] : ["rocket_docs_search"] },
     compatibility: {
       openwork: { serverVersion: "test", app: null },
       opencode: { expectedVersion: "test", actualVersion: "test", probe: "ok" },

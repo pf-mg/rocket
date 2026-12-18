@@ -2,7 +2,7 @@ const ENV_FEEDBACK_URL = String(import.meta.env.VITE_OPENWORK_FEEDBACK_URL ?? ""
 const ENV_APP_VERSION = String(import.meta.env.VITE_OPENWORK_APP_VERSION ?? "").trim();
 
 export const DEFAULT_FEEDBACK_URL =
-  ENV_FEEDBACK_URL || "https://openworklabs.com/feedback";
+  ENV_FEEDBACK_URL || "https://github.com/pf-mg/rocket/issues/new";
 
 type FeedbackUrlOptions = {
   entrypoint: string;
@@ -84,7 +84,7 @@ export function buildFeedbackUrl(options: FeedbackUrlOptions): string {
   const url = new URL(DEFAULT_FEEDBACK_URL);
   const osContext = parseClientOsContext();
 
-  url.searchParams.set("source", "openwork-app");
+  url.searchParams.set("source", "rocket-app");
   url.searchParams.set("entrypoint", options.entrypoint);
 
   const entries = {

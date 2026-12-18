@@ -7,6 +7,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
+import { openDesktopUrl } from "@/app/lib/desktop";
+import { isElectronRuntime } from "@/app/lib/runtime-env";
 import { saveTextFile } from "@/app/lib/save-text-file";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -28,6 +30,7 @@ import {
   type MarkdownBlockHtml,
 } from "./markdown-primitive";
 import { LinkActionMenu } from "./link-action-menu";
+import { LinkOpenMenu } from "./link-open-menu";
 import { useDiagramEnhancer } from "./mermaid";
 import { useSelectionStableValue } from "./selection-stability";
 import { useDiagramArtifactSaver } from "./use-mermaid-artifact-saver";
@@ -37,6 +40,8 @@ export { renderHighlightedMarkdownHtml, renderMarkdownHtml } from "./markdown-pr
 const WORKSPACES_PREFIX_PATTERN = /^workspaces\/[^/]+\//i;
 const WORKSPACE_ID_PREFIX_PATTERN = /^workspace\/(?:ws_[^/]+|\d+|[0-9a-f-]{6,})\//i;
 const CODE_COPY_RESET_DELAY_MS = 2000;
+const URL_MENU_OPEN_DELAY_MS = 300;
+const URL_MENU_CLOSE_DELAY_MS = 650;
 
 function localPathFromHref(href: string) {
   const trimmed = href.trim();
@@ -81,6 +86,21 @@ function filePathMatchesTarget(path: string, targetValue: string) {
   const normalizedTarget = normalizeFilePathForMatch(targetValue);
 
   return normalizedPath === normalizedTarget || normalizedPath.endsWith(`/${normalizedTarget}`);
+}
+
+function webUrlFromHref(href: string) {
+  const trimmed = href.trim();
+
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? trimmed : "";
+  } catch {
+    return "";
+  }
 }
 
 function openTargetForHref(href: string, openTargets: OpenTarget[]) {
@@ -155,6 +175,10 @@ function MarkdownBlockInner({
   const { openTargets, onOpenTarget } = useOpenTargets();
   const openArtifactPath = useOpenArtifactPath();
   const [linkMenu, setLinkMenu] = useState<{ target: OpenTarget; rect: DOMRect } | null>(null);
+  const [urlMenu, setUrlMenu] = useState<{ url: string; rect: DOMRect } | null>(null);
+  const urlMenuRef = useRef<{ url: string; rect: DOMRect } | null>(null);
+  const urlMenuOpenTimerRef = useRef<number | null>(null);
+  const urlMenuCloseTimerRef = useRef<number | null>(null);
   const [imagePreview, setImagePreview] = useState<{ src: string; alt: string } | null>(null);
   const saveDiagramArtifact = useDiagramArtifactSaver();
   const [streamingRenderer] = useState(() => createStreamingMarkdownRenderer("chat"));
@@ -319,6 +343,86 @@ function MarkdownBlockInner({
     : rendered.blocks.every((block) => !block.__html);
   useDiagramEnhancer(rootRef, rendered, !streaming, saveDiagramArtifact);
 
+  const updateUrlMenu = useCallback((next: { url: string; rect: DOMRect } | null) => {
+    urlMenuRef.current = next;
+    setUrlMenu(next);
+  }, []);
+
+  const clearUrlMenuOpenTimer = useCallback(() => {
+    if (urlMenuOpenTimerRef.current !== null) {
+      window.clearTimeout(urlMenuOpenTimerRef.current);
+      urlMenuOpenTimerRef.current = null;
+    }
+  }, []);
+
+  const clearUrlMenuCloseTimer = useCallback(() => {
+    if (urlMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(urlMenuCloseTimerRef.current);
+      urlMenuCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const closeUrlMenu = useCallback(() => {
+    clearUrlMenuOpenTimer();
+    clearUrlMenuCloseTimer();
+    updateUrlMenu(null);
+  }, [clearUrlMenuCloseTimer, clearUrlMenuOpenTimer, updateUrlMenu]);
+
+  const scheduleUrlMenuClose = useCallback(() => {
+    clearUrlMenuCloseTimer();
+    urlMenuCloseTimerRef.current = window.setTimeout(() => {
+      urlMenuCloseTimerRef.current = null;
+      updateUrlMenu(null);
+    }, URL_MENU_CLOSE_DELAY_MS);
+  }, [clearUrlMenuCloseTimer, updateUrlMenu]);
+
+  const handleUrlMenuHoverChange = useCallback((hovering: boolean) => {
+    if (hovering) {
+      clearUrlMenuCloseTimer();
+    } else {
+      scheduleUrlMenuClose();
+    }
+  }, [clearUrlMenuCloseTimer, scheduleUrlMenuClose]);
+
+  useEffect(() => () => {
+    if (urlMenuOpenTimerRef.current !== null) {
+      window.clearTimeout(urlMenuOpenTimerRef.current);
+    }
+    if (urlMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(urlMenuCloseTimerRef.current);
+    }
+  }, []);
+
+  const handleOpenUrlInRocket = useCallback((url: string) => {
+    closeUrlMenu();
+    const target: OpenTarget = {
+      id: `url:${url}`,
+      kind: "url",
+      value: url,
+      name: url,
+      preview: "browser",
+      confidence: 100,
+      reason: "link in message",
+    };
+
+    if (onOpenTarget) {
+      onOpenTarget(target);
+      return;
+    }
+
+    void window.__OPENWORK_ELECTRON__?.browser?.openUrl?.(url, "builtin");
+  }, [closeUrlMenu, onOpenTarget]);
+
+  const handleOpenUrlInBrowser = useCallback(async (url: string) => {
+    closeUrlMenu();
+
+    try {
+      await openDesktopUrl(url);
+    } catch {
+      toast.error(t("chat.open_link_failed"));
+    }
+  }, [closeUrlMenu]);
+
   useEffect(() => {
     const root = rootRef.current;
 
@@ -416,7 +520,7 @@ function MarkdownBlockInner({
         return;
       }
 
-      const link = event.target.closest("a[data-openwork-link-href]");
+      const link = event.target.closest("a[data-openwork-link-href], a[href]");
       if (link instanceof HTMLAnchorElement) {
         const href = link.dataset.openworkLinkHref ?? link.getAttribute("href") ?? "";
         const target = openTargetForHref(href, openTargets);
@@ -434,6 +538,16 @@ function MarkdownBlockInner({
           openArtifactPath(filePath);
           return;
         }
+
+        const webUrl = webUrlFromHref(href);
+        if (webUrl && isElectronRuntime()) {
+          event.preventDefault();
+          event.stopPropagation();
+          clearUrlMenuOpenTimer();
+          clearUrlMenuCloseTimer();
+          updateUrlMenu({ url: webUrl, rect: link.getBoundingClientRect() });
+          return;
+        }
       }
 
       const preview = event.target.closest("[data-openwork-image-preview]");
@@ -444,6 +558,40 @@ function MarkdownBlockInner({
       const image = preview.querySelector("img");
       if (!(image instanceof HTMLImageElement) || !image.src) return;
       setImagePreview({ src: image.src, alt: image.alt || "Image" });
+    };
+
+    const handleMouseOver = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || !isElectronRuntime()) return;
+      const link = event.target.closest("a[data-openwork-link-href], a[href]");
+      if (!(link instanceof HTMLAnchorElement)) return;
+
+      const href = link.dataset.openworkLinkHref ?? link.getAttribute("href") ?? "";
+      const webUrl = webUrlFromHref(href);
+      if (!webUrl) return;
+
+      clearUrlMenuCloseTimer();
+      if (urlMenuRef.current?.url === webUrl) return;
+
+      clearUrlMenuOpenTimer();
+      urlMenuOpenTimerRef.current = window.setTimeout(() => {
+        urlMenuOpenTimerRef.current = null;
+        if (!link.isConnected) return;
+        updateUrlMenu({ url: webUrl, rect: link.getBoundingClientRect() });
+      }, URL_MENU_OPEN_DELAY_MS);
+    };
+
+    const handleMouseOut = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest("a[data-openwork-link-href], a[href]");
+      if (!(link instanceof HTMLAnchorElement)) return;
+
+      const related = event.relatedTarget;
+      if (related instanceof Node && link.contains(related)) return;
+
+      clearUrlMenuOpenTimer();
+      if (urlMenuRef.current) {
+        scheduleUrlMenuClose();
+      }
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -457,12 +605,16 @@ function MarkdownBlockInner({
 
     root.addEventListener("load", handleLoad, true);
     root.addEventListener("click", handleClick);
+    root.addEventListener("mouseover", handleMouseOver);
+    root.addEventListener("mouseout", handleMouseOut);
     root.addEventListener("keydown", handleKeyDown);
 
     if (globalThis.ResizeObserver === undefined) {
       return () => {
         root.removeEventListener("load", handleLoad, true);
         root.removeEventListener("click", handleClick);
+        root.removeEventListener("mouseover", handleMouseOver);
+        root.removeEventListener("mouseout", handleMouseOut);
         root.removeEventListener("keydown", handleKeyDown);
       };
     }
@@ -474,9 +626,23 @@ function MarkdownBlockInner({
       observer.disconnect();
       root.removeEventListener("load", handleLoad, true);
       root.removeEventListener("click", handleClick);
+      root.removeEventListener("mouseover", handleMouseOver);
+      root.removeEventListener("mouseout", handleMouseOut);
       root.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleCodeBlockCopy, handleCodeBlockSave, handleTableCsv, onOpenTarget, openArtifactPath, openTargets, rendered]);
+  }, [
+    clearUrlMenuCloseTimer,
+    clearUrlMenuOpenTimer,
+    handleCodeBlockCopy,
+    handleCodeBlockSave,
+    handleTableCsv,
+    onOpenTarget,
+    openArtifactPath,
+    openTargets,
+    rendered,
+    scheduleUrlMenuClose,
+    updateUrlMenu,
+  ]);
 
   if (isEmpty) {
     return null;
@@ -509,6 +675,17 @@ function MarkdownBlockInner({
           anchorRect={linkMenu.rect}
           onOpenTarget={onOpenTarget}
           onClose={() => setLinkMenu(null)}
+        />
+      ) : null}
+      {urlMenu ? (
+        <LinkOpenMenu
+          url={urlMenu.url}
+          anchorRect={urlMenu.rect}
+          canOpenInRocket={Boolean(onOpenTarget) || Boolean(window.__OPENWORK_ELECTRON__?.browser)}
+          onOpenInRocket={() => handleOpenUrlInRocket(urlMenu.url)}
+          onOpenInBrowser={() => void handleOpenUrlInBrowser(urlMenu.url)}
+          onHoverChange={handleUrlMenuHoverChange}
+          onClose={closeUrlMenu}
         />
       ) : null}
       <Dialog

@@ -62,7 +62,7 @@ import type {
   WorkspaceDisplay,
   WorkspaceSessionGroup,
 } from "@/app/types";
-import { buildFeedbackUrl } from "@/app/lib/feedback";
+import { openFeedbackDialog } from "@/react-app/domains/help/help-feedback-host";
 import {
   getWorkspaceTaskLoadErrorDisplay,
   isDesktopRuntime,
@@ -1979,6 +1979,10 @@ export function SessionRoute() {
     setCreateWorkspaceOpen(true);
   }, [checkDesktopRestriction, restrictionNotice, workspaces.length]);
 
+  const handleOpenWorkspaceSettings = useCallback((workspaceId: string) => {
+    handleOpenSettings("/settings/workspace", workspaceId);
+  }, [handleOpenSettings]);
+
   const handleOpenRenameWorkspace = useCallback((workspaceId: string) => {
     const workspace = workspaces.find((item) => item.id === workspaceId);
     if (!workspace) return;
@@ -3346,13 +3350,7 @@ export function SessionRoute() {
       hasUsableModel={hasUsableModel}
       providers={providers}
       mcpConnectedCount={mcpConnectedCount}
-      onSendFeedback={() => {
-        platform.openLink(
-          buildFeedbackUrl({
-            entrypoint: "status-bar",
-          }),
-        );
-      }}
+      onSendFeedback={openFeedbackDialog}
       onOpenSettings={() => handleOpenSettings("/settings/general")}
       onOpenExtensions={() => handleOpenExtensions()}
       onOpenProviderAuth={handleOpenProviderAuth}
@@ -3553,6 +3551,7 @@ export function SessionRoute() {
             }
           })();
         },
+        onOpenWorkspaceSettings: handleOpenWorkspaceSettings,
         onOpenRenameWorkspace: handleOpenRenameWorkspace,
         onShareWorkspace: handleShareWorkspace,
         onRevealWorkspace: (id) => void handleRevealWorkspace(id),

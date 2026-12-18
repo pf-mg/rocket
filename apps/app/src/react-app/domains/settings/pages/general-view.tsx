@@ -6,6 +6,7 @@ import {
   Cloud,
   Cog,
   FolderLock,
+  Info,
   LifeBuoy,
   MessageCircle,
   Paintbrush,
@@ -35,6 +36,7 @@ type SettingsCardDefinition = { tab: SettingsTab; icon: typeof Sparkles } & (
 );
 
 const workspaceCards: SettingsCardDefinition[] = [
+  { tab: "workspace", icon: Cog, titleKey: "settings.tab_workspace", descKey: "settings.tab_description_workspace" },
   { tab: "preferences", icon: Cog, titleKey: "settings.overview_preferences_title", descKey: "settings.overview_preferences_desc" },
   { tab: "permissions", icon: FolderLock, titleKey: "settings.overview_permissions_title", descKey: "settings.overview_permissions_desc" },
   { tab: "extensions", icon: Puzzle, titleKey: "settings.tab_extensions", descKey: "settings.tab_description_extensions" },
@@ -48,6 +50,7 @@ const globalCards: SettingsCardDefinition[] = [
   { tab: "appearance", icon: Paintbrush, titleKey: "settings.overview_appearance_title", descKey: "settings.overview_appearance_desc" },
   { tab: "environment", icon: Terminal, titleKey: "settings.overview_environment_title", descKey: "settings.overview_environment_desc" },
   { tab: "updates", icon: RefreshCcw, titleKey: "settings.overview_updates_title", descKey: "settings.overview_updates_desc" },
+  { tab: "about", icon: Info, titleKey: "settings.overview_about_title", descKey: "settings.overview_about_desc" },
 ];
 
 function cardTitle(card: SettingsCardDefinition) {
@@ -157,7 +160,7 @@ export function GeneralSettingsView(props: GeneralSettingsViewProps) {
                 size="sm"
                 onClick={props.onJoinDiscord}
               >
-                {t("settings.join_discord")}
+                {t("quick_start.open_help")}
                 <ArrowUpRight size={11} />
               </Button>
               <Button

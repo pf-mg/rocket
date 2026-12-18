@@ -161,7 +161,7 @@ export function TemplatesView(props: TemplatesViewProps) {
     && !(props.scope === "global" && props.isRemoteWorkspace === true);
 
   return (
-    <section className="space-y-5" data-testid="templates-view">
+    <section className="space-y-5" data-testid="templates-view" data-tour="templates-view">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -189,6 +189,7 @@ export function TemplatesView(props: TemplatesViewProps) {
                 <Button
                   variant="outline"
                   size="icon-sm"
+                  data-tour="templates-import"
                   aria-label={t("templates.import_tooltip")}
                   disabled={!canCreate || importing}
                   onClick={() => importInputRef.current?.click()}
@@ -206,7 +207,7 @@ export function TemplatesView(props: TemplatesViewProps) {
             className="hidden"
             onChange={(event) => void handleImport(event.target.files?.[0])}
           />
-          <Button size="sm" onClick={() => setStudio({ mode: "create" })} disabled={!canCreate}>
+          <Button size="sm" data-tour="templates-new" onClick={() => setStudio({ mode: "create" })} disabled={!canCreate}>
             <Plus size={14} />
             {t("templates.new")}
           </Button>

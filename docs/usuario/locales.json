@@ -1,0 +1,74 @@
+{
+  "defaultLocale": "pt-BR",
+  "fallbackLocale": "en",
+  "locales": [
+    {
+      "id": "pt-BR",
+      "label": "Português (Brasil)",
+      "shortLabel": "PT",
+      "dir": "ltr",
+      "enabled": true,
+      "sections": {
+        "comecar": "Comece aqui",
+        "configurar": "Configurar",
+        "trabalhar": "Trabalhar",
+        "recursos": "Recursos",
+        "problemas": "Problemas comuns"
+      }
+    },
+    {
+      "id": "en",
+      "label": "English",
+      "shortLabel": "EN",
+      "dir": "ltr",
+      "enabled": true,
+      "sections": {
+        "comecar": "Start here",
+        "configurar": "Configure",
+        "trabalhar": "Work",
+        "recursos": "Features",
+        "problemas": "Troubleshooting"
+      }
+    },
+    {
+      "id": "es",
+      "label": "Español",
+      "shortLabel": "ES",
+      "dir": "ltr",
+      "enabled": false,
+      "sections": {}
+    },
+    {
+      "id": "fr",
+      "label": "Français",
+      "shortLabel": "FR",
+      "dir": "ltr",
+      "enabled": false,
+      "sections": {}
+    },
+    {
+      "id": "zh",
+      "label": "中文",
+      "shortLabel": "ZH",
+      "dir": "ltr",
+      "enabled": false,
+      "sections": {}
+    },
+    {
+      "id": "ja",
+      "label": "日本語",
+      "shortLabel": "JA",
+      "dir": "ltr",
+      "enabled": false,
+      "sections": {}
+    },
+    {
+      "id": "ar",
+      "label": "العربية",
+      "shortLabel": "AR",
+      "dir": "rtl",
+      "enabled": false,
+      "sections": {}
+    }
+  ]
+}

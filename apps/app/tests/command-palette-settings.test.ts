@@ -26,6 +26,7 @@ describe("command palette settings", () => {
   test("uses stable ids for tabs and Library sections", () => {
     expect(build(false, true).map((item) => item.id)).toEqual([
       "settings:general",
+      "settings:workspace",
       "settings:preferences",
       "settings:permissions",
       "settings:extensions",
@@ -35,6 +36,7 @@ describe("command palette settings", () => {
       "settings:appearance",
       "settings:environment",
       "settings:updates",
+      "settings:about",
       "settings:cloud-account",
       "settings:extensions/skills",
       "settings:extensions/mcps",

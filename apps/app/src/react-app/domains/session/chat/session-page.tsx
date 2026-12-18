@@ -165,6 +165,7 @@ export type SessionPageSidebarProps = {
   onCreateTaskInWorkspace: (workspaceId: string, groupId?: string) => void;
   onCreateSplitTaskInWorkspace: (workspaceId: string) => void;
   onCreateTaskWithPrompt?: (workspaceId: string, prompt: string, attachments?: ComposerAttachment[]) => void;
+  onOpenWorkspaceSettings: (workspaceId: string) => void;
   onOpenRenameWorkspace: (workspaceId: string) => void;
   onShareWorkspace: (workspaceId: string) => void;
   onRevealWorkspace: (workspaceId: string) => void;
@@ -1463,7 +1464,10 @@ export function SessionPage(props: SessionPageProps) {
   ) : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[radial-gradient(circle_at_top,rgba(74,111,255,0.12),transparent_42%),var(--app-bg,#0b1020)] text-dls-text max-lg:pt-[env(safe-area-inset-top)] mac:bg-transparent">
+    <div
+      data-rocket-workspace-ready={props.selectedWorkspaceId && !props.selectedWorkspaceError ? "true" : "false"}
+      className="flex h-full min-h-0 flex-col bg-[radial-gradient(circle_at_top,rgba(74,111,255,0.12),transparent_42%),var(--app-bg,#0b1020)] text-dls-text max-lg:pt-[env(safe-area-inset-top)] mac:bg-transparent"
+    >
       <SidebarProvider
         open={effectiveSidebarOpen}
         onOpenChange={setSidebarOpen}
@@ -1504,6 +1508,7 @@ export function SessionPage(props: SessionPageProps) {
             setCreateGroupLabel("");
             setCreateGroupOpen(true);
           }}
+          onOpenWorkspaceSettings={props.sidebar.onOpenWorkspaceSettings}
           onOpenRenameWorkspace={props.sidebar.onOpenRenameWorkspace}
           onShareWorkspace={props.sidebar.onShareWorkspace}
           onRevealWorkspace={props.sidebar.onRevealWorkspace}
@@ -2128,6 +2133,7 @@ export function SessionPage(props: SessionPageProps) {
                   panelRailHighlight.browser && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
                 )}
                 onClick={openBrowserRailPane}
+                data-tour="browser"
                 title="Browser"
                 aria-label="Browser"
                 aria-pressed={panelRailHighlight.browser}
@@ -2159,6 +2165,7 @@ export function SessionPage(props: SessionPageProps) {
                 panelRailHighlight.files && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
               )}
               onClick={openArtifactRailPane}
+              data-tour="files"
               title={`Files (${artifactTargetCount})`}
               aria-label={`Files (${artifactTargetCount})`}
               aria-pressed={panelRailHighlight.files}

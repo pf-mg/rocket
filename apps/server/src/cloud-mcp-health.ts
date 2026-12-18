@@ -29,7 +29,7 @@ const OPENWORK_CLOUD_DIRECT_TOOL_NAMES = [
   "execute_capability",
 ] satisfies string[];
 export const OPENWORK_CLOUD_PLUGIN_CANARIES = [
-  "openwork_docs_search",
+  "rocket_docs_search",
   "openwork_query",
 ] satisfies string[];
 

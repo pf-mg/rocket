@@ -93,6 +93,7 @@ import { EffectivePermissionsPanel } from "@/react-app/domains/settings/panels/e
 import { SettingsStack } from "@/react-app/domains/settings/settings-section";
 import { AdvancedView } from "@/react-app/domains/settings/pages/advanced-view";
 import { AppearanceView } from "@/react-app/domains/settings/pages/appearance-view";
+import { AboutView } from "@/react-app/domains/settings/pages/about-view";
 import { CloudAccountView } from "@/react-app/domains/settings/pages/cloud-account-view";
 import {
   connectPluginsForComposer,
@@ -166,6 +167,7 @@ import {
 } from "@/app/utils";
 import { CreateRemoteWorkspaceModal } from "@/react-app/domains/workspace/create-remote-workspace-modal";
 import { RenameWorkspaceModal } from "@/react-app/domains/workspace/rename-workspace-modal";
+import { WorkspaceSettingsView } from "@/react-app/domains/workspace/workspace-settings-view";
 import { ShareWorkspaceModal } from "@/react-app/domains/workspace/share-workspace-modal";
 import { useShareWorkspaceState } from "@/react-app/domains/workspace/share-workspace-state";
 import { useRemoteWorkspaceConnectionEditor } from "@/react-app/domains/workspace/use-remote-workspace-connection-editor";
@@ -190,7 +192,7 @@ import { useReloadCoordinator } from "./reload-coordinator";
 import { CommandPalette, type PaletteItem } from "./command-palette";
 import { buildCommandPaletteSessions } from "./command-palette-sessions";
 import { useCommandPaletteShortcut } from "./use-shell-shortcuts";
-import { buildFeedbackUrl } from "@/app/lib/feedback";
+import { openFeedbackDialog } from "@/react-app/domains/help/help-feedback-host";
 import { getDenInferenceUrl, type DenSettings } from "@/app/lib/den";
 import { readActiveWorkspaceId, writeActiveWorkspaceId } from "./session-memory";
 import { useUiStateStore } from "./ui-state-store";
@@ -310,6 +312,7 @@ export function parseSettingsPath(pathname: string): {
   const [head, tail] = trimmed.split("/");
   switch (head) {
     case "general":
+    case "workspace":
     case "ai":
     case "prompts":
     case "preferences":
@@ -319,6 +322,7 @@ export function parseSettingsPath(pathname: string): {
     case "environment":
     case "updates":
     case "debug":
+    case "about":
       return { tab: head, redirectPath: null };
     case "cloud-account":
     case "cloud-providers":
@@ -2492,14 +2496,28 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
 
   const settingsView = (() => {
     switch (route.tab) {
+      case "workspace":
+        return (
+          <WorkspaceSettingsView
+            workspace={selectedWorkspace ? {
+              id: selectedWorkspace.id,
+              name: workspaceLabel(selectedWorkspace),
+              path: selectedWorkspaceRoot,
+              workspaceType: selectedWorkspace.workspaceType === "remote" ? "remote" : "local",
+            } : null}
+            runtimeWorkspaceId={runtimeWorkspaceId}
+            openworkServerClient={selectedWorkspaceEndpoint?.client ?? openworkClient}
+            onRenameWorkspace={handleOpenRenameWorkspace}
+          />
+        );
       case "general":
         return (
           <GeneralSettingsView
             onNavigateTab={(tab) => navigateSettingsPath(tab)}
             developerMode={developerMode}
-            onSendFeedback={() => platform.openLink(buildFeedbackUrl({ entrypoint: "settings" }))}
-            onJoinDiscord={() => platform.openLink("https://discord.gg/VEhNQXxYMB")}
-            onReportIssue={() => platform.openLink("https://github.com/different-ai/openwork/issues/new?template=bug.yml")}
+            onSendFeedback={openFeedbackDialog}
+            onJoinDiscord={() => navigate("/help")}
+            onReportIssue={() => navigate("/help/problemas/comuns")}
           />
         );
       case "permissions":
@@ -2894,6 +2912,17 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
               readDesktopDistributionInfo().flavor === "public" &&
               desktopConfig.config.allowAlphaUpdates !== false
             }
+          />
+        );
+      case "about":
+        return (
+          <AboutView
+            appVersion={
+              electronUpdaterState.appVersion ||
+              String(import.meta.env.VITE_OPENWORK_APP_VERSION ?? "").trim() ||
+              null
+            }
+            onSendFeedback={openFeedbackDialog}
           />
         );
       case "environment":

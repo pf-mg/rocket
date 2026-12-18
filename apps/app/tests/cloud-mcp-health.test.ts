@@ -105,7 +105,7 @@ function health(input: { usable: boolean; failure?: OpenworkCloudMcpFailure | nu
         missing: usable ? [] : ["openwork-cloud_execute_capability"],
       },
     },
-    pluginCanaries: { expected: ["openwork_docs_search"], present: usable ? ["openwork_docs_search"] : [], missing: usable ? [] : ["openwork_docs_search"] },
+    pluginCanaries: { expected: ["rocket_docs_search"], present: usable ? ["rocket_docs_search"] : [], missing: usable ? [] : ["rocket_docs_search"] },
     compatibility: {
       openwork: { serverVersion: "test", app: null },
       opencode: { expectedVersion: "1.17.11", actualVersion: "1.17.11", probe: "ok" },

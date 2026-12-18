@@ -1,0 +1,14 @@
+apps/app/src/react-app/domains/session/chat/session-page\.tsx
+apps/app/tests/organization-server-input\.test\.ts
+apps/desktop/electron/testdata/chain-repair/bootstrap-credentials\.json
+apps/desktop/electron/testdata/chain-repair/.*\.key\.pem
+apps/desktop/electron/automation-runner\.test\.mjs
+apps/desktop/electron/browser-panel\.mjs
+apps/server/src/agent-context-diagnostics\.plugin-label\.test\.ts
+apps/server/src/agent-context-diagnostics\.test\.ts
+apps/server/src/embedded-lifecycle\.test\.ts
+apps/server/src/enterprise-den-origin\.test\.ts
+apps/server/src/managed-opencode\.test\.ts
+packages/codemode/test/codemode\.test\.ts
+packages/codemode/test/stdlib\.test\.ts
+packages/enterprise-mcp-mock-server/test/contracts\.test\.ts

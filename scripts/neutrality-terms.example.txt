@@ -1,0 +1,12 @@
+# Example neutrality terms file (placeholders only; never commit real terms).
+#
+# Format:
+#   - One literal term per line (no regular expressions).
+#   - Matching ignores case and accents.
+#   - Lines starting with "#" are comments; blank lines are ignored.
+#
+# Store the real file OUTSIDE the repository, for example at
+# ~/.neutrality/terms.txt, or point NEUTRALITY_TERMS_FILE to it.
+
+example-institution-name
+example-internal-host

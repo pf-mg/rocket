@@ -132,8 +132,8 @@ export function PromptsLibraryView() {
         </LayoutSectionHeader>
 
         <LayoutSectionContent>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" onClick={openNewPrompt}>
+          <div className="flex flex-wrap items-center gap-2" data-tour="prompts-io">
+            <Button type="button" size="sm" data-tour="prompts-new" onClick={openNewPrompt}>
               <Plus />
               {t("prompts.new")}
             </Button>
@@ -169,6 +169,7 @@ export function PromptsLibraryView() {
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Input
               value={query}
+              data-tour="prompts-search"
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t("prompts.search_placeholder")}
               aria-label={t("prompts.search_placeholder")}

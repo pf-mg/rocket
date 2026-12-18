@@ -1,5 +1,6 @@
 {
   "name": "@openwork/browser-tabs",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "Ownership, surfacing, and background-rendering policy for OpenWork's built-in browser tabs.",

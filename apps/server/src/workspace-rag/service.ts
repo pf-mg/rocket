@@ -694,7 +694,7 @@ class WorkspaceRagIndex {
 
   async query(
     text: string,
-    options: { sessionId?: string; messageId?: string } = {},
+    options: { sessionId?: string; messageId?: string; topK?: number; path?: string } = {},
   ): Promise<{ result: RagQueryResult; trace?: SourceTrace }> {
     await this.ready();
     const signature = this.signature();
@@ -723,17 +723,21 @@ class WorkspaceRagIndex {
       const queryVector = vectors[0];
       if (!queryVector) return { result: base };
       const store = await this.getStore();
-      const candidates = store.search(queryVector, this.config.retrieval.candidateK);
+      const topK = Math.max(1, Math.min(50, Math.round(options.topK ?? this.config.retrieval.topK)));
+      const candidateK = Math.max(this.config.retrieval.candidateK, topK);
+      const candidates = store.search(queryVector, candidateK);
       const threshold = effectiveMinSimilarity(this.config);
+      const pathFilter = options.path?.trim().toLowerCase();
       const hits = [];
       const perFile = new Map<string, number>();
       for (const candidate of candidates) {
         if (candidate.score < threshold) continue;
+        if (pathFilter && !candidate.path.toLowerCase().includes(pathFilter)) continue;
         const count = perFile.get(candidate.path) ?? 0;
         if (count >= this.config.retrieval.maxChunksPerFile) continue;
         perFile.set(candidate.path, count + 1);
         hits.push(candidate);
-        if (hits.length >= this.config.retrieval.topK) break;
+        if (hits.length >= topK) break;
       }
       const sources: RagSource[] = hits.map((hit) => ({
         path: hit.path,
@@ -929,7 +933,7 @@ export class WorkspaceRagService {
   async query(
     workspace: RagWorkspaceRef,
     text: string,
-    options: { sessionId?: string; messageId?: string } = {},
+    options: { sessionId?: string; messageId?: string; topK?: number; path?: string } = {},
   ): Promise<RagQueryResult> {
     const index = await this.readyFor(workspace);
     const { result, trace } = await index.query(text, options);

@@ -182,6 +182,7 @@ export type OnboardingStep = "welcome" | "local" | "server" | "connecting";
 
 export const SETTINGS_TAB_VALUES = [
   "general",
+  "workspace",
   "ai",
   "prompts",
   "preferences",
@@ -198,6 +199,7 @@ export const SETTINGS_TAB_VALUES = [
   "updates",
   "recovery",
   "debug",
+  "about",
 ] as const;
 
 export type SettingsTab = (typeof SETTINGS_TAB_VALUES)[number];

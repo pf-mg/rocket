@@ -1,0 +1,14 @@
+name = "rocket-feedback"
+main = "src/index.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+GITHUB_REPO = "pf-mg/rocket-feedback"
+
+# Optional: enable basic rate limiting with a Workers KV namespace.
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT"
+# id = "<your-kv-namespace-id>"
+
+# Secrets (set with `npx wrangler secret put ...`, never commit):
+# - GITHUB_TOKEN: fine-grained token with Issues read/write on GITHUB_REPO.

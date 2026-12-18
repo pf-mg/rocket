@@ -73,6 +73,12 @@ describe("settings route parsing", () => {
     }
   });
 
+  test("parses the About settings tab", () => {
+    setLocale("en");
+    expect(parseSettingsPath("/settings/about")).toEqual({ tab: "about", redirectPath: null });
+    expect(getSettingsTabLabel("about")).toBe("About");
+  });
+
   test("redirects the old mcp section to the MCPs filter", () => {
     expect(parseSettingsPath("/settings/extensions/mcp")).toEqual({
       tab: "extensions",
@@ -105,7 +111,8 @@ describe("settings route parsing", () => {
 describe("settings navigation", () => {
   test("includes Library in workspace settings", () => {
     setLocale("en");
-    expect(getWorkspaceSettingsTabs()).toEqual(["preferences", "permissions", "extensions", "advanced"]);
+    expect(getWorkspaceSettingsTabs()).toEqual(["workspace", "preferences", "permissions", "extensions", "advanced"]);
+    expect(getSettingsTabLabel("workspace")).toBe("Workspace overview");
     expect(getSettingsTabLabel("extensions")).toBe("Library");
   });
 

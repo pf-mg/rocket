@@ -37,6 +37,7 @@ import { LazyMotion, Reorder, domMax, m, useDragControls } from "motion/react";
 import { getDisplaySessionTitle } from "../../../../app/lib/session-title";
 import type { WorkspaceInfo } from "../../../../app/lib/desktop";
 import { OpenWorkDenHelpLink } from "../../workspace/openwork-den-help-link";
+import { BrandOriginPopover } from "./brand-origin-popover";
 import { NotificationBell } from "../../../shell/notification-center";
 import { useUiStateStore } from "../../../shell/ui-state-store";
 import type {
@@ -114,6 +115,7 @@ import {
 
 import { SidebarContext, useSidebarContext } from "./app-sidebar-provider";
 import { AccountStatusMenu, type AccountStatusMenuProps } from "./account-status-menu";
+import { QuickStartChecklist } from "../../help/quick-start-checklist";
 import { usePlatform } from "../../../kernel/platform";
 import {
   sessionNumberAriaKeyShortcut,
@@ -649,6 +651,10 @@ function WorkspaceActionsMenu({ workspace, isConnectionActionBusy, canRecover, c
         }
       />
       <DropdownMenuContent align="end" side="bottom" sideOffset={4} className="w-56">
+        <DropdownMenuItem onClick={() => ctx.onOpenWorkspaceSettings(workspace.id)}>
+          <Settings className="size-4" />
+          {t("workspace_list.edit_workspace")}
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => ctx.onOpenRenameWorkspace(workspace.id)}>
           <Pencil className="size-4" />
           {t("workspace_list.edit_name")}
@@ -932,6 +938,7 @@ export type AppSidebarProps = {
   onOpenDeleteSession?: (sessionId: string) => void;
   onArchiveSession?: (sessionId: string, archived: boolean) => void;
   onOpenCreateGroupModal?: (workspaceId: string) => void;
+  onOpenWorkspaceSettings: (workspaceId: string) => void;
   onOpenRenameWorkspace: (workspaceId: string) => void;
   onShareWorkspace: (workspaceId: string) => void;
   onRevealWorkspace: (workspaceId: string) => void;
@@ -1073,6 +1080,7 @@ export function AppSidebar(props: AppSidebarProps) {
     onOpenDeleteSession: props.onOpenDeleteSession,
     onArchiveSession: props.onArchiveSession,
     onOpenCreateGroupModal: props.onOpenCreateGroupModal,
+    onOpenWorkspaceSettings: props.onOpenWorkspaceSettings,
     onOpenRenameWorkspace: props.onOpenRenameWorkspace,
     onShareWorkspace: props.onShareWorkspace,
     onRevealWorkspace: props.onRevealWorkspace,
@@ -1142,22 +1150,10 @@ export function AppSidebar(props: AppSidebarProps) {
           </div>
         ) : (
           <div data-sidebar-brand className="flex h-11 shrink-0 items-center gap-2 px-4 mac:titlebar-drag">
-            <img src={resolveExtensionIconSrc("/rocket-mark.svg")} alt="" className="size-5 shrink-0 object-contain dark:invert" />
+            <img src={resolveExtensionIconSrc("/rocket-mark.svg")} alt="" className="size-5 shrink-0 object-contain dark:hidden" />
+            <img src={resolveExtensionIconSrc("/rocket-mark-dark.svg")} alt="" className="hidden size-5 shrink-0 object-contain dark:block" />
             <span className="truncate text-[15px] font-medium tracking-[-0.4px]" title={brandAppName}>{brandAppName}</span>
-            {brandAppName === "Rocket" ? (
-              <a
-                href="https://openworklabs.com/"
-                target="_blank"
-                rel="noreferrer"
-                title="Rocket é derivado do OpenWork — visitar openworklabs.com"
-                aria-label="OpenWork — Rocket é derivado do OpenWork"
-                data-sidebar-brand-origin
-                onClick={(event) => event.stopPropagation()}
-                className="mac:titlebar-no-drag mt-[6px] shrink-0 text-[9px] font-semibold uppercase leading-none tracking-[0.08em] text-sidebar-foreground/50 transition-colors hover:text-sidebar-foreground hover:underline hover:underline-offset-2"
-              >
-                OpenWork
-              </a>
-            ) : null}
+            {brandAppName === "Rocket" ? <BrandOriginPopover /> : null}
           </div>
         )}
         {props.conversationHistory ? (
@@ -1198,6 +1194,7 @@ export function AppSidebar(props: AppSidebarProps) {
               <SidebarMenuButton
                 type="button"
                 data-sidebar-new-chat
+                data-tour="session"
                 aria-label={t("session.new_task")}
                 tooltip={t("session.new_task")}
                 disabled={props.newTaskDisabled}
@@ -1254,6 +1251,7 @@ export function AppSidebar(props: AppSidebarProps) {
               active={props.extensionsActive === true}
               icon={LayoutGrid}
               label={t("settings.tab_extensions")}
+              dataTour="library"
               onSelect={props.onOpenExtensions}
             />
             <SidebarMenuItem>
@@ -1278,7 +1276,11 @@ export function AppSidebar(props: AppSidebarProps) {
             {pinnedSessions.length > 0 ? (
               <GlobalPinnedSessions entries={pinnedSessions} />
             ) : null}
-            <div className={cn("group/workspaces-header flex h-6 items-center mt-4", SIDEBAR_SECTION_LANE)}>
+            <QuickStartChecklist
+              workspaceId={props.selectedWorkspaceId}
+              connectedProviderIds={props.status.providerConnectedIds}
+            />
+            <div data-tour="workspace" className={cn("group/workspaces-header flex h-6 items-center mt-4", SIDEBAR_SECTION_LANE)}>
               <span className={SIDEBAR_SECTION_LABEL}>
                 {t("workspace_list.title")}
               </span>

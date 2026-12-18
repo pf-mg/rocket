@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -61,6 +62,32 @@ if (versions.opencode) {
 } else {
   addWarning("OpenCode version is not pinned in constants.json.");
 }
+
+function runScanCheck(label, scriptPath) {
+  const result = spawnSync(process.execPath, [resolve(root, scriptPath)], {
+    cwd: root,
+    encoding: "utf8",
+    env: process.env,
+  });
+  if (result.error) {
+    addCheck(label, false, `could not run ${scriptPath}`);
+    return;
+  }
+  const status = result.status ?? 1;
+  if (status === 0) {
+    addCheck(label, true, "clean");
+  } else if (status === 1) {
+    addCheck(label, false, `findings reported; run node ${scriptPath} for the redacted list`);
+  } else {
+    addCheck(label, false, `configuration error (exit ${status})`);
+  }
+  if (result.stderr.includes("no terms file configured")) {
+    addWarning("neutrality scan checked generic patterns only (no terms file configured).");
+  }
+}
+
+runScanCheck("neutrality scan clean", "scripts/check-neutrality.mjs");
+runScanCheck("secret scan clean", "scripts/check-secrets.mjs");
 
 const report = { ok, versions, checks, warnings };
 

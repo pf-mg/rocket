@@ -13,11 +13,12 @@ type SidebarDestinationProps = {
   label: string;
   labelContent?: ReactNode;
   onSelect: () => void;
+  dataTour?: string;
 };
 
-export function SidebarDestination({ active, icon: Icon, label, labelContent, onSelect }: SidebarDestinationProps) {
+export function SidebarDestination({ active, icon: Icon, label, labelContent, onSelect, dataTour }: SidebarDestinationProps) {
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem data-tour={dataTour}>
       <SidebarMenuButton
         type="button"
         isActive={active}

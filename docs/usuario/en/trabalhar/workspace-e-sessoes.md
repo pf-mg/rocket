@@ -1,0 +1,34 @@
+---
+title: Workspaces and sessions
+description: Create, organize, archive, and resume workspaces and conversations.
+order: 1
+tags: workspace, sessions, organization
+---
+# Workspaces and sessions
+
+## Workspaces
+
+A workspace represents a folder on your computer. Everything the agent does in a conversation starts from that folder and any additionally authorized folders.
+
+- To add one, use **+** next to **Workspaces** in the sidebar.
+- Use the workspace **...** menu to rename, open settings, share, or archive.
+- Archived workspaces leave the main list and remain available under **Archived**. Archiving does not delete files or conversations.
+
+You can also pin workspaces and sessions to find them quickly at the top of the sidebar.
+
+## Sessions
+
+Each session is a conversation with its own history. By default, the model and autonomy mode can be adjusted in the composer at any time.
+
+- **New task** creates a session in the selected workspace.
+- The session **...** menu lets you rename, pin, move to a group, duplicate context, and archive.
+- Archived sessions remain available under **Archived**.
+- Session search (`Ctrl+Shift+F` or `⌘⇧F`) finds conversations by title and content.
+
+## Tips
+
+- Use one workspace per project or set of documents.
+- Split long work into separate sessions to keep context clear.
+- Archiving keeps history on disk; unarchive when you want to resume.
+
+See also [your first task](doc:comecar/primeira-tarefa) and [files and browser](doc:trabalhar/arquivos-e-navegador).

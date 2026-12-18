@@ -3,15 +3,16 @@
 // and Windows/Linux menu-bar visibility. Extracted from main.mjs as a
 // factory (createRuntimeManager pattern); the NATIVE_MENU_* channels are
 // consumed by the preload bridge.
-import { BrowserWindow, Menu, shell } from "electron";
+import { BrowserWindow, Menu } from "electron";
 import { runDetachedTask } from "./process-resilience.mjs";
 
 const NATIVE_MENU_OPEN_SETTINGS_EVENT = "openwork:native-menu:open-settings";
+const NATIVE_MENU_OPEN_HELP_EVENT = "openwork:native-menu:open-help";
 const NATIVE_MENU_TOGGLE_SIDEBAR_EVENT = "openwork:native-menu:toggle-sidebar";
 const NATIVE_MENU_CHECK_UPDATES_EVENT = "openwork:native-menu:check-updates";
 const NATIVE_MENU_ZOOM_EVENT = "openwork:native-menu:zoom";
 
-export function createApplicationMenu({ appName, docsUrl, getWindow }) {
+export function createApplicationMenu({ appName, getWindow }) {
   let applicationMenuVisible = process.platform === "darwin";
   let currentAppName = appName;
 
@@ -21,6 +22,14 @@ export function createApplicationMenu({ appName, docsUrl, getWindow }) {
     win.show();
     win.focus();
     win.webContents.send(NATIVE_MENU_OPEN_SETTINGS_EVENT);
+  }
+
+  async function openHelpFromNativeMenu() {
+    const win = await getWindow();
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    win.webContents.send(NATIVE_MENU_OPEN_HELP_EVENT);
   }
 
   async function checkForUpdatesFromNativeMenu() {
@@ -209,7 +218,7 @@ export function createApplicationMenu({ appName, docsUrl, getWindow }) {
           {
             label: "Docs",
             click: () => {
-              runDetachedTask("open documentation from menu", () => shell.openExternal(docsUrl));
+              runDetachedTask("open help from menu", openHelpFromNativeMenu);
             },
           },
         ],

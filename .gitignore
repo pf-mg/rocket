@@ -91,3 +91,8 @@ evals/results/
 **/tls/
 # Local scanner patterns (institution-specific, never commit)
 .scan-local.txt
+# Generated public site build
+apps/site/dist/
+
+# Local neutrality scanner data (institution-specific, never commit)
+.neutrality/

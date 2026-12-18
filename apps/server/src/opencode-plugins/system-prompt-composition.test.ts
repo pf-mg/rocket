@@ -33,7 +33,7 @@ test("the composed OpenWork prompt is single, deduplicated, ordered, and current
   expect(system).toHaveLength(1);
   const prompt = system[0];
   expect(prompt.startsWith("You are OpenWork.")).toBe(true);
-  expect(prompt).toContain("\n\nYou are running inside OpenWork.");
+  expect(prompt).toContain("\n\nYou are running inside Rocket.");
   expect(prompt).toContain("\n\n## OpenWork app context");
   expect(prompt).toContain("\n\n## Built-in Browser (external websites)");
   expect(prompt).toContain(`\n\n${OPENWORK_CLOUD_CONNECTION_INSTRUCTION}`);
@@ -43,8 +43,8 @@ test("the composed OpenWork prompt is single, deduplicated, ordered, and current
   expect(prompt).not.toContain("getMemorySearch");
   expect(prompt).not.toContain("deleteMemoryById");
   expect(prompt).not.toContain("packages/docs/");
-  expect(prompt).toContain("read cloud/run-in-the-cloud/cloud-mcp.mdx with openwork_docs_read");
-  expect(prompt).toContain("read cloud/share-with-your-team/desktop-policies.mdx");
+  expect(prompt).toContain("rocket_docs_search and rocket_docs_read");
+  expect(prompt).toContain("pt-BR/configurar/pleiades.md");
 
   expect(occurrences(prompt, "only name services that search or the remote skill catalog actually returns")).toBe(1);
   expect(occurrences(OPENWORK_AGENT_PROMPT, "openwork-cloud_search_capabilities")).toBe(1);
@@ -67,7 +67,7 @@ test("the composed OpenWork prompt is single, deduplicated, ordered, and current
   expect(prompt).toContain("A file must never replace the inline answer");
   expect(prompt).toContain("final chat message itself must contain at least one");
 
-  const knowledgeAt = prompt.indexOf("You are running inside OpenWork.");
+  const knowledgeAt = prompt.indexOf("You are running inside Rocket.");
   const appContextAt = prompt.indexOf("## OpenWork app context");
   const browserAt = prompt.indexOf("## Built-in Browser (external websites)");
   const steeringAt = prompt.indexOf(OPENWORK_CLOUD_CONNECTION_INSTRUCTION);
@@ -96,7 +96,7 @@ test("all OpenWork prompt hooks retain one ordered system message", async () => 
 
   expect(output.system).toHaveLength(1);
   expect(output.system[0].startsWith("engine header\n\n")).toBe(true);
-  const capabilities = output.system[0].indexOf("You are running inside OpenWork.");
+  const capabilities = output.system[0].indexOf("You are running inside Rocket.");
   const appContext = output.system[0].indexOf("## OpenWork app context");
   const browser = output.system[0].indexOf("## Built-in Browser (external websites)");
   const routing = output.system[0].indexOf("verified ready for this exact workspace/model");
