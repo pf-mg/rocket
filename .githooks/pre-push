@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+node "$root/scripts/check-neutrality.mjs" --tree HEAD
+node "$root/scripts/check-secrets.mjs"

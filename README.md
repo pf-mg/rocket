@@ -180,6 +180,16 @@ pnpm test:core
 pnpm --filter @openwork/app exec bun test tests/pleiades-adapter.test.ts
 ```
 
+Antes de enviar mudanças ao GitHub, rode também:
+
+```sh
+pnpm test:checks
+pnpm check:neutrality
+pnpm check:secrets
+```
+
+A lista de termos institucionais fica fora do repositório, em `~/.neutrality/terms.txt` ou no arquivo indicado por `NEUTRALITY_TERMS_FILE`; use `scripts/neutrality-terms.example.txt` como formato. Opcionalmente, ative os hooks locais com `pnpm hooks:install`. Consulte [AGENTS.md](AGENTS.md) para os detalhes e opções `--tree` e `--commit-message`.
+
 O build também compila o helper nativo do desktop. Os testes do adapter não substituem uma prova contra uma instância real do [Pleiades](https://github.com/agnoldo/pleiades).
 
 ### 🍎 Empacotar para macOS Apple Silicon
