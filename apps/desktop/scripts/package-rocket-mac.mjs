@@ -9,6 +9,8 @@ const output = path.join(desktop, "dist-rocket-mac");
 const version = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8")).version;
 const [mode, ...extraArgs] = process.argv.slice(2);
 const local = mode === "--local";
+const unsigned = mode === "--unsigned";
+const adHoc = local || unsigned;
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, { cwd: desktop, stdio: "inherit", ...options });
@@ -47,13 +49,13 @@ async function notarize(archive, target, profile) {
 }
 
 async function main() {
-  if ((mode && !local) || extraArgs.length || process.platform !== "darwin" || process.arch !== "arm64") {
-    throw new Error("Execute package:rocket:mac [--local] no macOS Apple Silicon.");
+  if ((mode && !adHoc) || extraArgs.length || process.platform !== "darwin" || process.arch !== "arm64") {
+    throw new Error("Execute package:rocket:mac [--local|--unsigned] no macOS Apple Silicon.");
   }
   let identity = "-";
   let team;
   const profile = process.env.ROCKET_NOTARY_KEYCHAIN_PROFILE?.trim();
-  if (!local) {
+  if (!adHoc) {
     const identities = [...capture("security", ["find-identity", "-v", "-p", "codesigning"])
       .matchAll(/^\s*\d+\) ([A-F0-9]{40}) "Developer ID Application: [^"\n]+ \(([A-Z0-9]{10})\)"\s*$/gm)];
     const selected = process.env.ROCKET_MAC_SIGN_IDENTITY?.trim().toUpperCase();
@@ -75,7 +77,7 @@ async function main() {
     run("pnpm", ["run", "build:electron"], { env });
     const builder = ["exec", "electron-builder", "--config", "electron-builder.rocket-mac.yml",
       "--arm64", "--publish", "never", `-c.directories.output=${staging}`,
-      `-c.mac.identity=${identity}`, `-c.dmg.sign=${!local}`, `-c.forceCodeSigning=${!local}`];
+      `-c.mac.identity=${identity}`, `-c.dmg.sign=${!adHoc}`, `-c.forceCodeSigning=${!adHoc}`];
     run("pnpm", [...builder, "--mac", "--dir"], { env });
     const app = path.join(staging, "mac-arm64", "Rocket.app");
     const contents = path.join(app, "Contents");
@@ -115,7 +117,7 @@ async function main() {
     if (!new RegExp(`^version:\\s*['"]?${escapedVersion}['"]?\\s*$`, "m").test(manifestContent)) {
       throw new Error(`latest-mac.yml não contém a versão ${version}.`);
     }
-    if (local) run("codesign", ["--sign", "-", "--timestamp=none", dmg]);
+    if (adHoc) run("codesign", ["--sign", "-", "--timestamp=none", dmg]);
     run("codesign", ["--verify", "--strict", dmg]);
     run("hdiutil", ["verify", dmg]);
     if (team) {
@@ -123,6 +125,9 @@ async function main() {
       await notarize(dmg, dmg, profile);
       run("spctl", ["--assess", "--type", "open", "--context", "context:primary-signature", "--verbose=2", dmg]);
     }
+    // --local keeps the "teste-local" suffix for operator tests; --unsigned uses
+    // the regular release filename for ad hoc signed builds published without
+    // Apple Developer ID/notarization.
     const artifact = path.join(output, local ? name.replace(/\.dmg$/, "-teste-local.dmg") : name);
     renameSync(dmg, artifact);
     renameSync(zip, path.join(output, zipName));

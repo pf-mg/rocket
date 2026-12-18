@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const MANIFEST_OUTPUT_DIR_NAME = "openwork-electron-manifests";
 const ROCKET_PREFIX = "Rocket-";
 const ROCKET_MAC_ARM64_PREFIX = "Rocket-mac-arm64-";
+const ROCKET_WIN_X64_PREFIX = "Rocket-win-x64-";
 
 export function isUpdaterManifest(path) {
   return /^(?:latest|cloud|enterprise).*\.ya?ml$/.test(basename(path));
@@ -172,13 +173,22 @@ export function validateManifest(name, manifest) {
     if (!urls.every((url) => url.startsWith(ROCKET_PREFIX))) {
       throw new Error(`${name} contains an artifact from an unknown desktop distribution.`);
     }
-    if (feedName !== "latest-mac.yml") {
-      throw new Error(`${name} cannot contain Rocket artifacts; Rocket publishes latest-mac.yml only.`);
+    if (feedName === "latest-mac.yml") {
+      if (!urls.some((url) => url.startsWith(ROCKET_MAC_ARM64_PREFIX) && url.endsWith(".zip"))) {
+        throw new Error(`${name} is missing the Rocket mac-arm64 zip artifact.`);
+      }
+      return;
     }
-    if (!urls.some((url) => url.startsWith(ROCKET_MAC_ARM64_PREFIX) && url.endsWith(".zip"))) {
-      throw new Error(`${name} is missing the Rocket mac-arm64 zip artifact.`);
+    if (feedName === "latest.yml") {
+      if (!urls.every((url) => url.startsWith(ROCKET_WIN_X64_PREFIX))) {
+        throw new Error(`${name} contains a Rocket artifact that is not a win-x64 installer.`);
+      }
+      if (!urls.some((url) => url.endsWith(".exe"))) {
+        throw new Error(`${name} is missing the Rocket win-x64 installer artifact.`);
+      }
+      return;
     }
-    return;
+    throw new Error(`${name} cannot contain Rocket artifacts; Rocket publishes latest-mac.yml and latest.yml only.`);
   }
 
   const distribution = manifestDistribution ?? "public";

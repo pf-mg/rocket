@@ -1,0 +1,11 @@
+extends: ./electron-builder.base.yml
+appId: com.github.agnoldo.rocket
+productName: Rocket
+artifactName: Rocket-win-x64-${version}.${ext}
+directories:
+  output: dist-rocket-win
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64

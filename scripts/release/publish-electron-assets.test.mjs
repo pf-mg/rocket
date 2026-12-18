@@ -11,6 +11,13 @@ const rocketManifest = {
   ],
 };
 
+const rocketWindowsManifest = {
+  version: "1.0.0",
+  files: [
+    { url: "Rocket-win-x64-1.0.0.exe", sha512: "exe-sha512", size: 140 },
+  ],
+};
+
 test("recognizes Rocket release assets and excludes updater manifests", () => {
   assert.equal(isReleaseAsset("/dist/Rocket-mac-arm64-1.0.0.dmg"), true);
   assert.equal(isReleaseAsset("/dist/Rocket-mac-arm64-1.0.0.zip"), true);
@@ -22,6 +29,27 @@ test("recognizes Rocket release assets and excludes updater manifests", () => {
 
 test("accepts the Rocket latest-mac manifest with an arm64 zip", () => {
   assert.doesNotThrow(() => validateManifest("latest-mac.yml", rocketManifest));
+});
+
+test("accepts the Rocket latest Windows manifest with an x64 installer", () => {
+  assert.doesNotThrow(() => validateManifest("latest.yml", rocketWindowsManifest));
+});
+
+test("requires a Rocket win-x64 installer in latest.yml", () => {
+  assert.throws(
+    () => validateManifest("latest.yml", {
+      version: "1.0.0",
+      files: [{ url: "Rocket-win-x64-1.0.0.exe.blockmap", sha512: "blockmap" }],
+    }),
+    /missing the Rocket win-x64 installer artifact/,
+  );
+  assert.throws(
+    () => validateManifest("latest.yml", {
+      version: "1.0.0",
+      files: [{ url: "Rocket-win-arm64-1.0.0.exe", sha512: "exe" }],
+    }),
+    /not a win-x64 installer/,
+  );
 });
 
 test("requires a Rocket mac-arm64 zip in latest-mac.yml", () => {
@@ -47,7 +75,11 @@ test("rejects mixed or non-mac Rocket manifests", () => {
   );
   assert.throws(
     () => validateManifest("latest.yml", rocketManifest),
-    /Rocket publishes latest-mac\.yml only/,
+    /not a win-x64 installer/,
+  );
+  assert.throws(
+    () => validateManifest("latest-linux.yml", rocketManifest),
+    /cannot contain Rocket artifacts/,
   );
   assert.throws(
     () => validateManifest("cloud-mac.yml", rocketManifest),

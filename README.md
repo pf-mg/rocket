@@ -70,20 +70,36 @@ Ele foi pensado para um uso **local-first** e institucional: pode usar modelos e
 
 As distribuições prontas são publicadas em **[Releases](https://github.com/pf-mg/rocket/releases)**. Para usar o Rocket não é necessário clonar o repositório nem instalar Node.js, pnpm ou Bun.
 
+> [!IMPORTANT]
+> Os builds públicos atuais **não têm assinatura de distribuição da Apple nem certificado de publicador no Windows** — o projeto é aberto, sem monetização e sem orçamento para essas assinaturas. Leia as instruções abaixo e a [política de assinatura de código](CODE_SIGNING.md) antes de instalar.
+
 > [!NOTE]
-> As versões publicadas aparecem em Releases. Se a lista ainda estiver vazia, o projeto está em preparação da primeira entrega — consulte o [Roadmap](ROADMAP.md). O pacote próprio validado até o momento é o DMG para macOS Apple Silicon.
+> As versões publicadas aparecem em Releases. Se a lista ainda estiver vazia, o projeto está em preparação da primeira entrega — consulte o [Roadmap](ROADMAP.md). O pacote próprio com validação mais completa é o DMG para macOS Apple Silicon; o build para Windows x64 não inclui o sandbox obrigatório.
 
 ### 🍎 macOS Apple Silicon
 
 1. Baixe o arquivo `Rocket-mac-arm64-<versão>.dmg` na página de Releases.
 2. Abra o DMG e arraste **Rocket** para a pasta **Aplicativos**.
-3. Abra o Rocket e selecione ou crie um workspace local.
+3. Na primeira abertura, o Gatekeeper pode bloquear com um aviso dizendo que a Apple não pôde verificar o aplicativo. Clique em **OK/Concluído** (não em **Mover para o Lixo**), abra **Ajustes do Sistema → Privacidade e Segurança**, localize o aviso sobre o Rocket em **Segurança** e clique em **Abrir Mesmo Assim**. Autentique com senha ou Touch ID e abra o Rocket novamente. O botão fica disponível por cerca de uma hora após a tentativa de abertura.
+4. Abra o Rocket e selecione ou crie um workspace local.
 
-O pacote para Apple Silicon usa o sandbox local obrigatório e requer suporte a virtualização no Mac. Detalhes de provisionamento, transferência de arquivos e limitações estão em [Sandbox local](docs/sandbox-local.md).
+O pacote para Apple Silicon usa o sandbox local obrigatório e requer suporte a virtualização no Mac. Detalhes de provisionamento, transferência de arquivos e limitações estão em [Sandbox local](docs/sandbox-local.md). Se a máquina bloquear o aplicativo não notarizado ou você preferir não autorizar uma build sem notarização, compile a partir do código-fonte (veja [Desenvolvimento](#-desenvolvimento)) ou consulte a política de TI. **Não** remova o atributo de quarentena nem desative o Gatekeeper.
 
-### 🖥️ Outras plataformas
+### 🪟 Windows x64
 
-Ainda não há instaladores próprios validados para Windows ou Linux. É possível executar a aplicação a partir do código-fonte; veja [Desenvolvimento](#-desenvolvimento).
+1. Baixe o arquivo `Rocket-win-x64-<versão>.exe` na página de Releases.
+2. Execute o instalador. Como ele ainda não tem assinatura de código, o Windows pode exibir **“O Windows protegeu seu PC”** (SmartScreen): clique em **Mais informações → Executar assim mesmo**. O publicador aparece como “Editor desconhecido” até a aprovação no SignPath Foundation.
+3. Conclua a instalação e abra o Rocket; selecione ou crie um workspace local.
+
+O build para Windows x64 não inclui o sandbox obrigatório por microVM do macOS. Máquinas institucionais com Defender, AppLocker ou SmartScreen podem bloquear o instalador ou o aplicativo não assinado; nesse caso não contorne a política local — compile a partir do código-fonte ou aguarde uma build assinada. O instalador será assinado pela SignPath Foundation depois da aprovação do projeto; veja [Política de assinatura de código](CODE_SIGNING.md).
+
+### ✅ Conferir integridade
+
+Cada release publica um arquivo `SHA256SUMS.txt`. No macOS, baixe ou copie o arquivo para a mesma pasta do instalador e rode `shasum -a 256 -c SHA256SUMS.txt`. No Windows, compare o valor com `Get-FileHash .\Rocket-win-x64-<versão>.exe -Algorithm SHA256`. Em repositórios públicos, também é possível conferir a procedência com `gh attestation verify <arquivo> --repo pf-mg/rocket`.
+
+### 🐧 Linux e outras plataformas
+
+Ainda não há instalador próprio validado para Linux. É possível executar a aplicação a partir do código-fonte; veja [Desenvolvimento](#-desenvolvimento).
 
 ## 🚀 Primeiros passos
 
@@ -145,6 +161,7 @@ Além do [Pleiades](https://github.com/pf-mg/pleiades), o Rocket pode usar model
 | [Revisão de restrições de diretórios](docs/revisao-restricoes-diretorios.md) | Análise das restrições de diretórios do ambiente |
 | [Ajuda do usuário, tour guiado e site público](docs/ajuda-do-usuario.md) | Central de ajuda offline, primeiro uso guiado, site e feedback |
 | [Implantar o Feedback Worker](docs/operacao/feedback-worker.md) | Publicação do Worker de feedback e configuração do envio |
+| [Política de assinatura de código](CODE_SIGNING.md) | Assinatura, Gatekeeper, SmartScreen, SignPath e verificação de integridade |
 
 ## 🔧 Desenvolvimento
 
@@ -195,14 +212,25 @@ O build também compila o helper nativo do desktop. Os testes do adapter não su
 ### 🍎 Empacotar para macOS Apple Silicon
 
 ```sh
-# DMG + ZIP + latest-mac.yml de teste com assinatura ad hoc
+# DMG + ZIP + latest-mac.yml de teste com assinatura ad hoc (sufixo -teste-local)
 pnpm --filter @openwork/desktop run package:rocket:mac --local
+
+# DMG + ZIP + latest-mac.yml de distribuição com assinatura ad hoc (sem notarização)
+pnpm --filter @openwork/desktop run package:rocket:mac:unsigned
 
 # DMG + ZIP + latest-mac.yml de distribuição assinados e notarizados
 pnpm --filter @openwork/desktop run package:rocket:mac
 ```
 
-O segundo comando exige uma identidade **Developer ID Application** no chaveiro e `ROCKET_NOTARY_KEYCHAIN_PROFILE` com um perfil válido do `notarytool`. Se houver mais de uma identidade, selecione o hash com `ROCKET_MAC_SIGN_IDENTITY`. Consulte [Sandbox local](docs/sandbox-local.md) para o fluxo completo.
+`--unsigned` mantém os nomes de release (`Rocket-mac-arm64-<versão>.dmg` etc.) sem exigir Developer ID; é o artefato usado no fluxo público sem verba de assinatura e não passa pelo Gatekeeper sem o **Abrir Mesmo Assim** descrito em [Instalação](#-instalação-para-usuários). O comando sem sufixo exige uma identidade **Developer ID Application** no chaveiro e `ROCKET_NOTARY_KEYCHAIN_PROFILE` com um perfil válido do `notarytool`. Se houver mais de uma identidade, selecione o hash com `ROCKET_MAC_SIGN_IDENTITY`. Consulte [Sandbox local](docs/sandbox-local.md) para o fluxo completo.
+
+### 🪟 Empacotar para Windows x64
+
+```sh
+pnpm --filter @openwork/desktop run package:rocket:win
+```
+
+Roda no Windows x64 e gera em `apps/desktop/dist-rocket-win` o instalador NSIS `Rocket-win-x64-<versão>.exe`, o `.blockmap` e o `latest.yml`, ainda sem assinatura Authenticode. O workflow `.github/workflows/release.yml` constrói macOS e Windows em runners públicos hospedados pelo GitHub, gera `SHA256SUMS.txt`, atesta a procedência em repositórios públicos e cria um **rascunho** de Release. A assinatura Windows via SignPath é ativada pelas variáveis descritas em [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ### 🔄 Fluxo de trabalho
 

@@ -1,0 +1,264 @@
+name: Release desktop drafts
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag estável existente (vX.Y.Z) para construir o rascunho de release"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rocket-desktop-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-mac:
+    name: Build macOS arm64 (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      # Public Worker URL (repository variable, not a secret). Passed through
+      # package-rocket-mac.mjs -> electron-build.mjs -> Vite build.
+      VITE_ROCKET_FEEDBACK_URL: ${{ vars.VITE_ROCKET_FEEDBACK_URL }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.13
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate release tag and stamp version
+        shell: bash
+        run: |
+          node scripts/release/verify-tag.mjs --tag "$RELEASE_TAG"
+          node scripts/release/stamp-version.mjs --version "$RELEASE_TAG"
+          echo "RELEASE_VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Build unsigned macOS DMG, ZIP and update manifest
+        run: pnpm --filter @openwork/desktop run package:rocket:mac:unsigned
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: rocket-macos-arm64
+          path: |
+            apps/desktop/dist-rocket-mac/Rocket-mac-arm64-${{ env.RELEASE_VERSION }}.dmg
+            apps/desktop/dist-rocket-mac/Rocket-mac-arm64-${{ env.RELEASE_VERSION }}.zip
+            apps/desktop/dist-rocket-mac/latest-mac.yml
+            apps/desktop/dist-rocket-mac/*.blockmap
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  build-win:
+    name: Build Windows x64 (unsigned until SignPath approval)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      # Public Worker URL (repository variable, not a secret). Passed through
+      # package-rocket-win.mjs -> electron-build.mjs -> Vite build.
+      VITE_ROCKET_FEEDBACK_URL: ${{ vars.VITE_ROCKET_FEEDBACK_URL }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.13
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate release tag and stamp version
+        shell: bash
+        run: |
+          node scripts/release/verify-tag.mjs --tag "$RELEASE_TAG"
+          node scripts/release/stamp-version.mjs --version "$RELEASE_TAG"
+          echo "RELEASE_VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Build Windows x64 NSIS installer
+        run: pnpm --filter @openwork/desktop run package:rocket:win
+
+      # This block stays inactive until SignPath Foundation approves the project.
+      # See CODE_SIGNING.md for repository variables and secret names.
+      - name: Upload unsigned Windows installer for SignPath
+        id: upload-unsigned-windows
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rocket-windows-unsigned-installer
+          path: apps/desktop/dist-rocket-win/Rocket-win-x64-${{ env.RELEASE_VERSION }}.exe
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+      - name: Sign Windows installer with SignPath
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'windows-installer' }}
+          github-artifact-id: ${{ steps.upload-unsigned-windows.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ${{ runner.temp }}/rocket-signed-windows
+
+      - name: Verify signed installer and refresh update metadata
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        shell: pwsh
+        run: |
+          $installer = Join-Path $PWD "apps/desktop/dist-rocket-win/Rocket-win-x64-$env:RELEASE_VERSION.exe"
+          $signedRoot = Join-Path $env:RUNNER_TEMP "rocket-signed-windows"
+          $signed = Get-ChildItem -Path $signedRoot -Recurse -Filter (Split-Path $installer -Leaf) | Select-Object -First 1
+          if (-not $signed) { throw "Signed installer not found under $signedRoot" }
+          Copy-Item -Path $signed.FullName -Destination $installer -Force
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne 'Valid') {
+            throw "Invalid Authenticode signature for $installer : $($signature.Status)"
+          }
+          Write-Host "Signed by: $($signature.SignerCertificate.Subject)"
+          node scripts/release/refresh-signed-windows-artifacts.mjs apps/desktop/dist-rocket-win 1
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: rocket-windows-x64
+          path: |
+            apps/desktop/dist-rocket-win/Rocket-win-x64-${{ env.RELEASE_VERSION }}.exe
+            apps/desktop/dist-rocket-win/latest.yml
+            apps/desktop/dist-rocket-win/*.blockmap
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  publish-draft:
+    name: Publish draft GitHub Release
+    needs:
+      - build-mac
+      - build-win
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout release scripts
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: rocket-macos-arm64
+          path: release-assets
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: rocket-windows-x64
+          path: release-assets
+
+      - name: Flatten downloaded artifacts
+        run: |
+          mkdir -p release-files
+          find release-assets -type f -exec cp -t release-files {} +
+          ls -la release-files
+
+      - name: Create or reuse draft release
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"
+            if [ "$draft" != "true" ]; then
+              echo "::error::Release $RELEASE_TAG is already published; create a new tag for another release."
+              exit 1
+            fi
+          else
+            gh release create "$RELEASE_TAG" --draft --title "Rocket $RELEASE_TAG" --generate-notes
+          fi
+
+      - name: Upload assets and updater manifests to draft
+        run: |
+          node scripts/release/publish-electron-assets.mjs release-files "$RELEASE_TAG"
+
+      - name: Copy normalized update manifests and generate SHA-256 checksums
+        run: |
+          cp "$RUNNER_TEMP/openwork-electron-manifests"/*.yml release-files/
+          cd release-files
+          rm -f SHA256SUMS.txt
+          find . -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-files/*
+
+      - name: Upload checksums to draft
+        run: gh release upload "$RELEASE_TAG" release-files/SHA256SUMS.txt --clobber

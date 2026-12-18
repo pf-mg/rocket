@@ -19,6 +19,8 @@
     "package:electron:enterprise": "pnpm run build:electron && pnpm exec electron-builder --config electron-builder.enterprise.yml",
     "package:electron:dir": "pnpm run build:electron && pnpm exec electron-builder --config electron-builder.yml --dir",
     "package:rocket:mac": "node scripts/package-rocket-mac.mjs",
+    "package:rocket:mac:unsigned": "node scripts/package-rocket-mac.mjs --unsigned",
+    "package:rocket:win": "node scripts/package-rocket-win.mjs",
     "electron": "pnpm run rebuild:electron-native && pnpm exec electron ./electron/main.mjs",
     "test:browser-native": "electron scripts/browser-task-smoke.mjs && electron scripts/browser-frame-smoke.mjs",
     "check:electron": "node ./scripts/check-electron-bridge.mjs",

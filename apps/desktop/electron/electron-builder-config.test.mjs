@@ -56,6 +56,17 @@ describe("Electron distribution configs", () => {
     ]);
   });
 
+  it("packages the Rocket Windows installer as an unsigned x64 NSIS artifact", async () => {
+    const config = await readConfig("electron-builder.rocket-win.yml");
+    assert.equal(config.extends, "./electron-builder.base.yml");
+    assert.equal(config.appId, "com.github.agnoldo.rocket");
+    assert.equal(config.productName, "Rocket");
+    assert.equal(config.artifactName, "Rocket-win-x64-${version}.${ext}");
+    assert.equal(config.extraMetadata, undefined);
+    assert.equal(config.publish, undefined);
+    assert.deepEqual(config.win.target, [{ target: "nsis", arch: ["x64"] }]);
+  });
+
   it("defines an enterprise flavor with the standard app identity and release provider", async () => {
     const config = await readConfig("electron-builder.enterprise.yml");
     assert.equal(config.extends, "./electron-builder.base.yml");
