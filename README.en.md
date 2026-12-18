@@ -64,7 +64,7 @@ It is designed for **local-first**, institutional use: it can use models running
 - **Built-in browser.** Open tabs, observe and interact with pages, download files to the workspace, and use guards that protect against destructive actions on institutional systems such as SEI.
 - **Local workspace RAG.** Index workspace documents into a local SQLite database — including PDF, DOCX, XLSX, PPTX and SEI export ZIPs — and show the sources used in each answer.
 - **Batch execution.** Run long tasks with dependencies, artifact validation, an execution journal and explicit resume.
-- **Local isolation.** The macOS Apple Silicon package includes a mandatory sandbox mode with a local microVM; see the [sandbox documentation](docs/sandbox-local.md) for requirements and limitations.
+- **Local isolation.** The macOS Apple Silicon package includes an optional mandatory sandbox mode with a local microVM, enabled explicitly; see the [sandbox documentation](docs/sandbox-local.md) for requirements and limitations.
 
 ## 📦 Installation for users
 
@@ -83,7 +83,7 @@ Prebuilt distributions are published on **[Releases](https://github.com/pf-mg/ro
 3. On first launch, Gatekeeper may block the app with a warning that Apple could not verify it. Click **OK/Done** (not **Move to Trash**), open **System Settings → Privacy & Security**, find the Rocket notice under **Security** and click **Open Anyway**. Authenticate with your password or Touch ID and open Rocket again. The button stays available for about an hour after the launch attempt.
 4. Open Rocket and select or create a local workspace.
 
-The Apple Silicon package uses the mandatory local sandbox and requires virtualization support on the Mac. Provisioning, file transfer details and limitations are covered in [Local sandbox](docs/sandbox-local.md) (in Portuguese). If your Mac blocks un-notarized software or you prefer not to authorize an un-notarized build, compile from source (see [Development](#-development)) or check your IT policy. **Do not** remove the quarantine attribute or disable Gatekeeper.
+The Apple Silicon package opens in Rocket's standard interface. The mandatory local sandbox remains included as an explicit option (for example, with `ROCKET_MANDATORY_SANDBOX=1`) and requires virtualization support on the Mac. Provisioning, file transfer details and limitations are covered in [Local sandbox](docs/sandbox-local.md) (in Portuguese). If your Mac blocks un-notarized software or you prefer not to authorize an un-notarized build, compile from source (see [Development](#-development)) or check your IT policy. **Do not** remove the quarantine attribute or disable Gatekeeper.
 
 ### 🪟 Windows x64
 

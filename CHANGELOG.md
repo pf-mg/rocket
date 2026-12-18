@@ -155,6 +155,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Alterado
 
+- **Interface padrão no DMG do macOS.** O pacote próprio para macOS Apple Silicon volta a abrir na interface completa do Rocket. O sandbox obrigatório continua incluído e empacotado como opção explícita, ativada por `ROCKET_MANDATORY_SANDBOX=1` ou `ROCKET_MANDATORY_SANDBOX_CONFIG`, sem forçar a prévia para usuários finais. O executável do hypervisor continua assinado no empacotamento.
+
 - Links dos projetos [Pleiades](https://github.com/pf-mg/pleiades) e [Rocket-Web](https://github.com/pf-mg/rocket-web) atualizados para a organização `pf-mg` no README em português e inglês e nas páginas institucionais do site.
 - Repositório migrado para o GitHub em [pf-mg/rocket](https://github.com/pf-mg/rocket); o endereço anterior do GitLab foi descontinuado.
 - Revisada a correção upstream de políticas corporativas para agentes legados [#6822](https://github.com/different-ai/openwork/pull/6822): o Rocket usa v1 por padrão, mas ainda não possui a fonte de política institucional do Den; a recusa de execução não foi portada. A [análise](docs/revisao-restricoes-diretorios.md) registra a distinção e as condições para uma implementação futura. A descrição de pastas autorizadas em português e inglês agora informa que a configuração é compartilhada pela engine e não constitui isolamento de processos.

@@ -138,10 +138,10 @@ function signComputerUseHelper(context) {
   }
 }
 
-function signRocketHypervisor(context, appPath) {
-  if (context.packager.config.extraMetadata?.rocketMandatorySandbox !== true) return;
+function signRocketHypervisor(appPath) {
   const msb = path.join(appPath, "Contents", "Resources", "app.asar.unpacked", "node_modules",
     "@superradcompany", "microsandbox-darwin-arm64", "bin", "msb");
+  if (!fs.existsSync(msb)) return;
   const identity = process.env.CSC_NAME || "-";
   const args = ["--force", "--options", "runtime", "--sign", identity];
   if (identity === "-") {
@@ -179,7 +179,7 @@ async function afterPack(context) {
       const file = path.join(appPath, "Contents", "Resources", "sandbox-offline", asset);
       if (!fs.statSync(file).isFile()) throw new Error(`Missing bundled sandbox resource: ${asset}`);
     }
-    signRocketHypervisor(context, appPath);
+    signRocketHypervisor(appPath);
   }
   const triple = targetTriple(context.electronPlatformName, context.arch);
   if (!triple) return;

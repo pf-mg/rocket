@@ -4,8 +4,6 @@ productName: Rocket
 artifactName: Rocket-mac-arm64-${version}.${ext}
 directories:
   output: dist-rocket-mac
-extraMetadata:
-  rocketMandatorySandbox: true
 mac:
   target:
     - target: dmg

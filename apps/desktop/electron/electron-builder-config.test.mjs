@@ -47,7 +47,7 @@ describe("Electron distribution configs", () => {
     assert.equal(config.appId, "com.github.agnoldo.rocket");
     assert.equal(config.productName, "Rocket");
     assert.equal(config.artifactName, "Rocket-mac-arm64-${version}.${ext}");
-    assert.equal(config.extraMetadata.rocketMandatorySandbox, true);
+    assert.equal(config.extraMetadata, undefined);
     assert.equal(config.publish, undefined);
     assert.equal(config.dmg.writeUpdateInfo, false);
     assert.deepEqual(config.mac.target, [
