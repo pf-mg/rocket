@@ -31,6 +31,7 @@ export const PLEIADES_MODELS_PATH = "/models";
 export const PLEIADES_OPENAI_COMPATIBLE_SUFFIX = "/v1";
 export const PLEIADES_DEFAULT_TIMEOUT_MS = 12_000;
 export const PLEIADES_ORG_HEADER = "x-openwork-org-id";
+export const PLEIADES_AUTO_MODEL_ID = "auto";
 
 const PLEIADES_SESSION_TERMINATION_CODES = new Set([
   "unauthorized",
@@ -61,16 +62,36 @@ export type PleiadesAppVersion = {
   minSupportedDesktop?: string;
 };
 
+export const PLEIADES_QUOTA_PATH = "/v1/pleiades/quota";
+
 export type PleiadesModelSummary = {
   id: string;
   name: string;
+  /** Peso do modelo na cota (`pleiades.multiplier` de `GET /models`). */
+  multiplier?: number;
 };
 
 export type PleiadesStatus =
   | "connected"
   | "unreachable"
   | "not-pleiades"
-  | "unauthorized";
+  | "unauthorized"
+  | "pending"
+  | "forbidden"
+  | "quota"
+  | "busy"
+  | "identity-unavailable";
+
+export type PleiadesQuotaWindow = {
+  /** Identificador da janela: `5h`, `week` ou `month`. */
+  id: string;
+  used: number;
+  /** `null` quando a janela não tem limite. */
+  limit: number | null;
+  exceeded: boolean;
+  /** Segundos até a janela liberar, quando o servidor informa. */
+  retryAfterSeconds: number | null;
+};
 
 export type PleiadesFetchImpl = (
   input: string,
@@ -211,9 +232,51 @@ export function normalizePleiadesModels(payload: unknown): PleiadesModelSummary[
   for (const entry of list) {
     const id = readModelId(entry);
     if (!id) continue;
-    models.push({ id, name: isRecord(entry) ? readModelName(entry, id) : id });
+    const summary: PleiadesModelSummary = { id, name: isRecord(entry) ? readModelName(entry, id) : id };
+    const multiplier = isRecord(entry) ? readModelMultiplier(entry) : null;
+    if (multiplier !== null) summary.multiplier = multiplier;
+    models.push(summary);
+  }
+  // `auto` sempre primeiro, sem depender da ordem do servidor (Req 12.3).
+  const autoIndex = models.findIndex((model) => model.id === PLEIADES_AUTO_MODEL_ID);
+  if (autoIndex > 0) {
+    const [auto] = models.splice(autoIndex, 1);
+    if (auto) models.unshift(auto);
   }
   return models;
+}
+
+function readModelMultiplier(entry: Record<string, unknown>): number | null {
+  const extra = entry["pleiades"];
+  if (!isRecord(extra)) return null;
+  const value = extra["multiplier"];
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * Normaliza `GET /v1/pleiades/quota`. Payload inválido resulta em lista vazia.
+ * `retry_after_seconds` por janela é lido quando o servidor o informar.
+ */
+export function normalizePleiadesQuota(payload: unknown): PleiadesQuotaWindow[] {
+  if (!isRecord(payload)) return [];
+  const windows = payload["windows"];
+  if (!isRecord(windows)) return [];
+  const result: PleiadesQuotaWindow[] = [];
+  for (const [id, raw] of Object.entries(windows)) {
+    if (!isRecord(raw)) continue;
+    const used = raw["used"];
+    if (typeof used !== "number" || !Number.isFinite(used)) continue;
+    const limit = raw["limit"];
+    const retry = raw["retry_after_seconds"];
+    result.push({
+      id,
+      used,
+      limit: typeof limit === "number" && Number.isFinite(limit) ? limit : null,
+      exceeded: raw["exceeded"] === true,
+      retryAfterSeconds: typeof retry === "number" && Number.isFinite(retry) && retry >= 0 ? retry : null,
+    });
+  }
+  return result;
 }
 
 type PleiadesModelConfig = NonNullable<ProviderConfig["models"]>[string];
@@ -315,20 +378,46 @@ export async function pleiadesRequestJson<T>(
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const error = readErrorPayload(payload);
-    throw new DenApiError(response.status, error.code, error.message, error.details);
+    const retryAfter = Number.parseInt(response.headers.get("Retry-After") ?? "", 10);
+    const details =
+      Number.isFinite(retryAfter) && retryAfter >= 0
+        ? { ...(isRecord(error.details) ? error.details : {}), retry_after_seconds: retryAfter }
+        : error.details;
+    throw new DenApiError(response.status, error.code, error.message, details);
   }
   return payload as T;
 }
 
-/** Classifica um erro de chamada Pleiades no estado observável do Rocket. */
+/**
+ * Tabela total `(status, code)` -> estado (Req 12.1). Qualquer combinação fora
+ * da tabela, falha de rede (status 0) e erro que não é `DenApiError` caem em
+ * `unreachable`, que significa só rede/timeout/resposta não reconhecida.
+ */
 export function getPleiadesStatus(error: unknown): PleiadesStatus {
   if (!(error instanceof DenApiError)) return "unreachable";
-  if (error.status === 401 && PLEIADES_SESSION_TERMINATION_CODES.has(error.code)) {
-    return "unauthorized";
+  const { status, code } = error;
+  switch (status) {
+    case 401:
+      return PLEIADES_SESSION_TERMINATION_CODES.has(code) ? "unauthorized" : "unreachable";
+    case 403:
+      return code === "account_pending" ? "pending" : "forbidden";
+    case 404:
+      return "not-pleiades";
+    case 429:
+      if (code === "quota_exceeded" || code === "quota_wait_timeout") return "quota";
+      return code === "too_many_requests" ? "busy" : "unreachable";
+    case 503:
+      return code === "identity_unavailable" ? "identity-unavailable" : "unreachable";
+    default:
+      return "unreachable";
   }
-  if (error.status === 404) return "not-pleiades";
-  if (error.status === 0) return "unreachable";
-  return "unreachable";
+}
+
+/** Segundos de `Retry-After` carregados pelo erro de uma resposta 429, se houver. */
+export function pleiadesRetryAfterSeconds(error: unknown): number | null {
+  if (!(error instanceof DenApiError) || !isRecord(error.details)) return null;
+  const value = error.details["retry_after_seconds"];
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 /**
