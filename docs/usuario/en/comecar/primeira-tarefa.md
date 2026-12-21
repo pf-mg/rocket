@@ -10,7 +10,7 @@ You can ask Rocket to do something in just a few steps.
 
 ## 1. Choose or create a workspace
 
-A **workspace** is a folder on your computer. The agent can read and write only in authorized locations. In the sidebar, choose an existing workspace or click **+** to add a folder.
+A **workspace** is a folder on your computer. The agent can read and write only in authorized locations. On first launch, Rocket explains what a workspace is and lets you choose a folder to get started; to read ahead, use **View tutorials**. In the sidebar, choose an existing workspace or click **+** to add a folder.
 
 To edit documents in another folder, see [authorized folders and permissions](doc:trabalhar/autonomia-e-permissoes).
 

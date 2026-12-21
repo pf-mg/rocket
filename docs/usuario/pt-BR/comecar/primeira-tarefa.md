@@ -10,7 +10,7 @@ Em poucos passos você já consegue pedir algo ao Rocket.
 
 ## 1. Escolha ou crie um workspace
 
-Um **workspace** é uma pasta do seu computador. O agente pode ler e escrever apenas nos locais autorizados. Na barra lateral, escolha um workspace existente ou clique em **+** para adicionar uma pasta.
+Um **workspace** é uma pasta do seu computador. O agente pode ler e escrever apenas nos locais autorizados. Na primeira abertura, o Rocket explica o que é um workspace e permite escolher uma pasta para começar; se quiser conhecer antes, use **Ver tutoriais**. Na barra lateral, escolha um workspace existente ou clique em **+** para adicionar uma pasta.
 
 Para editar documentos que estão em outra pasta, veja [pastas autorizadas e permissões](doc:trabalhar/autonomia-e-permissoes).
 

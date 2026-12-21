@@ -19,6 +19,8 @@ import { useLocal } from "../kernel/local-provider";
 import { usePlatform } from "../kernel/platform";
 import { WelcomePage } from "../domains/onboarding/welcome-page";
 import { markWelcomeDialogSeen } from "../domains/onboarding/welcome-dialog-state";
+import { markWorkspaceCreatedForOnboarding } from "../domains/onboarding/workspace-onboarding";
+import { helpArticleRoute } from "../domains/help/help-docs";
 import { useShellConfig } from "./shell-config";
 import { ProviderSelectionStep } from "../domains/onboarding/provider-selection-step";
 import { AttributionStep, type AttributionSource } from "../domains/onboarding/attribution-step";
@@ -260,6 +262,7 @@ export function WelcomeRoute() {
           if (targetSessionId) writeLastSessionFor(targetWorkspaceId, targetSessionId);
         }
         dispatch({ type: "close" });
+        markWorkspaceCreatedForOnboarding(targetWorkspaceId);
         if (!shellConfig.cloudSignin) {
           // Rocket local-first: skip the provider selection step (OpenWork
           // Models / own API key) and the attribution survey — neither
@@ -336,6 +339,7 @@ export function WelcomeRoute() {
           writeActiveWorkspaceId(createdId);
         }
         markOnboardingComplete();
+        markWorkspaceCreatedForOnboarding(createdId);
         dispatch({ type: "close" });
         navigate(createdId ? workspaceSessionRoute(createdId) : "/session", { replace: true });
         return true;
@@ -405,6 +409,7 @@ export function WelcomeRoute() {
     <>
       <WelcomePage
         onGetStarted={handleGetStarted}
+        onOpenHelp={() => navigate(helpArticleRoute("comecar/primeira-tarefa"))}
         busy={state.createBusy}
         error={state.createError}
         onTeamSignIn={shellConfig.cloudSignin ? handleTeamSignIn : undefined}

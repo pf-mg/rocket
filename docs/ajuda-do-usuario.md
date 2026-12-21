@@ -112,9 +112,15 @@ Regra registrada em `CONTRIBUTING.md`: toda mudança de tela ou fluxo atualiza a
 
 ## Primeiro uso guiado
 
+### Boas-vindas e escolha do workspace
+
+A tela inicial de boas-vindas explica que um workspace é uma pasta do computador e que o agente só acessa locais autorizados. O botão principal escolhe a pasta e cria o primeiro workspace; o botão “Ver tutoriais” abre a central de ajuda sem exigir workspace.
+
+Depois da criação, o tour essencial é solicitado explicitamente com o workspace criado e o item “Criar um workspace” do checklist já nasce concluído. O diálogo flutuante de boas-vindas não é repetido, porque a tela inicial já cumpriu esse papel.
+
 ### Tour essencial com holofote
 
-Disparado uma única vez, depois que o usuário já tem um workspace:
+Disparado uma única vez, depois que o usuário já tem um workspace e a interface está pronta:
 
 1. Workspace
 2. Nova sessão
