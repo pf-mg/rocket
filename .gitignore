@@ -4,8 +4,6 @@ apps/desktop/dist-electron/
 apps/desktop/dist-rocket-mac/
 apps/desktop/dist-rocket-win/
 apps/desktop/.electron-runtime/
-apps/desktop/dist-electron-demo-a/
-apps/desktop/dist-electron-demo-b/
 packages/*/node_modules/
 apps/*/node_modules/
 ee/apps/*/node_modules/
