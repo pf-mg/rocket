@@ -179,7 +179,7 @@ test("refuses configuration that would widen access by accident", async () => {
   await rejectsWith(build({ image: "alpine", network: { egress: "allow-list", domains: [] } }), "invalid_state")
   await rejectsWith(build({ image: "alpine", network: { egress: "allow-list", domains: ["*.example.com"] } }), "invalid_state")
   await rejectsWith(build({ image: "alpine", network: { egress: "allow-list", domains: ["Example.com"] } }), "invalid_state")
-  await rejectsWith(build({ image: "alpine", network: { egress: "allow-list", domains: ["10.0.0.1"] } }), "invalid_state")
+  await rejectsWith(build({ image: "alpine", network: { egress: "allow-list", domains: ["10.0.0.1"] } }), "invalid_state") // neutrality:allow private-ip
 })
 
 test("a preview port taken before the sandbox could bind it is chosen again, a few times at most", async () => {

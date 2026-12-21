@@ -1510,7 +1510,7 @@ export type GoogleWorkspaceShareDriveFileBody = {
    */
   type: "user" | "domain";
   /**
-   * Required when type=user; pass the person's email address, for example raghav@openworklabs.com.
+   * Required when type=user; pass the person's email address, for example ada@example.com.
    */
   emailAddress?: string;
   /**
