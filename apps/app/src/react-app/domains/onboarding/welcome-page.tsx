@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect } from "react";
+import { BookOpen, Check, FolderOpen } from "lucide-react";
 import { Dithering } from "@paper-design/shaders-react";
 
 import { t } from "../../../i18n";
@@ -15,6 +16,7 @@ import { useShellConfig } from "../../shell/shell-config";
 
 type WelcomePageProps = {
   onGetStarted: () => void;
+  onOpenHelp?: () => void;
   getStartedLabel?: string;
   busy?: boolean;
   error?: string | null;
@@ -25,6 +27,7 @@ type WelcomePageProps = {
 
 export function WelcomePage({
   onGetStarted,
+  onOpenHelp,
   getStartedLabel,
   busy,
   error,
@@ -99,7 +102,35 @@ export function WelcomePage({
                 </p>
               </div>
 
-              <div className="mt-11 flex flex-col gap-3">
+              <div className="mt-9 rounded-2xl border border-border bg-muted/25 p-5 sm:mt-10 sm:p-6">
+                <div data-testid="welcome-workspace-intro" className="flex items-start gap-3">
+                  <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-foreground">
+                    <FolderOpen className="size-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-foreground">
+                      {t("welcome.workspace_intro_title")}
+                    </h2>
+                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                      {t("welcome.workspace_intro_body")}
+                    </p>
+                  </div>
+                </div>
+                <ul className="mt-4 space-y-1.5 pl-0 sm:pl-12">
+                  {[
+                    "welcome.folder_read",
+                    "welcome.folder_write",
+                    "welcome.folder_anything",
+                  ].map((key) => (
+                    <li key={key} className="flex items-start gap-2 text-[13px] leading-relaxed text-muted-foreground">
+                      <Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      {t(key)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-7 flex flex-col gap-3 sm:mt-8">
                 {onTeamSignIn ? (
                   <Button
                     type="button"
@@ -126,6 +157,21 @@ export function WelcomePage({
                     ? t("welcome.creating_workspace")
                     : (getStartedLabel || t("welcome.use_without_cloud"))}
                 </Button>
+
+                {onOpenHelp ? (
+                  <Button
+                    type="button"
+                    size="lg"
+                    variant="ghost"
+                    className="h-10 w-full text-[13px] text-muted-foreground hover:text-foreground"
+                    onClick={onOpenHelp}
+                    disabled={busy}
+                    data-testid="welcome-browse-tutorials"
+                  >
+                    <BookOpen className="size-4" />
+                    {t("welcome.browse_tutorials")}
+                  </Button>
+                ) : null}
 
                 {showJoinOrganization ? (
                 <div className="pt-2">

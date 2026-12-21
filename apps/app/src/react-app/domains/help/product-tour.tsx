@@ -281,6 +281,11 @@ type ProductTourProps = {
   autoStart?: boolean;
 };
 
+function workspaceIsReady(): boolean {
+  return typeof document !== "undefined"
+    && Boolean(document.querySelector('[data-rocket-workspace-ready="true"]'));
+}
+
 export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -309,30 +314,43 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
     if (typeof window === "undefined") return;
     const handleRequest = (event: Event) => {
       const detail = (event as CustomEvent<{ tourId?: ProductTourId; context?: ProductTourContext }>).detail;
-      openTour(
-        detail?.tourId && TOUR_STEPS[detail.tourId] ? detail.tourId : "essential",
-        detail?.context ?? {},
-      );
+      const tourId = detail?.tourId && TOUR_STEPS[detail.tourId] ? detail.tourId : "essential";
+      const nextContext = detail?.context ?? {};
+      if (!readyToTour) return;
+      if (nextContext.workspaceId && !workspaceIsReady()) return;
+      openTour(tourId, nextContext);
     };
     window.addEventListener(OPEN_PRODUCT_TOUR_EVENT, handleRequest);
     return () => window.removeEventListener(OPEN_PRODUCT_TOUR_EVENT, handleRequest);
-  }, [openTour]);
+  }, [openTour, readyToTour]);
 
   useEffect(() => {
     if (!readyToTour || open) return;
-    const requested = pendingProductTourId();
-    if (requested) {
+
+    const tryOpenPendingTour = () => {
+      const requested = pendingProductTourId();
+      if (!requested) return false;
       const nextContext = pendingProductTourContext();
+      if (nextContext.workspaceId && !workspaceIsReady()) return false;
       clearProductTourRequest();
       openTour(requested, nextContext);
-      return;
-    }
-    if (!autoStart) return;
+      return true;
+    };
+
+    if (tryOpenPendingTour()) return;
+
     const progress = getHelpProgress();
-    if (progress.tourSeen || progress.toursSeen.essential) return;
+    const autoStartPending =
+      autoStart && !progress.tourSeen && !progress.toursSeen.essential;
+    if (!autoStartPending && !pendingProductTourId()) return;
 
     let elapsed = 0;
     const timer = window.setInterval(() => {
+      if (tryOpenPendingTour()) {
+        window.clearInterval(timer);
+        return;
+      }
+      if (!autoStartPending) return;
       if (document.querySelector('[data-rocket-welcome-dialog="open"]')) {
         elapsed = 0;
         return;
@@ -345,7 +363,7 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
       elapsed += 250;
       if (
         document.querySelector('[data-tour="session"]')
-        && document.querySelector('[data-rocket-workspace-ready="true"]')
+        && workspaceIsReady()
       ) {
         window.clearInterval(timer);
         openTour("essential");
