@@ -229,12 +229,32 @@ function foreignNativePaths(unpackedNodeModules, platformName, archName) {
   return result;
 }
 
+/**
+ * The microVM sandbox (microsandbox) only runs on macOS Apple Silicon and
+ * Linux with KVM; sandbox-mounts.ts refuses Windows. Its native package is
+ * loaded only through dynamic imports when the mandatory sandbox starts, so on
+ * Windows the hypervisor binaries (about 100 MB per architecture) are unused.
+ */
+function windowsUnusedNativePaths(unpackedNodeModules) {
+  const scope = path.join(unpackedNodeModules, "@superradcompany");
+  if (!fs.existsSync(scope)) return [];
+  return fs
+    .readdirSync(scope, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith("microsandbox-win32-"))
+    .map((entry) => path.join(scope, entry.name));
+}
+
 function pruneForeignNativeBinaries(context) {
   const archName = nodeArchName(context.arch);
   if (!archName) return;
   const unpacked = path.join(context.appOutDir, "resources", "app.asar.unpacked", "node_modules");
+  const targets = new Set(foreignNativePaths(unpacked, context.electronPlatformName, archName));
+  if (context.electronPlatformName === "win32") {
+    for (const target of windowsUnusedNativePaths(unpacked)) targets.add(target);
+  }
   let freed = 0;
-  for (const target of foreignNativePaths(unpacked, context.electronPlatformName, archName)) {
+  for (const target of targets) {
+    if (!fs.existsSync(target)) continue;
     freed += directorySize(target);
     fs.rmSync(target, { recursive: true, force: true });
   }
@@ -339,3 +359,4 @@ module.exports.normalizeAsarEntryPath = normalizeAsarEntryPath;
 module.exports.isForeignPlatformPackage = isForeignPlatformPackage;
 module.exports.foreignNativePaths = foreignNativePaths;
 module.exports.windowsSidecarsToRemove = windowsSidecarsToRemove;
+module.exports.windowsUnusedNativePaths = windowsUnusedNativePaths;

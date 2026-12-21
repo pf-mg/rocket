@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 const require = createRequire(import.meta.url);
-const { normalizeAsarEntryPath, isForeignPlatformPackage, foreignNativePaths, windowsSidecarsToRemove } = require("../scripts/electron-after-pack.cjs");
+const { normalizeAsarEntryPath, isForeignPlatformPackage, foreignNativePaths, windowsSidecarsToRemove, windowsUnusedNativePaths } = require("../scripts/electron-after-pack.cjs");
 
 describe("after-pack asar entry paths", () => {
   it("normalizes Windows separators", () => {
@@ -96,5 +96,32 @@ describe("after-pack Windows sidecars", () => {
 
   it("keeps the triple-named binary when it is the only copy", () => {
     assert.deepEqual(windowsSidecarsToRemove(["opencode-x86_64-pc-windows-msvc.exe", "versions.json"]), []);
+  });
+});
+
+describe("after-pack Windows sandbox binaries", () => {
+  it("lists only the microsandbox Windows packages", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "after-pack-sandbox-"));
+    try {
+      for (const dir of [
+        "@superradcompany/microsandbox-win32-x64-msvc",
+        "@superradcompany/microsandbox-win32-arm64-msvc",
+        "@superradcompany/other-package",
+        "microsandbox",
+      ]) mkdirSync(path.join(root, dir), { recursive: true });
+      const found = windowsUnusedNativePaths(root)
+        .map((entry) => path.relative(root, entry).split(path.sep).join("/"))
+        .sort();
+      assert.deepEqual(found, [
+        "@superradcompany/microsandbox-win32-arm64-msvc",
+        "@superradcompany/microsandbox-win32-x64-msvc",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("returns nothing without the @superradcompany scope", () => {
+    assert.deepEqual(windowsUnusedNativePaths(path.join(tmpdir(), "does-not-exist-after-pack")), []);
   });
 });
