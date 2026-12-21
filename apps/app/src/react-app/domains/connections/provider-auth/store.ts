@@ -29,7 +29,11 @@ import type {
   ProviderListItem,
   WorkspaceDisplay,
 } from "../../../../app/types";
-import { isDesktopRuntime, safeStringify } from "../../../../app/utils";
+import {
+  isDesktopRuntime,
+  resolveProviderName,
+  safeStringify,
+} from "../../../../app/utils";
 import {
   compareProviders,
   filterProviderList,
@@ -378,7 +382,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     }
     merged.set(id, {
       id,
-      name: provider.name?.trim() || id,
+      name: resolveProviderName(id, provider.name),
       env: Array.isArray(provider.env) ? provider.env : [],
     });
   };

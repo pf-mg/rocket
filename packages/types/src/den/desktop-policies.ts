@@ -43,7 +43,7 @@ export const desktopPolicyDefinitions = [
   },
   {
     id: "allowZenModel",
-    name: "Enable OpenCode Zen Models",
+    name: "Enable Opencode Free Models",
     description: "Allow users to use the built in models provided by OpenCode.",
     userNotice: "Your administrator has disabled access to OpenCode Models.",
     defaultValue: true,

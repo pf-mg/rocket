@@ -24,13 +24,13 @@ describe("Automation model options", () => {
     expect(automationModelOptions([])).toEqual([{
       providerId: "opencode",
       modelId: "big-pickle",
-      providerName: "OpenCode Zen",
+      providerName: "Opencode Free",
       modelName: "Big Pickle",
       accessKind: "free",
     }])
   })
 
-  test("removes the free starter model when desktop policy disables OpenCode Zen", () => {
+  test("removes the free starter model when desktop policy disables Opencode Free", () => {
     expect(automationModelOptions([], { includeFreeStarter: false })).toEqual([])
   })
 
