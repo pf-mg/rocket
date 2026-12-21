@@ -21,8 +21,10 @@ describe("bundled user docs", () => {
 
   test("returns sections in configured order", () => {
     const sections = getHelpSections("pt-BR");
-    expect(sections[0]?.title).toBe("Comece aqui");
-    expect(sections[0]?.articles[0]?.slug).toBe("comecar/visao-geral");
+    expect(sections[0]?.title).toBe("Instalação");
+    expect(sections[0]?.articles[0]?.slug).toBe("instalar/visao-geral");
+    const start = sections.find((section) => section.title === "Comece aqui");
+    expect(start?.articles[0]?.slug).toBe("comecar/visao-geral");
   });
 
   test("renders internal doc links as in-app help routes", () => {

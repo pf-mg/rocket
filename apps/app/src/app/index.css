@@ -947,6 +947,32 @@ select:disabled {
   padding-left: 0.875rem;
   color: var(--muted-foreground);
 }
+
+.help-article blockquote.callout {
+  margin: 1rem 0;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  color: var(--foreground);
+}
+
+.help-article blockquote.callout p {
+  margin: 0.3rem 0;
+}
+
+.help-article blockquote.callout .callout-title {
+  margin: 0 0 0.15rem;
+  color: var(--primary);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.help-article blockquote.callout-warning,
+.help-article blockquote.callout-caution {
+  background: color-mix(in oklab, var(--muted) 35%, transparent);
+}
 .help-article table {
   display: block;
   width: 100%;

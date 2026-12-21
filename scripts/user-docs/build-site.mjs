@@ -8,6 +8,7 @@ const repoRoot = resolve(here, "..", "..");
 const siteRoot = resolve(repoRoot, "apps", "site");
 const distRoot = resolve(siteRoot, "dist");
 const docsManifestPath = resolve(siteRoot, "src", "generated", "docs.json");
+const docsImagesRoot = resolve(repoRoot, "docs", "usuario", "imagens");
 const stylesPath = resolve(siteRoot, "src", "styles.css");
 const scriptPath = resolve(siteRoot, "src", "site.js");
 const logoLightPath = resolve(repoRoot, "apps", "app", "public", "rocket-mark.svg");
@@ -174,6 +175,26 @@ function rewriteDocLinks(html, locale) {
     .replace(/href="(https?:\/\/[^"]+)"/g, 'href="$1" rel="noreferrer"');
 }
 
+function rewriteDocImages(html) {
+  return html.replace(/(src=")(\/?imagens\/[^"]+)(")/g, (_match, prefix, src, suffix) => {
+    const relative = src.replace(/^\/?imagens\//, "");
+    return `${prefix}${base}assets/imagens/${relative}${suffix}`;
+  });
+}
+
+function collectReferencedDocImages() {
+  const images = new Set();
+  for (const bundle of Object.values(manifest.locales)) {
+    if (!bundle) continue;
+    for (const article of bundle.articles) {
+      for (const match of article.html.matchAll(/src="\/?imagens\/([^"]+)"/g)) {
+        images.add(match[1]);
+      }
+    }
+  }
+  return images;
+}
+
 function brandMark() {
   return `<picture><source srcset="${base}assets/rocket-mark-dark.svg" media="(prefers-color-scheme: dark)"><img class="brand-mark" src="${base}assets/rocket-mark.svg" alt="" width="26" height="26"></picture>`;
 }
@@ -274,6 +295,9 @@ function renderLanding(locale) {
     note: isEn
       ? "Currently packaged for macOS Apple Silicon. Releases are published on GitHub."
       : "Pacote validado para macOS Apple Silicon. As versões são publicadas no GitHub Releases.",
+    installLink: isEn
+      ? "Installers are not signed yet — see how to install safely."
+      : "Instaladores ainda sem assinatura — veja como instalar com segurança.",
     cardTitle: isEn ? "Get started in three steps" : "Comece em três passos",
     steps: isEn
       ? ["Choose a folder on your computer as a workspace.", "Configure Pleiades or a local model such as Ollama or LM Studio.", "Send your first task and review the files in the Files panel."]
@@ -322,6 +346,7 @@ function renderLanding(locale) {
           <a class="button secondary" href="${docsHomeUrl(locale)}">${escapeHtml(t.docs)}</a>
         </div>
         <p class="hero-note">${escapeHtml(t.note)}</p>
+        <p class="hero-note install-note"><a href="${docSlugUrl(locale, "instalar/visao-geral")}">${escapeHtml(t.installLink)}</a></p>
       </div>
       <div class="hero-card">
         ${brandMark()}
@@ -429,7 +454,7 @@ function renderDocsHome(locale, bundle) {
 
 function renderDocArticle(locale, bundle, article, previous, next) {
   const ui = uiFor(locale);
-  const html = rewriteDocLinks(article.html, locale);
+  const html = rewriteDocImages(rewriteDocLinks(article.html, locale));
   const prevNext = `<div class="article-meta"><a href="${editUrl(locale, article.slug)}" rel="noreferrer">${escapeHtml(ui.editPage)}</a><div style="display:flex;gap:14px">${previous ? `<a href="${docSlugUrl(locale, previous.slug)}">← ${escapeHtml(previous.title)}</a>` : ""}${next ? `<a href="${docSlugUrl(locale, next.slug)}">${escapeHtml(next.title)} →</a>` : ""}</div></div>`;
   const mainHtml = `<article class="article"><a class="breadcrumb" href="${docsHomeUrl(locale)}">← ${escapeHtml(ui.backToDocs)}</a><div class="article-body">${html}</div>${prevNext}</article>`;
   return renderDocsShell(
@@ -585,6 +610,13 @@ safeWrite("assets/site.js", script);
 safeWrite(".nojekyll", "");
 if (existsSync(logoLightPath)) copyFileSync(logoLightPath, resolve(distRoot, "assets", "rocket-mark.svg"));
 if (existsSync(logoDarkPath)) copyFileSync(logoDarkPath, resolve(distRoot, "assets", "rocket-mark-dark.svg"));
+for (const relativeImage of collectReferencedDocImages()) {
+  const source = resolve(docsImagesRoot, relativeImage);
+  if (!existsSync(source)) throw new Error(`imagem referenciada ausente: docs/usuario/imagens/${relativeImage}`);
+  const target = resolve(distRoot, "assets", "imagens", relativeImage);
+  mkdirSync(dirname(target), { recursive: true });
+  copyFileSync(source, target);
+}
 
 for (const locale of Object.keys(manifest.locales)) {
   const bundle = manifest.locales[locale];

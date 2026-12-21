@@ -36,6 +36,11 @@ function fail(message) {
   process.exitCode = 1;
 }
 
+const CALLOUT_LABELS = {
+  "pt-BR": { note: "Nota", tip: "Dica", important: "Importante", warning: "Aviso", caution: "Atenção" },
+  en: { note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" },
+};
+
 function parseFrontmatter(source, file) {
   if (!source.startsWith("---\n")) {
     throw new Error(`${file}: frontmatter ausente`);
@@ -105,8 +110,22 @@ function validateDocLinks(html, slug, knownSlugs, file) {
   return links;
 }
 
-function renderMarkdown(body) {
-  return marked.parse(body, { gfm: true, breaks: false }).trim();
+function renderMarkdown(body, localeId) {
+  let html = marked.parse(body, { gfm: true, breaks: false }).trim();
+  html = html.replace(/<!--[\s\S]*?-->/g, "");
+  const labels = CALLOUT_LABELS[localeId] ?? CALLOUT_LABELS.en;
+  html = html.replace(/<blockquote>([\s\S]*?)<\/blockquote>/g, (match, inner) => {
+    const marker = inner.match(/^\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i);
+    if (!marker) return match;
+    const type = marker[1].toLowerCase();
+    const content = inner
+      .replace(/^\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i, "<p>")
+      .replace(/<p>\s*<\/p>/g, "")
+      .trim();
+    const title = labels[type] ?? labels.note;
+    return `<blockquote class="callout callout-${type}"><p class="callout-title"><strong>${title}</strong></p>${content}</blockquote>`;
+  });
+  return html;
 }
 
 function htmlToText(html) {
@@ -182,7 +201,7 @@ function build() {
   for (const locale of LOCALES) {
     const known = knownSlugsByLocale.get(locale.id);
     const docs = parsedByLocale.get(locale.id).map((doc) => {
-      const html = renderMarkdown(doc.body);
+      const html = renderMarkdown(doc.body, locale.id);
       validateDocLinks(html, doc.slug, known, doc.file);
       const appHtml = rewriteDocLinks(html, (slug) => `/help/${slug}`);
       return {
