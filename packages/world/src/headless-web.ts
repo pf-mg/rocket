@@ -3,13 +3,12 @@ import { randomUUID } from "node:crypto";
 import { closeSync, openSync } from "node:fs";
 import { chmod, mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  desktopBootstrapPath,
   globalOpencodeConfigDir,
-  opencodeDbCandidates,
+  opencodeDataDirs,
   openworkEnvStorePath,
   openworkServerConfigPath,
   openworkServerDataDir,
@@ -397,6 +396,28 @@ function firstWorkspace(value: unknown): string | null {
   return null;
 }
 
+// Harness de desenvolvimento: anexa-se ao estado de uma instalação externa do OpenWork
+// (só macOS). Estes caminhos externos são lidos apenas aqui; o runtime do Rocket nunca
+// os consulta, por isso não vivem em @openwork/paths.
+function installedOpenworkBootstrapPath(env: NodeJS.ProcessEnv, homeDir: string): string {
+  const override = env.OPENWORK_DESKTOP_BOOTSTRAP_PATH?.trim();
+  if (override) return override;
+  const configHome = env.XDG_CONFIG_HOME?.trim() || join(homeDir, ".config");
+  return join(configHome, "openwork", "desktop-bootstrap.json");
+}
+
+function installedOpencodeDbCandidates(env: NodeJS.ProcessEnv, homeDir: string, platform: NodeJS.Platform): string[] {
+  const override = env.OPENCODE_DB?.trim();
+  const dirs = opencodeDataDirs({ env, homeDir, platform });
+  if (override) return isAbsolute(override) ? [override] : dirs.map((dir) => join(dir, override));
+  const channel = env.OPENCODE_CHANNEL?.trim() || "latest";
+  const disableChannelDb = ["1", "true", "yes", "on"].includes((env.OPENCODE_DISABLE_CHANNEL_DB ?? "").trim().toLowerCase());
+  const names = channel === "latest" || channel === "beta" || disableChannelDb
+    ? ["opencode.db"]
+    : [`opencode-${channel.replace(/[^a-zA-Z0-9._-]/g, "-")}.db`, "opencode.db"];
+  return dirs.flatMap((dir) => names.map((name) => join(dir, name)));
+}
+
 export async function resolveInstalledProductionHeadlessState(options: {
   env?: NodeJS.ProcessEnv;
   fallbackWorkspace: string;
@@ -414,12 +435,12 @@ export async function resolveInstalledProductionHeadlessState(options: {
   const dataDir = openworkServerDataDir(pathOptions);
   const serverConfigPath = openworkServerConfigPath(pathOptions);
   const envStorePath = openworkEnvStorePath(pathOptions);
-  const bootstrapPath = desktopBootstrapPath(pathOptions);
+  const bootstrapPath = installedOpenworkBootstrapPath(env, homeDir);
   const opencodeConfigDir = globalOpencodeConfigDir(pathOptions);
   const serverTokenStorePath = join(userDataDir, "openwork-server-tokens.json");
   const serverStatePath = join(userDataDir, "openwork-server-state.json");
   const workspaceStatePath = join(userDataDir, "openwork-workspaces.json");
-  const dbCandidates = opencodeDbCandidates({ ...pathOptions, defaultChannel: "latest" });
+  const dbCandidates = installedOpencodeDbCandidates(env, homeDir, platform);
   let opencodeDb: string | null = null;
   for (const candidate of dbCandidates) {
     if ((await stat(candidate).catch(() => null))?.isFile()) {

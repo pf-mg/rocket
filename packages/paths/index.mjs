@@ -2,6 +2,10 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
+import { resolveRocketPaths, rocketDefaultAppRoot } from "./rocket-paths.mjs";
+
+export { resolveRocketPaths, rocketDefaultAppRoot, ROCKET_APP_DATA_DIR_NAME, DESKTOP_BOOTSTRAP_FILENAME } from "./rocket-paths.mjs";
+
 export const MAX_CONFIG_ROOT_LENGTH = 4_096;
 const FORBIDDEN_CONFIG_ROOT_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 
@@ -177,42 +181,32 @@ export function resolveWorkspaceOpencodeConfigPath(workspaceRoot) {
   return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
 }
 
-function desktopConfigDir(opts) {
-  const env = optionEnv(opts);
-  const platform = optionPlatform(opts);
-  const paths = pathApi(platform);
-  const xdgConfigHome = envValue(env, "XDG_CONFIG_HOME");
-  if (xdgConfigHome) return xdgConfigHome;
-  if (platform === "win32") {
-    const localAppData = envValue(env, "LOCALAPPDATA");
-    if (localAppData) return localAppData;
-    return paths.join(optionHomeDir(opts), "AppData", "Local");
-  }
-  return paths.join(optionHomeDir(opts), ".config");
-}
-
+/**
+ * Arquivo de bootstrap do desktop. Mora na pasta de configuração do Rocket
+ * (`<appRoot>/config`). Ordem: `OPENWORK_DESKTOP_BOOTSTRAP_PATH` explícito,
+ * `opts.appRoot`, `ROCKET_APP_ROOT` e, por último, a raiz padrão do Rocket.
+ * Nunca consulta `~/.config/openwork` nem outra pasta externa.
+ */
 export function desktopBootstrapPath(opts) {
   const env = optionEnv(opts);
   const platform = optionPlatform(opts);
   const paths = pathApi(platform);
   const override = envValue(env, "OPENWORK_DESKTOP_BOOTSTRAP_PATH");
   if (override) return override;
-  if (envValue(env, "OPENWORK_DEV_MODE") === "1" && opts?.userDataDir) {
-    return paths.join(opts.userDataDir, "openwork-dev-data", "home", ".config", "openwork", "desktop-bootstrap.json");
-  }
-  return paths.join(desktopConfigDir(opts), "openwork", "desktop-bootstrap.json");
+  const homeDir = optionHomeDir(opts);
+  const rocketPlatform = platform === "win32" || platform === "darwin" ? platform : "linux";
+  const explicitRoot = opts?.appRoot?.trim() || envValue(env, "ROCKET_APP_ROOT");
+  const appRoot = explicitRoot
+    ? paths.resolve(explicitRoot)
+    : rocketDefaultAppRoot({ platform: rocketPlatform, env, homeDir });
+  return resolveRocketPaths({
+    platform: rocketPlatform,
+    env,
+    homeDir,
+    identity: "current",
+    currentUserData: appRoot,
+  }).desktopBootstrap;
 }
-
-export function legacyDesktopBootstrapPath(opts) {
-  const platform = optionPlatform(opts);
-  const paths = pathApi(platform);
-  // Existing installers may have written this file using USERPROFILE/HOME while
-  // Electron used os.homedir(). optionHomeDir accepts an explicit homeDir but
-  // otherwise checks the same env variables before os.homedir(), so both legacy
-  // locations continue to resolve for normal installs.
-  return paths.join(optionHomeDir(opts), ".config", "openwork", "desktop-bootstrap.json");
-}
-
 export function expandHomePath(value, opts) {
   if (value === "~") return optionHomeDir(opts);
   if (value.startsWith("~/") || value.startsWith("~\\")) {
@@ -245,30 +239,6 @@ export function opencodeDataDirs(opts) {
     dirs.push(paths.join(appData, "opencode"));
   }
   return Array.from(new Set(dirs));
-}
-
-function truthy(value) {
-  const normalized = String(value ?? "").trim().toLowerCase();
-  return normalized === "1" || normalized === "true" || normalized === "yes" || normalized === "on";
-}
-
-/** Candidate OpenCode databases in the same override/channel order used by OpenWork. */
-export function opencodeDbCandidates(opts) {
-  const env = optionEnv(opts);
-  const platform = optionPlatform(opts);
-  const paths = pathApi(platform);
-  const dirs = Array.from(new Set([...(opts?.dataDirs ?? []), ...opencodeDataDirs(opts)]));
-  const override = envValue(env, "OPENCODE_DB");
-  if (override) {
-    if (paths.isAbsolute(override)) return [override];
-    return dirs.map((dir) => paths.join(dir, override));
-  }
-
-  const channel = envValue(env, "OPENCODE_CHANNEL") || opts?.defaultChannel || "local";
-  const names = channel === "latest" || channel === "beta" || truthy(envValue(env, "OPENCODE_DISABLE_CHANNEL_DB"))
-    ? ["opencode.db"]
-    : [`opencode-${channel.replace(/[^a-zA-Z0-9._-]/g, "-")}.db`, "opencode.db"];
-  return dirs.flatMap((dir) => names.map((name) => paths.join(dir, name)));
 }
 
 export function opencodeCacheDirs(opts) {
