@@ -23,7 +23,7 @@ The selector sits in the message box next to the model:
 | **Semi-autonomous** | Already authorized operations run without asking; the rest keeps waiting for you. |
 | **Fully autonomous** | Runs the task to the end; unauthorized operations are blocked and logged without stopping to ask. |
 
-Start with **Supervised** and increase autonomy when you trust the flow.
+New workspaces start in **Supervised** by default. Increase autonomy in **Settings → Permissions** when you trust the flow.
 
 ## Authorized folders
 

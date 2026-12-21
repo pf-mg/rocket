@@ -291,7 +291,7 @@ describe("autonomy config normalization", () => {
 
   test("defaults are conservative", () => {
     const config = defaultAutonomyConfig();
-    expect(config.defaultMode).toBe("semi");
+    expect(config.defaultMode).toBe("supervised");
     expect(config.onUnauthorized).toBe("ask");
     expect(config.allowQuestions).toBe(false);
     expect(config.allowedCommands.length).toBeGreaterThan(0);

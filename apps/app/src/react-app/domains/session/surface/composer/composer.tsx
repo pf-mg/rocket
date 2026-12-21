@@ -61,6 +61,12 @@ import { PromptInsertDialog } from "@/react-app/domains/prompts/prompt-insert-di
 import { type SavedPrompt } from "@/react-app/domains/prompts/prompt-library";
 import { usePromptLibraryStore } from "@/react-app/domains/prompts/prompt-library-store";
 import { markComposerAutoSend } from "../composer-auto-send";
+import { requestProductTour } from "@/react-app/domains/help/help-progress";
+import { CloudLlmNoticeDialog } from "../cloud-llm-notice-dialog";
+import {
+  hasAcknowledgedCloudLlmNotice,
+  markCloudLlmNoticeAcknowledged,
+} from "../cloud-llm-notice";
 
 type MentionItem = {
   id: string;
@@ -294,12 +300,75 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     [props.modelOptions, props.selectedModel.providerID, selectedProvider],
   );
   const externalProvidersBlocked = providerOrigin === "external" && !allowExternalProviders;
+  const selectedModelDisplayName = useMemo(() => {
+    const option = props.modelOptions?.find(
+      (candidate) =>
+        candidate.providerID === props.selectedModel.providerID
+        && candidate.modelID === props.selectedModel.modelID,
+    );
+    return option?.title ?? props.selectedModel.modelID ?? "";
+  }, [props.modelOptions, props.selectedModel.modelID, props.selectedModel.providerID]);
   const autonomyWorkspaceId = workspace?.workspaceId ?? "";
   const autonomyClient = workspace?.openworkServerClient ?? null;
   const autonomySessionId = props.sessionId ?? null;
   const [autonomyDefaultMode, setAutonomyDefaultMode] = useState<OpenworkAutonomyMode>("supervised");
   const [autonomyReady, setAutonomyReady] = useState(false);
   const autonomyMode = useEffectiveAutonomyMode(autonomyWorkspaceId, autonomySessionId, autonomyDefaultMode);
+  const [cloudNoticeOpen, setCloudNoticeOpen] = useState(false);
+  const pendingCloudSendRef = useRef<(() => void | Promise<void>) | null>(null);
+
+  // The first prompt submitted with an external cloud model must show the
+  // data-egress notice before anything leaves the computer. Local and
+  // institutional providers send straight through.
+  const runAfterCloudNotice = useCallback((action: () => void | Promise<void>) => {
+    if (
+      providerOrigin !== "external"
+      || externalProvidersBlocked
+      || hasAcknowledgedCloudLlmNotice()
+    ) {
+      void action();
+      return;
+    }
+    pendingCloudSendRef.current = action;
+    setCloudNoticeOpen(true);
+  }, [externalProvidersBlocked, providerOrigin]);
+
+  const confirmCloudNotice = useCallback(() => {
+    markCloudLlmNoticeAcknowledged();
+    const action = pendingCloudSendRef.current;
+    pendingCloudSendRef.current = null;
+    setCloudNoticeOpen(false);
+    if (action) void action();
+  }, []);
+
+  const cancelCloudNotice = useCallback(() => {
+    pendingCloudSendRef.current = null;
+    setCloudNoticeOpen(false);
+  }, []);
+
+  const changeModelFromCloudNotice = useCallback(() => {
+    pendingCloudSendRef.current = null;
+    setCloudNoticeOpen(false);
+    props.onModelPickerOpenChange(true);
+  }, [props.onModelPickerOpenChange]);
+
+  const openProvidersFromCloudNotice = useCallback(() => {
+    pendingCloudSendRef.current = null;
+    setCloudNoticeOpen(false);
+    props.onOpenSettingsSection?.("providers");
+  }, [props.onOpenSettingsSection]);
+
+  const openProvidersTourFromCloudNotice = useCallback(() => {
+    pendingCloudSendRef.current = null;
+    setCloudNoticeOpen(false);
+    requestProductTour("external_providers", { workspaceId: autonomyWorkspaceId });
+  }, [autonomyWorkspaceId]);
+
+  const openOllamaTourFromCloudNotice = useCallback(() => {
+    pendingCloudSendRef.current = null;
+    setCloudNoticeOpen(false);
+    requestProductTour("ollama", { workspaceId: autonomyWorkspaceId });
+  }, [autonomyWorkspaceId]);
 
   useEffect(() => {
     if (!autonomyClient || !autonomyWorkspaceId) {
@@ -541,12 +610,11 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
     if (!hasContent) return;
     if (props.submissionPreparing) return;
     if (props.busy) {
-      if (options.queue) void props.onSteer();
-      else void props.onQueue();
+      runAfterCloudNotice(options.queue ? props.onSteer : props.onQueue);
       return;
     }
-    void props.onSend();
-  }, [externalProvidersBlocked, props.busy, props.draft, props.attachments, props.onSend, props.onSteer, props.onQueue, props.submissionPreparing]);
+    runAfterCloudNotice(props.onSend);
+  }, [externalProvidersBlocked, props.busy, props.draft, props.attachments, props.onSend, props.onSteer, props.onQueue, props.submissionPreparing, runAfterCloudNotice]);
 
   const slashCommandQuery = getSlashCommandQuery(props.draft);
   const slashOpenNext = slashCommandQuery !== null;
@@ -2201,7 +2269,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                       ? props.onStop
                       : !canSend || props.submissionPreparing
                         ? undefined
-                        : props.onSend
+                        : () => runAfterCloudNotice(props.onSend)
                   }
                   disabled={
                     props.disabled
@@ -2266,10 +2334,28 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
         if (pendingPrompt) markPromptUsed(pendingPrompt.id);
       }}
       onInsertAndSend={props.sessionId ? (content) => {
-        insertPromptContent(content);
-        if (pendingPrompt) markPromptUsed(pendingPrompt.id);
-        markComposerAutoSend(props.sessionId as string);
+        runAfterCloudNotice(() => {
+          insertPromptContent(content);
+          if (pendingPrompt) markPromptUsed(pendingPrompt.id);
+          markComposerAutoSend(props.sessionId as string);
+        });
       } : undefined}
+    />
+    <CloudLlmNoticeDialog
+      open={cloudNoticeOpen}
+      providerName={providerOriginName}
+      modelName={selectedModelDisplayName}
+      canOpenProvidersSettings={Boolean(props.onOpenSettingsSection)}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && cloudNoticeOpen) cancelCloudNotice();
+        else setCloudNoticeOpen(nextOpen);
+      }}
+      onCancel={cancelCloudNotice}
+      onConfirm={confirmCloudNotice}
+      onChangeModel={changeModelFromCloudNotice}
+      onOpenProvidersSettings={openProvidersFromCloudNotice}
+      onOpenProvidersTour={openProvidersTourFromCloudNotice}
+      onOpenOllamaTour={openOllamaTourFromCloudNotice}
     />
     </DevProfiler>
   );

@@ -21,6 +21,8 @@ Use the model picker in the message box. If the list is empty or the model is un
 - for the institutional network, [configure Pleiades](doc:configurar/pleiades);
 - for offline use, [configure a local provider](doc:configurar/provedores-locais).
 
+The first time you send a prompt with an external cloud model, Rocket shows a notice explaining that the prompt text, attachments, and workspace context leave this computer. The dialog also points to where to change the model, where to configure other providers in **Settings → AI Providers**, and how to start the Ollama tutorial from the Library. Local and Pleiades models do not show this notice.
+
 ## 3. Choose an autonomy mode
 
 Next to the model, the autonomy selector controls what the agent can do without asking for confirmation:
@@ -29,7 +31,7 @@ Next to the model, the autonomy selector controls what the agent can do without 
 - **Semi-autonomous** — runs what is already authorized and asks for the rest.
 - **Fully autonomous** — runs to completion using only authorized operations, without stopping to ask.
 
-Start with **Supervised** on your first try. See details in [autonomy and permissions](doc:trabalhar/autonomia-e-permissoes).
+New workspaces start in **Supervised** by default. See details in [autonomy and permissions](doc:trabalhar/autonomia-e-permissoes).
 
 ## 4. Send a request
 

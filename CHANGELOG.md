@@ -18,6 +18,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Adicionado
 
+- **Aviso de envio para nuvem externa no primeiro prompt.** Antes do primeiro envio usando um modelo de provedor externo, o compositor abre um diálogo em destaque laranja explicando que o prompt, os anexos e o contexto do workspace serão enviados para fora deste computador e da rede institucional, identificando o provedor e o modelo. O diálogo indica o seletor de modelo, **Configurações → Provedores de IA** e os tutoriais de provedores e do Ollama, além de permitir trocar o modelo sem enviar. A confirmação vale para a instalação e não interrompe envios seguintes; modelos locais e do Pleiades não exibem o aviso. Documentação de primeira tarefa e autonomia atualizada em português e inglês.
+
 - **Boas-vindas flutuante e tours guiados pelos menus.** Ao abrir o Rocket com um workspace já existente, uma tela flutuante de boas-vindas aparece uma vez antes do tour essencial, com opção de pular o tour. Os atalhos do **Comece por aqui** passaram a iniciar o tour nos menus correspondentes (Biblioteca ou Configurações), destacar o item específico e só então abrir a tela de Pleiades, RAG, modelos de documentos ou prompts. Também foram adicionados tours para criar um workspace, iniciar uma sessão de IA, configurar provedores externos e configurar o provedor local Ollama.
 
 - **Árvore de arquivos com tooltip e painel redimensionável, e visualizador PDF próprio.** Na árvore do workspace, passar o cursor sobre um arquivo ou pasta mostra o nome completo, o diretório, o tamanho e a data de modificação; o painel lateral agora abre mais largo (200 px), pode ser redimensionado pelo separador (arrastar, teclas de seta ou duplo clique para voltar ao padrão) e guarda a largura escolhida. O visualizador de PDFs deixou o visualizador embutido do Chromium e passou a renderizar páginas com PDFium em WASM carregado sob demanda, com barra compacta, navegação por página, zoom e ajuste à largura por padrão, páginas renderizadas apenas quando visíveis e sem margens internas ou miniatura lateral desperdiçando espaço. O typecheck, o build do app e os testes da árvore e do painel passaram.
@@ -156,6 +158,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 - Licenças, manifesto do workspace e lockfile necessários para instalar e compilar o fork.
 
 ### Alterado
+
+- **Modo padrão de execução agora é Supervisionado.** Novos workspaces começam com `defaultMode: "supervised"`; a caixa de prompt inicia em **Supervisionado** e o usuário pode escolher semiautônomo ou totalmente autônomo por sessão ou alterar o padrão em **Configurações → Permissões**. Configurações de autonomia já salvas em workspaces existentes permanecem como estão.
 
 - **Menu “Nova tarefa” renomeado para “Nova sessão de IA”.** O botão principal da barra lateral, o atalho de nova sessão em cada workspace, a paleta de comandos, o tour de início de sessão e a documentação passaram a usar **Nova sessão de IA**, com o ícone de bolha de conversa com `+`. A caixa de mensagem passou a exibir o placeholder **Pergunte ao Rocket**. Isso alinha o vocabulário ao conceito de sessão e evita confusão com Automações e tarefas agendadas.
 
