@@ -176,6 +176,11 @@ contextBridge.exposeInMainWorld("__OPENWORK_ELECTRON__", {
       return ipcRenderer.invoke("openwork:recovery:use", id);
     },
   },
+  engineConfig: {
+    diagnose(output) { return ipcRenderer.invoke("openwork:engineConfig:diagnose", output); },
+    openFile(output) { return ipcRenderer.invoke("openwork:engineConfig:open", output); },
+    restoreDefault(output) { return ipcRenderer.invoke("openwork:engineConfig:restore", output); },
+  },
   browserGuards: {
     get() { return ipcRenderer.invoke("openwork:browserGuards:get"); },
     save(config) { return ipcRenderer.invoke("openwork:browserGuards:save", config); },

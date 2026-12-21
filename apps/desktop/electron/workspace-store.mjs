@@ -8,7 +8,6 @@ import os from "node:os";
 import path from "node:path";
 import {
   desktopBootstrapPath as resolveDesktopBootstrapPath,
-  legacyDesktopBootstrapPath as resolveLegacyDesktopBootstrapPath,
   normalizeWorkspaceRootPath,
   openworkServerConfigPath as resolveOpenworkServerConfigPath,
 } from "@openwork/paths";
@@ -107,62 +106,22 @@ async function readJsonFile(targetPath, fallback) {
   }
 }
 
-// Resolved once at module load so a mid-session process.env mutation
-// (runtime.mjs buildChildEnv -> Object.assign(process.env)) can never retarget
-// reads to a different file.
-const DEFAULT_DESKTOP_BOOTSTRAP_PATH = resolveDesktopBootstrapPath({ homeDir: os.homedir() });
-
-// Older builds resolved the default as ~/.config on every OS, ignoring
-// LOCALAPPDATA and XDG_CONFIG_HOME. Keep reading that file when the canonical one
-// is missing so existing installs keep their deployment config.
-const LEGACY_DESKTOP_BOOTSTRAP_PATH = resolveLegacyDesktopBootstrapPath({ homeDir: os.homedir() });
-const HOSTED_DESKTOP_WEB_URL = "https://app.openworklabs.com";
-const HOSTED_DESKTOP_API_URL = "https://api.openworklabs.com";
-
-function bootstrapUrlOrigin(value) {
-  if (typeof value !== "string" || !value.trim()) return "";
-  try {
-    return new URL(value.trim()).origin;
-  } catch {
-    return value.trim().replace(/\/+$/, "");
-  }
-}
-
-function isHostedDesktopBootstrapConfig(config) {
-  const baseUrlOrigin = bootstrapUrlOrigin(config?.baseUrl);
-  return baseUrlOrigin === HOSTED_DESKTOP_WEB_URL || baseUrlOrigin === HOSTED_DESKTOP_API_URL;
-}
-
 export function createWorkspaceStore({
   app,
   defaultDenBaseUrl,
   defaultRequireSignin,
   forceRequireSignin,
 }) {
+  // O bootstrap mora em <userData>/config/desktop-bootstrap.json (pasta do Rocket).
+  // Derivar de app.getPath("userData") mantém leituras antigas e novas no mesmo
+  // arquivo mesmo quando o modo de desenvolvimento troca process.env.HOME.
+  // OPENWORK_DESKTOP_BOOTSTRAP_PATH explícito define um perfil isolado.
   function desktopBootstrapPath() {
-    if (process.env.OPENWORK_DESKTOP_BOOTSTRAP_PATH?.trim()) {
-      return resolveDesktopBootstrapPath({ env: process.env, homeDir: os.homedir(), userDataDir: app.getPath("userData") });
-    }
-    // Dev mode swaps process.env.HOME to the sandboxed dev-data home midway
-    // through startup (runtime.mjs buildChildEnv -> Object.assign(process.env)),
-    // which changes what os.homedir() returns. Resolve the dev-data home
-    // deterministically so early and late IPC reads target the same file.
-    if (process.env.OPENWORK_DEV_MODE === "1") {
-      return resolveDesktopBootstrapPath({ env: process.env, homeDir: os.homedir(), userDataDir: app.getPath("userData") });
-    }
-    return DEFAULT_DESKTOP_BOOTSTRAP_PATH;
-  }
-
-  function legacyDesktopBootstrapPath() {
-    // An explicit bootstrap path defines an isolated installation boundary.
-    // Never let a legacy global config cross that boundary: it may contain a
-    // completed activation from another distribution or deployment.
-    if (process.env.OPENWORK_DESKTOP_BOOTSTRAP_PATH?.trim()) return null;
-    const primary = desktopBootstrapPath();
-    if (primary === DEFAULT_DESKTOP_BOOTSTRAP_PATH && LEGACY_DESKTOP_BOOTSTRAP_PATH !== primary) {
-      return LEGACY_DESKTOP_BOOTSTRAP_PATH;
-    }
-    return null;
+    return resolveDesktopBootstrapPath({
+      env: process.env,
+      homeDir: os.homedir(),
+      appRoot: app.getPath("userData"),
+    });
   }
 
   function workspaceStatePath() {
@@ -303,17 +262,6 @@ export function createWorkspaceStore({
     };
   }
 
-  function desktopBootstrapCandidateTimeMs(candidate) {
-    const writtenAt = typeof candidate.parsed?.writtenAt === "string" ? candidate.parsed.writtenAt.trim() : "";
-    const writtenAtMs = writtenAt ? Date.parse(writtenAt) : Number.NaN;
-    return Number.isFinite(writtenAtMs) ? writtenAtMs : candidate.mtimeMs;
-  }
-
-  function compareDesktopBootstrapCandidates(left, right) {
-    const classDifference = Number(!isHostedDesktopBootstrapConfig(left.normalized)) - Number(!isHostedDesktopBootstrapConfig(right.normalized));
-    return classDifference || desktopBootstrapCandidateTimeMs(left) - desktopBootstrapCandidateTimeMs(right);
-  }
-
   async function readDesktopBootstrapCandidate(candidatePath) {
     let exists = false;
     let mtimeMs = 0;
@@ -390,39 +338,10 @@ export function createWorkspaceStore({
     }
   }
 
-  async function migrateLegacyDesktopBootstrapConfig(configPath, legacyCandidate) {
-    try {
-      await mkdir(path.dirname(configPath), { recursive: true });
-      await writeFile(configPath, legacyCandidate.raw, "utf8");
-      console.info("[desktop-bootstrap] migrated legacy config", {
-        from: legacyCandidate.path,
-        to: configPath,
-      });
-    } catch (migrationError) {
-      console.warn("[desktop-bootstrap] legacy config migration failed", migrationError);
-    }
-  }
-
   async function getDesktopBootstrapConfig() {
     const configPath = desktopBootstrapPath();
     const primary = await readDesktopBootstrapCandidate(configPath);
-    const legacyPath = legacyDesktopBootstrapPath();
-    const legacy = legacyPath ? await readDesktopBootstrapCandidate(legacyPath) : null;
-
-    if (primary.ok && legacy?.ok) {
-      if (compareDesktopBootstrapCandidates(legacy, primary) > 0) {
-        await migrateLegacyDesktopBootstrapConfig(configPath, legacy);
-        return { ...legacy.normalized, fromFile: true };
-      }
-      return { ...primary.normalized, fromFile: true };
-    }
-
     if (primary.ok) return { ...primary.normalized, fromFile: true };
-
-    if (legacy?.ok) {
-      await migrateLegacyDesktopBootstrapConfig(configPath, legacy);
-      return { ...legacy.normalized, fromFile: true };
-    }
 
     console.warn("[desktop-bootstrap] falling back to defaults", {
       path: configPath,
@@ -436,21 +355,8 @@ export function createWorkspaceStore({
   }
 
   function readDesktopBootstrapConfigSync() {
-    const configPath = desktopBootstrapPath();
-    const primary = readDesktopBootstrapCandidateSync(configPath);
-    const legacyPath = legacyDesktopBootstrapPath();
-    const legacy = legacyPath ? readDesktopBootstrapCandidateSync(legacyPath) : null;
-
-    if (primary.ok && legacy?.ok) {
-      return {
-        ...(compareDesktopBootstrapCandidates(legacy, primary) > 0 ? legacy.normalized : primary.normalized),
-        fromFile: true,
-      };
-    }
-
+    const primary = readDesktopBootstrapCandidateSync(desktopBootstrapPath());
     if (primary.ok) return { ...primary.normalized, fromFile: true };
-    if (legacy?.ok) return { ...legacy.normalized, fromFile: true };
-
     return {
       baseUrl: defaultDenBaseUrl,
       requireSignin: defaultRequireSignin,
@@ -460,11 +366,8 @@ export function createWorkspaceStore({
 
   async function debugDesktopBootstrapConfig() {
     const configPath = desktopBootstrapPath();
-    const legacyPath = legacyDesktopBootstrapPath();
     const result = {
       path: configPath,
-      legacyPath,
-      legacyExists: legacyPath ? existsSync(legacyPath) : false,
       home: os.homedir(),
       envHome: process.env.HOME ?? null,
       envOverride: process.env.OPENWORK_DESKTOP_BOOTSTRAP_PATH ?? null,
@@ -496,10 +399,6 @@ export function createWorkspaceStore({
 
   async function clearDesktopBootstrapFiles() {
     await rm(desktopBootstrapPath(), { force: true });
-    const legacyPath = legacyDesktopBootstrapPath();
-    if (legacyPath) {
-      await rm(legacyPath, { force: true });
-    }
   }
 
   async function clearDesktopBootstrapConfig() {

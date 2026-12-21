@@ -1,67 +1,22 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   desktopBootstrapPath as resolveDesktopBootstrapPath,
-  globalOpencodeConfigDir,
-  legacyDesktopBootstrapPath as resolveLegacyDesktopBootstrapPath,
-  openworkEnvStorePath,
-  openworkServerConfigPath as resolveOpenworkServerConfigPath,
-  opencodeCacheDirs as resolveOpencodeCacheDirs,
-  opencodeDataDirs as resolveOpencodeDataDirs,
+  resolveRocketPaths,
 } from "@openwork/paths";
-import { resolveShipItDefaultsDomain } from "./shipit-domain.mjs";
 
 const BROWSER_SESSION_PARTITION = "persist:openwork-browser";
 const NUKE_PARTITIONS = ["default", BROWSER_SESSION_PARTITION];
 const PENDING_NUKE_FILENAME = ".nuke-pending.json";
 const WINDOWS_RETRY_CODES = new Set(["EBUSY", "EPERM", "ENOTEMPTY"]);
-const OPENWORK_CONFIG_FILENAMES = [
-  "server.json",
-  "runtime.sqlite",
-  "runtime.sqlite-wal",
-  "runtime.sqlite-shm",
-  "runtime-opencode-config.json",
-  "engine-instances.json",
-  "tokens.json",
-  "env.json",
-  "connect-state.json",
-  "legacy-sweep-state.json",
-];
-const USERDATA_WORKSPACE_FILENAMES = [
-  "openwork-workspaces.json",
-  "workspace-state.json",
-  "openwork-server-tokens.json",
-  "openwork-server-state.json",
-];
-const LEGACY_ORCHESTRATOR_DIR_NAME = ["openwork", "orchestrator"].join("-");
-const SHIP_IT_CACHE_DOMAIN = resolveShipItDefaultsDomain();
 const NUKE_WORKER_FILENAME = "nuke-worker.mjs";
 const NUKE_WORKER_DEADLINE_MS = 60_000;
 const NUKE_WORKER_PARENT_WAIT_MS = 30_000;
-// Env overrides that move a profile's storage off the default locations.
-// Stripping them yields the paths the default (production) profile owns.
-const PROFILE_SCOPED_ENV_KEYS = [
-  "OPENCODE_CONFIG_DIR",
-  "OPENCODE_DB",
-  "OPENWORK_DATA_DIR",
-  "OPENWORK_DESKTOP_BOOTSTRAP_PATH",
-  "OPENWORK_DEV_MODE",
-  "OPENWORK_ELECTRON_APP_IDENTIFIER",
-  "OPENWORK_ELECTRON_USERDATA",
-  "OPENWORK_ENV_STORE",
-  "OPENWORK_RUNTIME_DB",
-  "OPENWORK_SERVER_CONFIG",
-  "OPENWORK_TOKEN_STORE",
-  "XDG_CACHE_HOME",
-  "XDG_CONFIG_HOME",
-  "XDG_DATA_HOME",
-  "XDG_STATE_HOME",
-];
 const NUKE_WORKER_ENV_KEYS = [
   "APPDATA",
   "LOCALAPPDATA",
@@ -141,101 +96,32 @@ function resolveNukeEnvironment({ env = {}, homedir, platform, userDataPath }) {
   };
 }
 
-function desktopConfigHome(env, homedir, platform, paths) {
-  const xdgConfigHome = envValue(env, "XDG_CONFIG_HOME");
-  if (xdgConfigHome) return xdgConfigHome;
-  if (platform === "win32") {
-    const localAppData = envValue(env, "LOCALAPPDATA");
-    if (localAppData) return localAppData;
-    return paths.join(homedir, "AppData", "Local");
-  }
-  return paths.join(homedir, ".config");
+function desktopBootstrapPath(env, homedir, platform, userDataPath) {
+  // Fica em <appRoot>/config; OPENWORK_DESKTOP_BOOTSTRAP_PATH explícito vence.
+  return resolveDesktopBootstrapPath({ env, homeDir: homedir, platform, appRoot: userDataPath });
 }
 
-function openworkServerConfigPath(env, homedir, platform, paths) {
-  return resolveOpenworkServerConfigPath({ env, homeDir: homedir, platform });
-}
-
-function envStorePath(env, homedir, platform, paths) {
-  return openworkEnvStorePath({ env, homeDir: homedir, platform });
-}
-
-function tokenStorePath(env, serverConfigPath, homedir, paths) {
-  const override = envValue(env, "OPENWORK_TOKEN_STORE");
-  if (override) return paths.resolve(override);
-  const configDir = serverConfigPath ? paths.dirname(serverConfigPath) : paths.join(homedir, ".config", "openwork");
-  return paths.join(configDir, "tokens.json");
-}
-
-function runtimeDbPath(env, serverConfigPath, homedir, paths) {
-  const override = envValue(env, "OPENWORK_RUNTIME_DB");
-  if (override) return paths.resolve(override);
-  const configDir = serverConfigPath ? paths.dirname(serverConfigPath) : paths.join(homedir, ".config", "openwork");
-  return paths.join(configDir, "runtime.sqlite");
-}
-
-function desktopBootstrapPath(env, homedir, platform, paths, userDataPath) {
-  return resolveDesktopBootstrapPath({ env, homeDir: homedir, platform, userDataDir: userDataPath });
-}
-
-function legacyDesktopBootstrapPath(homedir, platform) {
-  return resolveLegacyDesktopBootstrapPath({ env: {}, homeDir: homedir, platform });
-}
-
-function opencodeDataDirs(env, homedir, platform, paths) {
-  return resolveOpencodeDataDirs({ env, homeDir: homedir, platform });
-}
-
-function opencodeConfigDirs(env, homedir, platform, paths) {
-  return [globalOpencodeConfigDir({ env, homeDir: homedir, platform })];
-}
-
-function opencodeCacheDirs(env, homedir, platform) {
-  return resolveOpencodeCacheDirs({ env, homeDir: homedir, platform });
-}
-
-function opencodeStateDirs(env, homedir, platform, paths) {
-  const dirs = [];
-  const xdgStateHome = envValue(env, "XDG_STATE_HOME");
-  if (xdgStateHome) dirs.push(paths.join(xdgStateHome, "opencode"));
-  dirs.push(paths.join(homedir, ".local", "state", "opencode"));
-  if (platform === "win32") {
-    const localAppData = envValue(env, "LOCALAPPDATA");
-    dirs.push(paths.join(localAppData || paths.join(homedir, "AppData", "Local"), "opencode"));
-  }
-  return dirs;
-}
-
-function orchestratorDataDir(env, homedir, paths) {
-  const override = envValue(env, "OPENWORK_DATA_DIR");
-  if (override) return override;
-  return paths.join(homedir, ".openwork", LEGACY_ORCHESTRATOR_DIR_NAME);
-}
-
-function serverDataDir(env, homedir, paths) {
-  const override = envValue(env, "OPENWORK_DATA_DIR");
-  if (override) return override;
-  return paths.join(homedir, ".openwork", "openwork-server");
-}
-
-/** Workspace-local state OpenWork owns; the rest of the workspace folder is the user's. */
-function workspaceOpenworkStatePaths(workspacePaths, paths) {
+/**
+ * Estado do Rocket dentro de um workspace: só o que o Rocket grava em `.rocket/`.
+ * Skills, comandos e agentes são conteúdo do usuário e ficam de fora do reset.
+ */
+function workspaceRocketStatePaths(workspacePaths, rocketPaths) {
   const output = [];
   for (const workspacePath of workspacePaths) {
     const value = String(workspacePath ?? "").trim();
     if (!value) continue;
-    const opencodeDir = paths.join(paths.resolve(value), ".opencode");
-    output.push(paths.join(opencodeDir, "openwork"), paths.join(opencodeDir, "openwork.json"));
+    let workspace;
+    try {
+      workspace = rocketPaths.workspace(value);
+    } catch {
+      continue;
+    }
+    output.push(workspace.audit, workspace.autonomy, workspace.config);
   }
   return output;
 }
 
-function opencodeDbOverridePaths(env, dataDirs, paths) {
-  const override = envValue(env, "OPENCODE_DB");
-  if (!override) return [];
-  if (paths.isAbsolute(override)) return [override];
-  return dataDirs.map((dir) => paths.join(dir, override));
-}
+const WORKSPACE_ROCKET_STATE_PATTERN = /[\\/]\.rocket[\\/](?:audit|autonomous-executions|config\.json)(?:[\\/]|$)/;
 
 function sameOrInside(candidate, parent, paths, platform) {
   if (!candidate || !parent) return false;
@@ -245,13 +131,6 @@ function sameOrInside(candidate, parent, paths, platform) {
   const keyParent = platform === "win32" ? parentResolved.toLowerCase() : parentResolved;
   const relative = paths.relative(keyParent, keyCandidate);
   return relative === "" || (!!relative && !relative.startsWith("..") && !paths.isAbsolute(relative));
-}
-
-function shouldSkipDeletePath(targetPath, preserveBootstrapPath, homedir, paths, platform) {
-  if (!targetPath) return true;
-  if (preserveBootstrapPath && paths.resolve(targetPath) === paths.resolve(preserveBootstrapPath)) return true;
-  const opencodeBin = paths.join(homedir, ".opencode", "bin");
-  return sameOrInside(targetPath, opencodeBin, paths, platform) || paths.resolve(targetPath) === paths.dirname(paths.resolve(opencodeBin));
 }
 
 function uniquePaths(rawPaths, paths, platform) {
@@ -269,118 +148,56 @@ function uniquePaths(rawPaths, paths, platform) {
   return output;
 }
 
-// Paths the default profile owns. Resolved by replanning with every
-// profile-shaping env override stripped, so the two plans can never disagree
-// about which locations are shared with production.
-function defaultProfileDeletePaths(input) {
-  const env = { ...input.env };
-  for (const key of PROFILE_SCOPED_ENV_KEYS) delete env[key];
-  return resolveNukePlan({ ...input, env, scopeToProfile: false }).manifest.deletePaths;
-}
-
-function profileScopedDeletePaths(deletePaths, sharedPaths, profileRoot, paths, platform) {
-  return deletePaths.filter((targetPath) => {
-    if (sameOrInside(targetPath, profileRoot, paths, platform)) return true;
-    return !sharedPaths.some(
-      (sharedPath) =>
-        sameOrInside(targetPath, sharedPath, paths, platform) ||
-        sameOrInside(sharedPath, targetPath, paths, platform),
-    );
-  });
-}
-
-function addOpenworkConfigFiles(deletePaths, roots, paths) {
-  for (const root of roots) {
-    if (!root) continue;
-    for (const filename of OPENWORK_CONFIG_FILENAMES) {
-      deletePaths.push(paths.join(root, filename));
-    }
-  }
-}
-
 function resolveNukePlan(input) {
   const resolved = resolveNukeEnvironment(input);
   const { env, homedir, platform, paths, userDataPath } = resolved;
-  const bootstrapPath = desktopBootstrapPath(env, homedir, platform, paths, userDataPath);
-  const preserveBootstrapPath = input.preserveBootstrap === false ? null : bootstrapPath;
-  const legacyBootstrapPath = legacyDesktopBootstrapPath(homedir, platform);
-  const serverConfig = openworkServerConfigPath(env, homedir, platform, paths);
-  const runtimeDb = runtimeDbPath(env, serverConfig, homedir, paths);
-  const envStore = envStorePath(env, homedir, platform, paths);
-  const tokens = tokenStorePath(env, serverConfig, homedir, paths);
-  const runtimeConfig = paths.join(paths.dirname(runtimeDb), "runtime-opencode-config.json");
-  const dataDirs = opencodeDataDirs(env, homedir, platform, paths);
+  const rocketPaths = resolveRocketPaths({ platform, env, homeDir: homedir, identity: "current", currentUserData: userDataPath });
+  const bootstrapPath = desktopBootstrapPath(env, homedir, platform, userDataPath);
+  // Por padrão o bootstrap mora em <appRoot>/config e é do Rocket. Um caminho
+  // explícito fora do Rocket (OPENWORK_DESKTOP_BOOTSTRAP_PATH) nunca é tocado.
+  const bootstrapOwned = rocketPaths.isRocketOwned(bootstrapPath);
+  const preserveBootstrapPath = input.preserveBootstrap === false || !bootstrapOwned ? null : bootstrapPath;
+
+  // Todo alvo vem de RocketPaths: raízes do Rocket e estado do Rocket nos workspaces.
   const deletePaths = [
-    userDataPath,
-    serverConfig,
-    runtimeDb,
-    `${runtimeDb}-wal`,
-    `${runtimeDb}-shm`,
-    runtimeConfig,
-    tokens,
-    envStore,
-    bootstrapPath,
-    legacyBootstrapPath,
-    ...dataDirs,
-    ...opencodeDbOverridePaths(env, dataDirs, paths),
-    ...opencodeConfigDirs(env, homedir, platform, paths),
-    ...opencodeCacheDirs(env, homedir, platform),
-    ...opencodeStateDirs(env, homedir, platform, paths),
-    orchestratorDataDir(env, homedir, paths),
-    serverDataDir(env, homedir, paths),
-    ...USERDATA_WORKSPACE_FILENAMES.map((filename) => paths.join(userDataPath, filename)),
-    ...workspaceOpenworkStatePaths(
-      Array.isArray(input.workspacePaths) ? input.workspacePaths : [],
-      paths,
-    ),
+    rocketPaths.appRoot,
+    rocketPaths.cacheRoot,
+    ...workspaceRocketStatePaths(Array.isArray(input.workspacePaths) ? input.workspacePaths : [], rocketPaths),
   ];
-
-  const openworkConfigRoots = [
-    paths.join(desktopConfigHome(env, homedir, platform, paths), "openwork"),
-    paths.dirname(serverConfig),
-    paths.dirname(runtimeDb),
-    paths.dirname(tokens),
-    paths.dirname(envStore),
-  ];
-  deletePaths.push(...openworkConfigRoots);
-  addOpenworkConfigFiles(deletePaths, openworkConfigRoots, paths);
-
-  if (platform === "darwin") {
-    deletePaths.push(paths.join(homedir, "Library", "Caches", SHIP_IT_CACHE_DOMAIN));
-  }
-
-  const filteredDeletePaths = deletePaths.filter(
-    (targetPath) => !shouldSkipDeletePath(targetPath, preserveBootstrapPath, homedir, paths, platform),
-  );
-  const scopeToProfile = input.scopeToProfile !== false && isIsolatedProfile(input.env ?? {});
-  const sharedPaths = scopeToProfile ? defaultProfileDeletePaths(input) : [];
-  const scopeDeletePaths = (candidates) =>
-    scopeToProfile
-      ? profileScopedDeletePaths(candidates, sharedPaths, userDataPath, paths, platform)
-      : candidates;
+  const filteredDeletePaths = deletePaths.filter((targetPath) => {
+    if (!targetPath) return false;
+    if (preserveBootstrapPath && paths.resolve(targetPath) === paths.resolve(preserveBootstrapPath)) return false;
+    if (!bootstrapOwned && paths.resolve(targetPath) === paths.resolve(bootstrapPath)) return false;
+    return true;
+  });
   const manifest = {
-    deletePaths: uniquePaths(scopeDeletePaths(filteredDeletePaths), paths, platform),
+    deletePaths: uniquePaths(filteredDeletePaths, paths, platform),
     bootstrapPath,
-    preserveBootstrapPath: preserveBootstrapPath || null,
+    preserveBootstrapPath,
     partitions: [...NUKE_PARTITIONS],
   };
-  // Isolated profiles keep the sentinel in their own userData so another
-  // profile's next launch can never pick up and replay their cleanup.
-  const pendingPath = scopeToProfile
-    ? paths.join(userDataPath, PENDING_NUKE_FILENAME)
-    : paths.join(desktopConfigHome(env, homedir, platform, paths), "openwork", PENDING_NUKE_FILENAME);
+  const scopeToProfile = isIsolatedProfile(input.env ?? {});
+  // O sentinela mora numa pasta do Rocket FORA do appRoot (`<appRoot>-reset-pending`),
+  // para sobreviver ao apagar do perfil. Como o nome deriva do appRoot, cada perfil
+  // isolado tem o seu e nenhum perfil reexecuta a limpeza de outro.
+  const pendingPath = paths.join(rocketPaths.resetSentinelDir, PENDING_NUKE_FILENAME);
+  // Um sentinela antigo ou de outro perfil não pode apagar nada fora do Rocket.
+  const scopeDeletePaths = (candidates) =>
+    candidates.filter(
+      (candidate) =>
+        rocketPaths.isRocketOwned(candidate) ||
+        (WORKSPACE_ROCKET_STATE_PATTERN.test(candidate) && paths.isAbsolute(candidate)),
+    );
 
   return {
     manifest,
     pendingPath,
     scopeToProfile,
     scopeDeletePaths,
-    preservePaths: uniquePaths([preserveBootstrapPath, paths.join(homedir, ".opencode", "bin")], paths, platform),
-    legacyBootstrapPath: paths.resolve(legacyBootstrapPath) === paths.resolve(bootstrapPath) ? null : legacyBootstrapPath,
+    preservePaths: uniquePaths([preserveBootstrapPath], paths, platform),
     platform,
   };
 }
-
 export function buildNukeManifest(input) {
   return resolveNukePlan(input).manifest;
 }
@@ -509,31 +326,23 @@ async function writeJsonFile(targetPath, value) {
   await writeFile(targetPath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
-export async function sanitizeDesktopBootstrapFiles({ canonicalPath, legacyPath }) {
+export async function sanitizeDesktopBootstrapFiles({ canonicalPath }) {
   const canonical = await readJsonIfPresent(canonicalPath);
-  const legacy = legacyPath ? await readJsonIfPresent(legacyPath) : { exists: false, ok: false, value: null };
-  const canonicalSanitized = canonical.ok ? sanitizeDesktopBootstrapConfig(canonical.value) : null;
-  const legacySanitized = legacy.ok ? sanitizeDesktopBootstrapConfig(legacy.value) : null;
-  const sanitized = canonicalSanitized ?? legacySanitized;
+  const sanitized = canonical.ok ? sanitizeDesktopBootstrapConfig(canonical.value) : null;
 
   if (sanitized) {
     await writeJsonFile(canonicalPath, sanitized);
-    if (legacyPath) await rm(legacyPath, { force: true });
     return true;
   }
 
   if (canonical.exists) await rm(canonicalPath, { force: true });
-  if (legacyPath && legacy.exists) await rm(legacyPath, { force: true });
   return false;
 }
 
 async function sanitizeDesktopBootstrapOnDisk(plan) {
   const preservePath = plan.manifest.preserveBootstrapPath;
   if (!preservePath) return false;
-  return sanitizeDesktopBootstrapFiles({
-    canonicalPath: preservePath,
-    legacyPath: plan.legacyBootstrapPath,
-  });
+  return sanitizeDesktopBootstrapFiles({ canonicalPath: preservePath });
 }
 
 function errorCode(error) {
@@ -681,6 +490,12 @@ function pendingCleanupResult({ ran, invalid = false, deleted = [], pendingRetry
   return { ran, invalid, deleted, pendingRetry, errors };
 }
 
+/** Remove o sentinela e, se ficou vazia, a pasta `<appRoot>-reset-pending`. */
+async function clearPendingSentinel(pendingPath) {
+  await rm(pendingPath, { force: true });
+  await rmdir(path.dirname(pendingPath)).catch(() => undefined);
+}
+
 async function writePendingNukeFile(pendingPath, paths, pending = null, options = {}) {
   if (paths.length === 0) return;
   const attemptedAt = nukeNowIso(options);
@@ -765,7 +580,7 @@ export async function runPendingNukeCleanup(input, options = {}) {
   const pendingFile = await readJsonIfPresent(initialPlan.pendingPath);
   if (!pendingFile.exists) return pendingCleanupResult({ ran: false });
   if (!pendingFile.ok) {
-    await rm(initialPlan.pendingPath, { force: true });
+    await clearPendingSentinel(initialPlan.pendingPath);
     return pendingCleanupResult({ ran: false, invalid: true });
   }
   const pending = pendingFile.ok ? pendingFile.value : null;
@@ -778,7 +593,7 @@ export async function runPendingNukeCleanup(input, options = {}) {
       : [],
   );
   if (paths.length === 0) {
-    await rm(plan.pendingPath, { force: true });
+    await clearPendingSentinel(plan.pendingPath);
     return pendingCleanupResult({ ran: false });
   }
 
@@ -790,7 +605,7 @@ export async function runPendingNukeCleanup(input, options = {}) {
     return pendingCleanupResult({ ran: true, ...verified });
   }
 
-  await rm(plan.pendingPath, { force: true });
+  await clearPendingSentinel(plan.pendingPath);
   return pendingCleanupResult({ ran: true, ...verified });
 }
 

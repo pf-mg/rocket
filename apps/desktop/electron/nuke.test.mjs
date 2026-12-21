@@ -16,6 +16,7 @@ import {
   scheduleNukeCleanupWorker,
 } from "./nuke.mjs";
 import { runNukeCleanupWorker } from "./nuke-worker.mjs";
+import { resolveRocketPaths } from "@openwork/paths";
 
 const LEGACY_ORCHESTRATOR_DIR_NAME = ["openwork", "orchestrator"].join("-");
 
@@ -45,13 +46,14 @@ function pendingNukeInput(root) {
   return {
     env: { XDG_CONFIG_HOME: path.join(root, "xdg") },
     homedir: path.join(root, "home"),
-    platform: "darwin",
+    platform: HOST_PLATFORM,
     userDataPath: path.join(root, "userData"),
   };
 }
 
+// O sentinela mora numa pasta do Rocket FORA do appRoot: `<appRoot>-reset-pending`.
 function pendingNukePath(root) {
-  return path.join(root, "xdg", "openwork", ".nuke-pending.json");
+  return path.join(`${path.join(root, "userData")}-reset-pending`, ".nuke-pending.json");
 }
 
 async function writePendingNuke(root, pending) {
@@ -110,202 +112,122 @@ async function tinyDelay(ms = 140) {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-test("buildNukeManifest includes default macOS state roots and preserves bootstrap", () => {
-  const home = "/Users/alice";
-  const userDataPath = "/Users/alice/Library/Application Support/com.differentai.openwork";
-  const manifest = buildNukeManifest({ env: {}, homedir: home, platform: "darwin", userDataPath });
+const HOST_PLATFORM = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
 
-  assert.equal(manifest.bootstrapPath, "/Users/alice/.config/openwork/desktop-bootstrap.json");
-  assert.equal(manifest.preserveBootstrapPath, "/Users/alice/.config/openwork/desktop-bootstrap.json");
-  assert.deepEqual(manifest.partitions, ["default", "persist:openwork-browser"]);
-  assert.ok(manifest.deletePaths.includes(userDataPath));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.config/openwork/server.json"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.config/openwork/runtime.sqlite"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.config/openwork/runtime.sqlite-wal"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.config/openwork/runtime.sqlite-shm"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.config/openwork/runtime-opencode-config.json"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.config/openwork/engine-instances.json"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.config/openwork/tokens.json"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.config/openwork/env.json"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.local/share/opencode"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/Library/Application Support/opencode"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.config/opencode"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.cache/opencode"));
-  assert.ok(manifest.deletePaths.includes(legacyOrchestratorPath(home)));
-  assert.ok(!manifest.deletePaths.includes("/Users/alice/.opencode/bin"));
-  assert.ok(!manifest.deletePaths.includes("/Users/alice/project/.opencode"));
-});
+function samePath(a, b) {
+  const norm = (value) => path.resolve(value).toLowerCase();
+  return norm(a) === norm(b);
+}
 
-test("buildNukeManifest wipes session state, server audit data, and workspace registries", () => {
-  const home = "/Users/alice";
-  const userDataPath = "/Users/alice/Library/Application Support/com.differentai.openwork";
-  const manifest = buildNukeManifest({
+function includesPath(list, target) {
+  return list.some((entry) => samePath(entry, target));
+}
+
+function profileInput(root, extra = {}) {
+  return {
     env: {},
-    homedir: home,
-    platform: "darwin",
-    userDataPath,
-    workspacePaths: ["/Users/alice/project", "/Users/alice/other"],
-  });
-
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.local/state/opencode"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/.openwork/openwork-server"));
-  assert.ok(manifest.deletePaths.includes(`${userDataPath}/openwork-workspaces.json`));
-  assert.ok(manifest.deletePaths.includes(`${userDataPath}/openwork-server-tokens.json`));
-  assert.ok(manifest.deletePaths.includes(`${userDataPath}/openwork-server-state.json`));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/project/.opencode/openwork"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/project/.opencode/openwork.json"));
-  assert.ok(manifest.deletePaths.includes("/Users/alice/other/.opencode/openwork"));
-  assert.ok(!manifest.deletePaths.includes("/Users/alice/project/.opencode"));
-  assert.ok(!manifest.deletePaths.includes("/Users/alice/project"));
-});
-
-test("buildNukeManifest can include the bootstrap file in the wipe", () => {
-  const bootstrapPath = "/Users/alice/.config/openwork/desktop-bootstrap.json";
-  const manifest = buildNukeManifest({
-    env: {},
-    homedir: "/Users/alice",
-    platform: "darwin",
-    preserveBootstrap: false,
-    userDataPath: "/Users/alice/Library/Application Support/com.differentai.openwork",
-  });
-
-  assert.equal(manifest.bootstrapPath, bootstrapPath);
-  assert.equal(manifest.preserveBootstrapPath, null);
-  assert.ok(manifest.deletePaths.includes(bootstrapPath));
-});
-
-test("buildNukeManifest includes default Linux state roots", () => {
-  const manifest = buildNukeManifest({
-    env: {},
-    homedir: "/home/alice",
-    platform: "linux",
-    userDataPath: "/home/alice/.config/com.differentai.openwork",
-  });
-
-  assert.equal(manifest.preserveBootstrapPath, "/home/alice/.config/openwork/desktop-bootstrap.json");
-  assert.ok(manifest.deletePaths.includes("/home/alice/.config/com.differentai.openwork"));
-  assert.ok(manifest.deletePaths.includes("/home/alice/.local/share/opencode"));
-  assert.ok(manifest.deletePaths.includes("/home/alice/.config/opencode"));
-  assert.ok(manifest.deletePaths.includes("/home/alice/.cache/opencode"));
-  assert.ok(!manifest.deletePaths.some((targetPath) => targetPath.includes("Library/Application Support/opencode")));
-});
-
-test("buildNukeManifest includes Windows path shapes", () => {
-  const env = {
-    LOCALAPPDATA: "C:\\Users\\Alice\\AppData\\Local",
-    APPDATA: "C:\\Users\\Alice\\AppData\\Roaming",
+    homedir: path.join(root, "home"),
+    platform: HOST_PLATFORM,
+    userDataPath: path.join(root, "userData"),
+    ...extra,
   };
-  const manifest = buildNukeManifest({
-    env,
-    homedir: "C:\\Users\\Alice",
-    platform: "win32",
-    userDataPath: "C:\\Users\\Alice\\AppData\\Roaming\\com.differentai.openwork",
+}
+
+const EXTERNAL_LEGACY_SEGMENTS = [
+  [".opencode"],
+  [".openwork"],
+  [".openwork", LEGACY_ORCHESTRATOR_DIR_NAME],
+  [".openwork", "openwork-server"],
+  [".config", "openwork"],
+  [".config", "opencode"],
+  [".local", "share", "opencode"],
+  [".local", "state", "opencode"],
+  [".cache", "opencode"],
+  [".claude"],
+  [".agents"],
+];
+
+test("buildNukeManifest só inclui as raízes do Rocket", () => {
+  const root = path.resolve("nuke-fixture");
+  const input = profileInput(root);
+  const manifest = buildNukeManifest(input);
+  const rocket = resolveRocketPaths({
+    platform: HOST_PLATFORM,
+    env: {},
+    homeDir: input.homedir,
+    identity: "current",
+    currentUserData: input.userDataPath,
   });
 
-  assert.equal(manifest.preserveBootstrapPath, "C:\\Users\\Alice\\AppData\\Local\\openwork\\desktop-bootstrap.json");
-  assert.ok(manifest.deletePaths.includes("C:\\Users\\Alice\\AppData\\Roaming\\com.differentai.openwork"));
-  assert.ok(manifest.deletePaths.includes("C:\\Users\\Alice\\AppData\\Roaming\\openwork\\server.json"));
-  assert.ok(manifest.deletePaths.includes("C:\\Users\\Alice\\AppData\\Roaming\\openwork\\runtime.sqlite"));
-  assert.ok(manifest.deletePaths.includes("C:\\Users\\Alice\\AppData\\Roaming\\openwork\\tokens.json"));
-  assert.ok(manifest.deletePaths.includes("C:\\Users\\Alice\\AppData\\Roaming\\openwork\\env.json"));
-  assert.ok(manifest.deletePaths.includes("C:\\Users\\Alice\\AppData\\Roaming\\opencode"));
-  assert.ok(manifest.deletePaths.includes("C:\\Users\\Alice\\AppData\\Roaming\\opencode"));
-  assert.ok(manifest.deletePaths.includes("C:\\Users\\Alice\\.cache\\opencode"));
-  assert.ok(manifest.deletePaths.includes("C:\\Users\\Alice\\.config\\openwork\\desktop-bootstrap.json"));
+  assert.deepEqual(manifest.deletePaths.map((entry) => path.resolve(entry)), [rocket.appRoot, rocket.cacheRoot]);
+  assert.deepEqual(manifest.partitions, ["default", "persist:openwork-browser"]);
+  assert.ok(manifest.deletePaths.every((entry) => rocket.isRocketOwned(entry)));
 });
 
-test("buildNukeManifest honors OPENWORK_ELECTRON_USERDATA override", () => {
-  const manifest = buildNukeManifest({
-    env: { OPENWORK_ELECTRON_USERDATA: "/tmp/openwork-userdata" },
-    homedir: "/Users/alice",
-    platform: "darwin",
-    userDataPath: "/Users/alice/Library/Application Support/com.differentai.openwork",
-  });
+test("buildNukeManifest não inclui pastas de outras ferramentas nem legadas", () => {
+  const root = path.resolve("nuke-fixture");
+  const input = profileInput(root);
+  const manifest = buildNukeManifest(input);
 
-  assert.ok(manifest.deletePaths.includes("/tmp/openwork-userdata"));
-  assert.ok(!manifest.deletePaths.includes("/Users/alice/Library/Application Support/com.differentai.openwork"));
-});
-
-test("buildNukeManifest redirects HOME/XDG paths in dev mode", () => {
-  const manifest = buildNukeManifest({
-    env: { OPENWORK_DEV_MODE: "1" },
-    homedir: "/Users/alice",
-    platform: "darwin",
-    userDataPath: "/tmp/openwork-dev-userdata",
-  });
-
-  assert.equal(
-    manifest.preserveBootstrapPath,
-    "/tmp/openwork-dev-userdata/openwork-dev-data/home/.config/openwork/desktop-bootstrap.json",
-  );
-  assert.ok(manifest.deletePaths.includes("/tmp/openwork-dev-userdata"));
-  assert.ok(manifest.deletePaths.includes("/tmp/openwork-dev-userdata/openwork-dev-data/xdg/data/opencode"));
-  assert.ok(manifest.deletePaths.includes("/tmp/openwork-dev-userdata/openwork-dev-data/config/opencode"));
-  assert.ok(manifest.deletePaths.includes("/tmp/openwork-dev-userdata/openwork-dev-data/xdg/cache/opencode"));
-  assert.ok(!manifest.deletePaths.some((targetPath) => targetPath.startsWith("/Users/alice/")));
-});
-
-test("buildNukeManifest never reaches production state from a non-dev isolated profile", () => {
-  const userDataPath = "/Users/alice/Library/Application Support/com.differentai.openwork.dev.wt2";
-  const manifest = buildNukeManifest({
-    env: { OPENWORK_ELECTRON_APP_IDENTIFIER: "com.differentai.openwork.dev.wt2" },
-    homedir: "/Users/alice",
-    platform: "darwin",
-    userDataPath,
-  });
-
-  assert.ok(manifest.deletePaths.includes(userDataPath));
-  for (const productionPath of [
-    "/Users/alice/.config/openwork",
-    "/Users/alice/.config/openwork/tokens.json",
-    "/Users/alice/.config/openwork/runtime.sqlite",
-    "/Users/alice/.config/opencode",
-    "/Users/alice/.cache/opencode",
-    "/Users/alice/.local/share/opencode",
-    "/Users/alice/Library/Application Support/opencode",
-    legacyOrchestratorPath("/Users/alice"),
-    "/Users/alice/Library/Caches/com.differentai.openwork.ShipIt",
-  ]) {
-    assert.ok(!manifest.deletePaths.includes(productionPath), `must not delete ${productionPath}`);
+  for (const segments of EXTERNAL_LEGACY_SEGMENTS) {
+    const external = path.join(input.homedir, ...segments);
+    assert.ok(!includesPath(manifest.deletePaths, external), `não pode apagar ${external}`);
+    assert.ok(
+      !manifest.deletePaths.some((entry) => samePath(entry, external) || entry.toLowerCase().startsWith(`${external.toLowerCase()}${path.sep}`)),
+      `não pode apagar dentro de ${external}`,
+    );
   }
 });
 
-test("buildNukeManifest still wipes a dev profile's own orchestrator data dir", () => {
-  const devOrchestratorPath = `${legacyOrchestratorPath("/Users/alice")}-dev`;
-  const manifest = buildNukeManifest({
-    env: { OPENWORK_DEV_MODE: "1", OPENWORK_DATA_DIR: devOrchestratorPath },
-    homedir: "/Users/alice",
-    platform: "darwin",
-    userDataPath: "/tmp/openwork-dev-userdata",
-  });
+test("buildNukeManifest apaga só o estado do Rocket nos workspaces, nunca .opencode", () => {
+  const root = path.resolve("nuke-fixture");
+  const project = path.join(root, "project");
+  const other = path.join(root, "other");
+  const manifest = buildNukeManifest(profileInput(root, { workspacePaths: [project, other] }));
 
-  assert.ok(manifest.deletePaths.includes(devOrchestratorPath));
-  assert.ok(!manifest.deletePaths.includes(legacyOrchestratorPath("/Users/alice")));
+  for (const workspace of [project, other]) {
+    assert.ok(includesPath(manifest.deletePaths, path.join(workspace, ".rocket", "audit")));
+    assert.ok(includesPath(manifest.deletePaths, path.join(workspace, ".rocket", "autonomous-executions")));
+    assert.ok(includesPath(manifest.deletePaths, path.join(workspace, ".rocket", "config.json")));
+    assert.ok(!includesPath(manifest.deletePaths, workspace));
+    assert.ok(!includesPath(manifest.deletePaths, path.join(workspace, ".rocket")));
+    assert.ok(!includesPath(manifest.deletePaths, path.join(workspace, ".rocket", "skills")));
+    assert.ok(!manifest.deletePaths.some((entry) => entry.toLowerCase().includes(`${path.sep}.opencode`)));
+  }
 });
 
-test("buildNukeManifest ignores an inherited XDG_CONFIG_HOME pointing at production config", () => {
-  const manifest = buildNukeManifest({
-    env: { OPENWORK_DEV_MODE: "1", XDG_CONFIG_HOME: "/Users/alice/.config" },
-    homedir: "/Users/alice",
-    platform: "darwin",
-    userDataPath: "/tmp/openwork-dev-userdata",
+test("buildNukeManifest ignora variáveis OPENCODE_* e OPENWORK_* herdadas", () => {
+  const root = path.resolve("nuke-fixture");
+  const input = profileInput(root, {
+    env: {
+      OPENCODE_CONFIG_DIR: path.join(root, "home", ".opencode"),
+      OPENCODE_DB: path.join(root, "home", ".local", "share", "opencode", "opencode.db"),
+      OPENWORK_DATA_DIR: path.join(root, "home", ".openwork", "x"),
+      XDG_CONFIG_HOME: path.join(root, "xdg"),
+    },
   });
+  const manifest = buildNukeManifest(input);
 
-  assert.ok(!manifest.deletePaths.some((targetPath) => targetPath.startsWith("/Users/alice/")));
+  assert.equal(manifest.deletePaths.length, 2);
+  assert.ok(manifest.deletePaths.every((entry) => entry.toLowerCase().startsWith(path.join(root, "userData").toLowerCase())));
 });
 
-test("buildNukeManifest excludes paths that would remove ~/.opencode/bin", () => {
-  const manifest = buildNukeManifest({
-    env: { OPENCODE_CONFIG_DIR: "/Users/alice/.opencode" },
-    homedir: "/Users/alice",
-    platform: "darwin",
-    userDataPath: "/tmp/openwork-userdata",
-  });
+test("buildNukeManifest sem preservação não lista o bootstrap à parte (ele sai com o appRoot)", () => {
+  const root = path.resolve("nuke-fixture");
+  const manifest = buildNukeManifest(profileInput(root, { preserveBootstrap: false }));
 
-  assert.ok(!manifest.deletePaths.includes("/Users/alice/.opencode"));
-  assert.ok(!manifest.deletePaths.includes("/Users/alice/.opencode/bin"));
+  assert.equal(manifest.preserveBootstrapPath, null);
+  assert.ok(!includesPath(manifest.deletePaths, manifest.bootstrapPath));
 });
 
+test("buildNukeManifest honra OPENWORK_ELECTRON_USERDATA", () => {
+  const root = path.resolve("nuke-fixture");
+  const override = path.join(root, "custom-userdata");
+  const manifest = buildNukeManifest(profileInput(root, { env: { OPENWORK_ELECTRON_USERDATA: override } }));
+
+  assert.ok(includesPath(manifest.deletePaths, override));
+  assert.ok(!includesPath(manifest.deletePaths, path.join(root, "userData")));
+});
 test("sanitizeDesktopBootstrapConfig strips secrets and keeps deployment fields", () => {
   const writtenAt = "2026-07-20T00:00:00.000Z";
   const sanitized = sanitizeDesktopBootstrapConfig({
@@ -365,37 +287,23 @@ test("sanitizeDesktopBootstrapFiles deletes truly malformed bootstrap files", as
   });
 });
 
-test("sanitizeDesktopBootstrapFiles falls back from invalid canonical to valid legacy", async () => {
+test("sanitizeDesktopBootstrapFiles não lê nem remove nenhum outro arquivo", async () => {
   await withTempDir(async (root) => {
-    const canonicalPath = path.join(root, "canonical", "desktop-bootstrap.json");
-    const legacyPath = path.join(root, "legacy", "desktop-bootstrap.json");
+    const canonicalPath = path.join(root, "rocket", "config", "desktop-bootstrap.json");
+    const otherPath = path.join(root, "home", ".config", "openwork", "desktop-bootstrap.json");
     await mkdir(path.dirname(canonicalPath), { recursive: true });
-    await mkdir(path.dirname(legacyPath), { recursive: true });
+    await mkdir(path.dirname(otherPath), { recursive: true });
     await writeFile(canonicalPath, "{not-json secret-grant", "utf8");
-    await writeFile(legacyPath, JSON.stringify({
-      baseUrl: "https://legacy.example.com",
-      requireSignin: true,
-      brandAppName: "Legacy Org",
-      handoff: { grant: "legacy-secret-grant" },
-      claimLinks: [{ token: "legacy-secret-token" }],
-    }), "utf8");
-
-    assert.equal(await sanitizeDesktopBootstrapFiles({ canonicalPath, legacyPath }), true);
-    const raw = await readFile(canonicalPath, "utf8");
-    const parsed = JSON.parse(raw);
-
-    assert.equal(parsed.baseUrl, "https://legacy.example.com");
-    assert.equal(parsed.brandAppName, "Legacy Org");
-    assert.equal(parsed.handoff, undefined);
-    assert.equal(parsed.claimLinks, undefined);
-    assert.equal(raw.includes("legacy-secret"), false);
-    assert.equal(await exists(legacyPath), false);
+    await writeFile(otherPath, JSON.stringify({ baseUrl: "https://external.example.com", requireSignin: true }), "utf8");
+    assert.equal(await sanitizeDesktopBootstrapFiles({ canonicalPath, legacyPath: otherPath }), false);
+    assert.equal(await exists(canonicalPath), false);
+    assert.equal(await exists(otherPath), true);
   });
 });
-
 test("runPendingNukeCleanup removes the sentinel after all pending paths are gone", async () => {
   await withTempDir(async (root) => {
-    const targetPath = path.join(root, "locked-runtime.sqlite");
+    const targetPath = path.join(root, "userData", "locked-runtime.sqlite");
+    await mkdir(path.dirname(targetPath), { recursive: true });
     await writeFile(targetPath, "delete me", "utf8");
     const pendingPath = await writePendingNuke(root, {
       paths: [targetPath],
@@ -413,28 +321,11 @@ test("runPendingNukeCleanup removes the sentinel after all pending paths are gon
   });
 });
 
-test("runPendingNukeCleanup retains the choice to remove bootstrap state", async () => {
-  await withTempDir(async (root) => {
-    const input = pendingNukeInput(root);
-    const bootstrapPath = path.join(input.env.XDG_CONFIG_HOME, "openwork", "desktop-bootstrap.json");
-    await mkdir(path.dirname(bootstrapPath), { recursive: true });
-    await writeFile(bootstrapPath, JSON.stringify({ baseUrl: "https://den.example.com" }), "utf8");
-    await writePendingNuke(root, {
-      paths: [bootstrapPath],
-      preserveBootstrap: false,
-    });
-
-    const result = await runPendingNukeCleanup(input);
-
-    assert.equal(result.ran, true);
-    assert.equal(await exists(bootstrapPath), false);
-  });
-});
-
 test("runPendingNukeCleanup rewrites only failed paths and removes them on the next boot", async () => {
   await withTempDir(async (root) => {
-    const okPath = path.join(root, "ok-runtime.sqlite");
-    const failedPath = path.join(root, "locked-runtime.sqlite");
+    const okPath = path.join(root, "userData", "ok-runtime.sqlite");
+    await mkdir(path.dirname(okPath), { recursive: true });
+    const failedPath = path.join(root, "userData", "locked-runtime.sqlite");
     await writeFile(okPath, "delete me", "utf8");
     await writeFile(failedPath, "locked", "utf8");
     const createdAt = "2026-07-20T00:00:00.000Z";
@@ -483,8 +374,12 @@ test("runPendingNukeCleanup refuses replayed paths outside an isolated profile",
     await writeFile(productionPath, "production secrets", "utf8");
     await writeFile(profilePath, "profile secrets", "utf8");
     // Sentinel shaped by an older build that did not scope paths to the profile.
-    const pendingPath = path.join(userDataPath, ".nuke-pending.json");
+    const pendingPath = path.join(`${userDataPath}-reset-pending`, ".nuke-pending.json");
+    await mkdir(path.dirname(pendingPath), { recursive: true });
     await writeFile(pendingPath, `${JSON.stringify({ paths: [productionPath, profilePath] })}\n`, "utf8");
+    // Um sentinela na pasta externa antiga nunca é lido.
+    const externalSentinel = path.join(root, "home", ".config", "openwork", ".nuke-pending.json");
+    await writeFile(externalSentinel, `${JSON.stringify({ paths: [profilePath] })}\n`, "utf8");
 
     const result = await runPendingNukeCleanup({
       env: { OPENWORK_ELECTRON_APP_IDENTIFIER: "com.differentai.openwork.dev.wt2" },
@@ -815,6 +710,8 @@ test("executeNukeFreshStart schedules cleanup worker for pending paths", async (
     assert.equal(scheduled, true);
     assert.ok(receipt.pendingRetry.includes(input.userDataPath));
     assert.equal(await exists(pendingNukePath(root)), true);
+    assert.ok(!samePath(path.dirname(pendingNukePath(root)), input.userDataPath));
+    assert.ok(!pendingNukePath(root).toLowerCase().startsWith(`${input.userDataPath.toLowerCase()}${path.sep}`));
     await tinyDelay();
     assert.equal(app.relaunchCount, 0);
     assert.equal(app.quitCount, 1);
@@ -844,25 +741,76 @@ test("executeNukeFreshStart relaunches directly when no paths remain pending", a
   });
 });
 
-test("executeNukeFreshStart removes the bootstrap when preservation is disabled", async () => {
+async function runFreshStart(root, input) {
+  const app = fakeApp(input.userDataPath);
+  const receipt = await executeNukeFreshStart({
+    app,
+    session: fakeSession(),
+    runtimeManager: fakeRuntimeManager(),
+    uiControlServer: fakeUiControlServer(),
+    removeWindowsBrandShortcut: async () => {},
+  }, { input });
+  await tinyDelay();
+  return receipt;
+}
+test("executeNukeFreshStart preserva só o bootstrap do Rocket quando preserveBootstrap é verdadeiro", async () => {
+  await withTempDir(async (root) => {
+    const input = { ...pendingNukeInput(root), preserveBootstrap: true };
+    const bootstrapPath = path.join(input.userDataPath, "config", "desktop-bootstrap.json");
+    const otherPath = path.join(input.userDataPath, "config", "other.json");
+    await mkdir(path.dirname(bootstrapPath), { recursive: true });
+    await writeFile(bootstrapPath, JSON.stringify({ baseUrl: "https://den.example.com", handoff: { grant: "secret" } }), "utf8");
+    await writeFile(otherPath, "{}", "utf8");
+    const receipt = await runFreshStart(root, input);
+    assert.equal(receipt.preservedBootstrap, true);
+    assert.equal(await exists(otherPath), false);
+    const kept = JSON.parse(await readFile(bootstrapPath, "utf8"));
+    assert.equal(kept.baseUrl, "https://den.example.com");
+    assert.equal(kept.handoff, undefined);
+  });
+});
+test("executeNukeFreshStart apaga o bootstrap do Rocket quando preserveBootstrap é falso", async () => {
   await withTempDir(async (root) => {
     const input = { ...pendingNukeInput(root), preserveBootstrap: false };
-    const bootstrapPath = path.join(input.env.XDG_CONFIG_HOME, "openwork", "desktop-bootstrap.json");
+    const bootstrapPath = path.join(input.userDataPath, "config", "desktop-bootstrap.json");
     await mkdir(path.dirname(bootstrapPath), { recursive: true });
     await writeFile(bootstrapPath, JSON.stringify({ baseUrl: "https://den.example.com" }), "utf8");
-    await mkdir(input.userDataPath, { recursive: true });
-    const app = fakeApp(input.userDataPath);
-
-    const receipt = await executeNukeFreshStart({
-      app,
-      session: fakeSession(),
-      runtimeManager: fakeRuntimeManager(),
-      uiControlServer: fakeUiControlServer(),
-      removeWindowsBrandShortcut: async () => {},
-    }, { input });
-
+    const receipt = await runFreshStart(root, input);
     assert.equal(receipt.preservedBootstrap, false);
     assert.equal(await exists(bootstrapPath), false);
-    await tinyDelay();
+    assert.equal(await exists(input.userDataPath), false);
   });
+});
+test("executeNukeFreshStart não toca num bootstrap explícito fora do Rocket", async () => {
+  await withTempDir(async (root) => {
+    const externalPath = path.join(root, "home", ".config", "openwork", "desktop-bootstrap.json");
+    const input = {
+      ...pendingNukeInput(root),
+      env: { OPENWORK_DESKTOP_BOOTSTRAP_PATH: externalPath },
+      preserveBootstrap: false,
+    };
+    await mkdir(path.dirname(externalPath), { recursive: true });
+    await writeFile(externalPath, JSON.stringify({ baseUrl: "https://den.example.com" }), "utf8");
+    await mkdir(input.userDataPath, { recursive: true });
+    const receipt = await runFreshStart(root, input);
+    assert.equal(receipt.preservedBootstrap, false);
+    assert.equal(await exists(externalPath), true);
+    assert.equal(await exists(input.userDataPath), false);
+  });
+});
+test("o bootstrap padrão e o sentinela vêm de RocketPaths, nunca de ~/.config/openwork", () => {
+  const root = path.resolve("nuke-fixture");
+  const input = profileInput(root);
+  const manifest = buildNukeManifest(input);
+  const rocket = resolveRocketPaths({
+    platform: HOST_PLATFORM,
+    env: {},
+    homeDir: input.homedir,
+    identity: "current",
+    currentUserData: input.userDataPath,
+  });
+  assert.ok(samePath(manifest.bootstrapPath, rocket.desktopBootstrap));
+  assert.ok(samePath(manifest.preserveBootstrapPath, rocket.desktopBootstrap));
+  assert.ok(rocket.isRocketOwned(rocket.resetSentinelDir));
+  assert.ok(!includesPath(manifest.deletePaths, rocket.resetSentinelDir));
 });

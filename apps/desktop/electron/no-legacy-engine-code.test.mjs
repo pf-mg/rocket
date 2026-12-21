@@ -1,0 +1,125 @@
+// Ausência de legado (spec rocket-independence, tarefa 1.17; requisitos 1.2, 3.4, 5.4, 8.1).
+// Falha se o código voltar a procurar banco externo, copiá-lo com VACUUM INTO, ler
+// ~/.claude e ~/.agents, ou ler a configuração global do OpenCode, o bootstrap ou o
+// sentinela do reset fora das pastas do Rocket (tarefa 1.18).
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const desktop = path.resolve(here, "..");
+const repo = path.resolve(desktop, "..", "..");
+const roots = [
+  path.join(desktop, "electron"),
+  path.join(desktop, "scripts"),
+  path.join(repo, "apps", "server", "src"),
+  path.join(repo, "packages", "paths"),
+];
+const SOURCE = /\.(mjs|cjs|js|ts|tsx)$/;
+const SKIP_DIRS = new Set(["node_modules", "dist", "test", "__snapshots__"]);
+
+function listSources(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) listSources(full, out);
+    } else if (SOURCE.test(entry.name) && !/\.(test|spec|property\.test)\.[^.]+$/.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+const files = roots.flatMap((root) => listSources(root)).filter((f) => !f.endsWith("engine-test-harness.mjs"));
+const rel = (file) => path.relative(repo, file).split(path.sep).join("/");
+
+test("a varredura encontra os arquivos esperados", () => {
+  const names = files.map(rel);
+  assert.ok(names.includes("apps/desktop/electron/opencode-db.mjs"));
+  assert.ok(names.includes("apps/desktop/electron/main.mjs"));
+  assert.ok(names.includes("apps/server/src/engine-env.ts"));
+});
+
+test("opencodeDbCandidates não existe mais (nem em @openwork/paths, nem em quem o usava)", () => {
+  const offenders = files.filter((f) => fs.readFileSync(f, "utf8").includes("opencodeDbCandidates")).map(rel);
+  assert.deepEqual(offenders, []);
+  assert.ok(!fs.existsSync(path.join(repo, "apps", "server", "src", "sandbox-legacy-sessions.ts")));
+});
+
+// A configuração global do OpenCode e as credenciais externas só podem ser lidas por
+// @openwork/paths (que as define); o desktop e o servidor usam paths.engine.config.
+const EXTERNAL_OPENCODE_PATH_HELPERS = [
+  "globalOpencodeConfigDir",
+  "resolveGlobalOpencodeConfigPath",
+  "opencodeDataDirs",
+  "opencodeCacheDirs",
+  "legacyDesktopBootstrapPath",
+];
+test("desktop e servidor não leem a configuração global externa do OpenCode", () => {
+  const offenders = files
+    .filter((f) => !rel(f).startsWith("packages/paths/"))
+    .flatMap((f) => {
+      const source = fs.readFileSync(f, "utf8");
+      return EXTERNAL_OPENCODE_PATH_HELPERS.filter((name) => source.includes(name)).map((name) => `${rel(f)}: ${name}`);
+    });
+  assert.deepEqual(offenders, []);
+});
+
+test("main.mjs: a raiz global do OpenCode vem de paths.engine.config", () => {
+  const source = fs.readFileSync(path.join(desktop, "electron", "main.mjs"), "utf8");
+  const start = source.indexOf("function globalOpencodeRoot()");
+  assert.ok(start >= 0, "globalOpencodeRoot deve existir");
+  const body = source.slice(start, source.indexOf("\n}", start));
+  assert.match(body, /engine\.config/);
+  assert.doesNotMatch(body, /OPENCODE_CONFIG_DIR|XDG_CONFIG_HOME|homedir|["'/\\]\.config/);
+});
+
+test("sandbox-profile-providers.ts lê só a configuração e as credenciais do motor do Rocket", () => {
+  const source = fs.readFileSync(path.join(repo, "apps", "server", "src", "sandbox-profile-providers.ts"), "utf8");
+  assert.match(source, /engine\.data/);
+  assert.match(source, /resolveGlobalOpenCodeConfigPath\(paths\)/);
+  assert.doesNotMatch(source, /@openwork\/paths|opencodeDataDirs|OPENCODE_CONFIG_DIR|XDG_/);
+});
+
+test("o bootstrap e o sentinela do reset não vêm de pastas do OpenWork", () => {
+  const nuke = fs.readFileSync(path.join(desktop, "electron", "nuke.mjs"), "utf8");
+  assert.match(nuke, /resetSentinelDir/);
+  assert.doesNotMatch(nuke, /legacyDesktopBootstrapPath|desktopConfigHome|"openwork"/);
+  const store = fs.readFileSync(path.join(desktop, "electron", "workspace-store.mjs"), "utf8");
+  assert.doesNotMatch(store, /legacyDesktopBootstrapPath|LEGACY_DESKTOP_BOOTSTRAP_PATH/);
+  const paths = fs.readFileSync(path.join(repo, "packages", "paths", "index.mjs"), "utf8");
+  const start = paths.indexOf("export function desktopBootstrapPath");
+  assert.ok(start >= 0);
+  const body = paths.slice(start, paths.indexOf("\nexport function", start + 10));
+  assert.doesNotMatch(body, /"openwork"|XDG_CONFIG_HOME|LOCALAPPDATA/);
+});
+
+test("não há cópia de banco com VACUUM INTO", () => {
+  const offenders = files.filter((f) => /VACUUM\s+INTO/i.test(fs.readFileSync(f, "utf8"))).map(rel);
+  assert.deepEqual(offenders, []);
+});
+
+test("opencode-db.mjs não aceita OPENCODE_DB herdado nem caminhos de outras ferramentas", () => {
+  const source = fs.readFileSync(path.join(desktop, "electron", "opencode-db.mjs"), "utf8");
+  assert.doesNotMatch(source, /process\.env\.OPENCODE_DB|env\.OPENCODE_DB/);
+  assert.doesNotMatch(source, /\.local["',\s/\\]+share|XDG_DATA_HOME|homedir\(/);
+});
+
+test("main.mjs não lê ~/.claude nem ~/.agents", () => {
+  const source = fs.readFileSync(path.join(desktop, "electron", "main.mjs"), "utf8");
+  assert.doesNotMatch(source, /["'`/\\]\.agents["'`/\\]|["']\.agents["']/, "referência a .agents");
+  // Nenhuma linha que combine a pasta pessoal do usuário com .claude.
+  const homeClaude = source
+    .split(/\r?\n/)
+    .map((line, index) => ({ line, n: index + 1 }))
+    .filter(({ line }) => line.includes(".claude") && /homedir|userHome|USERPROFILE|process\.env\.HOME|\bhomeDir\b/.test(line));
+  assert.deepEqual(homeClaude, []);
+  // As raízes globais de skills não incluem .claude nem .agents.
+  const start = source.indexOf("async function collectGlobalSkillRoots");
+  assert.ok(start >= 0, "collectGlobalSkillRoots deve existir");
+  const body = source.slice(start, source.indexOf("\nasync function collectSkillRoots", start));
+  assert.doesNotMatch(body, /\.claude|\.agents|homedir/);
+});
