@@ -31,7 +31,7 @@ Ao lado do modelo, o seletor de autonomia define o que o agente pode fazer sem p
 - **Semiautônomo** — executa o que já foi autorizado e pergunta no restante.
 - **Totalmente autônomo** — executa até o fim usando apenas o que está autorizado, sem interromper para perguntar.
 
-Novos workspaces começam em **Supervisionado** por padrão. Veja os detalhes em [autonomia e permissões](doc:trabalhar/autonomia-e-permissoes).
+Novos workspaces começam em **Supervisionado** por padrão. Veja os detalhes em [autonomia e permissões](doc:trabalhar/autonomia-e-permissoes) e o passo a passo em [como mudar o modo padrão de execução](doc:trabalhar/modo-de-execucao).
 
 ## 4. Envie um pedido
 

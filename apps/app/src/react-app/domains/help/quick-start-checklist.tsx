@@ -21,65 +21,54 @@ type QuickStartChecklistProps = {
 type QuickStartItem = {
   id: string;
   labelKey: string;
-  route: (workspaceId: string) => string;
-  tourId?: ProductTourId;
+  tourId: ProductTourId;
 };
 
 const QUICK_START_ITEMS: QuickStartItem[] = [
   {
     id: "create_workspace",
     labelKey: "quick_start.create_workspace",
-    route: () => "/session",
     tourId: "create_workspace",
   },
   {
     id: "start_session",
     labelKey: "quick_start.start_session",
-    route: () => "/session",
     tourId: "start_session",
   },
   {
     id: "external_providers",
     labelKey: "quick_start.external_providers",
-    route: () => "/settings/ai",
     tourId: "external_providers",
   },
   {
     id: "ollama",
     labelKey: "quick_start.ollama",
-    route: () => "/settings/extensions/ollama",
     tourId: "ollama",
   },
   {
     id: "pleiades",
     labelKey: "quick_start.pleiades",
-    route: () => "/settings/extensions/pleiades",
     tourId: "pleiades",
   },
   {
     id: "rag",
     labelKey: "quick_start.rag",
-    route: (workspaceId) => workspaceId
-      ? `/workspace/${encodeURIComponent(workspaceId)}/settings/workspace`
-      : "/settings/workspace",
     tourId: "rag",
   },
   {
     id: "templates",
     labelKey: "quick_start.templates",
-    route: () => "/settings/extensions/templates",
     tourId: "documents",
   },
   {
     id: "prompts",
     labelKey: "quick_start.prompts",
-    route: () => "/settings/prompts",
     tourId: "prompts",
   },
   {
     id: "browser",
     labelKey: "quick_start.browser",
-    route: () => "/help/trabalhar/arquivos-e-navegador",
+    tourId: "browser",
   },
 ];
 
@@ -142,13 +131,7 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
                 className={`min-w-0 flex-1 rounded-md px-1 py-0.5 text-left text-[11.5px] leading-snug transition-colors hover:bg-sidebar-accent ${
                   done ? "text-muted-foreground line-through" : "text-sidebar-foreground/85"
                 }`}
-                onClick={() => {
-                  if (item.tourId) {
-                    requestProductTour(item.tourId, { workspaceId });
-                    return;
-                  }
-                  navigate(item.route(workspaceId));
-                }}
+                onClick={() => requestProductTour(item.tourId, { workspaceId })}
               >
                 {t(item.labelKey)}
               </button>

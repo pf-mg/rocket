@@ -11,7 +11,8 @@ export type ProductTourId =
   | "pleiades"
   | "documents"
   | "prompts"
-  | "rag";
+  | "rag"
+  | "browser";
 
 export type ProductTourContext = {
   workspaceId?: string | null;
@@ -38,6 +39,7 @@ const TOUR_IDS: ProductTourId[] = [
   "documents",
   "prompts",
   "rag",
+  "browser",
 ];
 
 const PROVIDER_CHECKLIST_ITEMS = [
@@ -54,6 +56,7 @@ const TOUR_CHECKLIST_ITEMS: Partial<Record<ProductTourId, string>> = {
   documents: "templates",
   prompts: "prompts",
   rag: "rag",
+  browser: "browser",
 };
 
 const DEFAULT_PROGRESS: HelpProgress = {
