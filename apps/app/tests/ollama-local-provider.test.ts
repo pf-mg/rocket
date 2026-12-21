@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildLocalProviderBatchConfig,
   buildLocalProviderConfig,
+  combineLocalProviderBlocks,
   fetchOllamaModelSupportsVision,
   installedOllamaModelIds,
   mergeLocalProviderBlock,
@@ -102,6 +103,34 @@ describe("local provider model merge", () => {
     expect(conflicted.models).toMatchObject({ m: { name: "Fresh" } });
     expect(mergeLocalProviderBlock(null, fresh)).toEqual(fresh);
     expect(mergeLocalProviderBlock({ models: null }, fresh)).toEqual(fresh);
+  });
+
+  test("combines provider blocks across global file and runtime config sources", () => {
+    const combined = combineLocalProviderBlocks(
+      {
+        npm: "@ai-sdk/openai-compatible",
+        options: { baseURL: "http://localhost:11434/v1" },
+        models: {
+          "from-file": { name: "From file" },
+          shared: { name: "Stale" },
+        },
+      },
+      {
+        options: { baseURL: "http://127.0.0.1:11434/v1" },
+        models: {
+          "from-runtime": { name: "From runtime" },
+          shared: { name: "Runtime" },
+        },
+      },
+    ) as { options: Record<string, unknown>; models: Record<string, { name: string }> };
+
+    expect(combined.options.baseURL).toBe("http://127.0.0.1:11434/v1");
+    expect(combined.models).toEqual({
+      "from-file": { name: "From file" },
+      "from-runtime": { name: "From runtime" },
+      shared: { name: "Runtime" },
+    });
+    expect(combineLocalProviderBlocks(null, undefined)).toBeNull();
   });
 });
 
