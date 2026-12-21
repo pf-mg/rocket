@@ -195,6 +195,14 @@ export type DesktopBootstrapOrgSkill = {
   skillTitle: string;
 };
 
+export type PleiadesTlsSettings = {
+  serverUrl: string;
+  /** Host the extra root applies to, derived from `serverUrl`. */
+  host: string;
+  /** Normalized PEM certificates, empty when no extra root is set. */
+  extraRootPem: string;
+};
+
 export type DesktopBootstrapConfig = {
   baseUrl: string;
   apiBaseUrl?: string | null;
@@ -504,6 +512,14 @@ export type DesktopCommandMap = {
   setDesktopBootstrapConfig: {
     args: [config: Partial<DesktopBootstrapConfig>];
     result: DesktopBootstrapConfig;
+  };
+
+  // Pleiades "Extra trusted root (PEM)": certificates only, never a private key.
+  // Rejects with an Error whose message is `pleiades_tls_<code>` on invalid input.
+  getPleiadesTlsSettings: { args: []; result: PleiadesTlsSettings };
+  setPleiadesTlsSettings: {
+    args: [input: { serverUrl?: string; extraRootPem?: string }];
+    result: PleiadesTlsSettings;
   };
 
   // Connect links use a short-lived HTTPS exchange by default and can use an

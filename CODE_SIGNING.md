@@ -34,9 +34,11 @@ identificados como não notarizados.
 
 ## Windows x64
 
-Enquanto o projeto não tiver um certificado de assinatura de código, o
-instalador NSIS publicado é **não assinado**. Depois da aprovação no
-[SignPath Foundation](https://signpath.org), o instalador passa a ser assinado
+Enquanto o projeto não tiver um certificado de assinatura de código, os
+instaladores publicados (MSI `Rocket-win-x64-<versão>.msi`, com a cópia de nome
+fixo `Rocket-win-x64.msi`, e NSIS `Rocket-win-x64-<versão>.exe`) são
+**não assinados**. Depois da aprovação no
+[SignPath Foundation](https://signpath.org), o MSI e o instalador NSIS passam a ser assinados
 no próprio workflow público do GitHub Actions com um certificado emitido em
 nome da SignPath Foundation, que aparece como publicadora para o Windows.
 
@@ -49,14 +51,15 @@ O fluxo de release está preparado em `.github/workflows/release.yml`:
 - segredo de Actions: `SIGNPATH_API_TOKEN` (token de um usuário submissão/CI,
   sem permissão de administração);
 - a configuração de artefato do SignPath deve aceitar o ZIP criado pelo
-  `actions/upload-artifact` e assinar o instalador NSIS `Rocket-win-x64-*.exe`
-  com Authenticode;
+  `actions/upload-artifact` e assinar, com Authenticode, o instalador NSIS
+  `Rocket-win-x64-*.exe` e o MSI `Rocket-win-x64-*.msi`;
 - com `SIGNPATH_ENABLED` ausente ou diferente de `true`, os passos do SignPath
   são ignorados e o workflow publica o instalador sem assinatura;
 - antes de assinar, o workflow verifica `Get-AuthenticodeSignature` e recusa a
   release se o status não for `Valid`;
 - depois da assinatura, `latest.yml` e o `.blockmap` são recalculados para
-  refletir o arquivo assinado.
+  refletir o `.exe` assinado, e a cópia `Rocket-win-x64.msi` é refeita a partir
+  do MSI assinado.
 
 Requisitos conhecidos do SignPath Foundation para projetos open source: o
 repositório precisa ser público, usar licença aprovada pela OSI sem licença
@@ -66,11 +69,30 @@ mantenedores e aprovar manualmente cada pedido de assinatura. O certificado
 fica em HSM sob controle da SignPath Foundation; builds locais não são
 assinados.
 
-O instalador assinado inicialmente é o próprio NSIS. Executáveis internos do
+Os instaladores assinados inicialmente são o próprio NSIS e o MSI. Executáveis internos do
 aplicativo, o desinstalador e componentes de terceiros embarcados não são
 assinados por essa etapa; se a Fundação exigir a assinatura em duas fases
 (aplicativo antes do instalador), o workflow deverá ser estendido e este
 documento atualizado.
+
+## Origem do código
+
+O Rocket é derivado da parte aberta (MIT) do
+[OpenWork](https://github.com/different-ai/openwork) e evolui de forma
+independente; não é um *fork* do GitHub. A origem, o que o projeto acrescenta e
+os componentes de terceiros estão em [NOTICE.md](NOTICE.md). O diretório `ee/`
+do upstream, sob outra licença, não faz parte deste repositório. Segundo as
+notas de release do OpenWork, os instaladores Windows dele são assinados com o
+Microsoft Artifact Signing.
+
+## Pré-lançamentos
+
+Tags `vX.Y.Z-beta.N` e `vX.Y.Z-rc.N` geram releases marcadas como
+pré-lançamento, com os mesmos artefatos. O GitHub não considera
+pré-lançamentos no link `releases/latest`; os links por tag continuam
+funcionando. Depois da versão estável, o link
+`https://github.com/pf-mg/rocket/releases/latest/download/Rocket-win-x64.msi`
+passa a apontar para ela.
 
 ## Verificação pelos usuários
 
@@ -95,7 +117,7 @@ there is no paid Apple Developer Program membership. Users must approve the
 app in System Settings → Privacy & Security → Open Anyway, and the project
 never tells users to strip quarantine attributes or disable Gatekeeper.
 
-Windows x64 NSIS installers are currently **unsigned**. After SignPath
+Windows x64 MSI and NSIS installers are currently **unsigned**. After SignPath
 Foundation approval, a public GitHub Actions workflow signs the installer as
 SignPath Foundation; repository variables and the `SIGNPATH_API_TOKEN` secret
 enable that path, and the workflow verifies Authenticode before publishing. No

@@ -124,6 +124,11 @@ declare global {
       automationRunner?: {
         onCredentialRejected?: (callback: () => void) => () => void;
       };
+      pleiadesTls?: {
+        onError?: (callback: (error: { host: string; reason: string }) => void) => () => void;
+        getLastError?: () => Promise<{ host: string; reason: string } | null>;
+        dismissError?: () => Promise<void>;
+      };
       fileSystem?: {
         getPathForFile?: (file: File) => string;
       };
@@ -667,6 +672,15 @@ export async function subscribeDesktopDeepLinks(
   return () => {
     window.removeEventListener(nativeDeepLinkEvent, listener as EventListener);
   };
+}
+
+/** Pleiades "Extra trusted root (PEM)" setting. */
+export function getPleiadesTlsSettings() {
+  return desktopBridge.getPleiadesTlsSettings();
+}
+
+export function setPleiadesTlsSettings(input: { serverUrl?: string; extraRootPem?: string }) {
+  return desktopBridge.setPleiadesTlsSettings(input);
 }
 
 export function readInitialDesktopBootstrapConfig(): DesktopBootstrapConfig | null | undefined {

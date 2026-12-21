@@ -43,6 +43,20 @@ export function stableVersionFromTag(tag) {
   return parseStableVersion(version) ? version : null;
 }
 
+export const PRERELEASE_VERSION_PATTERN = /^(\d+\.\d+\.\d+)-(beta|rc)\.([1-9]\d*)$/;
+
+/**
+ * Prerelease tags (vX.Y.Z-beta.N or vX.Y.Z-rc.N). Returns
+ * { version, base } or null. Alpha builds have their own flow and are not accepted.
+ */
+export function prereleaseVersionFromTag(tag) {
+  const trimmed = typeof tag === "string" ? tag.trim() : "";
+  if (!trimmed.startsWith("v")) return null;
+  const version = trimmed.slice(1);
+  const match = version.match(PRERELEASE_VERSION_PATTERN);
+  return match ? { version, base: match[1] } : null;
+}
+
 export function highestStableVersion(versions) {
   let highest = null;
   for (const version of versions) {

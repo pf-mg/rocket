@@ -71,6 +71,19 @@ contextBridge.exposeInMainWorld("__OPENWORK_ELECTRON__", {
       return () => ipcRenderer.removeListener(AUTOMATION_RUNNER_CREDENTIAL_REJECTED_EVENT, handler);
     },
   },
+  pleiadesTls: {
+    onError(callback) {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on("openwork:pleiades-tls:error", handler);
+      return () => ipcRenderer.removeListener("openwork:pleiades-tls:error", handler);
+    },
+    getLastError() {
+      return ipcRenderer.invoke("openwork:pleiades-tls:lastError");
+    },
+    dismissError() {
+      return ipcRenderer.invoke("openwork:pleiades-tls:dismissError");
+    },
+  },
   fileSystem: {
     getPathForFile(file) {
       return webUtils.getPathForFile(file);

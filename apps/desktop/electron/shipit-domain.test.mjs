@@ -33,15 +33,15 @@ function createFakeAppBundle(bundleIdentifier) {
 }
 
 test("reads the bundle identifier from the installed app Info.plist", () => {
-  const bundle = createFakeAppBundle("com.github.agnoldo.rocket");
+  const bundle = createFakeAppBundle("com.github.pf-mg.rocket");
   try {
     assert.equal(
       readBundleIdentifierFromExecutable(bundle.execPath),
-      "com.github.agnoldo.rocket",
+      "com.github.pf-mg.rocket",
     );
     assert.equal(
       resolveShipItDefaultsDomain({ execPath: bundle.execPath }),
-      "com.github.agnoldo.rocket.ShipIt",
+      "com.github.pf-mg.rocket.ShipIt",
     );
   } finally {
     bundle.cleanup();

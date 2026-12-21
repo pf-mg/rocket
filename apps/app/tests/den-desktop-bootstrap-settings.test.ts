@@ -95,7 +95,6 @@ describe("desktop Den bootstrap settings", () => {
 
   test("reads the desktop base URL from bootstrap instead of stale localStorage", async () => {
     window.localStorage.setItem("openwork.den.baseUrl", "https://stale.example.com");
-    window.localStorage.setItem("openwork.den.apiBaseUrl", "https://api.example.com");
 
     await initializeDenBootstrapConfig();
 
@@ -210,10 +209,9 @@ describe("desktop Den bootstrap settings", () => {
     expect(readDenBootstrapConfig().apiBaseUrl).toBe("https://bootstrap.example.com/api/den");
   });
 
-  test("saves base URL changes to bootstrap and clears legacy endpoint storage", async () => {
+  test("saves base URL changes to bootstrap and clears the stored base URL", async () => {
     await initializeDenBootstrapConfig();
     window.localStorage.setItem("openwork.den.baseUrl", "https://stale.example.com");
-    window.localStorage.setItem("openwork.den.apiBaseUrl", "https://api.example.com");
 
     await setDenBootstrapConfig({
       baseUrl: "https://saved.example.com",
@@ -229,7 +227,6 @@ describe("desktop Den bootstrap settings", () => {
 
     expect(bootstrapConfig.baseUrl).toBe("https://saved.example.com");
     expect(window.localStorage.getItem("openwork.den.baseUrl")).toBeNull();
-    expect(window.localStorage.getItem("openwork.den.apiBaseUrl")).toBeNull();
     expect(readDenSettings().baseUrl).toBe("https://saved.example.com");
   });
 

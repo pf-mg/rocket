@@ -23,6 +23,7 @@ import { registerMigrationIpc } from "./migration.mjs";
 import { createSystemProxyRelay, shouldUseSystemProxy, systemProxyRelayEnv } from "./system-proxy-relay.mjs";
 import { resolveRemoteDebugPort } from "./remote-debug-port.mjs";
 import { createRuntimeManager, createSystemCaCertificateVerifyProc } from "./runtime.mjs";
+import { createPleiadesTlsStore, createPleiadesVerifyProc } from "./pleiades-tls.mjs";
 import { registerUpdaterIpc } from "./updater.mjs";
 import {
   checkComputerUsePermissions,
@@ -1365,7 +1366,24 @@ const engineSystemProxyEnv = async (env) => {
   return systemProxyRelayEnv((await systemProxyRelayStart).url, env);
 };
 
+/** Last final certificate error for the Pleiades host. */
+let lastPleiadesCertificateError = null;
+function reportPleiadesCertificateError(error) {
+  lastPleiadesCertificateError = { host: error.host, reason: error.reason, at: Date.now() };
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send("openwork:pleiades-tls:error", lastPleiadesCertificateError);
+}
+ipcMain.handle("openwork:pleiades-tls:lastError", async () => lastPleiadesCertificateError);
+ipcMain.handle("openwork:pleiades-tls:dismissError", async () => {
+  lastPleiadesCertificateError = null;
+});
+
+const pleiadesTlsStore = createPleiadesTlsStore({
+  filePath: path.join(app.getPath("userData"), "pleiades-tls.json"),
+});
+
 const runtimeManager = createRuntimeManager({
+  pleiadesTls: pleiadesTlsStore,
   app,
   desktopRoot: path.resolve(__dirname, ".."),
   listLocalWorkspacePaths: () => workspaceStore.listLocalWorkspacePaths(),
@@ -2022,6 +2040,12 @@ const desktopCommandHandlers = {
       return {
         OPENWORK_UI_CONTROL_DISCOVERY: path.join(app.getPath("userData"), "openwork-ui-control.json"),
       };
+  },
+  "getPleiadesTlsSettings": async (event, ...args) => {
+      return pleiadesTlsStore.get();
+  },
+  "setPleiadesTlsSettings": async (event, ...args) => {
+      return pleiadesTlsStore.set(args[0] ?? {});
   },
   "getDesktopBootstrapConfig": async (event, ...args) => {
       return workspaceStore.getDesktopBootstrapConfig();
@@ -2988,7 +3012,11 @@ or use: pnpm dev:worktree`);
 
   app.whenReady().then(async () => {
     const systemCaCertificates = await runtimeManager.systemCaCertificates();
-    session.defaultSession.setCertificateVerifyProc(createSystemCaCertificateVerifyProc(systemCaCertificates));
+    session.defaultSession.setCertificateVerifyProc(createPleiadesVerifyProc({
+      getSettings: () => pleiadesTlsStore.get(),
+      fallback: createSystemCaCertificateVerifyProc(systemCaCertificates),
+      onFinalError: reportPleiadesCertificateError,
+    }));
     installMediaPermissionHandlers(session, () => mainWindow);
     await runPendingNukeCleanup({
       env: process.env,

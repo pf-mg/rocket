@@ -55,7 +55,6 @@ function clearOpenworkLocalStorage(mode: ResetOpenworkMode) {
     for (const key of keys) {
       if (/openwork/.test(key)) window.localStorage.removeItem(key);
     }
-    window.localStorage.removeItem("openwork_mode_pref");
   } catch {
     // ignore
   }

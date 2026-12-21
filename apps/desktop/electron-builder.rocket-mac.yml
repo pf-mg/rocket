@@ -1,5 +1,5 @@
 extends: ./electron-builder.base.yml
-appId: com.github.agnoldo.rocket
+appId: com.github.pf-mg.rocket
 productName: Rocket
 artifactName: Rocket-mac-arm64-${version}.${ext}
 directories:

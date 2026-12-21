@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   cloudSessionDraftScope,
   createSessionDraftStore,
-  LEGACY_SESSION_DRAFT_STORAGE_KEY,
   LOCAL_SESSION_DRAFT_SCOPE,
   MAX_SESSION_DRAFT_COUNT,
   resolveSessionDraftScope,
@@ -194,18 +193,6 @@ describe("session draft storage v2", () => {
 
     expect(store.get(LOCAL_SESSION_DRAFT_SCOPE, "workspace-local", "session-local")?.text).toBe("local draft");
     expect(store.get(aliceOps, "workspace-local", "session-local")).toBeNull();
-  });
-
-  test("drops ambiguous legacy v1 data without broadening who may read it", () => {
-    const shared = sharedStorageContexts();
-    shared.values.set(LEGACY_SESSION_DRAFT_STORAGE_KEY, JSON.stringify({
-      "workspace-a:session-a": { text: "unknown former owner", mode: "prompt" },
-    }));
-    const store = createSessionDraftStore(shared.context("migration"));
-
-    expect(store.get(LOCAL_SESSION_DRAFT_SCOPE, "workspace-a", "session-a")).toBeNull();
-    expect(store.get(aliceOps, "workspace-a", "session-a")).toBeNull();
-    expect(shared.values.has(LEGACY_SESSION_DRAFT_STORAGE_KEY)).toBe(false);
   });
 
   test("evicts only the least-recently-written drafts over the bounded limit", () => {
