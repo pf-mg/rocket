@@ -9,6 +9,9 @@
   --accent: #8a6a12;
   --accent-strong: #6f550d;
   --accent-soft: #f5ecd2;
+  --button-bg: #e2bd4f;
+  --button-bg-hover: #d4ad3b;
+  --button-border: #a67d1f;
   --code-bg: #f2eee3;
   --shadow: 0 18px 50px rgba(36, 28, 8, 0.12);
   --header-bg: rgba(250, 248, 243, 0.9);
@@ -25,6 +28,9 @@
     --accent: #e2bd4f;
     --accent-strong: #f3d67c;
     --accent-soft: rgba(226, 189, 79, 0.12);
+    --button-bg: #e2bd4f;
+    --button-bg-hover: #f3d67c;
+    --button-border: transparent;
     --code-bg: #17181f;
     --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
     --header-bg: rgba(11, 12, 14, 0.9);
@@ -254,10 +260,10 @@ img {
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  border: 1px solid transparent;
+  border: 1px solid var(--button-border);
   border-radius: 12px;
   padding: 0 18px;
-  background: var(--accent);
+  background: var(--button-bg);
   color: #15120a;
   font-size: 14px;
   font-weight: 650;
@@ -266,7 +272,7 @@ img {
 }
 
 .button:hover {
-  background: var(--accent-strong);
+  background: var(--button-bg-hover);
   color: #15120a;
 }
 
