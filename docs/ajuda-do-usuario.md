@@ -152,7 +152,7 @@ Sugestões iniciais:
 - Explorar a Biblioteca de prompts
 - Conhecer o navegador integrado
 
-Os tours opcionais por recurso ficam ligados aos itens do checklist e à Ajuda, sem interromper quem não os usa. Todos os itens abrem o tour correspondente; “Conhecer o navegador integrado” abre o painel do navegador e destaca a barra de endereço, sem sair para a página de documentação.
+Os tours opcionais por recurso ficam ligados aos itens do checklist e à Ajuda, sem interromper quem não os usa. Todos os itens abrem o tour correspondente; “Conhecer o navegador integrado” abre o painel do navegador e destaca a barra de endereço, sem sair para a página de documentação. Se o item ou **Rever tour** for acionado fora da tela principal (Biblioteca, Configurações ou Ajuda), o Rocket volta à sessão do workspace antes de iniciar o tour.
 
 ### Estado local
 

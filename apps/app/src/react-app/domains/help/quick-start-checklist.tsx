@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 import { useEffect } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { BookOpen, CheckCircle2, Circle, RotateCcw, X } from "lucide-react";
 
 import { t } from "@/i18n";
+import { readLastSessionFor } from "../../shell/session-memory";
 import {
   checklistItemsForConnectedProviders,
   markChecklistItemsDone,
@@ -12,6 +13,7 @@ import {
   useHelpProgress,
   type ProductTourId,
 } from "./help-progress";
+import { tourEntryRoute } from "./tour-navigation";
 
 type QuickStartChecklistProps = {
   workspaceId: string;
@@ -74,6 +76,7 @@ const QUICK_START_ITEMS: QuickStartItem[] = [
 
 export function QuickStartChecklist({ workspaceId, connectedProviderIds }: QuickStartChecklistProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const progress = useHelpProgress();
 
   useEffect(() => {
@@ -85,6 +88,18 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
   }, [connectedProviderIds, progress.checklistDone]);
 
   if (progress.checklistDismissed) return null;
+
+  const startTour = (tourId: ProductTourId) => {
+    const state = location.state as { sessionId?: string | null } | null;
+    const route = tourEntryRoute({
+      pathname: location.pathname,
+      workspaceId,
+      stateSessionId: state?.sessionId,
+      rememberedSessionId: readLastSessionFor(workspaceId),
+    });
+    if (route) navigate(route, { state: location.state });
+    requestProductTour(tourId, { workspaceId });
+  };
 
   const toggleDone = (id: string) => {
     setHelpProgress((current) => ({
@@ -131,7 +146,7 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
                 className={`min-w-0 flex-1 rounded-md px-1 py-0.5 text-left text-[11.5px] leading-snug transition-colors hover:bg-sidebar-accent ${
                   done ? "text-muted-foreground line-through" : "text-sidebar-foreground/85"
                 }`}
-                onClick={() => requestProductTour(item.tourId, { workspaceId })}
+                onClick={() => startTour(item.tourId)}
               >
                 {t(item.labelKey)}
               </button>
@@ -143,7 +158,7 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
         <button
           type="button"
           className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[10.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
-          onClick={() => requestProductTour("essential", { workspaceId })}
+          onClick={() => startTour("essential")}
         >
           <RotateCcw className="size-3" />
           {t("quick_start.replay_tour")}

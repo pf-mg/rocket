@@ -31,6 +31,8 @@ import {
 } from "./help-docs";
 import { openFeedbackDialog } from "./help-feedback-host";
 import { requestProductTour } from "./help-progress";
+import { tourEntryRoute } from "./tour-navigation";
+import { readActiveWorkspaceId, readLastSessionFor } from "../../shell/session-memory";
 import { useBootState } from "../../shell/boot-state";
 
 
@@ -405,8 +407,14 @@ export function HelpRoute() {
                 locale={locale}
                 onNavigate={navigateHelp}
                 onReplayTour={() => {
+                  const workspaceId = readActiveWorkspaceId() ?? "";
+                  const route = tourEntryRoute({
+                    pathname: location.pathname,
+                    workspaceId,
+                    rememberedSessionId: workspaceId ? readLastSessionFor(workspaceId) : null,
+                  });
                   requestProductTour("essential");
-                  navigate("/session");
+                  navigate(route ?? "/session");
                 }}
               />
             )}
