@@ -49,6 +49,12 @@ describe("Electron distribution configs", () => {
     assert.equal(config.artifactName, "Rocket-mac-arm64-${version}.${ext}");
     assert.equal(config.extraMetadata, undefined);
     assert.equal(config.publish, undefined);
+    assert.equal(config.dmg.background, "background.png");
+    assert.deepEqual(config.dmg.window, { width: 540, height: 300 });
+    assert.deepEqual(config.dmg.contents, [
+      { x: 130, y: 110 },
+      { x: 410, y: 110, type: "link", path: "/Applications" },
+    ]);
     assert.equal(config.dmg.writeUpdateInfo, false);
     assert.deepEqual(config.mac.target, [
       { target: "dmg", arch: ["arm64"] },

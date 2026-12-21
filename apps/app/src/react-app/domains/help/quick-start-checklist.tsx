@@ -29,6 +29,7 @@ const QUICK_START_ITEMS: QuickStartItem[] = [
     id: "pleiades",
     labelKey: "quick_start.pleiades",
     route: () => "/settings/extensions/pleiades",
+    tourId: "pleiades",
   },
   {
     id: "rag",
@@ -119,7 +120,10 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
                   done ? "text-muted-foreground line-through" : "text-sidebar-foreground/85"
                 }`}
                 onClick={() => {
-                  if (item.tourId) requestProductTour(item.tourId);
+                  if (item.tourId) {
+                    requestProductTour(item.tourId, { workspaceId });
+                    return;
+                  }
                   navigate(item.route(workspaceId));
                 }}
               >
@@ -133,7 +137,7 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
         <button
           type="button"
           className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[10.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
-          onClick={() => requestProductTour("essential")}
+          onClick={() => requestProductTour("essential", { workspaceId })}
         >
           <RotateCcw className="size-3" />
           {t("quick_start.replay_tour")}

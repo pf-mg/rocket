@@ -1657,6 +1657,7 @@ export function McpView(props: McpViewProps) {
             <button
               key={f}
               type="button"
+              data-tour={`library-filter-${f}`}
               aria-pressed={selected}
               onClick={() => setInventoryFilter(f)}
               className={`inline-flex h-[26px] items-center rounded-full border px-3 text-[12px] font-medium transition-colors ${
@@ -2201,6 +2202,7 @@ function McpQuickConnectSection(props: {
       node: (
         <ExtensionCard
           layout={props.layout}
+          dataTour={entry.id === "pleiades" || entry.extensionManifest?.id === "pleiades" ? "library-pleiades" : undefined}
           name={entry.name}
           description={entry.description}
           iconSlug={entry.iconSlug}

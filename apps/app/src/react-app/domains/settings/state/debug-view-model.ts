@@ -62,6 +62,7 @@ const ONBOARDING_LOCAL_STORAGE_KEYS = [
   "openwork.orgOnboardingSeen",
   "openwork.reloadAfterOrgOnboarding",
   "openwork.seenProviderIds",
+  "rocket.welcome.dialog.v1",
 ];
 
 type UseDebugViewModelOptions = {

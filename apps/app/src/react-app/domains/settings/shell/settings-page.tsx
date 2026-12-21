@@ -321,6 +321,7 @@ function SettingsSidebarGroup(props: {
                 icon={Icon}
                 label={getSettingsTabLabel(tab)}
                 labelContent={<SettingsSidebarTabLabel tab={tab} />}
+                dataTour={`settings-tab-${tab}`}
                 onSelect={() => props.onSelectTab(tab)}
               />
             );

@@ -16,6 +16,17 @@ mac:
     - '/@superradcompany/microsandbox-darwin-arm64/bin/msb$'
 dmg:
   title: Rocket
+  background: background.png
+  window:
+    width: 540
+    height: 300
+  contents:
+    - x: 130
+      y: 110
+    - x: 410
+      y: 110
+      type: link
+      path: /Applications
   # The DMG is notarized after electron-builder runs and is not used by
   # Squirrel.Mac. Generate latest-mac.yml from the zip target only.
   writeUpdateInfo: false
