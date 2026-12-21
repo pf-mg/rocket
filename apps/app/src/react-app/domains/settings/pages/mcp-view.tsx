@@ -2202,7 +2202,11 @@ function McpQuickConnectSection(props: {
       node: (
         <ExtensionCard
           layout={props.layout}
-          dataTour={entry.id === "pleiades" || entry.extensionManifest?.id === "pleiades" ? "library-pleiades" : undefined}
+          dataTour={entry.id === "pleiades" || entry.extensionManifest?.id === "pleiades"
+            ? "library-pleiades"
+            : entry.id === "ollama" || entry.extensionManifest?.id === "ollama"
+              ? "library-ollama"
+              : undefined}
           name={entry.name}
           description={entry.description}
           iconSlug={entry.iconSlug}

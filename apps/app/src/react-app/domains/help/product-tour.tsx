@@ -29,6 +29,7 @@ type TourStep = {
   bodyKey: string;
   nextKey?: string;
   route?: (context: ProductTourContext) => string;
+  clickSelector?: string;
 };
 
 function libraryRoute(context: ProductTourContext, path?: string) {
@@ -51,6 +52,116 @@ const TOUR_STEPS: Record<ProductTourId, TourStep[]> = {
     { id: "browser", selector: '[data-tour="browser"]', titleKey: "tour.browser.title", bodyKey: "tour.browser.body" },
     { id: "library", selector: '[data-tour="library"]', titleKey: "tour.library.title", bodyKey: "tour.library.body" },
     { id: "help", selector: null, titleKey: "tour.help.title", bodyKey: "tour.help.body" },
+  ],
+  create_workspace: [
+    {
+      id: "create-workspace-entry",
+      selector: '[data-tour="workspace-add"]',
+      titleKey: "tour.create_workspace_entry.title",
+      bodyKey: "tour.create_workspace_entry.body",
+      nextKey: "tour.open",
+    },
+    {
+      id: "create-workspace-folder",
+      selector: '[data-tour="create-workspace-folder"]',
+      clickSelector: '[data-tour="workspace-add"]',
+      titleKey: "tour.create_workspace_folder.title",
+      bodyKey: "tour.create_workspace_folder.body",
+    },
+    {
+      id: "create-workspace-confirm",
+      selector: '[data-tour="create-workspace-confirm"]',
+      titleKey: "tour.create_workspace_confirm.title",
+      bodyKey: "tour.create_workspace_confirm.body",
+    },
+  ],
+  start_session: [
+    {
+      id: "start-session-workspace",
+      selector: '[data-tour="workspace-item"]',
+      titleKey: "tour.start_session_workspace.title",
+      bodyKey: "tour.start_session_workspace.body",
+    },
+    {
+      id: "start-session-new",
+      selector: '[data-tour="session"]',
+      titleKey: "tour.start_session_new.title",
+      bodyKey: "tour.start_session_new.body",
+    },
+    {
+      id: "start-session-model",
+      selector: '[data-tour="model"]',
+      titleKey: "tour.start_session_model.title",
+      bodyKey: "tour.start_session_model.body",
+    },
+    {
+      id: "start-session-composer",
+      selector: '[data-tour="composer"]',
+      titleKey: "tour.start_session_composer.title",
+      bodyKey: "tour.start_session_composer.body",
+    },
+    {
+      id: "start-session-send",
+      selector: '[data-tour="composer-send"]',
+      titleKey: "tour.start_session_send.title",
+      bodyKey: "tour.start_session_send.body",
+    },
+  ],
+  external_providers: [
+    {
+      id: "external-providers-entry",
+      selector: '[data-tour="providers"]',
+      titleKey: "tour.external_providers_entry.title",
+      bodyKey: "tour.external_providers_entry.body",
+      nextKey: "tour.open_settings",
+    },
+    {
+      id: "external-providers-tab",
+      selector: '[data-tour="settings-tab-ai"]',
+      titleKey: "tour.external_providers_tab.title",
+      bodyKey: "tour.external_providers_tab.body",
+      nextKey: "tour.open",
+      route: (context) => settingsRoute(context, "general"),
+    },
+    {
+      id: "external-providers-connect",
+      selector: '[data-tour="ai-connect-provider"]',
+      titleKey: "tour.external_providers_connect.title",
+      bodyKey: "tour.external_providers_connect.body",
+      nextKey: "tour.open",
+      route: (context) => settingsRoute(context, "ai"),
+    },
+    {
+      id: "external-providers-pick",
+      selector: '[data-tour="provider-auth-list"]',
+      clickSelector: '[data-tour="ai-connect-provider"]',
+      titleKey: "tour.external_providers_pick.title",
+      bodyKey: "tour.external_providers_pick.body",
+    },
+  ],
+  ollama: [
+    {
+      id: "ollama-library-entry",
+      selector: '[data-tour="library"]',
+      titleKey: "tour.ollama_entry.title",
+      bodyKey: "tour.ollama_entry.body",
+      nextKey: "tour.open_library",
+    },
+    {
+      id: "ollama-card",
+      selector: '[data-tour="library-ollama"]',
+      titleKey: "tour.ollama_card.title",
+      bodyKey: "tour.ollama_card.body",
+      nextKey: "tour.open",
+      route: (context) => libraryRoute(context),
+    },
+    {
+      id: "ollama-config",
+      selector: '[data-tour="ollama-config"]',
+      titleKey: "tour.ollama_config.title",
+      bodyKey: "tour.ollama_config.body",
+      route: (context) => libraryRoute(context, "ollama"),
+    },
   ],
   pleiades: [
     {
@@ -246,9 +357,15 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
   }, [autoStart, open, openTour, readyToTour]);
 
   useEffect(() => {
-    if (!open || !step.route) return;
-    navigate(step.route(context));
-  }, [context, navigate, open, step, step.route]);
+    if (!open) return;
+    if (step.route) navigate(step.route(context));
+    if (step.clickSelector) {
+      const targetPresent = step.selector ? document.querySelector(step.selector) : null;
+      if (!targetPresent) {
+        (document.querySelector(step.clickSelector) as HTMLElement | null)?.click();
+      }
+    }
+  }, [context, navigate, open, step]);
 
   useEffect(() => {
     if (!open) return;

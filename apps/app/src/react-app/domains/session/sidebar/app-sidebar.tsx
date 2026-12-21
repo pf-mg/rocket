@@ -1287,6 +1287,7 @@ export function AppSidebar(props: AppSidebarProps) {
               {canCreateWorkspaces() ? (
                 <button
                   type="button"
+                  data-tour="workspace-add"
                   className="ml-auto flex size-5 items-center justify-center rounded text-muted-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-foreground"
                   onClick={props.onOpenCreateWorkspace}
                   aria-label={t("workspace_list.add_workspace")}
@@ -1611,6 +1612,7 @@ function WorkspaceHeader({
         type="button"
         data-sidebar-workspace-drag-handle
         data-sidebar-workspace-title
+        data-tour="workspace-item"
         // `items-stretch` (not `items-start`) so the title viewport spans the
         // row up to the reserved action padding instead of shrinking to its
         // text, which put the fade on the last letters of every name.

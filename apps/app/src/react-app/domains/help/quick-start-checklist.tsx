@@ -26,6 +26,30 @@ type QuickStartItem = {
 
 const QUICK_START_ITEMS: QuickStartItem[] = [
   {
+    id: "create_workspace",
+    labelKey: "quick_start.create_workspace",
+    route: () => "/session",
+    tourId: "create_workspace",
+  },
+  {
+    id: "start_session",
+    labelKey: "quick_start.start_session",
+    route: () => "/session",
+    tourId: "start_session",
+  },
+  {
+    id: "external_providers",
+    labelKey: "quick_start.external_providers",
+    route: () => "/settings/ai",
+    tourId: "external_providers",
+  },
+  {
+    id: "ollama",
+    labelKey: "quick_start.ollama",
+    route: () => "/settings/extensions/ollama",
+    tourId: "ollama",
+  },
+  {
     id: "pleiades",
     labelKey: "quick_start.pleiades",
     route: () => "/settings/extensions/pleiades",
