@@ -47,8 +47,9 @@ autorizadas.
 | `fully` | Operações autorizadas executam do início ao fim. Operações não autorizadas são bloqueadas e registradas, sem interromper para pedir confirmação. |
 
 O modo é escolhido na caixa de prompt, ao lado do modelo, e vale para a sessão
-corrente. O padrão vem de **Configurações → Permissões**, mas mudar o seletor
-não altera esse padrão. Quando o modo não é `supervised`, o próprio seletor
+corrente. Novos workspaces começam em `supervised`; o padrão vem de
+**Configurações → Permissões**, mas mudar o seletor não altera esse padrão.
+Quando o modo não é `supervised`, o próprio seletor
 muda de cor: bege/ouro para `semi` e vermelho para `fully`. Em `supervised`,
 ele volta ao estilo neutro.
 

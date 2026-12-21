@@ -225,7 +225,7 @@ export function defaultAutonomyAllowedCommands(): string[] {
 export function defaultAutonomyConfig(): AutonomyConfig {
   return {
     version: 1,
-    defaultMode: "semi",
+    defaultMode: "supervised",
     operations: ["read", "write", "web", "browser", "question"],
     allowedDirectories: [],
     artifactTypes: ["pdf", "docx", "xlsx", "pptx", "csv", "html", "json", "image", "text"],

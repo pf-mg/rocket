@@ -21,6 +21,8 @@ Use o seletor de modelo na caixa de mensagem. Se a lista estiver vazia ou o mode
 - para a rede institucional, [configure o Pleiades](doc:configurar/pleiades);
 - para uso offline, [configure um provedor local](doc:configurar/provedores-locais).
 
+Na primeira vez que você envia um prompt com um modelo em nuvem externa, o Rocket mostra um aviso explicando que o texto, os anexos e o contexto do workspace saem deste computador. O diálogo também lembra onde trocar o modelo, onde configurar outros provedores em **Configurações → Provedores de IA** e como abrir o tutorial do Ollama na Biblioteca. Modelos locais e do Pleiades não mostram esse aviso.
+
 ## 3. Escolha o modo de autonomia
 
 Ao lado do modelo, o seletor de autonomia define o que o agente pode fazer sem pedir confirmação:
@@ -29,7 +31,7 @@ Ao lado do modelo, o seletor de autonomia define o que o agente pode fazer sem p
 - **Semiautônomo** — executa o que já foi autorizado e pergunta no restante.
 - **Totalmente autônomo** — executa até o fim usando apenas o que está autorizado, sem interromper para perguntar.
 
-Comece em **Supervisionado** se for a primeira vez. Veja os detalhes em [autonomia e permissões](doc:trabalhar/autonomia-e-permissoes).
+Novos workspaces começam em **Supervisionado** por padrão. Veja os detalhes em [autonomia e permissões](doc:trabalhar/autonomia-e-permissoes).
 
 ## 4. Envie um pedido
 

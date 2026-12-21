@@ -23,7 +23,7 @@ O seletor fica na caixa de mensagem, ao lado do modelo:
 | **Semiautônomo** | O que já está autorizado roda sem perguntar; o restante continua aguardando você. |
 | **Totalmente autônomo** | Executa a tarefa do início ao fim; operações não autorizadas são bloqueadas e registradas, sem interromper para perguntar. |
 
-Comece em **Supervisionado** e aumente a autonomia quando estiver confiante no fluxo.
+Novos workspaces começam em **Supervisionado** por padrão. Aumente a autonomia em **Configurações → Permissões** quando estiver confiante no fluxo.
 
 ## Pastas autorizadas
 

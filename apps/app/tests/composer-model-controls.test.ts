@@ -74,6 +74,33 @@ describe("composer model controls", () => {
     expect(modelSelectSource).toContain('data-slot="model-origin-detail"');
   });
 
+  test("warns once before the first prompt sent with an external cloud model", () => {
+    const composerSource = readFileSync(composerPath, "utf8");
+    const dialogPath = fileURLToPath(
+      new URL(
+        "../src/react-app/domains/session/surface/cloud-llm-notice-dialog.tsx",
+        import.meta.url,
+      ),
+    );
+    const dialogSource = readFileSync(dialogPath, "utf8");
+
+    expect(composerSource).toContain("hasAcknowledgedCloudLlmNotice");
+    expect(composerSource).toContain("markCloudLlmNoticeAcknowledged");
+    expect(composerSource).toContain("runAfterCloudNotice");
+    expect(composerSource).toContain("providerOrigin !== \"external\"");
+    expect(composerSource).toContain("runAfterCloudNotice(props.onSend)");
+    expect(composerSource).toContain("runAfterCloudNotice(options.queue ? props.onSteer : props.onQueue)");
+    expect(composerSource).toContain("<CloudLlmNoticeDialog");
+    expect(composerSource).toContain('props.onOpenSettingsSection?.("providers")');
+    expect(composerSource).toContain('requestProductTour("external_providers"');
+    expect(composerSource).toContain('requestProductTour("ollama"');
+    expect(dialogSource).toContain("border-amber-6");
+    expect(dialogSource).toContain("bg-gradient-to-br from-amber-3 via-amber-2");
+    expect(dialogSource).toContain("cloud_llm_notice.body");
+    expect(dialogSource).toContain("cloud_llm_notice.providers_title");
+    expect(dialogSource).toContain("cloud_llm_notice.ollama_title");
+  });
+
   test("blocks sending when the local inference policy disables external providers", () => {
     const composerSource = readFileSync(composerPath, "utf8");
     const modelSelectPath = fileURLToPath(
