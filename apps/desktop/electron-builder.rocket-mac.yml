@@ -2,6 +2,11 @@ extends: ./electron-builder.base.yml
 appId: com.github.pf-mg.rocket
 productName: Rocket
 artifactName: Rocket-mac-arm64-${version}.${ext}
+# Chromium UI strings only; the app has its own pt-BR/en translations.
+electronLanguages:
+  - en-US
+  - pt-BR
+  - pt_BR
 directories:
   output: dist-rocket-mac
 mac:
@@ -12,8 +17,6 @@ mac:
     - target: zip
       arch:
         - arm64
-  signIgnore:
-    - '/@superradcompany/microsandbox-darwin-arm64/bin/msb$'
 dmg:
   title: Rocket
   background: background.png

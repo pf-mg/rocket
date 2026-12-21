@@ -64,7 +64,7 @@ It is designed for **local-first**, institutional use: it can use models running
 - **Built-in browser.** Open tabs, observe and interact with pages, download files to the workspace, and use guards that protect against destructive actions on institutional systems such as SEI.
 - **Local workspace RAG.** Index workspace documents into a local SQLite database — including PDF, DOCX, XLSX, PPTX and SEI export ZIPs — and show the sources used in each answer.
 - **Batch execution.** Run long tasks with dependencies, artifact validation, an execution journal and explicit resume.
-- **Local isolation.** The macOS Apple Silicon package includes an optional mandatory sandbox mode with a local microVM, enabled explicitly; see the [sandbox documentation](docs/sandbox-local.md) for requirements and limitations.
+- **Local isolation (experimental).** The mandatory microVM sandbox is not included in the distributed package; the code and evaluation remain in [Local sandbox](docs/sandbox-local.md) (in Portuguese).
 
 ## 📦 Installation for users
 
@@ -74,7 +74,7 @@ Prebuilt distributions are published on **[Releases](https://github.com/pf-mg/ro
 > Current public builds have **no Apple distribution signature and no Windows publisher certificate** — this is an open-source project with no monetization and no budget for those signatures. Read the instructions below and the [code signing policy](CODE_SIGNING.md) before installing.
 
 > [!NOTE]
-> Published versions appear under Releases. If the list is still empty, the project is preparing its first release — see the [Roadmap](ROADMAP.md). The native package with the most complete validation is the macOS Apple Silicon DMG; the Windows x64 build does not include the mandatory sandbox.
+> Published versions appear under Releases. If the list is still empty, the project is preparing its first release — see the [Roadmap](ROADMAP.md). The native package with the most complete validation is the macOS Apple Silicon DMG.
 
 ### 🍎 macOS Apple Silicon
 
@@ -83,7 +83,7 @@ Prebuilt distributions are published on **[Releases](https://github.com/pf-mg/ro
 3. On first launch, Gatekeeper may block the app with a warning that Apple could not verify it. Click **OK/Done** (not **Move to Trash**), open **System Settings → Privacy & Security**, find the Rocket notice under **Security** and click **Open Anyway**. Authenticate with your password or Touch ID and open Rocket again. The button stays available for about an hour after the launch attempt.
 4. Open Rocket and select or create a local workspace.
 
-The Apple Silicon package opens in Rocket's standard interface. The mandatory local sandbox remains included as an explicit option (for example, with `ROCKET_MANDATORY_SANDBOX=1`) and requires virtualization support on the Mac. Provisioning, file transfer details and limitations are covered in [Local sandbox](docs/sandbox-local.md) (in Portuguese). If your Mac blocks un-notarized software or you prefer not to authorize an un-notarized build, compile from source (see [Development](#-development)) or check your IT policy. **Do not** remove the quarantine attribute or disable Gatekeeper.
+The Apple Silicon package opens in Rocket's standard interface. It does not include the mandatory microVM sandbox, which remains experimental in the source code ([Local sandbox](docs/sandbox-local.md), in Portuguese). If your Mac blocks un-notarized software or you prefer not to authorize an un-notarized build, compile from source (see [Development](#-development)) or check your IT policy. **Do not** remove the quarantine attribute or disable Gatekeeper.
 
 ### 🪟 Windows x64
 
@@ -91,7 +91,7 @@ The Apple Silicon package opens in Rocket's standard interface. The mandatory lo
 2. Run the installer. Because it is not code-signed yet, Windows may show **“Windows protected your PC”** (SmartScreen): click **More info → Run anyway**. The publisher appears as “Unknown publisher” until SignPath Foundation approval.
 3. Finish the installation and open Rocket; select or create a local workspace.
 
-The Windows x64 build does not include the macOS microVM mandatory sandbox. Corporate machines with Defender, AppLocker or SmartScreen may block the unsigned installer or app; do not bypass local policy — compile from source or wait for a signed build. The installer will be signed by SignPath Foundation after project approval; see [Code signing policy](CODE_SIGNING.md).
+The Windows x64 build does not include a microVM sandbox. Corporate machines with Defender, AppLocker or SmartScreen may block the unsigned installer or app; do not bypass local policy — compile from source or wait for a signed build. The installer will be signed by SignPath Foundation after project approval; see [Code signing policy](CODE_SIGNING.md).
 
 ### ✅ Verify integrity
 
@@ -210,7 +210,7 @@ pnpm --filter @openwork/desktop run package:rocket:mac:unsigned
 pnpm --filter @openwork/desktop run package:rocket:mac
 ```
 
-`--unsigned` keeps the release names (`Rocket-mac-arm64-<version>.dmg` etc.) without requiring a Developer ID; it is the artifact used in the public flow without signing budget and requires the **Open Anyway** confirmation described under [Installation](#-installation-for-users). The command without a suffix requires a **Developer ID Application** identity in the keychain and `ROCKET_NOTARY_KEYCHAIN_PROFILE` pointing to a valid `notarytool` profile. If there is more than one identity, select its hash with `ROCKET_MAC_SIGN_IDENTITY`. See [Local sandbox](docs/sandbox-local.md) (in Portuguese) for the complete flow.
+`--unsigned` keeps the release names (`Rocket-mac-arm64-<version>.dmg` etc.) without requiring a Developer ID; it is the artifact used in the public flow without signing budget and requires the **Open Anyway** confirmation described under [Installation](#-installation-for-users). The command without a suffix requires a **Developer ID Application** identity in the keychain and `ROCKET_NOTARY_KEYCHAIN_PROFILE` pointing to a valid `notarytool` profile. If there is more than one identity, select its hash with `ROCKET_MAC_SIGN_IDENTITY`. The experimental local sandbox is not packaged; see [Local sandbox](docs/sandbox-local.md) (in Portuguese).
 
 ### 🪟 Package for Windows x64
 

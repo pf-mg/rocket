@@ -81,17 +81,9 @@ async function main() {
     run("pnpm", [...builder, "--mac", "--dir"], { env });
     const app = path.join(staging, "mac-arm64", "Rocket.app");
     const contents = path.join(app, "Contents");
-    const runtime = path.join(contents, "Resources/app.asar.unpacked/node_modules/@superradcompany/microsandbox-darwin-arm64");
-    const msb = path.join(runtime, "bin/msb");
     run("codesign", ["--verify", "--deep", "--strict", app]);
-    run("codesign", ["--verify", "--strict", msb]);
-    const entitlements = capture("codesign", ["--display", "--entitlements", "-", "--xml", msb]);
-    if (!/<key>com\.apple\.security\.hypervisor<\/key>\s*<true\s*\/>/.test(entitlements)) {
-      throw new Error("O executável msb perdeu a permissão de hypervisor.");
-    }
     if (team) {
-      for (const target of [app, msb, path.join(runtime, "lib/libkrunfw.5.dylib"),
-        path.join(contents, "Resources/helpers/OpenWork Computer Use.app")]) {
+      for (const target of [app, path.join(contents, "Resources/helpers/OpenWork Computer Use.app")]) {
         verifyDeveloperId(target, team);
       }
       const archive = path.join(staging, "Rocket.zip");

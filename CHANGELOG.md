@@ -159,13 +159,15 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Alterado
 
+- **DMG do macOS enxuto e sem o sandbox opcional.** O pacote para macOS Apple Silicon deixou de incluir o sandbox obrigatório por microVM e seus artefatos: engine offline, imagem OCI, plugin, binários nativos do microsandbox e firmware. O empacotamento também passou a copiar apenas uma cópia do executável OpenCode, restringir os idiomas do Chromium a inglês e português, remover mapas de origem e declarações de tipo dos módulos e descartar binários nativos de outras plataformas/arquiteturas (`onnxruntime-node`, `better-sqlite3`, `sharp` e `node-pty`). O DMG público caiu de cerca de 495 MB para cerca de 192 MB; o código e os testes do sandbox permanecem no repositório, fora do pacote distribuído.
+
 - **Modo padrão de execução agora é Supervisionado.** Novos workspaces começam com `defaultMode: "supervised"`; a caixa de prompt inicia em **Supervisionado** e o usuário pode escolher semiautônomo ou totalmente autônomo por sessão ou alterar o padrão em **Configurações → Permissões**. Configurações de autonomia já salvas em workspaces existentes permanecem como estão.
 
 - **Menu “Nova tarefa” renomeado para “Nova sessão de IA”.** O botão principal da barra lateral, o atalho de nova sessão em cada workspace, a paleta de comandos, o tour de início de sessão e a documentação passaram a usar **Nova sessão de IA**, com o ícone de bolha de conversa com `+`. A caixa de mensagem passou a exibir o placeholder **Pergunte ao Rocket**. Isso alinha o vocabulário ao conceito de sessão e evita confusão com Automações e tarefas agendadas.
 
 - **Ícones no topo do DMG do macOS.** O DMG do Rocket passou a abrir com uma janela de 540×300 e os ícones do Rocket e de Aplicativos em `y: 110`, acompanhados pela seta do plano de fundo ajustada à nova posição.
 
-- **Interface padrão no DMG do macOS.** O pacote próprio para macOS Apple Silicon volta a abrir na interface completa do Rocket. O sandbox obrigatório continua incluído e empacotado como opção explícita, ativada por `ROCKET_MANDATORY_SANDBOX=1` ou `ROCKET_MANDATORY_SANDBOX_CONFIG`, sem forçar a prévia para usuários finais. O executável do hypervisor continua assinado no empacotamento.
+- **Interface padrão no DMG do macOS.** O pacote próprio para macOS Apple Silicon volta a abrir na interface completa do Rocket, sem forçar a prévia do sandbox para usuários finais.
 
 - Links dos projetos [Pleiades](https://github.com/pf-mg/pleiades) e [Rocket-Web](https://github.com/pf-mg/rocket-web) atualizados para a organização `pf-mg` no README em português e inglês e nas páginas institucionais do site.
 - Repositório migrado para o GitHub em [pf-mg/rocket](https://github.com/pf-mg/rocket); o endereço anterior do GitLab foi descontinuado.
