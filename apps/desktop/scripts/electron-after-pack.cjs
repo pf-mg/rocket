@@ -170,6 +170,134 @@ function copyExecutableTargetToAlias(sidecarsDir, targetName, aliasName) {
   }
 }
 
+// Native packages ship one directory per OS/architecture. A packaged app only
+// runs on its own target, so the rest is dead weight in the installer.
+const PLATFORM_PACKAGE_PATTERN =
+  /(?:^|-)(darwin|linux|linuxmusl|win32|freebsd)-(x64|arm64|ia32|arm|ppc64|s390x|riscv64)(?:-|$)/;
+
+function nodeArchName(arch) {
+  if (arch === Arch.x64 || arch === "x64") return "x64";
+  if (arch === Arch.arm64 || arch === "arm64") return "arm64";
+  if (arch === Arch.ia32 || arch === "ia32") return "ia32";
+  return null;
+}
+
+/** True when a package directory name targets another OS or architecture. */
+function isForeignPlatformPackage(packageName, platformName, archName) {
+  const match = PLATFORM_PACKAGE_PATTERN.exec(packageName);
+  if (!match) return false;
+  const os = match[1] === "linuxmusl" ? "linux" : match[1];
+  return os !== platformName || match[2] !== archName;
+}
+
+/**
+ * Directories under app.asar.unpacked/node_modules that are not needed on the
+ * packaged target: foreign platform packages and onnxruntime-node binaries for
+ * other OS/architectures. Returns absolute paths.
+ */
+function foreignNativePaths(unpackedNodeModules, platformName, archName) {
+  const result = [];
+  if (!fs.existsSync(unpackedNodeModules)) return result;
+  for (const entry of fs.readdirSync(unpackedNodeModules, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const entryPath = path.join(unpackedNodeModules, entry.name);
+    const names = entry.name.startsWith("@")
+      ? fs.readdirSync(entryPath, { withFileTypes: true }).filter((child) => child.isDirectory()).map((child) => child.name)
+      : [entry.name];
+    for (const name of names) {
+      if (isForeignPlatformPackage(name, platformName, archName)) {
+        result.push(entry.name.startsWith("@") ? path.join(entryPath, name) : entryPath);
+      }
+    }
+  }
+  const onnxBin = path.join(unpackedNodeModules, "onnxruntime-node", "bin");
+  if (fs.existsSync(onnxBin)) {
+    for (const napi of fs.readdirSync(onnxBin, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
+      const napiPath = path.join(onnxBin, napi.name);
+      for (const os of fs.readdirSync(napiPath, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
+        const osPath = path.join(napiPath, os.name);
+        if (os.name !== platformName) {
+          result.push(osPath);
+          continue;
+        }
+        for (const arch of fs.readdirSync(osPath, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
+          if (arch.name !== archName) result.push(path.join(osPath, arch.name));
+        }
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * The microVM sandbox (microsandbox) only runs on macOS Apple Silicon and
+ * Linux with KVM; sandbox-mounts.ts refuses Windows. Its native package is
+ * loaded only through dynamic imports when the mandatory sandbox starts, so on
+ * Windows the hypervisor binaries (about 100 MB per architecture) are unused.
+ */
+function windowsUnusedNativePaths(unpackedNodeModules) {
+  const scope = path.join(unpackedNodeModules, "@superradcompany");
+  if (!fs.existsSync(scope)) return [];
+  return fs
+    .readdirSync(scope, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith("microsandbox-win32-"))
+    .map((entry) => path.join(scope, entry.name));
+}
+
+function pruneForeignNativeBinaries(context) {
+  const archName = nodeArchName(context.arch);
+  if (!archName) return;
+  const unpacked = path.join(context.appOutDir, "resources", "app.asar.unpacked", "node_modules");
+  const targets = new Set(foreignNativePaths(unpacked, context.electronPlatformName, archName));
+  if (context.electronPlatformName === "win32") {
+    for (const target of windowsUnusedNativePaths(unpacked)) targets.add(target);
+  }
+  let freed = 0;
+  for (const target of targets) {
+    if (!fs.existsSync(target)) continue;
+    freed += directorySize(target);
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+  console.log(`  • pruned native binaries for other platforms  freed=${(freed / 1048576).toFixed(1)}MB`);
+}
+
+/**
+ * prepare-sidecar.mjs writes the same OpenCode binary under two names
+ * (opencode.exe and opencode-<triple>.exe), about 170 MB each. runtime.mjs
+ * tries the triple name first and falls back to opencode.exe, so keep only the
+ * generic name. Binaries for other architectures are removed too.
+ */
+function windowsSidecarsToRemove(entries) {
+  const remove = [];
+  const hasGeneric = entries.includes("opencode.exe");
+  for (const name of entries) {
+    if (!/^opencode-.+-pc-windows-msvc\.exe$/.test(name)) continue;
+    if (hasGeneric) remove.push(name);
+  }
+  return remove;
+}
+
+function pruneWindowsSidecars(context) {
+  const sidecarsDir = resolveSidecarsDir(context);
+  if (!sidecarsDir || !fs.existsSync(sidecarsDir)) return;
+  const entries = fs.readdirSync(sidecarsDir);
+  if (!entries.includes("opencode.exe")) {
+    throw new Error(`Missing packaged OpenCode sidecar: ${path.join(sidecarsDir, "opencode.exe")}`);
+  }
+  for (const name of windowsSidecarsToRemove(entries)) {
+    fs.rmSync(path.join(sidecarsDir, name), { force: true });
+    console.log(`  • removed duplicate sidecar  file=${name}`);
+  }
+}
+
+function directorySize(target) {
+  const stat = fs.statSync(target);
+  if (!stat.isDirectory()) return stat.size;
+  let total = 0;
+  for (const entry of fs.readdirSync(target)) total += directorySize(path.join(target, entry));
+  return total;
+}
+
 async function afterPack(context) {
   verifyRuntimeDependencies(context);
   if (context.electronPlatformName === "darwin" && context.arch === Arch.arm64) {
@@ -181,6 +309,13 @@ async function afterPack(context) {
     }
     signRocketHypervisor(appPath);
   }
+  if (context.electronPlatformName === "win32") {
+    pruneWindowsSidecars(context);
+    pruneForeignNativeBinaries(context);
+  }
+  // context.arch is electron-builder's numeric Arch enum, so targetTriple()
+  // (which compares strings) returns null and the block below does not run.
+  // Windows is handled above; macOS and Linux keep their current behaviour.
   const triple = targetTriple(context.electronPlatformName, context.arch);
   if (!triple) return;
 
@@ -221,3 +356,7 @@ async function afterPack(context) {
 module.exports = afterPack;
 module.exports.default = afterPack;
 module.exports.normalizeAsarEntryPath = normalizeAsarEntryPath;
+module.exports.isForeignPlatformPackage = isForeignPlatformPackage;
+module.exports.foreignNativePaths = foreignNativePaths;
+module.exports.windowsSidecarsToRemove = windowsSidecarsToRemove;
+module.exports.windowsUnusedNativePaths = windowsUnusedNativePaths;

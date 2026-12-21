@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 
 const require = createRequire(import.meta.url);
-const { normalizeAsarEntryPath } = require("../scripts/electron-after-pack.cjs");
+const { normalizeAsarEntryPath, isForeignPlatformPackage, foreignNativePaths, windowsSidecarsToRemove, windowsUnusedNativePaths } = require("../scripts/electron-after-pack.cjs");
 
 describe("after-pack asar entry paths", () => {
   it("normalizes Windows separators", () => {
@@ -25,5 +28,100 @@ describe("after-pack asar entry paths", () => {
       normalizeAsarEntryPath("\\node_modules\\a\\node_modules\\b\\package.json", "\\"),
       "/node_modules/a/node_modules/b/package.json",
     );
+  });
+});
+
+describe("after-pack native binary pruning", () => {
+  it("keeps packages for the packaged OS and architecture", () => {
+    for (const name of ["microsandbox-win32-x64-msvc", "sharp-win32-x64", "node-pty-win32-x64", "onnxruntime-node", "better-sqlite3", "microsandbox"]) {
+      assert.equal(isForeignPlatformPackage(name, "win32", "x64"), false, name);
+    }
+  });
+
+  it("flags packages for other architectures or operating systems", () => {
+    for (const name of ["microsandbox-win32-arm64-msvc", "sharp-win32-arm64", "node-pty-win32-arm64", "sharp-darwin-arm64", "sharp-libvips-linux-x64", "sharp-linuxmusl-x64", "microsandbox-linux-x64-gnu"]) {
+      assert.equal(isForeignPlatformPackage(name, "win32", "x64"), true, name);
+    }
+    assert.equal(isForeignPlatformPackage("sharp-linuxmusl-x64", "linux", "x64"), false);
+  });
+
+  it("lists foreign platform packages and onnxruntime binaries to remove", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "after-pack-prune-"));
+    try {
+      const dirs = [
+        "@superradcompany/microsandbox-win32-x64-msvc",
+        "@superradcompany/microsandbox-win32-arm64-msvc",
+        "@img/sharp-win32-arm64",
+        "better-sqlite3",
+        "onnxruntime-node/bin/napi-v3/win32/x64",
+        "onnxruntime-node/bin/napi-v3/win32/arm64",
+        "onnxruntime-node/bin/napi-v3/linux/x64",
+        "onnxruntime-node/bin/napi-v3/darwin/arm64",
+      ];
+      for (const dir of dirs) mkdirSync(path.join(root, dir), { recursive: true });
+      const removed = foreignNativePaths(root, "win32", "x64")
+        .map((entry) => path.relative(root, entry).split(path.sep).join("/"))
+        .sort();
+      assert.deepEqual(removed, [
+        "@img/sharp-win32-arm64",
+        "@superradcompany/microsandbox-win32-arm64-msvc",
+        "onnxruntime-node/bin/napi-v3/darwin",
+        "onnxruntime-node/bin/napi-v3/linux",
+        "onnxruntime-node/bin/napi-v3/win32/arm64",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("returns nothing when the unpacked folder does not exist", () => {
+    assert.deepEqual(foreignNativePaths(path.join(tmpdir(), "does-not-exist-after-pack"), "win32", "x64"), []);
+  });
+});
+
+describe("after-pack Windows sidecars", () => {
+  it("drops the triple-named copies when the generic opencode.exe exists", () => {
+    const entries = [
+      "opencode.exe",
+      "opencode-x86_64-pc-windows-msvc.exe",
+      "opencode-aarch64-pc-windows-msvc.exe",
+      "versions.json",
+      "versions.json-x86_64-pc-windows-msvc.exe",
+    ];
+    assert.deepEqual(windowsSidecarsToRemove(entries).sort(), [
+      "opencode-aarch64-pc-windows-msvc.exe",
+      "opencode-x86_64-pc-windows-msvc.exe",
+    ]);
+  });
+
+  it("keeps the triple-named binary when it is the only copy", () => {
+    assert.deepEqual(windowsSidecarsToRemove(["opencode-x86_64-pc-windows-msvc.exe", "versions.json"]), []);
+  });
+});
+
+describe("after-pack Windows sandbox binaries", () => {
+  it("lists only the microsandbox Windows packages", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "after-pack-sandbox-"));
+    try {
+      for (const dir of [
+        "@superradcompany/microsandbox-win32-x64-msvc",
+        "@superradcompany/microsandbox-win32-arm64-msvc",
+        "@superradcompany/other-package",
+        "microsandbox",
+      ]) mkdirSync(path.join(root, dir), { recursive: true });
+      const found = windowsUnusedNativePaths(root)
+        .map((entry) => path.relative(root, entry).split(path.sep).join("/"))
+        .sort();
+      assert.deepEqual(found, [
+        "@superradcompany/microsandbox-win32-arm64-msvc",
+        "@superradcompany/microsandbox-win32-x64-msvc",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("returns nothing without the @superradcompany scope", () => {
+    assert.deepEqual(windowsUnusedNativePaths(path.join(tmpdir(), "does-not-exist-after-pack")), []);
   });
 });
