@@ -1,6 +1,15 @@
 import { useSyncExternalStore } from "react";
 
-export type ProductTourId = "essential" | "pleiades" | "documents" | "prompts" | "rag";
+export type ProductTourId =
+  | "essential"
+  | "create_workspace"
+  | "start_session"
+  | "external_providers"
+  | "ollama"
+  | "pleiades"
+  | "documents"
+  | "prompts"
+  | "rag";
 
 export type ProductTourContext = {
   workspaceId?: string | null;
@@ -17,7 +26,17 @@ export const HELP_PROGRESS_STORAGE_KEY = "rocket.help.progress.v1";
 export const OPEN_PRODUCT_TOUR_EVENT = "rocket:open-product-tour";
 const TOUR_REQUEST_STORAGE_KEY = "rocket.help.tour.pending";
 const TOUR_CONTEXT_STORAGE_KEY = "rocket.help.tour.context";
-const TOUR_IDS: ProductTourId[] = ["essential", "pleiades", "documents", "prompts", "rag"];
+const TOUR_IDS: ProductTourId[] = [
+  "essential",
+  "create_workspace",
+  "start_session",
+  "external_providers",
+  "ollama",
+  "pleiades",
+  "documents",
+  "prompts",
+  "rag",
+];
 
 const DEFAULT_PROGRESS: HelpProgress = {
   tourSeen: false,

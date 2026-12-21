@@ -158,6 +158,7 @@ export function AiSettingsView(props: AiSettingsViewProps) {
             {props.canAddProviders ? (
               <LayoutSectionItemHeaderActions>
                 <Button
+                  data-tour="ai-connect-provider"
                   onClick={() => void props.onOpenProviderAuth()}
                   disabled={props.busy || props.providerAuthBusy}
                 >

@@ -20,7 +20,7 @@ You can also pin workspaces and sessions to find them quickly at the top of the 
 
 Each session is a conversation with its own history. By default, the model and autonomy mode can be adjusted in the composer at any time.
 
-- **New task** creates a session in the selected workspace.
+- **New AI session** opens a new conversation in the selected workspace.
 - The session **...** menu lets you rename, pin, move to a group, duplicate context, and archive.
 - Archived sessions remain available under **Archived**.
 - Session search (`Ctrl+Shift+F` or `⌘⇧F`) finds conversations by title and content.

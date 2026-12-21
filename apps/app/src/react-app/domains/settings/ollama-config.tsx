@@ -314,7 +314,7 @@ export function OllamaConfig(props: OllamaConfigProps) {
 
   if (status === "unreachable") {
     return (
-      <Card variant="outline" size="sm">
+      <Card variant="outline" size="sm" data-tour="ollama-config">
         <CardHeader>
           <CardTitle>{t("ollama.configuration")}</CardTitle>
           <CardDescription>{t("ollama.configuration_desc")}</CardDescription>
@@ -358,7 +358,7 @@ export function OllamaConfig(props: OllamaConfigProps) {
   }
 
   return (
-      <Card variant="outline" size="sm">
+      <Card variant="outline" size="sm" data-tour="ollama-config">
         <CardHeader>
           <CardTitle>{t("ollama.configuration")}</CardTitle>
           <CardDescription>{t("ollama.configuration_desc")}</CardDescription>

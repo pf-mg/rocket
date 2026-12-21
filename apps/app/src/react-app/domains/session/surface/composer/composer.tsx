@@ -2195,6 +2195,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                 ) : null}
                 <button
                   type="button"
+                  data-tour="composer-send"
                   onClick={
                     props.busy
                       ? props.onStop

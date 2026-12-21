@@ -226,6 +226,7 @@ export function CreateWorkspaceLocalPanel(
             <div className="mt-4">
               <button
                 type="button"
+                data-tour="create-workspace-folder"
                 onClick={props.onPickFolder}
                 disabled={props.pickingFolder || props.submitting}
                 className={pillSecondaryClass}
@@ -418,6 +419,7 @@ export function CreateWorkspaceLocalPanel(
           ) : null}
           <Button
             type="button"
+            data-tour="create-workspace-confirm"
             onClick={() => void props.onSubmit()}
             disabled={!props.selectedFolder || props.submitting}
             title={

@@ -18,7 +18,7 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Adicionado
 
-- **Boas-vindas flutuante e tours guiados pelos menus.** Ao abrir o Rocket com um workspace já existente, uma tela flutuante de boas-vindas aparece uma vez antes do tour essencial, com opção de pular o tour. Os atalhos do **Comece por aqui** passaram a iniciar o tour nos menus correspondentes (Biblioteca ou Configurações), destacar o item específico e só então abrir a tela de Pleiades, RAG, modelos de documentos ou prompts.
+- **Boas-vindas flutuante e tours guiados pelos menus.** Ao abrir o Rocket com um workspace já existente, uma tela flutuante de boas-vindas aparece uma vez antes do tour essencial, com opção de pular o tour. Os atalhos do **Comece por aqui** passaram a iniciar o tour nos menus correspondentes (Biblioteca ou Configurações), destacar o item específico e só então abrir a tela de Pleiades, RAG, modelos de documentos ou prompts. Também foram adicionados tours para criar um workspace, iniciar uma sessão de IA, configurar provedores externos e configurar o provedor local Ollama.
 
 - **Árvore de arquivos com tooltip e painel redimensionável, e visualizador PDF próprio.** Na árvore do workspace, passar o cursor sobre um arquivo ou pasta mostra o nome completo, o diretório, o tamanho e a data de modificação; o painel lateral agora abre mais largo (200 px), pode ser redimensionado pelo separador (arrastar, teclas de seta ou duplo clique para voltar ao padrão) e guarda a largura escolhida. O visualizador de PDFs deixou o visualizador embutido do Chromium e passou a renderizar páginas com PDFium em WASM carregado sob demanda, com barra compacta, navegação por página, zoom e ajuste à largura por padrão, páginas renderizadas apenas quando visíveis e sem margens internas ou miniatura lateral desperdiçando espaço. O typecheck, o build do app e os testes da árvore e do painel passaram.
 
@@ -156,6 +156,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 - Licenças, manifesto do workspace e lockfile necessários para instalar e compilar o fork.
 
 ### Alterado
+
+- **Menu “Nova tarefa” renomeado para “Nova sessão de IA”.** O botão principal da barra lateral, o atalho de nova sessão em cada workspace, a paleta de comandos, o tour de início de sessão e a documentação passaram a usar **Nova sessão de IA**, com o ícone de bolha de conversa com `+`. A caixa de mensagem passou a exibir o placeholder **Pergunte ao Rocket**. Isso alinha o vocabulário ao conceito de sessão e evita confusão com Automações e tarefas agendadas.
 
 - **Ícones no topo do DMG do macOS.** O DMG do Rocket passou a abrir com uma janela de 540×300 e os ícones do Rocket e de Aplicativos em `y: 110`, acompanhados pela seta do plano de fundo ajustada à nova posição.
 
