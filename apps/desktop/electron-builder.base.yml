@@ -7,10 +7,22 @@ files:
   - server/**/*
   - "!server/dist/opencode-plugins/**"
   - package.json
-  - from: .electron-runtime/sandbox-offline/${arch}/metadata
-    to: .
-    filter:
-      - sandbox-offline.json
+  - "!**/node_modules/**/*.map"
+  - "!**/node_modules/**/*.d.ts"
+  - "!**/node_modules/**/*.d.cts"
+  - "!**/node_modules/**/*.d.mts"
+  - "!**/node_modules/onnxruntime-web/**"
+  - "!**/node_modules/@huggingface/transformers/dist/ort-wasm-*"
+  - "!**/node_modules/@huggingface/transformers/dist/transformers.web*"
+  - "!**/node_modules/@huggingface/transformers/dist/transformers.js*"
+  - "!**/node_modules/@huggingface/transformers/dist/transformers.min.js*"
+  - "!**/node_modules/@huggingface/transformers/dist/transformers.node.min.*"
+  - "!**/node_modules/@hyzyla/pdfium/dist/index.esm.base64.js"
+  - "!**/node_modules/@hyzyla/pdfium/dist/index.esm.browser.js"
+  - "!**/node_modules/@hyzyla/pdfium/dist/index.esm.cdn.js"
+  - "!**/node_modules/@hyzyla/pdfium/dist/index.esm.worker.js"
+  - "!**/node_modules/@hyzyla/pdfium/dist/worker.bundle.js"
+  - "!**/node_modules/@hyzyla/pdfium/dist/pdfium.wasm.base64-*.js"
   - from: .electron-runtime/node_modules
     to: node_modules
 extraResources:
@@ -52,17 +64,11 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: OpenWork uses the microphone when you start Voice Mode so you can speak commands to your agent.
   extraResources:
-    - from: .electron-runtime/sandbox-offline/${arch}/assets
-      to: sandbox-offline
     - from: resources/sidecars
       to: sidecars
       filter:
         - opencode
-        - opencode-aarch64-apple-darwin
-        - opencode-x86_64-apple-darwin
         - versions.json
-        - versions.json-aarch64-apple-darwin
-        - versions.json-x86_64-apple-darwin
     - from: resources/helpers
       to: helpers
       filter:

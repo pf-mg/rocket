@@ -138,23 +138,6 @@ function signComputerUseHelper(context) {
   }
 }
 
-function signRocketHypervisor(appPath) {
-  const msb = path.join(appPath, "Contents", "Resources", "app.asar.unpacked", "node_modules",
-    "@superradcompany", "microsandbox-darwin-arm64", "bin", "msb");
-  if (!fs.existsSync(msb)) return;
-  const identity = process.env.CSC_NAME || "-";
-  const args = ["--force", "--options", "runtime", "--sign", identity];
-  if (identity === "-") {
-    args.push("--timestamp=none", "--preserve-metadata=entitlements");
-  } else {
-    args.push("--timestamp", "--entitlements", path.resolve(__dirname, "../build/entitlements.msb.mac.plist"));
-  }
-  args.push(msb);
-  const result = spawnSync("codesign", args, { stdio: "inherit" });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`codesign failed for the Rocket hypervisor with status ${result.status}`);
-}
-
 function copyExecutableTargetToAlias(sidecarsDir, targetName, aliasName) {
   const targetPath = path.join(sidecarsDir, targetName);
   if (!fs.existsSync(targetPath)) {
@@ -229,6 +212,25 @@ function foreignNativePaths(unpackedNodeModules, platformName, archName) {
   return result;
 }
 
+function extraNativePaths(unpackedNodeModules, platformName, archName) {
+  const result = [];
+  const sqliteRoot = path.join(unpackedNodeModules, "better-sqlite3");
+  if (!fs.existsSync(sqliteRoot)) return result;
+  const prebuilds = path.join(sqliteRoot, "prebuilds");
+  if (fs.existsSync(prebuilds)) {
+    const keep = new Set([`${platformName}-${archName}.node`]);
+    if (platformName === "linux") keep.add(`linuxmusl-${archName}.node`);
+    for (const entry of fs.readdirSync(prebuilds)) {
+      if (!keep.has(entry)) result.push(path.join(prebuilds, entry));
+    }
+  }
+  for (const name of ["deps", "src"]) {
+    const target = path.join(sqliteRoot, name);
+    if (fs.existsSync(target)) result.push(target);
+  }
+  return result;
+}
+
 /**
  * The microVM sandbox (microsandbox) only runs on macOS Apple Silicon and
  * Linux with KVM; sandbox-mounts.ts refuses Windows. Its native package is
@@ -244,13 +246,31 @@ function windowsUnusedNativePaths(unpackedNodeModules) {
     .map((entry) => path.join(scope, entry.name));
 }
 
+function resolveNativeUnpackedDir(context) {
+  if (context.electronPlatformName === "darwin") {
+    const appPath = resolveMacAppPath(context);
+    return appPath
+      ? path.join(appPath, "Contents", "Resources", "app.asar.unpacked", "node_modules")
+      : null;
+  }
+  return path.join(context.appOutDir, "resources", "app.asar.unpacked", "node_modules");
+}
+
 function pruneForeignNativeBinaries(context) {
   const archName = nodeArchName(context.arch);
   if (!archName) return;
-  const unpacked = path.join(context.appOutDir, "resources", "app.asar.unpacked", "node_modules");
+  const unpacked = resolveNativeUnpackedDir(context);
+  if (!unpacked) return;
   const targets = new Set(foreignNativePaths(unpacked, context.electronPlatformName, archName));
+  for (const target of extraNativePaths(unpacked, context.electronPlatformName, archName)) targets.add(target);
   if (context.electronPlatformName === "win32") {
     for (const target of windowsUnusedNativePaths(unpacked)) targets.add(target);
+  }
+  if (context.electronPlatformName === "darwin" && archName === "arm64") {
+    for (const name of ["@superradcompany", "microsandbox", "@microsandbox"]) {
+      const target = path.join(unpacked, name);
+      if (fs.existsSync(target)) targets.add(target);
+    }
   }
   let freed = 0;
   for (const target of targets) {
@@ -300,19 +320,10 @@ function directorySize(target) {
 
 async function afterPack(context) {
   verifyRuntimeDependencies(context);
-  if (context.electronPlatformName === "darwin" && context.arch === Arch.arm64) {
-    const appPath = resolveMacAppPath(context);
-    asar.statFile(resolveAppAsarPath(context), "sandbox-offline.json");
-    for (const asset of ["engine.tgz", "image.oci.tar", "plugin/package.json", "plugin/server.js"]) {
-      const file = path.join(appPath, "Contents", "Resources", "sandbox-offline", asset);
-      if (!fs.statSync(file).isFile()) throw new Error(`Missing bundled sandbox resource: ${asset}`);
-    }
-    signRocketHypervisor(appPath);
-  }
   if (context.electronPlatformName === "win32") {
     pruneWindowsSidecars(context);
-    pruneForeignNativeBinaries(context);
   }
+  pruneForeignNativeBinaries(context);
   // context.arch is electron-builder's numeric Arch enum, so targetTriple()
   // (which compares strings) returns null and the block below does not run.
   // Windows is handled above; macOS and Linux keep their current behaviour.
@@ -358,5 +369,6 @@ module.exports.default = afterPack;
 module.exports.normalizeAsarEntryPath = normalizeAsarEntryPath;
 module.exports.isForeignPlatformPackage = isForeignPlatformPackage;
 module.exports.foreignNativePaths = foreignNativePaths;
+module.exports.extraNativePaths = extraNativePaths;
 module.exports.windowsSidecarsToRemove = windowsSidecarsToRemove;
 module.exports.windowsUnusedNativePaths = windowsUnusedNativePaths;

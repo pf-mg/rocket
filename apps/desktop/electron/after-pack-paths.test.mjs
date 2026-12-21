@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 const require = createRequire(import.meta.url);
-const { normalizeAsarEntryPath, isForeignPlatformPackage, foreignNativePaths, windowsSidecarsToRemove, windowsUnusedNativePaths } = require("../scripts/electron-after-pack.cjs");
+const { normalizeAsarEntryPath, isForeignPlatformPackage, foreignNativePaths, extraNativePaths, windowsSidecarsToRemove, windowsUnusedNativePaths } = require("../scripts/electron-after-pack.cjs");
 
 describe("after-pack asar entry paths", () => {
   it("normalizes Windows separators", () => {
@@ -68,6 +68,37 @@ describe("after-pack native binary pruning", () => {
         "onnxruntime-node/bin/napi-v3/darwin",
         "onnxruntime-node/bin/napi-v3/linux",
         "onnxruntime-node/bin/napi-v3/win32/arm64",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("prunes foreign prebuilds and build sources from better-sqlite3", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "after-pack-extra-"));
+    try {
+      for (const file of [
+        "better-sqlite3/prebuilds/darwin-arm64.node",
+        "better-sqlite3/prebuilds/darwin-x64.node",
+        "better-sqlite3/prebuilds/win32-x64.node",
+        "better-sqlite3/prebuilds/linux-x64.node",
+        "better-sqlite3/prebuilds/linuxmusl-x64.node",
+        "better-sqlite3/deps/sqlite3/sqlite3.c",
+        "better-sqlite3/src/binding.cpp",
+      ]) {
+        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        require("node:fs").writeFileSync(path.join(root, file), "");
+      }
+      const removed = extraNativePaths(root, "darwin", "arm64")
+        .map((entry) => path.relative(root, entry).split(path.sep).join("/"))
+        .sort();
+      assert.deepEqual(removed, [
+        "better-sqlite3/deps",
+        "better-sqlite3/prebuilds/darwin-x64.node",
+        "better-sqlite3/prebuilds/linux-x64.node",
+        "better-sqlite3/prebuilds/linuxmusl-x64.node",
+        "better-sqlite3/prebuilds/win32-x64.node",
+        "better-sqlite3/src",
       ]);
     } finally {
       rmSync(root, { recursive: true, force: true });

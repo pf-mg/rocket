@@ -64,7 +64,7 @@ Ele foi pensado para um uso **local-first** e institucional: pode usar modelos e
 - **Navegador integrado.** Abra abas, observe e interaja com páginas, baixe arquivos para o workspace e use guardas de proteção contra ações destrutivas em sistemas institucionais, como o SEI.
 - **RAG local do workspace.** Indexe os documentos do workspace em um banco SQLite local, incluindo PDF, DOCX, XLSX, PPTX e ZIPs de exportação do SEI, e mostre as fontes usadas em cada resposta.
 - **Execução em lote.** Execute tarefas prolongadas com dependências, validação de artefatos, diário de execução e retomada explícita.
-- **Isolamento local.** O pacote para macOS Apple Silicon inclui um modo opcional de sandbox obrigatório com microVM local, ativado explicitamente; consulte a [documentação do sandbox](docs/sandbox-local.md) para requisitos e limitações.
+- **Isolamento local (experimental).** O sandbox obrigatório por microVM não faz parte do pacote distribuído; o código e a avaliação permanecem em [Sandbox local](docs/sandbox-local.md).
 
 ## 📦 Instalação para usuários
 
@@ -74,7 +74,7 @@ As distribuições prontas são publicadas em **[Releases](https://github.com/pf
 > Os builds públicos atuais **não têm assinatura de distribuição da Apple nem certificado de publicador no Windows** — o projeto é aberto, sem monetização e sem orçamento para essas assinaturas. Leia as instruções abaixo e a [política de assinatura de código](CODE_SIGNING.md) antes de instalar.
 
 > [!NOTE]
-> As versões publicadas aparecem em Releases. Se a lista ainda estiver vazia, o projeto está em preparação da primeira entrega — consulte o [Roadmap](ROADMAP.md). O pacote próprio com validação mais completa é o DMG para macOS Apple Silicon; o build para Windows x64 não inclui o sandbox obrigatório.
+> As versões publicadas aparecem em Releases. Se a lista ainda estiver vazia, o projeto está em preparação da primeira entrega — consulte o [Roadmap](ROADMAP.md). O pacote próprio com validação mais completa é o DMG para macOS Apple Silicon.
 
 ### 🍎 macOS Apple Silicon
 
@@ -83,7 +83,7 @@ As distribuições prontas são publicadas em **[Releases](https://github.com/pf
 3. Na primeira abertura, o Gatekeeper pode bloquear com um aviso dizendo que a Apple não pôde verificar o aplicativo. Clique em **OK/Concluído** (não em **Mover para o Lixo**), abra **Ajustes do Sistema → Privacidade e Segurança**, localize o aviso sobre o Rocket em **Segurança** e clique em **Abrir Mesmo Assim**. Autentique com senha ou Touch ID e abra o Rocket novamente. O botão fica disponível por cerca de uma hora após a tentativa de abertura.
 4. Abra o Rocket e selecione ou crie um workspace local.
 
-O pacote para Apple Silicon abre na interface padrão do Rocket. O sandbox local obrigatório continua incluído como opção explícita (por exemplo, com `ROCKET_MANDATORY_SANDBOX=1`) e requer suporte a virtualização no Mac. Detalhes de provisionamento, transferência de arquivos e limitações estão em [Sandbox local](docs/sandbox-local.md). Se a máquina bloquear o aplicativo não notarizado ou você preferir não autorizar uma build sem notarização, compile a partir do código-fonte (veja [Desenvolvimento](#-desenvolvimento)) ou consulte a política de TI. **Não** remova o atributo de quarentena nem desative o Gatekeeper.
+O pacote para Apple Silicon abre na interface padrão do Rocket. Ele não inclui o sandbox obrigatório por microVM, que permanece experimental no código-fonte ([Sandbox local](docs/sandbox-local.md)). Se a máquina bloquear o aplicativo não notarizado ou você preferir não autorizar uma build sem notarização, compile a partir do código-fonte (veja [Desenvolvimento](#-desenvolvimento)) ou consulte a política de TI. **Não** remova o atributo de quarentena nem desative o Gatekeeper.
 
 ### 🪟 Windows x64
 
@@ -91,7 +91,7 @@ O pacote para Apple Silicon abre na interface padrão do Rocket. O sandbox local
 2. Execute o instalador (duplo clique no `.msi`). Como ele ainda não tem assinatura de código, o Windows pode exibir **“O Windows protegeu seu PC”** (SmartScreen): clique em **Mais informações → Executar assim mesmo**. O publicador aparece como “Editor desconhecido” até a aprovação no SignPath Foundation.
 3. Conclua a instalação e abra o Rocket; selecione ou crie um workspace local.
 
-O build para Windows x64 não inclui o sandbox obrigatório por microVM do macOS. Máquinas institucionais com Defender, AppLocker ou SmartScreen podem bloquear o instalador ou o aplicativo não assinado; nesse caso não contorne a política local — compile a partir do código-fonte ou aguarde uma build assinada. O instalador será assinado pela SignPath Foundation depois da aprovação do projeto; veja [Política de assinatura de código](CODE_SIGNING.md).
+O build para Windows x64 não inclui sandbox por microVM. Máquinas institucionais com Defender, AppLocker ou SmartScreen podem bloquear o instalador ou o aplicativo não assinado; nesse caso não contorne a política local — compile a partir do código-fonte ou aguarde uma build assinada. O instalador será assinado pela SignPath Foundation depois da aprovação do projeto; veja [Política de assinatura de código](CODE_SIGNING.md).
 
 ### ✅ Conferir integridade
 
@@ -222,7 +222,7 @@ pnpm --filter @openwork/desktop run package:rocket:mac:unsigned
 pnpm --filter @openwork/desktop run package:rocket:mac
 ```
 
-`--unsigned` mantém os nomes de release (`Rocket-mac-arm64-<versão>.dmg` etc.) sem exigir Developer ID; é o artefato usado no fluxo público sem verba de assinatura e não passa pelo Gatekeeper sem o **Abrir Mesmo Assim** descrito em [Instalação](#-instalação-para-usuários). O comando sem sufixo exige uma identidade **Developer ID Application** no chaveiro e `ROCKET_NOTARY_KEYCHAIN_PROFILE` com um perfil válido do `notarytool`. Se houver mais de uma identidade, selecione o hash com `ROCKET_MAC_SIGN_IDENTITY`. Consulte [Sandbox local](docs/sandbox-local.md) para o fluxo completo.
+`--unsigned` mantém os nomes de release (`Rocket-mac-arm64-<versão>.dmg` etc.) sem exigir Developer ID; é o artefato usado no fluxo público sem verba de assinatura e não passa pelo Gatekeeper sem o **Abrir Mesmo Assim** descrito em [Instalação](#-instalação-para-usuários). O comando sem sufixo exige uma identidade **Developer ID Application** no chaveiro e `ROCKET_NOTARY_KEYCHAIN_PROFILE` com um perfil válido do `notarytool`. Se houver mais de uma identidade, selecione o hash com `ROCKET_MAC_SIGN_IDENTITY`. O sandbox local experimental não é empacotado; consulte [Sandbox local](docs/sandbox-local.md).
 
 ### 🪟 Empacotar para Windows x64
 

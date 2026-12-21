@@ -7,7 +7,7 @@ tags: installation, Windows, SmartScreen, Defender, MSI, Run anyway
 # Install on Windows
 
 > [!NOTE]
-> The current public installer is for **Windows x64**. The Windows package does not include the mandatory microVM sandbox available on macOS.
+> The current public installer is for **Windows x64**. The Windows package does not include the mandatory microVM sandbox.
 
 Because Rocket's installers do not have a code signature yet, Windows may show the **“Windows protected your PC”** warning (SmartScreen) and list the publisher as **Unknown publisher**. The flow below authorizes Rocket only, without disabling SmartScreen or Defender.
 

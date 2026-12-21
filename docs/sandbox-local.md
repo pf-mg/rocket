@@ -1,5 +1,7 @@
 # Avaliação do sandbox local
 
+> **Estado atual:** o pacote distribuído do Rocket para macOS Apple Silicon não inclui os artefatos do sandbox (engine, imagem, plugin e binários nativos do microsandbox). O código, os testes e os scripts de avaliação continuam no repositório; os comandos abaixo que dependem do pacote empacotado exigem provisionamento separado.
+
 Avaliação em 2026-11-22 dos recursos do OpenWork [#7517](https://github.com/different-ai/openwork/pull/7517), [#7527](https://github.com/different-ai/openwork/pull/7527) e [#7554](https://github.com/different-ai/openwork/pull/7554). O servidor embutido e a interface React do Rocket oferecem um fluxo experimental de sandbox obrigatório, ativado pela configuração local do Electron.
 
 ## O que o OpenWork oferece

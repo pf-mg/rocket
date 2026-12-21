@@ -7,7 +7,7 @@ tags: instalação, Windows, SmartScreen, Defender, MSI, Executar assim mesmo
 # Instalar no Windows
 
 > [!NOTE]
-> O instalador público atual é para **Windows x64**. O pacote para Windows não inclui o sandbox obrigatório por microVM disponível no macOS.
+> O instalador público atual é para **Windows x64**. O pacote para Windows não inclui o sandbox obrigatório por microVM.
 
 Como os instaladores do Rocket ainda não têm assinatura de código, o Windows pode exibir o aviso **“O Windows protegeu seu PC”** (SmartScreen) e mostrar o publicador como **Editor desconhecido**. O fluxo abaixo autoriza somente o Rocket, sem desativar o SmartScreen ou o Defender.
 
