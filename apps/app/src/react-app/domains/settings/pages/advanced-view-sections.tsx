@@ -50,7 +50,7 @@ import {
 
 type SettingsTone = ComponentProps<typeof SettingsStatusBadge>["tone"];
 
-const DESKTOP_BOOTSTRAP_PATH_HINT = "~/.config/openwork/desktop-bootstrap.json";
+const DESKTOP_BOOTSTRAP_PATH_HINT = "<Rocket data folder>/config/desktop-bootstrap.json";
 
 function sourceBadgeLabel(source: DenEndpointSource): string {
   switch (source) {

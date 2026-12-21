@@ -8,13 +8,13 @@ import {
   shouldMonitorWebErrors,
 } from "../src/app/lib/error-monitoring";
 
-const DSN = "https://publickey123@o123456.ingest.us.sentry.io/4500000000000000";
+const DSN = "https://publickey123@o123456.ingest.example/4500000000000000";
 
 describe("parseSentryDsn", () => {
   test("derives the envelope ingest URL from a valid DSN", () => {
     expect(parseSentryDsn(DSN)).toEqual({
       envelopeUrl:
-        "https://o123456.ingest.us.sentry.io/api/4500000000000000/envelope/?sentry_key=publickey123&sentry_version=7",
+        "https://o123456.ingest.example/api/4500000000000000/envelope/?sentry_key=publickey123&sentry_version=7",
     });
   });
 

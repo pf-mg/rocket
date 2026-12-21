@@ -20,7 +20,7 @@ describe("provider origin", () => {
     expect(resolveProviderOrigin({ providerId: "pleiades" })).toBe("institutional");
     expect(resolveProviderOrigin({
       providerId: "custom",
-      baseUrl: "http://10.20.30.40:8000/v1",
+      baseUrl: "http://10.20.30.40:8000/v1", // neutrality:allow private-ip
     })).toBe("institutional");
     expect(resolveProviderOrigin({
       providerId: "custom",
