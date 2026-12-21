@@ -79,9 +79,21 @@ evals/results/
 # Warden local run logs
 .warden/logs/
 
+# Local Kiro specs and settings (never published)
+.kiro/
+# Certificates and keys (platform TLS): never commit
+*.key
+*.pem
+*.crt
+*.cer
+*.p12
+*.pfx
+*.csr
+**/tls/
+# Local scanner patterns (institution-specific, never commit)
+.scan-local.txt
 # Generated public site build
 apps/site/dist/
 
 # Local neutrality scanner data (institution-specific, never commit)
-.scan-local.txt
 .neutrality/

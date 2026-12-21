@@ -225,7 +225,7 @@ function runDefaults(args) {
 
 // Squirrel.Mac's `ShipIt` helper (which swaps the .app on macOS) reads its
 // options from the NSUserDefaults domain `<bundle id>.ShipIt`. Derive it from
-// the installed bundle so Rocket (`com.github.agnoldo.rocket`) and OpenWork
+// the installed bundle so Rocket (`com.github.pf-mg.rocket`) and OpenWork
 // builds each address their own domain.
 const SHIP_IT_DEFAULTS_DOMAIN = resolveShipItDefaultsDomain();
 

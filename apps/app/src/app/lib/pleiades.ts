@@ -1,6 +1,8 @@
 import type { ProviderConfig } from "@opencode-ai/sdk/v2/client";
 
 import { DenApiError } from "./den";
+import { desktopFetchViaMain } from "./desktop";
+import { isDesktopRuntime } from "./runtime-env";
 
 /**
  * Cliente do contrato Pleiades (servidor institucional, Etapa 1).
@@ -254,6 +256,28 @@ function readErrorPayload(payload: unknown): { code: string; message: string; de
   return { code, message, details };
 }
 
+function isLoopbackPleiadesUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return host === "localhost" || host === "::1" || host.startsWith("127.");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Transporte padrão. No desktop, chamadas a hosts não-loopback passam pelo
+ * processo principal do Electron (`net.fetch`), que valida o certificado do
+ * Pleiades contra o repositório de confiança do sistema operacional. O
+ * `fetch` do renderer fica só para loopback e para a web.
+ */
+export function defaultPleiadesFetch(url: string, timeoutMs: number): PleiadesFetchImpl {
+  if (isDesktopRuntime() && !isLoopbackPleiadesUrl(url)) {
+    return (input, init) => desktopFetchViaMain(input, init, timeoutMs);
+  }
+  return (input, init) => globalThis.fetch(input, init);
+}
+
 export async function pleiadesRequestJson<T>(
   baseUrls: PleiadesBaseUrls,
   path: string,
@@ -275,14 +299,15 @@ export async function pleiadesRequestJson<T>(
   const body = options.body === undefined ? undefined : JSON.stringify(options.body);
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const timeoutMs = options.timeoutMs ?? PLEIADES_DEFAULT_TIMEOUT_MS;
+  const fetchImpl = options.fetchImpl ?? defaultPleiadesFetch(url, timeoutMs);
   let response: Response;
   try {
     response = await fetchImpl(url, {
       method: options.method ?? "GET",
       headers,
       body,
-      signal: AbortSignal.timeout(options.timeoutMs ?? PLEIADES_DEFAULT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new DenApiError(0, "network_unreachable", "Could not reach the Pleiades server.");

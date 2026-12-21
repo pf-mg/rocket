@@ -2,7 +2,6 @@ export type ThemeMode = "light" | "dark" | "system";
 export type ResolvedThemeMode = "light" | "dark";
 
 const THEME_PREF_KEY = "openwork.react.settings.theme-mode";
-const LEGACY_THEME_PREF_KEYS = ["openwork.themePref"];
 
 const mediaQuery = "(prefers-color-scheme: dark)";
 const listeners = new Set<() => void>();
@@ -25,13 +24,6 @@ const readStoredMode = (): ThemeMode => {
       return stored;
     }
 
-    for (const key of LEGACY_THEME_PREF_KEYS) {
-      const legacyStored = window.localStorage.getItem(key);
-      if (isThemeMode(legacyStored)) {
-        window.localStorage.setItem(THEME_PREF_KEY, legacyStored);
-        return legacyStored;
-      }
-    }
   } catch {
     // ignore
   }

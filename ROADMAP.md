@@ -4,7 +4,7 @@ up:
 ---
 # Roadmap
 
-Macroentregas da migração e da validação do **harness Rocket**. O código foi importado do `PleiadesRocket-backup` no commit `0818b59623d55a110931219603fd3596eff6763e`; o servidor de inferência distribuída ficará no projeto externo `pleiades`, ainda a ser criado. O [histórico do Rocket](docs/historico/README.md) registra a origem dos deltas. Datas e milestones ainda não foram definidos.
+Macroentregas da migração e da validação do **harness Rocket**. O código foi importado do `PleiadesRocket-backup` no commit `0818b59623d55a110931219603fd3596eff6763e`; o servidor de inferência distribuída fica no projeto externo `pleiades` (Pleiades 1.0.0, um fork do LiteLLM, já em execução no servidor do piloto). O [histórico do Rocket](docs/historico/README.md) registra a origem dos deltas. Datas e milestones ainda não foram definidos.
 
 **Legenda:** ○ Não iniciado · ◐ Em andamento · ● Concluído · ! Bloqueado
 
@@ -41,12 +41,18 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 **Previsão:** a definir.  
 **Milestone:** ainda não criado.
 
-- ○ Alinhar com o projeto `pleiades` a versão e a documentação do contrato de integração.
+- ◐ Alinhar com o projeto `pleiades` a versão e a documentação do contrato de integração. O Pleiades publicou o contrato 1.0.0 (`docs/rocket-api-contract.md` daquele repositório); falta o Rocket conferir e adotar.
 - ● Reexecutar os 19 testes locais do adapter Rocket.
 - ○ Fazer uma prova de integração contra uma instância de teste do Pleiades, incluindo `/models` e `/v1/chat/completions`.
 - ○ Verificar pt-BR, identidade visual, seleção de modelos e credenciais no build de desenvolvimento.
 - ○ Concluir o aceite visual do painel Pleiades, pendente no último registro histórico.
 - ○ Rever credenciais, configuração e comunicação externa do Rocket conforme o código efetivamente importado.
+- ○ Usar `auto` como modelo padrão do provedor Pleiades e enviar um `x-pleiades-session-id` estável por conversa.
+- ○ Mostrar no seletor o multiplicador de consumo de cada modelo (`pleiades.multiplier`) e o estado da cota (`GET /v1/pleiades/quota`).
+- ○ Oferecer o grupo "Minha GPU" (`minha-gpu/<modelo>`) e o registro guiado da máquina do usuário como worker.
+- ○ Permitir que o dono de um worker escolha os modelos da própria máquina sem o terminal (depende da rota correspondente no Pleiades).
+- ○ Oferecer um modo direto com o Ollama local, sem passar pelo Pleiades, deixando claro para o usuário que não há cota nem registro.
+- ○ Tratar com mensagens próprias os erros `403 account_pending`, `429 quota_exceeded`/`quota_wait_timeout`, `503 own_worker_unavailable` e `503 identity_unavailable`.
 
 **Critério de conclusão:** cliente Rocket funcional contra o contrato externo, provas registradas e pendências conhecidas antes de um piloto.
 

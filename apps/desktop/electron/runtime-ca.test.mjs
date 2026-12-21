@@ -369,3 +369,8 @@ test("ignores garbage certificate command output", () => {
   assert.deepEqual(parseWindowsPowerShellCertificates("not certificate output"), []);
   assert.deepEqual(dedupeCertificates(["", "  ", CERT_ONE, CERT_ONE]), [CERT_ONE]);
 });
+
+test("child env enables NODE_USE_SYSTEM_CA unless the user set it", () => {
+  assert.equal(mergeSystemCaChildEnv({}, {}).NODE_USE_SYSTEM_CA, "1");
+  assert.equal(mergeSystemCaChildEnv({ NODE_USE_SYSTEM_CA: "0" }, {}).NODE_USE_SYSTEM_CA, "0");
+});

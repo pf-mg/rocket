@@ -2,9 +2,6 @@ import { create } from "zustand";
 
 export const PERSISTED_UI_STATE_KEY = "openwork:ui-state:v1";
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
-const LEGACY_WORKSPACE_LEFT_SIDEBAR_WIDTH_KEY = "openwork.workspace-shell.left-width.v1";
-const LEGACY_WORKSPACE_RIGHT_SIDEBAR_EXPANDED_KEY = "openwork.workspace-shell.right-expanded.v3";
-const LEGACY_WORKSPACE_RIGHT_SIDEBAR_WIDTH_KEY = "openwork.workspace-shell.right-width.v1";
 
 export const DEFAULT_WORKSPACE_LEFT_SIDEBAR_WIDTH = 260;
 export const MIN_WORKSPACE_LEFT_SIDEBAR_WIDTH = 220;
@@ -81,41 +78,6 @@ function normalizeRightSidebarWidth(value: unknown) {
   return width;
 }
 
-function readLegacyNumber(key: string, min: number, max: number) {
-  if (globalThis.window === undefined) {
-    return null;
-  }
-
-  const parsed = Number(window.localStorage.getItem(key));
-  if (!Number.isFinite(parsed)) {
-    return null;
-  }
-
-  return clampNumber(parsed, min, max);
-}
-
-function readLegacyWorkspaceLayoutState() {
-  if (globalThis.window === undefined) {
-    return {};
-  }
-
-  const rightSidebarExpanded = window.localStorage.getItem(LEGACY_WORKSPACE_RIGHT_SIDEBAR_EXPANDED_KEY);
-
-  return {
-    workspaceLeftSidebarWidth: readLegacyNumber(
-      LEGACY_WORKSPACE_LEFT_SIDEBAR_WIDTH_KEY,
-      MIN_WORKSPACE_LEFT_SIDEBAR_WIDTH,
-      MAX_WORKSPACE_LEFT_SIDEBAR_WIDTH,
-    ) ?? undefined,
-    workspaceRightSidebarExpanded: rightSidebarExpanded == null ? undefined : rightSidebarExpanded === "1",
-    workspaceRightSidebarExpandedWidth: readLegacyNumber(
-      LEGACY_WORKSPACE_RIGHT_SIDEBAR_WIDTH_KEY,
-      MIN_WORKSPACE_RIGHT_SIDEBAR_WIDTH,
-      MAX_WORKSPACE_RIGHT_SIDEBAR_WIDTH,
-    ) ?? undefined,
-  } satisfies Partial<PersistedUiState>;
-}
-
 function readSidebarCookieOpen(): boolean | null {
   if (globalThis.window === undefined) {
     return null;
@@ -141,20 +103,8 @@ function readPersistedUiState(): UiState {
   try {
     const raw = window.localStorage.getItem(PERSISTED_UI_STATE_KEY);
     const sidebarOpen = readSidebarCookieOpen() ?? initialState.sidebarOpen;
-    const legacyLayoutState = readLegacyWorkspaceLayoutState();
-
     if (!raw) {
-      return {
-        ...initialState,
-        sidebarOpen,
-        workspaceLeftSidebarWidth:
-          legacyLayoutState.workspaceLeftSidebarWidth ?? initialState.workspaceLeftSidebarWidth,
-        workspaceRightSidebarExpanded:
-          legacyLayoutState.workspaceRightSidebarExpanded ?? initialState.workspaceRightSidebarExpanded,
-        workspaceRightSidebarExpandedWidth:
-          normalizeRightSidebarWidth(legacyLayoutState.workspaceRightSidebarExpandedWidth)
-          ?? initialState.workspaceRightSidebarExpandedWidth,
-      };
+      return { ...initialState, sidebarOpen };
     }
 
     const parsed: PersistedUiState = JSON.parse(raw);
@@ -167,14 +117,11 @@ function readPersistedUiState(): UiState {
         parsed.workspaceLeftSidebarWidth,
         MIN_WORKSPACE_LEFT_SIDEBAR_WIDTH,
         MAX_WORKSPACE_LEFT_SIDEBAR_WIDTH,
-      ) ?? legacyLayoutState.workspaceLeftSidebarWidth ?? initialState.workspaceLeftSidebarWidth,
+      ) ?? initialState.workspaceLeftSidebarWidth,
       workspaceRightSidebarExpanded:
-        parsed.workspaceRightSidebarExpanded ??
-        legacyLayoutState.workspaceRightSidebarExpanded ??
-        initialState.workspaceRightSidebarExpanded,
+        parsed.workspaceRightSidebarExpanded ?? initialState.workspaceRightSidebarExpanded,
       workspaceRightSidebarExpandedWidth:
         normalizeRightSidebarWidth(parsed.workspaceRightSidebarExpandedWidth)
-        ?? normalizeRightSidebarWidth(legacyLayoutState.workspaceRightSidebarExpandedWidth)
         ?? initialState.workspaceRightSidebarExpandedWidth,
     };
   } catch {

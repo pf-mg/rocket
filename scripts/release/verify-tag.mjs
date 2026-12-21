@@ -5,7 +5,7 @@
  * Versions are no longer committed to package.json (the repo holds a
  * "0.0.0-dev" placeholder), so this no longer compares the tag against files.
  * It verifies the tag itself:
- *   - strict stable format (vX.Y.Z — prereleases never ship through Release App)
+ *   - strict stable format (vX.Y.Z) or a beta/rc prerelease (vX.Y.Z-beta.N,`n *     vX.Y.Z-rc.N). A prerelease is valid only while its stable version has not`n *     been released yet. Alpha builds never ship through this flow.
  *   - the tag exists in the clone
  *   - fresh releases are monotonic: strictly greater than every other stable
  *     tag (recovery reruns of an existing tag skip monotonicity)
@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import {
   compareStableVersions,
   highestStableVersion,
+  prereleaseVersionFromTag,
   stableVersionFromTag,
 } from "./versions.mjs";
 
@@ -32,9 +33,23 @@ export function verifyReleaseTag({ tag, mode, tags }) {
     problems.push(`Unknown verify mode: ${mode} (expected ${VERIFY_MODES.join("|")})`);
   }
 
+  const prerelease = prereleaseVersionFromTag(tag);
+  if (prerelease) {
+    const highest = highestStableVersion(
+      tags.map((existing) => stableVersionFromTag(existing)).filter((existing) => existing !== null),
+    );
+    if (highest && compareStableVersions(prerelease.base, highest) <= 0) {
+      problems.push(
+        `Prerelease ${tag} must target a version greater than the highest stable tag v${highest}.`,
+      );
+    }
+    return { ok: problems.length === 0, version: prerelease.version, prerelease: true, problems };
+  }
   const version = stableVersionFromTag(tag);
   if (!version) {
-    problems.push(`Tag ${tag || "(empty)"} is not a stable release tag (expected vX.Y.Z).`);
+    problems.push(
+      `Tag ${tag || "(empty)"} is not a release tag (expected vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N).`,
+    );
     return { ok: false, version: null, problems };
   }
 
@@ -52,7 +67,7 @@ export function verifyReleaseTag({ tag, mode, tags }) {
     }
   }
 
-  return { ok: problems.length === 0, version, problems };
+  return { ok: problems.length === 0, version, prerelease: false, problems };
 }
 
 function main() {

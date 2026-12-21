@@ -47,7 +47,7 @@
 
 ## 🧭 Overview
 
-**Rocket** is a desktop *harness*, derived from the open-source part of OpenWork, for chatting with AI models, organizing workspaces and running tasks with agents and tools. The interface is available in Brazilian Portuguese and English, with its own visual identity.
+**Rocket** is a desktop *harness*, derived from the open-source part of [OpenWork](https://github.com/different-ai/openwork), for chatting with AI models, organizing workspaces and running tasks with agents and tools. The interface is available in Brazilian Portuguese and English, with its own visual identity.
 
 It is designed for **local-first**, institutional use: it can use models running on your own computer, an institutional inference service (such as [Pleiades](https://github.com/pf-mg/pleiades)) or, when allowed by local policy, external cloud providers. Rocket does not require you to run models locally, and it does not include the inference server: that responsibility belongs to [Pleiades](https://github.com/pf-mg/pleiades) or to the configured provider.
 
@@ -87,7 +87,7 @@ The Apple Silicon package opens in Rocket's standard interface. The mandatory lo
 
 ### 🪟 Windows x64
 
-1. Download `Rocket-win-x64-<version>.exe` from the Releases page.
+1. From the Releases page, download the **MSI** installer `Rocket-win-x64-<version>.msi` (or the fixed-name link `Rocket-win-x64.msi`, which always points to the latest published version). `Rocket-win-x64-<version>.exe` is the installer used by auto-update; either one works for a manual install.
 2. Run the installer. Because it is not code-signed yet, Windows may show **“Windows protected your PC”** (SmartScreen): click **More info → Run anyway**. The publisher appears as “Unknown publisher” until SignPath Foundation approval.
 3. Finish the installation and open Rocket; select or create a local workspace.
 
@@ -218,7 +218,7 @@ pnpm --filter @openwork/desktop run package:rocket:mac
 pnpm --filter @openwork/desktop run package:rocket:win
 ```
 
-Runs on Windows x64 and writes the NSIS installer `Rocket-win-x64-<version>.exe`, its `.blockmap` and `latest.yml` to `apps/desktop/dist-rocket-win`, still without Authenticode signing. The `.github/workflows/release.yml` workflow builds macOS and Windows on public GitHub-hosted runners, generates `SHA256SUMS.txt`, attests build provenance in public repositories and creates a **draft** GitHub Release. Windows signing through SignPath is enabled by the variables described in [CODE_SIGNING.md](CODE_SIGNING.md).
+Runs on Windows x64 and writes the MSI installer `Rocket-win-x64-<version>.msi` (plus the fixed-name copy `Rocket-win-x64.msi`), the NSIS installer `Rocket-win-x64-<version>.exe`, its `.blockmap` and `latest.yml` to `apps/desktop/dist-rocket-win`, still without Authenticode signing. The `.github/workflows/release.yml` workflow builds macOS and Windows on public GitHub-hosted runners, generates `SHA256SUMS.txt`, attests build provenance in public repositories and creates a **draft** GitHub Release. Windows signing through SignPath is enabled by the variables described in [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ### 🔄 Workflow
 
@@ -231,11 +231,11 @@ Runs on Windows x64 and writes the NSIS installer `Rocket-win-x64-<version>.exe`
 
 ## 📍 Status and tracking
 
-Rocket is under institutional development by UGE/SR/PF/MG. No public version has been released yet; follow the [Roadmap](ROADMAP.md), the [Changelog](CHANGELOG.md) and the [Releases](https://github.com/pf-mg/rocket/releases) page.
+Rocket is under institutional development by UGE/SR/PF/MG. The first public version (`1.0.0-beta.1`) is a prerelease, and the stable `1.0.0` will follow; follow the [Roadmap](ROADMAP.md), the [Changelog](CHANGELOG.md) and the [Releases](https://github.com/pf-mg/rocket/releases) page.
 
 ## 📄 License
 
-The project preserves the license of the open-source base and the licenses of third-party components. Rocket is derived from the open-source part of OpenWork (Copyright 2026-present Different AI, Inc., licensed under MIT); the upstream `ee/` directory is not part of this distribution. See [LICENSE](LICENSE), [LICENSES/](LICENSES/) and [REUSE.toml](REUSE.toml).
+The project preserves the license of the open-source base and the licenses of third-party components. Rocket is derived from the open-source part of OpenWork (Copyright 2026-present Different AI, Inc., licensed under MIT); the upstream `ee/` directory is not part of this distribution. See [LICENSE](LICENSE), [NOTICE.md](NOTICE.md) (origin and third-party components), [LICENSES/](LICENSES/) and [REUSE.toml](REUSE.toml).
 
 <div align="center">
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:D4AF37,45:2A2410,100:0B0C0E&height=110&section=footer" alt="" width="100%" />

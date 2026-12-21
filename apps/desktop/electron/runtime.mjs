@@ -1365,6 +1365,9 @@ export async function resolveSystemCaEnv(options) {
  */
 export function mergeSystemCaChildEnv(baseEnv = {}, caEnv = {}, extra = {}) {
   return {
+    // Node child processes trust the OS store directly;
+    // an explicit user value wins because baseEnv is spread after it.
+    NODE_USE_SYSTEM_CA: "1",
     ...baseEnv,
     ...(Object.prototype.hasOwnProperty.call(baseEnv, "NODE_EXTRA_CA_CERTS") ? {} : caEnv),
     ...extra,
@@ -1375,6 +1378,7 @@ export function createRuntimeManager({
   app,
   desktopRoot,
   listLocalWorkspacePaths,
+  pleiadesTls,
   localManagedMcpVaultKey,
   engineSystemProxyEnv = async (_env) => ({}),
   workspaceMkdir = mkdir,
@@ -1581,7 +1585,11 @@ export function createRuntimeManager({
     const caEnv = Object.prototype.hasOwnProperty.call(baseEnv, "NODE_EXTRA_CA_CERTS") ? {} : (await systemCa()).childEnv;
     // Bun honors Node's NODE_EXTRA_CA_CERTS, so bundled Bun sidecars inherit
     // the exported OS trust store through the same child env variable.
-    const env = mergeSystemCaChildEnv(baseEnv, caEnv, extra);
+    // "Extra trusted root (PEM)" setting: bundle = system roots + the extra root.
+    const pleiadesCaEnv = pleiadesTls && !Object.prototype.hasOwnProperty.call(baseEnv, "NODE_EXTRA_CA_CERTS")
+      ? await pleiadesTls.childEnv({ userDataDir, systemBundlePath: caEnv.NODE_EXTRA_CA_CERTS }).catch(() => ({}))
+      : {};
+    const env = mergeSystemCaChildEnv(baseEnv, { ...caEnv, ...pleiadesCaEnv }, extra);
     const pathKey =
       Object.prototype.hasOwnProperty.call(env, "PATH") ||
       !Object.prototype.hasOwnProperty.call(env, "Path")
