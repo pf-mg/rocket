@@ -4,6 +4,10 @@ productName: Rocket
 artifactName: Rocket-win-x64-${version}.${ext}
 directories:
   output: dist-rocket-win
+# Chromium UI strings only; the app has its own pt-BR/en translations.
+electronLanguages:
+  - en-US
+  - pt-BR
 win:
   target:
     - target: nsis
