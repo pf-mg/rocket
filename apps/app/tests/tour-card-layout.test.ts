@@ -42,6 +42,23 @@ describe("tour card layout", () => {
     expect(layout).toEqual({ top: 220, left: 167, width: 340 });
   });
 
+  test("keeps the card inside the viewport even when the target scrolled above it", () => {
+    const layout = computeTourCardLayout({
+      windowWidth: 1250,
+      windowHeight: 650,
+      targetRect: {
+        top: -120,
+        left: 400,
+        width: 600,
+        height: 44,
+        bottom: -76,
+        right: 1000,
+      },
+    });
+
+    expect(layout).toEqual({ top: 16, left: 530, width: 340 });
+  });
+
   test("keeps the regular behavior when there is no native browser panel", () => {
     expect(computeTourCardLayout({
       windowWidth: 1250,

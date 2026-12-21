@@ -56,9 +56,12 @@ export function computeTourCardLayout(input: {
   }
 
   const preferBelow = targetRect.bottom + MARGIN + ESTIMATED_HEIGHT <= windowHeight;
-  let top = preferBelow
-    ? Math.min(targetRect.bottom + MARGIN, windowHeight - ESTIMATED_HEIGHT - MARGIN)
-    : Math.max(MARGIN, targetRect.top - MARGIN - ESTIMATED_HEIGHT);
+  let top = Math.max(
+    MARGIN,
+    preferBelow
+      ? Math.min(targetRect.bottom + MARGIN, windowHeight - ESTIMATED_HEIGHT - MARGIN)
+      : Math.max(MARGIN, targetRect.top - MARGIN - ESTIMATED_HEIGHT),
+  );
   let left = Math.min(
     Math.max(MARGIN, targetRect.left + targetRect.width / 2 - cardWidth / 2),
     maxLeft,

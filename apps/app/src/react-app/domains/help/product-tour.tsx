@@ -423,7 +423,7 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [close, open, steps.length]);
 
-  const measureTarget = useCallback(() => {
+  const measureTarget = useCallback((options?: { scroll?: boolean }) => {
     if (!open || !step.selector) {
       setTargetRect(null);
       return false;
@@ -438,16 +438,33 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
       setTargetRect(null);
       return false;
     }
-    element.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const next = element.getBoundingClientRect();
-    setTargetRect({
+    const outOfView = rect.top < 0
+      || rect.left < 0
+      || rect.bottom > window.innerHeight
+      || rect.right > window.innerWidth;
+    if (options?.scroll || outOfView) {
+      element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    const next = options?.scroll || outOfView ? element.getBoundingClientRect() : rect;
+    const measured: TargetRect = {
       top: next.top,
       left: next.left,
       width: next.width,
       height: next.height,
       bottom: next.bottom,
       right: next.right,
-    });
+    };
+    setTargetRect((current) => (
+      current
+      && current.top === measured.top
+      && current.left === measured.left
+      && current.width === measured.width
+      && current.height === measured.height
+      && current.bottom === measured.bottom
+      && current.right === measured.right
+        ? current
+        : measured
+    ));
     return true;
   }, [open, step.selector]);
 
@@ -459,7 +476,7 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
     let timer: number | null = null;
     const attempt = () => {
       if (cancelled) return;
-      const found = measureTarget();
+      const found = measureTarget({ scroll: true });
       if (!found && tries < 60) {
         tries += 1;
         timer = window.setTimeout(attempt, 100);
@@ -477,7 +494,12 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
     const handle = () => measureTarget();
     window.addEventListener("resize", handle);
     window.addEventListener("scroll", handle, true);
+    // Library/settings views can reorder or shift their rows after the first
+    // measurement (async inventory, layout changes), so keep the spotlight
+    // glued to the current target element while the tour is open.
+    const timer = window.setInterval(handle, 150);
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener("resize", handle);
       window.removeEventListener("scroll", handle, true);
     };
