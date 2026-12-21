@@ -1085,7 +1085,7 @@ export default {
   "settings.cloud_permission_allowed": "Permitido",
   "settings.cloud_permission_blocked": "Bloqueado",
   "settings.permission_allow_custom_providers": "Adicionar provedores de IA",
-  "settings.permission_allow_zen_model": "Usar modelos OpenCode",
+  "settings.permission_allow_zen_model": "Usar modelos Opencode Free",
   "settings.permission_allow_multiple_workspaces": "Criar mais workspaces",
   "settings.permission_allow_control_settings": "Alterar configurações do app",
   "settings.permission_allow_manage_extensions": "Adicionar ferramentas, skills e MCPs",
