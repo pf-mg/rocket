@@ -157,6 +157,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Alterado
 
+- **Menu “Nova tarefa” renomeado para “Nova sessão de IA”.** O botão principal da barra lateral, o atalho de nova sessão em cada workspace, a paleta de comandos, o tour de início de sessão e a documentação passaram a usar **Nova sessão de IA**, com o ícone de bolha de conversa com `+`. A caixa de mensagem passou a exibir o placeholder **Pergunte ao Rocket**. Isso alinha o vocabulário ao conceito de sessão e evita confusão com Automações e tarefas agendadas.
+
 - **Ícones no topo do DMG do macOS.** O DMG do Rocket passou a abrir com uma janela de 540×300 e os ícones do Rocket e de Aplicativos em `y: 110`, acompanhados pela seta do plano de fundo ajustada à nova posição.
 
 - **Interface padrão no DMG do macOS.** O pacote próprio para macOS Apple Silicon volta a abrir na interface completa do Rocket. O sandbox obrigatório continua incluído e empacotado como opção explícita, ativada por `ROCKET_MANDATORY_SANDBOX=1` ou `ROCKET_MANDATORY_SANDBOX_CONFIG`, sem forçar a prévia para usuários finais. O executável do hypervisor continua assinado no empacotamento.
