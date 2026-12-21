@@ -148,6 +148,26 @@ function isProviderRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Combine provider blocks from multiple config sources (for example the
+ * user's global opencode.jsonc and the engine-global runtime config). Later
+ * sources win on conflict so the runtime view can preserve newer metadata,
+ * while models present in only one source are kept.
+ */
+export function combineLocalProviderBlocks(...sources: unknown[]): unknown {
+  let combined: Record<string, unknown> | null = null;
+  let combinedModels: Record<string, unknown> | null = null;
+  for (const source of sources) {
+    if (!isProviderRecord(source)) continue;
+    combined = { ...(combined ?? {}), ...source };
+    if (isProviderRecord(source.models)) {
+      combinedModels = { ...(combinedModels ?? {}), ...source.models };
+    }
+  }
+  if (!combined) return null;
+  return combinedModels ? { ...combined, models: combinedModels } : combined;
+}
+
+/**
  * Merge a fresh provider block with an already-installed one so installing
  * a second model keeps the first: `patchConfig` replaces the whole provider
  * block. Fresh entries win on id conflict. Non-object input → fresh as-is.

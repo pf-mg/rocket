@@ -212,6 +212,7 @@ import {
 } from "@/react-app/infra/workspace-server-client";
 import {
   buildLocalProviderBatchConfig,
+  combineLocalProviderBlocks,
   installedOllamaModelIds,
   mergeLocalProviderBlock,
   OPENAI_IMAGE_EXTENSION_ID,
@@ -1405,24 +1406,47 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
             ...(input.extraModels ?? []).map((model) => model.modelId),
           ])
         : mergeLocalProviderBlock(existing, fresh);
+      const providerFromConfig = (config: Record<string, unknown> | null | undefined) => {
+        const providerSection = config?.["provider"];
+        if (typeof providerSection !== "object" || providerSection === null) return null;
+        return (providerSection as Record<string, unknown>)[input.providerId] ?? null;
+      };
       let providerBlock: Record<string, unknown> = fresh;
       try {
         if (globalScope) {
-          const config = await readOpencodeConfig("global", "") as { content: string | null };
-          const parsed = config.content?.trim() ? parse(config.content) as Record<string, unknown> : null;
-          const providerSection = parsed?.["provider"] as Record<string, unknown> | undefined;
-          providerBlock = mergeBlock(providerSection?.[input.providerId] ?? null);
+          let globalBlock: unknown = null;
+          try {
+            const config = await readOpencodeConfig("global", "") as { content: string | null };
+            const parsed = config.content?.trim() ? parse(config.content) as Record<string, unknown> : null;
+            globalBlock = providerFromConfig(parsed);
+          } catch {
+            // Best-effort read of the persisted global file.
+          }
+          let runtimeBlock: unknown = null;
+          if (client && workspaceId) {
+            try {
+              const opencode = (await client.getConfig(workspaceId))?.opencode;
+              runtimeBlock = providerFromConfig(opencode);
+            } catch {
+              // Best-effort read of the engine-global runtime view.
+            }
+          }
+          providerBlock = mergeBlock(combineLocalProviderBlocks(globalBlock, runtimeBlock));
         } else if (client) {
           const opencode = (await client.getConfig(workspaceId))?.opencode;
-          const existing: unknown = opencode?.[input.providerId] ?? null;
-          providerBlock = mergeBlock(existing);
+          providerBlock = mergeBlock(providerFromConfig(opencode));
         }
       } catch {
         // Best-effort read; fall through with the fresh single-model config.
       }
       if (globalScope) {
         await writeGlobalProviderBlock(input.providerId, providerBlock);
-      } else if (client) {
+      }
+      if (client && workspaceId) {
+        // The packaged app injects OPENCODE_CONFIG pointing at the engine-global
+        // runtime config, and OpenCode only re-reads the user's global
+        // opencode.jsonc on a full process restart. Mirror the provider block
+        // into the runtime config so the in-place engine reload picks it up.
         await client.patchConfig(workspaceId, {
           opencode: {
             provider: {
