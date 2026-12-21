@@ -47,7 +47,7 @@
 
 ## 🧭 Visão geral
 
-O **Rocket** é um *harness* desktop, derivado da parte aberta do OpenWork, para conversar com modelos de IA, organizar workspaces e executar tarefas com agentes e ferramentas. A interface é em português do Brasil e em inglês, com identidade visual própria.
+O **Rocket** é um *harness* desktop, derivado da parte aberta do [OpenWork](https://github.com/different-ai/openwork), para conversar com modelos de IA, organizar workspaces e executar tarefas com agentes e ferramentas. A interface é em português do Brasil e em inglês, com identidade visual própria.
 
 Ele foi pensado para um uso **local-first** e institucional: pode usar modelos executados no próprio computador, um serviço de inferência da instituição (como o [Pleiades](https://github.com/pf-mg/pleiades)) ou, quando permitido pela política local, provedores de nuvem externa. O Rocket não exige que você execute os modelos localmente e também não inclui o servidor de inferência: essa responsabilidade é do [Pleiades](https://github.com/pf-mg/pleiades) ou do provedor configurado.
 
@@ -87,8 +87,8 @@ O pacote para Apple Silicon abre na interface padrão do Rocket. O sandbox local
 
 ### 🪟 Windows x64
 
-1. Baixe o arquivo `Rocket-win-x64-<versão>.exe` na página de Releases.
-2. Execute o instalador. Como ele ainda não tem assinatura de código, o Windows pode exibir **“O Windows protegeu seu PC”** (SmartScreen): clique em **Mais informações → Executar assim mesmo**. O publicador aparece como “Editor desconhecido” até a aprovação no SignPath Foundation.
+1. Baixe na página de Releases o instalador **MSI** `Rocket-win-x64-<versão>.msi` (ou o link fixo `Rocket-win-x64.msi`, que aponta sempre para a versão mais recente publicada). O `Rocket-win-x64-<versão>.exe` é o instalador usado pela atualização automática; para instalar manualmente, qualquer um dos dois serve.
+2. Execute o instalador (duplo clique no `.msi`). Como ele ainda não tem assinatura de código, o Windows pode exibir **“O Windows protegeu seu PC”** (SmartScreen): clique em **Mais informações → Executar assim mesmo**. O publicador aparece como “Editor desconhecido” até a aprovação no SignPath Foundation.
 3. Conclua a instalação e abra o Rocket; selecione ou crie um workspace local.
 
 O build para Windows x64 não inclui o sandbox obrigatório por microVM do macOS. Máquinas institucionais com Defender, AppLocker ou SmartScreen podem bloquear o instalador ou o aplicativo não assinado; nesse caso não contorne a política local — compile a partir do código-fonte ou aguarde uma build assinada. O instalador será assinado pela SignPath Foundation depois da aprovação do projeto; veja [Política de assinatura de código](CODE_SIGNING.md).
@@ -230,7 +230,7 @@ pnpm --filter @openwork/desktop run package:rocket:mac
 pnpm --filter @openwork/desktop run package:rocket:win
 ```
 
-Roda no Windows x64 e gera em `apps/desktop/dist-rocket-win` o instalador NSIS `Rocket-win-x64-<versão>.exe`, o `.blockmap` e o `latest.yml`, ainda sem assinatura Authenticode. O workflow `.github/workflows/release.yml` constrói macOS e Windows em runners públicos hospedados pelo GitHub, gera `SHA256SUMS.txt`, atesta a procedência em repositórios públicos e cria um **rascunho** de Release. A assinatura Windows via SignPath é ativada pelas variáveis descritas em [CODE_SIGNING.md](CODE_SIGNING.md).
+Roda no Windows x64 e gera em `apps/desktop/dist-rocket-win` o instalador MSI `Rocket-win-x64-<versão>.msi` (mais a cópia `Rocket-win-x64.msi` de nome fixo), o instalador NSIS `Rocket-win-x64-<versão>.exe`, o `.blockmap` e o `latest.yml`, ainda sem assinatura Authenticode. O workflow `.github/workflows/release.yml` constrói macOS e Windows em runners públicos hospedados pelo GitHub, gera `SHA256SUMS.txt`, atesta a procedência em repositórios públicos e cria um **rascunho** de Release. A assinatura Windows via SignPath é ativada pelas variáveis descritas em [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ### 🔄 Fluxo de trabalho
 
@@ -243,11 +243,11 @@ Roda no Windows x64 e gera em `apps/desktop/dist-rocket-win` o instalador NSIS `
 
 ## 📍 Status e acompanhamento
 
-O Rocket está em desenvolvimento institucional pela UGE/SR/PF/MG. Nenhuma versão pública foi publicada até o momento; acompanhe o [Roadmap](ROADMAP.md), o [Changelog](CHANGELOG.md) e a página de [Releases](https://github.com/pf-mg/rocket/releases).
+O Rocket está em desenvolvimento institucional pela UGE/SR/PF/MG. A primeira versão pública (`1.0.0-beta.1`) é um pré-lançamento, e a versão `1.0.0` estável virá depois; acompanhe o [Roadmap](ROADMAP.md), o [Changelog](CHANGELOG.md) e a página de [Releases](https://github.com/pf-mg/rocket/releases).
 
 ## 📄 Licença
 
-O projeto preserva a licença da base aberta e as licenças de componentes de terceiros. O Rocket é derivado da parte aberta do OpenWork (Copyright 2026-present Different AI, Inc., licenciada sob MIT); o diretório `ee/` do upstream não faz parte desta distribuição. Consulte [LICENSE](LICENSE), [LICENSES/](LICENSES/) e [REUSE.toml](REUSE.toml).
+O projeto preserva a licença da base aberta e as licenças de componentes de terceiros. O Rocket é derivado da parte aberta do OpenWork (Copyright 2026-present Different AI, Inc., licenciada sob MIT); o diretório `ee/` do upstream não faz parte desta distribuição. Consulte [LICENSE](LICENSE), [NOTICE.md](NOTICE.md) (origem e componentes de terceiros), [LICENSES/](LICENSES/) e [REUSE.toml](REUSE.toml).
 
 <div align="center">
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:D4AF37,45:2A2410,100:0B0C0E&height=110&section=footer" alt="" width="100%" />
