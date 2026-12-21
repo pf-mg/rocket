@@ -16,6 +16,7 @@ import {
   resolveWorkspaceOpencodeConfigPath,
 } from "@openwork/paths";
 import { exposeMacLoginKeychain } from "./dev-profile-keychain.mjs";
+import { prepareIsolatedOpencodeDatabase } from "./opencode-db.mjs";
 import {
   dedupeCertificates,
   resolveSystemCaBundle,
@@ -1363,6 +1364,18 @@ export async function resolveSystemCaEnv(options) {
  * @param {NodeJS.ProcessEnv} [extra]
  * @returns {NodeJS.ProcessEnv}
  */
+export async function withIsolatedOpencodeDatabaseEnv(env, userDataDir, options = {}) {
+  if (typeof env.OPENCODE_DB === "string" && env.OPENCODE_DB.trim()) return env;
+  const isolatedDatabase = await prepareIsolatedOpencodeDatabase({
+    userDataDir,
+    env,
+    platform: options.platform ?? process.platform,
+    ...options,
+  });
+  env.OPENCODE_DB = isolatedDatabase.path;
+  return env;
+}
+
 export function mergeSystemCaChildEnv(baseEnv = {}, caEnv = {}, extra = {}) {
   return {
     // Node child processes trust the OS store directly;
@@ -1609,6 +1622,9 @@ export function createRuntimeManager({
       env.XDG_STATE_HOME = devPaths.xdgStateHome;
       env.OPENCODE_CONFIG_DIR = devPaths.opencodeConfigDir;
       env.OPENCODE_TEST_HOME = devPaths.homeDir;
+    }
+    if (!env.OPENCODE_DB?.trim()) {
+      await withIsolatedOpencodeDatabaseEnv(env, userDataDir);
     }
     return env;
   }
