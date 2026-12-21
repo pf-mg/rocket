@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { automationRuntimeKnowledge, OpenWorkCapabilitiesKnowledge } from "./openwork-capabilities-knowledge.js";
 
@@ -64,6 +65,13 @@ describe("Rocket capabilities knowledge plugin", () => {
     const plugin = await OpenWorkCapabilitiesKnowledge();
     await expect(plugin.tool.rocket_docs_read.execute({ path: "../secret.md" })).rejects.toThrow("Invalid docs path");
     await expect(plugin.tool.rocket_docs_read.execute({ path: "pt-BR/nao-existe.md" })).rejects.toThrow("Rocket docs page not found");
+  });
+
+  test("bundles plugin entrypoints at the top level for packaged Resources/opencode-plugins", async () => {
+    const packageJson = JSON.parse(
+      await readFile(new URL("../../package.json", import.meta.url), "utf8"),
+    ) as { scripts?: { build?: string } };
+    expect(packageJson.scripts?.build).toContain("--root src/opencode-plugins");
   });
 
   test("describes Rocket desktop automations without OpenWork Cloud branches", () => {
