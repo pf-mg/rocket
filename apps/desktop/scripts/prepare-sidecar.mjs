@@ -271,8 +271,20 @@ if (shouldDownloadOpencode) {
       `Expand-Archive -Path ${psQuote(archivePath)} -DestinationPath ${psQuote(extractDir)} -Force`,
     ].join("; ");
 
+    // Windows PowerShell 5.1 must not inherit PSModulePath from PowerShell 7
+    // (pwsh is the default shell on GitHub Windows runners). Otherwise it loads
+    // the PowerShell 7 Microsoft.PowerShell.Archive module and Expand-Archive
+    // fails ("could not be loaded" or "Cannot find an overload for
+    // ExtractToDirectory"). Point it at its own module folders only.
+    const systemRoot = process.env.SystemRoot || process.env.windir || "C:\\Windows";
+    const programFiles = process.env.ProgramFiles || "C:\\Program Files";
+    const windowsPowerShellModules = [
+      join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "Modules"),
+      join(programFiles, "WindowsPowerShell", "Modules"),
+    ].join(";");
     const result = spawnSync("powershell", ["-NoProfile", "-Command", psScript], {
       stdio: "inherit",
+      env: { ...process.env, PSModulePath: windowsPowerShellModules },
     });
 
     if (result.status !== 0) {
