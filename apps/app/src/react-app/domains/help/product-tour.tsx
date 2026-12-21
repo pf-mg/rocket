@@ -1,16 +1,24 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import {
+  globalExtensionsRoute,
+  workspaceExtensionsRoute,
+  workspaceSettingsRoute,
+} from "../../shell/workspace-routes";
+import {
   clearProductTourRequest,
   getHelpProgress,
   markProductTourSeen,
   OPEN_PRODUCT_TOUR_EVENT,
+  pendingProductTourContext,
   pendingProductTourId,
+  type ProductTourContext,
   type ProductTourId,
 } from "./help-progress";
 
@@ -19,7 +27,19 @@ type TourStep = {
   selector: string | null;
   titleKey: string;
   bodyKey: string;
+  nextKey?: string;
+  route?: (context: ProductTourContext) => string;
 };
+
+function libraryRoute(context: ProductTourContext, path?: string) {
+  const workspaceId = context.workspaceId?.trim();
+  return workspaceId ? workspaceExtensionsRoute(workspaceId, path) : globalExtensionsRoute(path);
+}
+
+function settingsRoute(context: ProductTourContext, tab: string) {
+  const workspaceId = context.workspaceId?.trim();
+  return workspaceId ? workspaceSettingsRoute(workspaceId, tab) : `/settings/${tab}`;
+}
 
 const TOUR_STEPS: Record<ProductTourId, TourStep[]> = {
   essential: [
@@ -32,18 +52,105 @@ const TOUR_STEPS: Record<ProductTourId, TourStep[]> = {
     { id: "library", selector: '[data-tour="library"]', titleKey: "tour.library.title", bodyKey: "tour.library.body" },
     { id: "help", selector: null, titleKey: "tour.help.title", bodyKey: "tour.help.body" },
   ],
+  pleiades: [
+    {
+      id: "pleiades-library-entry",
+      selector: '[data-tour="library"]',
+      titleKey: "tour.pleiades_entry.title",
+      bodyKey: "tour.pleiades_entry.body",
+      nextKey: "tour.open_library",
+    },
+    {
+      id: "pleiades-card",
+      selector: '[data-tour="library-pleiades"]',
+      titleKey: "tour.pleiades_card.title",
+      bodyKey: "tour.pleiades_card.body",
+      nextKey: "tour.open",
+      route: (context) => libraryRoute(context),
+    },
+    {
+      id: "pleiades-url",
+      selector: "#pleiades-base-url",
+      titleKey: "tour.pleiades_url.title",
+      bodyKey: "tour.pleiades_url.body",
+      route: (context) => libraryRoute(context, "pleiades"),
+    },
+  ],
   documents: [
-    { id: "documents-new", selector: '[data-tour="templates-new"]', titleKey: "tour.documents_new.title", bodyKey: "tour.documents_new.body" },
+    {
+      id: "documents-library-entry",
+      selector: '[data-tour="library"]',
+      titleKey: "tour.documents_entry.title",
+      bodyKey: "tour.documents_entry.body",
+      nextKey: "tour.open_library",
+    },
+    {
+      id: "documents-filter",
+      selector: '[data-tour="library-filter-template"]',
+      titleKey: "tour.documents_filter.title",
+      bodyKey: "tour.documents_filter.body",
+      nextKey: "tour.open",
+      route: (context) => libraryRoute(context),
+    },
+    {
+      id: "documents-new",
+      selector: '[data-tour="templates-new"]',
+      titleKey: "tour.documents_new.title",
+      bodyKey: "tour.documents_new.body",
+      route: (context) => libraryRoute(context, "templates"),
+    },
     { id: "documents-import", selector: '[data-tour="templates-import"]', titleKey: "tour.documents_import.title", bodyKey: "tour.documents_import.body" },
     { id: "documents-use", selector: '[data-tour="templates-view"]', titleKey: "tour.documents_use.title", bodyKey: "tour.documents_use.body" },
   ],
   prompts: [
-    { id: "prompts-new", selector: '[data-tour="prompts-new"]', titleKey: "tour.prompts_new.title", bodyKey: "tour.prompts_new.body" },
+    {
+      id: "prompts-settings-entry",
+      selector: '[data-tour="providers"]',
+      titleKey: "tour.prompts_entry.title",
+      bodyKey: "tour.prompts_entry.body",
+      nextKey: "tour.open_settings",
+    },
+    {
+      id: "prompts-settings-tab",
+      selector: '[data-tour="settings-tab-prompts"]',
+      titleKey: "tour.prompts_tab.title",
+      bodyKey: "tour.prompts_tab.body",
+      nextKey: "tour.open",
+      route: (context) => settingsRoute(context, "general"),
+    },
+    {
+      id: "prompts-new",
+      selector: '[data-tour="prompts-new"]',
+      titleKey: "tour.prompts_new.title",
+      bodyKey: "tour.prompts_new.body",
+      route: (context) => settingsRoute(context, "prompts"),
+    },
     { id: "prompts-io", selector: '[data-tour="prompts-io"]', titleKey: "tour.prompts_io.title", bodyKey: "tour.prompts_io.body" },
     { id: "prompts-search", selector: '[data-tour="prompts-search"]', titleKey: "tour.prompts_search.title", bodyKey: "tour.prompts_search.body" },
   ],
   rag: [
-    { id: "rag-panel", selector: '[data-tour="rag-panel"]', titleKey: "tour.rag_panel.title", bodyKey: "tour.rag_panel.body" },
+    {
+      id: "rag-settings-entry",
+      selector: '[data-tour="providers"]',
+      titleKey: "tour.rag_entry.title",
+      bodyKey: "tour.rag_entry.body",
+      nextKey: "tour.open_settings",
+    },
+    {
+      id: "rag-settings-tab",
+      selector: '[data-tour="settings-tab-workspace"]',
+      titleKey: "tour.rag_tab.title",
+      bodyKey: "tour.rag_tab.body",
+      nextKey: "tour.open",
+      route: (context) => settingsRoute(context, "general"),
+    },
+    {
+      id: "rag-panel",
+      selector: '[data-tour="rag-panel"]',
+      titleKey: "tour.rag_panel.title",
+      bodyKey: "tour.rag_panel.body",
+      route: (context) => settingsRoute(context, "workspace"),
+    },
     { id: "rag-toggle", selector: '[data-tour="rag-toggle"]', titleKey: "tour.rag_toggle.title", bodyKey: "tour.rag_toggle.body" },
     { id: "rag-actions", selector: '[data-tour="rag-actions"]', titleKey: "tour.rag_actions.title", bodyKey: "tour.rag_actions.body" },
   ],
@@ -64,9 +171,11 @@ type ProductTourProps = {
 };
 
 export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps) {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [activeTour, setActiveTour] = useState<ProductTourId>("essential");
   const [stepIndex, setStepIndex] = useState(0);
+  const [context, setContext] = useState<ProductTourContext>({});
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
   const steps = TOUR_STEPS[activeTour];
   const step = steps[stepIndex] ?? steps[0];
@@ -77,9 +186,10 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
     clearProductTourRequest();
   }, [activeTour]);
 
-  const openTour = useCallback((tourId: ProductTourId) => {
+  const openTour = useCallback((tourId: ProductTourId, nextContext: ProductTourContext = {}) => {
     setActiveTour(tourId);
     setStepIndex(0);
+    setContext(nextContext);
     setTargetRect(null);
     setOpen(true);
   }, []);
@@ -87,8 +197,11 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const handleRequest = (event: Event) => {
-      const detail = (event as CustomEvent<{ tourId?: ProductTourId }>).detail;
-      openTour(detail?.tourId && TOUR_STEPS[detail.tourId] ? detail.tourId : "essential");
+      const detail = (event as CustomEvent<{ tourId?: ProductTourId; context?: ProductTourContext }>).detail;
+      openTour(
+        detail?.tourId && TOUR_STEPS[detail.tourId] ? detail.tourId : "essential",
+        detail?.context ?? {},
+      );
     };
     window.addEventListener(OPEN_PRODUCT_TOUR_EVENT, handleRequest);
     return () => window.removeEventListener(OPEN_PRODUCT_TOUR_EVENT, handleRequest);
@@ -98,8 +211,9 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
     if (!readyToTour || open) return;
     const requested = pendingProductTourId();
     if (requested) {
+      const nextContext = pendingProductTourContext();
       clearProductTourRequest();
-      openTour(requested);
+      openTour(requested, nextContext);
       return;
     }
     if (!autoStart) return;
@@ -108,6 +222,15 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
 
     let elapsed = 0;
     const timer = window.setInterval(() => {
+      if (document.querySelector('[data-rocket-welcome-dialog="open"]')) {
+        elapsed = 0;
+        return;
+      }
+      const current = getHelpProgress();
+      if (current.tourSeen || current.toursSeen.essential) {
+        window.clearInterval(timer);
+        return;
+      }
       elapsed += 250;
       if (
         document.querySelector('[data-tour="session"]')
@@ -121,6 +244,11 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
     }, 250);
     return () => window.clearInterval(timer);
   }, [autoStart, open, openTour, readyToTour]);
+
+  useEffect(() => {
+    if (!open || !step.route) return;
+    navigate(step.route(context));
+  }, [context, navigate, open, step, step.route]);
 
   useEffect(() => {
     if (!open) return;
@@ -168,13 +296,14 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
 
   useLayoutEffect(() => {
     if (!open) return;
+    setTargetRect(null);
     let cancelled = false;
     let tries = 0;
     let timer: number | null = null;
     const attempt = () => {
       if (cancelled) return;
       const found = measureTarget();
-      if (!found && tries < 25) {
+      if (!found && tries < 60) {
         tries += 1;
         timer = window.setTimeout(attempt, 100);
       }
@@ -289,7 +418,7 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
                 else setStepIndex((current) => Math.min(steps.length - 1, current + 1));
               }}
             >
-              {isLast ? t("tour.finish") : t("tour.next")}
+              {isLast ? t("tour.finish") : t(step.nextKey ?? "tour.next")}
               {!isLast ? <ArrowRight className="size-3.5" /> : null}
             </Button>
           </div>

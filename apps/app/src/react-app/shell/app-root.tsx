@@ -45,6 +45,7 @@ import { SessionRoute } from "./session-route";
 import { HelpRoute } from "../domains/help/help-route";
 import { HelpFeedbackHost } from "../domains/help/help-feedback-host";
 import { ProductTour } from "../domains/help/product-tour";
+import { WelcomeDialog } from "../domains/onboarding/welcome-dialog";
 import { DesktopUpdaterProvider } from "../domains/settings/state/desktop-updater-provider";
 import { SettingsRoute } from "./settings-route";
 import { ShellConfigProvider } from "./shell-config";
@@ -535,6 +536,7 @@ export function AppRoot() {
                   <LoadingOverlay />
                   <CloudWorkspaceOverlay />
                   <HelpFeedbackHost />
+                  <WelcomeDialog />
                   <GlobalProductTour />
                 </CloudWorkspaceStatusProvider>
               </OpenWorkWebAccessGate>

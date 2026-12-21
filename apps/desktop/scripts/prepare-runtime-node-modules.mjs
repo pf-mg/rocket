@@ -5,10 +5,30 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const dirnameHere = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = resolve(dirnameHere, "..");
-const requiredRoots = [{
-  name: "@modelcontextprotocol/sdk",
-  resolveTarget: "@modelcontextprotocol/sdk/validation/ajv",
-}];
+const desktopPackageJson = resolve(desktopRoot, "package.json");
+// openwork-server runs in-process from app.asar/server and its compiled dist
+// keeps some runtime imports external to TypeScript. These packages are not
+// dependencies of @openwork/desktop, so stage them explicitly from the server
+// package (pdfium is used for PDF imports; fast-png/jpeg-js for PDF rendering).
+const serverPackageJson = resolve(desktopRoot, "..", "server", "package.json");
+const requiredRoots = [
+  {
+    name: "@modelcontextprotocol/sdk",
+    resolveTarget: "@modelcontextprotocol/sdk/validation/ajv",
+  },
+  {
+    name: "@hyzyla/pdfium",
+    fromPackageJson: serverPackageJson,
+  },
+  {
+    name: "fast-png",
+    fromPackageJson: serverPackageJson,
+  },
+  {
+    name: "jpeg-js",
+    fromPackageJson: serverPackageJson,
+  },
+];
 
 function packageRoot(name, fromPackageJson, resolveTarget = name) {
   const requireFromPackage = createRequire(pathToFileURL(fromPackageJson));
@@ -39,7 +59,6 @@ function packageRoot(name, fromPackageJson, resolveTarget = name) {
 
 export function stageRuntimeNodeModules(outdir) {
   const output = resolve(outdir);
-  const desktopPackageJson = resolve(desktopRoot, "package.json");
   const staged = [];
   const rootPackages = new Map();
   const placements = new Set();
@@ -76,7 +95,11 @@ export function stageRuntimeNodeModules(outdir) {
   }
 
   for (const item of requiredRoots) {
-    stagePackage({ ...item, fromPackageJson: desktopPackageJson }, output, true);
+    stagePackage(
+      { ...item, fromPackageJson: item.fromPackageJson ?? desktopPackageJson },
+      output,
+      true,
+    );
   }
 
   return staged.sort();

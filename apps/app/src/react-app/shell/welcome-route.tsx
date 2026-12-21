@@ -18,6 +18,7 @@ import { createClient, unwrap } from "../../app/lib/opencode";
 import { useLocal } from "../kernel/local-provider";
 import { usePlatform } from "../kernel/platform";
 import { WelcomePage } from "../domains/onboarding/welcome-page";
+import { markWelcomeDialogSeen } from "../domains/onboarding/welcome-dialog-state";
 import { useShellConfig } from "./shell-config";
 import { ProviderSelectionStep } from "../domains/onboarding/provider-selection-step";
 import { AttributionStep, type AttributionSource } from "../domains/onboarding/attribution-step";
@@ -154,6 +155,12 @@ export function WelcomeRoute() {
     hasStoredAuthToken: Boolean(denAuthTokenSnapshot),
     isSignedIn: denAuth.isSignedIn,
   });
+
+  // The full-screen welcome page already introduces the app, so the floating
+  // welcome dialog should not appear again after onboarding completes.
+  useEffect(() => {
+    markWelcomeDialogSeen();
+  }, []);
 
   // If user already completed onboarding, redirect away immediately.
   useEffect(() => {

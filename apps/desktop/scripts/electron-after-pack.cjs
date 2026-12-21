@@ -6,6 +6,15 @@ const { Arch } = require("electron-builder");
 
 const computerUseHelperAppName = "OpenWork Computer Use.app";
 
+// These packages are imported by the compiled in-process server (server/dist)
+// but are not dependencies of @openwork/desktop. The release build stages them
+// through prepare-runtime-node-modules.mjs; fail packaging if any is missing.
+const requiredPackagedServerModules = [
+  "@hyzyla/pdfium",
+  "fast-png",
+  "jpeg-js",
+];
+
 const sidecarBases = [
   "opencode",
 ];
@@ -97,6 +106,12 @@ function verifyRuntimeDependencies(context) {
       throw new Error(`Missing staged MCP runtime package from app.asar: ${packageJsonPath}`);
     }
   }
+  for (const packageName of requiredPackagedServerModules) {
+    const packageJsonPath = `/node_modules/${packageName}/package.json`;
+    if (!packagedFiles.has(packageJsonPath)) {
+      throw new Error(`Missing packaged server runtime package from app.asar: ${packageName}`);
+    }
+  }
 }
 
 function signComputerUseHelper(context) {
@@ -123,10 +138,10 @@ function signComputerUseHelper(context) {
   }
 }
 
-function signRocketHypervisor(context, appPath) {
-  if (context.packager.config.extraMetadata?.rocketMandatorySandbox !== true) return;
+function signRocketHypervisor(appPath) {
   const msb = path.join(appPath, "Contents", "Resources", "app.asar.unpacked", "node_modules",
     "@superradcompany", "microsandbox-darwin-arm64", "bin", "msb");
+  if (!fs.existsSync(msb)) return;
   const identity = process.env.CSC_NAME || "-";
   const args = ["--force", "--options", "runtime", "--sign", identity];
   if (identity === "-") {
@@ -164,7 +179,7 @@ async function afterPack(context) {
       const file = path.join(appPath, "Contents", "Resources", "sandbox-offline", asset);
       if (!fs.statSync(file).isFile()) throw new Error(`Missing bundled sandbox resource: ${asset}`);
     }
-    signRocketHypervisor(context, appPath);
+    signRocketHypervisor(appPath);
   }
   const triple = targetTriple(context.electronPlatformName, context.arch);
   if (!triple) return;

@@ -52,6 +52,8 @@ export type ExtensionCardProps = {
   onNextAction?: () => void;
   /** Click handler. */
   onClick?: () => void;
+  /** Optional guided-tour anchor. */
+  dataTour?: string;
 };
 
 const taxonomyStyle: Record<ExtensionTaxonomy, string> = {
@@ -192,6 +194,7 @@ export function ExtensionCard(props: ExtensionCardProps) {
     nextActionLabel,
     onNextAction,
     onClick,
+    dataTour,
   } = props;
 
   // When enablement results are provided, derive connected + partial state from them.
@@ -250,6 +253,7 @@ export function ExtensionCard(props: ExtensionCardProps) {
       <button
         type="button"
         disabled={disabled || connecting}
+        data-tour={dataTour}
         onClick={onClick}
         className={`group flex w-full items-center gap-3 px-3.5 py-2 text-left transition-colors hover:bg-dls-hover ${hidden ? "opacity-60" : ""}`}
       >
@@ -305,6 +309,7 @@ export function ExtensionCard(props: ExtensionCardProps) {
     <button
       type="button"
       disabled={disabled || connecting}
+      data-tour={dataTour}
       onClick={onClick}
       className={`${shellClassName} rounded-xl p-4`}
     >

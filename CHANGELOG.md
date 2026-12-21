@@ -18,6 +18,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Adicionado
 
+- **Boas-vindas flutuante e tours guiados pelos menus.** Ao abrir o Rocket com um workspace já existente, uma tela flutuante de boas-vindas aparece uma vez antes do tour essencial, com opção de pular o tour. Os atalhos do **Comece por aqui** passaram a iniciar o tour nos menus correspondentes (Biblioteca ou Configurações), destacar o item específico e só então abrir a tela de Pleiades, RAG, modelos de documentos ou prompts.
+
 - **Árvore de arquivos com tooltip e painel redimensionável, e visualizador PDF próprio.** Na árvore do workspace, passar o cursor sobre um arquivo ou pasta mostra o nome completo, o diretório, o tamanho e a data de modificação; o painel lateral agora abre mais largo (200 px), pode ser redimensionado pelo separador (arrastar, teclas de seta ou duplo clique para voltar ao padrão) e guarda a largura escolhida. O visualizador de PDFs deixou o visualizador embutido do Chromium e passou a renderizar páginas com PDFium em WASM carregado sob demanda, com barra compacta, navegação por página, zoom e ajuste à largura por padrão, páginas renderizadas apenas quando visíveis e sem margens internas ou miniatura lateral desperdiçando espaço. O typecheck, o build do app e os testes da árvore e do painel passaram.
 
 - **Hint para visualizador PDF embutido no SEI.** Documentos externos carregados no visualizador PDF do Chromium (barra de ferramentas fora do DOM) agora geram `hints: [{ code: "embedded_pdf_viewer", viewer, download }]` na observação, no recibo de `browser_act` e no `browser_extract`. `download` aponta a seta de baixar no viewport principal; um clique por coordenada nesse ponto dispara o download da aba, que segue o fluxo normal de captura e `browser_download`. Smoke nativo cobre observação, clique e gravação de um PDF local em iframe.
@@ -154,6 +156,10 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 - Licenças, manifesto do workspace e lockfile necessários para instalar e compilar o fork.
 
 ### Alterado
+
+- **Ícones no topo do DMG do macOS.** O DMG do Rocket passou a abrir com uma janela de 540×300 e os ícones do Rocket e de Aplicativos em `y: 110`, acompanhados pela seta do plano de fundo ajustada à nova posição.
+
+- **Interface padrão no DMG do macOS.** O pacote próprio para macOS Apple Silicon volta a abrir na interface completa do Rocket. O sandbox obrigatório continua incluído e empacotado como opção explícita, ativada por `ROCKET_MANDATORY_SANDBOX=1` ou `ROCKET_MANDATORY_SANDBOX_CONFIG`, sem forçar a prévia para usuários finais. O executável do hypervisor continua assinado no empacotamento.
 
 - Links dos projetos [Pleiades](https://github.com/pf-mg/pleiades) e [Rocket-Web](https://github.com/pf-mg/rocket-web) atualizados para a organização `pf-mg` no README em português e inglês e nas páginas institucionais do site.
 - Repositório migrado para o GitHub em [pf-mg/rocket](https://github.com/pf-mg/rocket); o endereço anterior do GitLab foi descontinuado.

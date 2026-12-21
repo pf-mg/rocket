@@ -41,14 +41,36 @@ describe("Electron distribution configs", () => {
     assert.equal(config.artifactName, "openwork-${os}-${arch}-${version}.${ext}");
   });
 
-  it("packages the Rocket installer as an arm64 DMG with mandatory sandbox and no update feed", async () => {
+  it("packages the Rocket installer as arm64 DMG and ZIP with inherited update metadata", async () => {
     const config = await readConfig("electron-builder.rocket-mac.yml");
     assert.equal(config.extends, "./electron-builder.base.yml");
     assert.equal(config.appId, "com.github.pf-mg.rocket");
-    assert.equal(config.extraMetadata.rocketMandatorySandbox, true);
-    assert.equal(config.publish, null);
+    assert.equal(config.productName, "Rocket");
+    assert.equal(config.artifactName, "Rocket-mac-arm64-${version}.${ext}");
+    assert.equal(config.extraMetadata, undefined);
+    assert.equal(config.publish, undefined);
+    assert.equal(config.dmg.background, "background.png");
+    assert.deepEqual(config.dmg.window, { width: 540, height: 300 });
+    assert.deepEqual(config.dmg.contents, [
+      { x: 130, y: 110 },
+      { x: 410, y: 110, type: "link", path: "/Applications" },
+    ]);
     assert.equal(config.dmg.writeUpdateInfo, false);
-    assert.deepEqual(config.mac.target, [{ target: "dmg", arch: ["arm64"] }]);
+    assert.deepEqual(config.mac.target, [
+      { target: "dmg", arch: ["arm64"] },
+      { target: "zip", arch: ["arm64"] },
+    ]);
+  });
+
+  it("packages the Rocket Windows installer as an unsigned x64 NSIS artifact", async () => {
+    const config = await readConfig("electron-builder.rocket-win.yml");
+    assert.equal(config.extends, "./electron-builder.base.yml");
+    assert.equal(config.appId, "com.github.agnoldo.rocket");
+    assert.equal(config.productName, "Rocket");
+    assert.equal(config.artifactName, "Rocket-win-x64-${version}.${ext}");
+    assert.equal(config.extraMetadata, undefined);
+    assert.equal(config.publish, undefined);
+    assert.deepEqual(config.win.target, [{ target: "nsis", arch: ["x64"] }]);
   });
 
   it("defines an enterprise flavor with the standard app identity and release provider", async () => {

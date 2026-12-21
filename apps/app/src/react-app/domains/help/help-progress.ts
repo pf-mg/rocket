@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from "react";
 
-export type ProductTourId = "essential" | "documents" | "prompts" | "rag";
+export type ProductTourId = "essential" | "pleiades" | "documents" | "prompts" | "rag";
+
+export type ProductTourContext = {
+  workspaceId?: string | null;
+};
 
 export type HelpProgress = {
   tourSeen: boolean;
@@ -12,7 +16,8 @@ export type HelpProgress = {
 export const HELP_PROGRESS_STORAGE_KEY = "rocket.help.progress.v1";
 export const OPEN_PRODUCT_TOUR_EVENT = "rocket:open-product-tour";
 const TOUR_REQUEST_STORAGE_KEY = "rocket.help.tour.pending";
-const TOUR_IDS: ProductTourId[] = ["essential", "documents", "prompts", "rag"];
+const TOUR_CONTEXT_STORAGE_KEY = "rocket.help.tour.context";
+const TOUR_IDS: ProductTourId[] = ["essential", "pleiades", "documents", "prompts", "rag"];
 
 const DEFAULT_PROGRESS: HelpProgress = {
   tourSeen: false,
@@ -24,6 +29,12 @@ const DEFAULT_PROGRESS: HelpProgress = {
 const listeners = new Set<() => void>();
 let cachedProgress: HelpProgress | null = null;
 let pendingTourMemory: ProductTourId | null = null;
+let pendingTourContextMemory: ProductTourContext = {};
+
+function normalizeTourContext(context?: ProductTourContext): ProductTourContext {
+  const workspaceId = typeof context?.workspaceId === "string" ? context.workspaceId.trim() : "";
+  return workspaceId ? { workspaceId } : {};
+}
 
 function isTourId(value: unknown): value is ProductTourId {
   return typeof value === "string" && (TOUR_IDS as string[]).includes(value);
@@ -94,15 +105,23 @@ export function useHelpProgress(): HelpProgress {
   return useSyncExternalStore(subscribeHelpProgress, getHelpProgress, () => DEFAULT_PROGRESS);
 }
 
-export function requestProductTour(tourId: ProductTourId = "essential"): void {
+export function requestProductTour(
+  tourId: ProductTourId = "essential",
+  context: ProductTourContext = {},
+): void {
+  const normalizedContext = normalizeTourContext(context);
   pendingTourMemory = tourId;
+  pendingTourContextMemory = normalizedContext;
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(TOUR_REQUEST_STORAGE_KEY, tourId);
+      window.localStorage.setItem(TOUR_CONTEXT_STORAGE_KEY, JSON.stringify(normalizedContext));
     } catch {
       // Memory flag still covers the mounted tour.
     }
-    window.dispatchEvent(new CustomEvent(OPEN_PRODUCT_TOUR_EVENT, { detail: { tourId } }));
+    window.dispatchEvent(new CustomEvent(OPEN_PRODUCT_TOUR_EVENT, {
+      detail: { tourId, context: normalizedContext },
+    }));
   }
 }
 
@@ -118,15 +137,29 @@ export function pendingProductTourId(): ProductTourId | null {
   }
 }
 
+export function pendingProductTourContext(): ProductTourContext {
+  if (pendingTourContextMemory.workspaceId) return pendingTourContextMemory;
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(TOUR_CONTEXT_STORAGE_KEY);
+    if (!raw) return {};
+    return normalizeTourContext(JSON.parse(raw) as ProductTourContext);
+  } catch {
+    return {};
+  }
+}
+
 export function hasProductTourRequest(): boolean {
   return pendingProductTourId() !== null;
 }
 
 export function clearProductTourRequest(): void {
   pendingTourMemory = null;
+  pendingTourContextMemory = {};
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(TOUR_REQUEST_STORAGE_KEY);
+    window.localStorage.removeItem(TOUR_CONTEXT_STORAGE_KEY);
   } catch {
     // ignore
   }
@@ -146,10 +179,12 @@ export function markProductTourSeen(tourId: ProductTourId = "essential"): void {
 export function clearHelpProgress(): void {
   cachedProgress = DEFAULT_PROGRESS;
   pendingTourMemory = null;
+  pendingTourContextMemory = {};
   if (typeof window !== "undefined") {
     try {
       window.localStorage.removeItem(HELP_PROGRESS_STORAGE_KEY);
       window.localStorage.removeItem(TOUR_REQUEST_STORAGE_KEY);
+      window.localStorage.removeItem(TOUR_CONTEXT_STORAGE_KEY);
     } catch {
       // ignore
     }

@@ -9,6 +9,7 @@ const {
   getHelpProgress,
   hasProductTourRequest,
   markProductTourSeen,
+  pendingProductTourContext,
   pendingProductTourId,
   requestProductTour,
   setHelpProgress,
@@ -55,11 +56,20 @@ describe("help progress", () => {
   });
 
   test("tracks optional tours independently from the essential tour", () => {
-    requestProductTour("documents");
+    requestProductTour("documents", { workspaceId: "ws_123" });
     expect(pendingProductTourId()).toBe("documents");
+    expect(pendingProductTourContext()).toEqual({ workspaceId: "ws_123" });
     clearProductTourRequest();
+    expect(pendingProductTourContext()).toEqual({});
     markProductTourSeen("documents");
     expect(getHelpProgress().tourSeen).toBe(false);
     expect(getHelpProgress().toursSeen.documents).toBe(true);
+  });
+
+  test("supports the pleiades tour id", () => {
+    requestProductTour("pleiades", { workspaceId: "ws_abc" });
+    expect(pendingProductTourId()).toBe("pleiades");
+    expect(pendingProductTourContext()).toEqual({ workspaceId: "ws_abc" });
+    clearProductTourRequest();
   });
 });
