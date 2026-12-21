@@ -20,7 +20,7 @@ Também é possível fixar workspaces e sessões para encontrá-los rapidamente 
 
 Cada sessão é uma conversa com histórico próprio. Por padrão, o modelo e o modo de autonomia podem ser ajustados no compositor a qualquer momento.
 
-- **Nova tarefa** cria uma sessão no workspace selecionado.
+- **Nova sessão de IA** abre uma nova conversa no workspace selecionado.
 - O menu **...** da sessão permite renomear, fixar, mover para um grupo, duplicar contexto e arquivar.
 - Sessões arquivadas continuam acessíveis na seção **Arquivados**.
 - A busca de sessões (`Ctrl+Shift+F` ou `⌘⇧F`) encontra conversas por título e conteúdo.

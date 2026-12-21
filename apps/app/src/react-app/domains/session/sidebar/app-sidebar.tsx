@@ -14,6 +14,7 @@ import {
   FolderClosed,
   FolderPlus,
   LayoutGrid,
+  MessageSquarePlus,
   MessageSquareText,
   MoreHorizontal,
   Pencil,
@@ -28,7 +29,6 @@ import {
   RotateCcw,
   Settings,
   FolderOpen,
-  SquarePen,
   Tag,
   X,
 } from "lucide-react";
@@ -1200,7 +1200,7 @@ export function AppSidebar(props: AppSidebarProps) {
                 disabled={props.newTaskDisabled}
                 onClick={() => props.onCreateTaskInWorkspace(props.selectedWorkspaceId)}
               >
-                <SquarePen className="size-4" />
+                <MessageSquarePlus className="size-4" />
                 <span className="flex-1 truncate">{t("session.new_task")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
