@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { resolveGlobalOpenCodeConfigPath } from "./mcp.js";
+import { serverRocketPaths } from "./rocket-paths.js";
 import { resolveOpencodeConfigFilePath } from "./server.js";
 
 function restoreEnv(name: string, value: string | undefined): void {
@@ -12,23 +13,27 @@ function restoreEnv(name: string, value: string | undefined): void {
 }
 
 describe("OpenCode config path resolution", () => {
-  test("server global config path follows MCP when OPENCODE_CONFIG_DIR is set", async () => {
+  test("server global config path is the Rocket engine config, not OPENCODE_CONFIG_DIR or XDG_CONFIG_HOME", async () => {
     const root = await mkdtemp(join(tmpdir(), "openwork-opencode-config-path-"));
-    const previousOpencodeConfigDir = process.env.OPENCODE_CONFIG_DIR;
-    const previousXdgConfigHome = process.env.XDG_CONFIG_HOME;
+    const previous = {
+      appRoot: process.env.ROCKET_APP_ROOT,
+      opencodeConfigDir: process.env.OPENCODE_CONFIG_DIR,
+      xdgConfigHome: process.env.XDG_CONFIG_HOME,
+    };
     try {
       const opencodeConfigDir = join(root, "dev-opencode-config");
       await mkdir(opencodeConfigDir, { recursive: true });
-      const expected = join(opencodeConfigDir, "opencode.json");
-      await writeFile(expected, "{}", "utf8");
+      await writeFile(join(opencodeConfigDir, "opencode.json"), "{}", "utf8");
+      process.env.ROCKET_APP_ROOT = join(root, "rocket");
       process.env.OPENCODE_CONFIG_DIR = opencodeConfigDir;
       process.env.XDG_CONFIG_HOME = join(root, "xdg");
-
-      expect(resolveOpencodeConfigFilePath("global", join(root, "workspace"))).toBe(resolveGlobalOpenCodeConfigPath());
-      expect(resolveOpencodeConfigFilePath("global", join(root, "workspace"))).toBe(expected);
+      const resolved = resolveOpencodeConfigFilePath("global", join(root, "workspace"));
+      expect(resolved).toBe(resolveGlobalOpenCodeConfigPath(serverRocketPaths()));
+      expect(resolved.startsWith(join(root, "rocket"))).toBe(true);
     } finally {
-      restoreEnv("OPENCODE_CONFIG_DIR", previousOpencodeConfigDir);
-      restoreEnv("XDG_CONFIG_HOME", previousXdgConfigHome);
+      restoreEnv("ROCKET_APP_ROOT", previous.appRoot);
+      restoreEnv("OPENCODE_CONFIG_DIR", previous.opencodeConfigDir);
+      restoreEnv("XDG_CONFIG_HOME", previous.xdgConfigHome);
       await rm(root, { recursive: true, force: true });
     }
   });

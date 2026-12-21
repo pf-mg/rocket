@@ -1,45 +1,54 @@
 import { dirname, join } from "node:path";
 import { appendFile, readFile } from "node:fs/promises";
-import { openworkServerDataDir } from "@openwork/paths";
 import type { AuditEntry } from "./types.js";
+import { serverRocketPaths, type RocketPaths } from "./rocket-paths.js";
 import { ensureDir, exists } from "./utils.js";
 
-function resolveOpenworkDataDir(): string {
-  return openworkServerDataDir();
+export function auditLogPath(paths: RocketPaths, workspaceId: string): string {
+  return join(paths.serverState, "audit", `${workspaceId}.jsonl`);
 }
 
-export function auditLogPath(workspaceId: string): string {
-  return join(resolveOpenworkDataDir(), "audit", `${workspaceId}.jsonl`);
+/** Audit log for entries without a workspace id, kept inside the Rocket folder of the workspace. */
+export function workspaceAuditLogPath(paths: RocketPaths, workspaceRoot: string): string {
+  return join(paths.workspace(workspaceRoot).audit, "audit.jsonl");
 }
 
-export function legacyAuditLogPath(workspaceRoot: string): string {
-  return join(workspaceRoot, ".opencode", "openwork", "audit.jsonl");
-}
-
-async function resolveReadableAuditPath(workspaceRoot: string, workspaceId: string): Promise<string | null> {
-  const primary = auditLogPath(workspaceId);
+async function resolveReadableAuditPath(
+  paths: RocketPaths,
+  workspaceRoot: string,
+  workspaceId: string,
+): Promise<string | null> {
+  const primary = auditLogPath(paths, workspaceId);
   if (await exists(primary)) return primary;
-  const legacy = legacyAuditLogPath(workspaceRoot);
-  if (await exists(legacy)) return legacy;
+  const workspaceLog = workspaceAuditLogPath(paths, workspaceRoot);
+  if (await exists(workspaceLog)) return workspaceLog;
   return null;
 }
 
-export async function recordAudit(workspaceRoot: string, entry: AuditEntry): Promise<void> {
+export async function recordAudit(
+  workspaceRoot: string,
+  entry: AuditEntry,
+  paths: RocketPaths = serverRocketPaths(),
+): Promise<void> {
   const workspaceId = entry.workspaceId?.trim();
   if (!workspaceId) {
-    const path = legacyAuditLogPath(workspaceRoot);
+    const path = workspaceAuditLogPath(paths, workspaceRoot);
     await ensureDir(dirname(path));
     await appendFile(path, JSON.stringify(entry) + "\n", "utf8");
     return;
   }
 
-  const path = auditLogPath(workspaceId);
+  const path = auditLogPath(paths, workspaceId);
   await ensureDir(dirname(path));
   await appendFile(path, JSON.stringify(entry) + "\n", "utf8");
 }
 
-export async function readLastAudit(workspaceRoot: string, workspaceId: string): Promise<AuditEntry | null> {
-  const path = await resolveReadableAuditPath(workspaceRoot, workspaceId);
+export async function readLastAudit(
+  workspaceRoot: string,
+  workspaceId: string,
+  paths: RocketPaths = serverRocketPaths(),
+): Promise<AuditEntry | null> {
+  const path = await resolveReadableAuditPath(paths, workspaceRoot, workspaceId);
   if (!path) return null;
   const content = await readFile(path, "utf8");
   const lines = content.trim().split("\n");
@@ -56,8 +65,9 @@ export async function readAuditEntries(
   workspaceRoot: string,
   workspaceId: string,
   limit = 50,
+  paths: RocketPaths = serverRocketPaths(),
 ): Promise<AuditEntry[]> {
-  const path = await resolveReadableAuditPath(workspaceRoot, workspaceId);
+  const path = await resolveReadableAuditPath(paths, workspaceRoot, workspaceId);
   if (!path) return [];
   const content = await readFile(path, "utf8");
   const rawLines = content.trim().split("\n").filter(Boolean);

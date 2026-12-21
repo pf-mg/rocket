@@ -3,13 +3,11 @@ import { serve } from "./serve-node.js";
 import { startSandboxEngine } from "./sandbox-engine.js";
 import { assertSandboxEngineRequest } from "./sandbox-engine-gate.js";
 import { startSandboxProfileProviders } from "./sandbox-profile-providers.js";
-import { createSandboxLegacySessions, isImportedLegacySession } from "./sandbox-legacy-sessions.js";
 import type { EmbeddedServerHandle } from "./embedded.js";
 import type { ServerConfig } from "./types.js";
 
 export type EmbeddedSandboxOptions = Pick<Parameters<typeof startSandboxEngine>[0], "binary" | "pluginDir" | "privateRoot" | "historyDir" | "image" | "providers" | "offlineImage" | "recoveryWait"> & {
   useProfileProviders?: boolean;
-  useLegacySessions?: boolean;
 };
 
 function authorized(request: Request, token: string) {
@@ -49,9 +47,8 @@ export async function startEmbeddedSandbox(config: ServerConfig, options: Embedd
     await profile?.stop();
     throw error;
   });
-  const legacy = options.useLegacySessions ? createSandboxLegacySessions(options.historyDir, workspace.path) : null;
   const closeEngine = async () => {
-    try { await legacy?.drain(); await engine.close(); } finally { await profile?.stop(); }
+    try { await engine.close(); } finally { await profile?.stop(); }
   };
   try {
     const listener = await serve({ hostname: config.host, port: config.port, async fetch(request) {
@@ -59,13 +56,6 @@ export async function startEmbeddedSandbox(config: ServerConfig, options: Embedd
       const url = new URL(request.url);
       if (url.search || request.headers.has("origin")) return fail(403, "sandbox_request_blocked");
       if (url.pathname === "/health" && request.method === "GET") return Response.json({ ok: true });
-      if (legacy && url.pathname === "/sandbox/sessions/import-legacy") {
-        if (!authorized(request, config.hostToken)) return fail(401, "unauthorized");
-        if (request.method !== "POST") return fail(403, "sandbox_request_blocked");
-        try { await body(request, 0); } catch { return fail(403, "sandbox_request_blocked"); }
-        try { return Response.json({ data: await legacy.importAll() }); }
-        catch { return fail(503, "sandbox_legacy_import_unavailable"); }
-      }
       if (url.pathname.startsWith("/sandbox/transfer/")) {
         if (!authorized(request, config.hostToken)) return fail(401, "unauthorized");
         try {
@@ -84,16 +74,6 @@ export async function startEmbeddedSandbox(config: ServerConfig, options: Embedd
       const mount = `/workspace/${encodeURIComponent(workspace.id)}/opencode2`;
       if (!url.pathname.startsWith(`${mount}/`)) return fail(403, "sandbox_request_blocked");
       const path = url.pathname.slice(mount.length);
-      const [, , , sessionId, resource] = path.split("/");
-      if (sessionId && path.startsWith("/api/session/") && isImportedLegacySession(sessionId)) {
-        if (!legacy || request.method !== "GET" || (resource !== undefined && path !== `/api/session/${sessionId}/message`)) {
-          return fail(403, "sandbox_request_blocked");
-        }
-        try {
-          const item = await legacy.get(sessionId, resource === "message");
-          return item === null ? fail(404, "sandbox_session_missing") : Response.json({ data: item });
-        } catch { return fail(503, "sandbox_legacy_import_unavailable"); }
-      }
       if (options.useProfileProviders && request.method === "GET") {
         if (path === "/api/model") return Response.json({ data: catalog });
         if (path === "/api/provider") return fail(403, "sandbox_request_blocked");
@@ -125,10 +105,6 @@ export async function startEmbeddedSandbox(config: ServerConfig, options: Embedd
       } catch { return fail(403, "sandbox_request_blocked"); }
       try {
         const response = await engine.request(path, { method: request.method, body: payload });
-        if (legacy && path === "/api/session" && request.method === "GET" && response.status === 200) {
-          const { data } = response.json as { data?: unknown };
-          if (Array.isArray(data)) return Response.json({ data: [...data, ...await legacy.list()] });
-        }
         return Response.json(response.json, { status: response.status });
       } catch { return fail(503, "sandbox_unavailable"); }
     } });

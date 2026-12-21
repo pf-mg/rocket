@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,8 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import { startEmbeddedServer, type EmbeddedServerHandle, type EmbeddedServerOptions } from "./embedded.js";
 import { readEngineRegistry } from "./engine-registry.js";
+import { countStoppedEngines, makeSpawnableScript } from "./test-fake-bin.js";
+import { closeWorkspaceKvStoreForTests } from "./workspace-kv-store.js";
 import * as managedOpencodeModule from "./managed-opencode.js";
 import { writeOpenworkRuntimeConfigFile } from "./openwork-runtime-config.js";
 import { writeGlobalRuntimeOpencodeConfig, writeRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
@@ -59,11 +61,11 @@ async function writeFakeOpencodeBin(root: string): Promise<string> {
     "  port: requestedPort,",
     "  fetch(request) { append(new URL(request.url).pathname); return Response.json({}); },",
     "});",
+    "append(`PID ${process.pid}`);",
     "console.log(`opencode server listening on http://127.0.0.1:${server.port}`);",
     "process.on('SIGTERM', () => { append('SIGTERM'); server.stop(true); process.exit(0); });",
   ].join("\n"));
-  await chmod(binPath, 0o755);
-  return binPath;
+  return makeSpawnableScript(binPath);
 }
 
 async function writeUnreadyOpencodeBin(root: string): Promise<string> {
@@ -73,11 +75,10 @@ async function writeUnreadyOpencodeBin(root: string): Promise<string> {
     "import { appendFileSync } from 'node:fs';",
     "const logPath = process.env.OPENWORK_LIFECYCLE_LOG;",
     "process.on('SIGTERM', () => { if (logPath) appendFileSync(logPath, 'SIGTERM\\n'); process.exit(0); });",
-    "if (logPath) appendFileSync(logPath, 'READY\\n');",
+    "if (logPath) appendFileSync(logPath, `PID ${process.pid}\\nREADY\\n`);",
     "setInterval(() => undefined, 1000);",
   ].join("\n"));
-  await chmod(binPath, 0o755);
-  return binPath;
+  return makeSpawnableScript(binPath);
 }
 
 async function createFixture(): Promise<Fixture> {
@@ -110,7 +111,8 @@ async function createFixture(): Promise<Fixture> {
       }
       for (const name of ENV_NAMES) restoreProcessEnv(name, previousEnv.get(name));
       try {
-        await rm(root, { recursive: true, force: true });
+        await closeWorkspaceKvStoreForTests(join(root, "runtime.sqlite"));
+        await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
       } catch (error) {
         errors.push(error);
       }
@@ -293,7 +295,7 @@ describe("embedded server lifecycle", () => {
         env: { OPENWORK_LIFECYCLE_LOG: fixture.logPath },
       })).rejects.toThrow("Timeout waiting for OpenCode server");
       expect(await logLines(fixture.logPath)).toContain("READY");
-      expect((await logLines(fixture.logPath)).filter((line) => line === "SIGTERM")).toHaveLength(1);
+      expect(countStoppedEngines(await logLines(fixture.logPath))).toBe(1);
     } finally {
       await fixture.restore();
     }
@@ -384,7 +386,7 @@ describe("embedded server lifecycle", () => {
 
       expect(httpStopCalls).toBe(1);
       expect(clearTrustedSpy).toHaveBeenCalledTimes(1);
-      expect((await logLines(fixture.logPath)).filter((line) => line === "SIGTERM")).toHaveLength(1);
+      expect(countStoppedEngines(await logLines(fixture.logPath))).toBe(1);
       expect(handle.managedOpencode?.isAlive()).toBe(false);
       await expect(fetch(handle.url)).rejects.toThrow();
       await expect(handle.stop()).resolves.toBeUndefined();
@@ -411,7 +413,7 @@ describe("embedded server lifecycle", () => {
       // The HTTP server binds before the engine spawns, so a bind failure
       // must leave no engine child (and nothing to SIGTERM).
       expect(managedSpy).not.toHaveBeenCalled();
-      expect((await logLines(fixture.logPath)).filter((line) => line === "SIGTERM")).toHaveLength(0);
+      expect(countStoppedEngines(await logLines(fixture.logPath))).toBe(0);
     } finally {
       managedSpy.mockRestore();
       startSpy.mockRestore();
@@ -516,7 +518,7 @@ describe("embedded server lifecycle", () => {
       expect(barrier.changed).toBe(true);
       expect(managedCloseCalls).toBe(1);
       expect(httpStopCalls).toBe(1);
-      expect((await logLines(fixture.logPath)).filter((line) => line === "SIGTERM")).toHaveLength(1);
+      expect(countStoppedEngines(await logLines(fixture.logPath))).toBe(1);
       await expect(fetch(handle.url)).rejects.toThrow();
       fixture.handles.splice(fixture.handles.indexOf(handle), 1);
     } finally {

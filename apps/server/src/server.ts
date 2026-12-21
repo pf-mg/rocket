@@ -2,7 +2,6 @@ import { readFile, realpath, writeFile, rm, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { createOpencodeClient } from "@opencode-ai/sdk/v2/client";
-import { resolveGlobalOpencodeConfigPath } from "@openwork/paths";
 import type { ApprovalRequest, Capabilities, ServerConfig, WorkspaceInfo, Actor, ReloadReason, ReloadTrigger, TokenScope } from "./types.js";
 import { agentContextDiagnosticsRequestSchema } from "./agent-context-diagnostics-schema.js";
 import { ApprovalService } from "./approvals.js";
@@ -30,7 +29,8 @@ import { LatestTrailingWorkQueue } from "./latest-trailing-work-queue.js";
 import { buildEngineAuthProbeHeader } from "./engine-registry.js";
 import { addPlugin, listPlugins, normalizePluginSpec, removePlugin } from "./plugins.js";
 import { sanitizePortableOpencodeConfig } from "./portable-opencode.js";
-import { addMcp, listMcp, removeMcp, setMcpEnabled } from "./mcp.js";
+import { addMcp, listMcp, removeMcp, resolveGlobalOpenCodeConfigPath, setMcpEnabled } from "./mcp.js";
+import { serverRocketPaths } from "./rocket-paths.js";
 import {
   callMcpAppTool,
   listMcpAppCatalog,
@@ -4675,7 +4675,7 @@ function normalizeOpencodeScope(value: string | null | undefined): "project" | "
 }
 
 export function resolveOpencodeConfigFilePath(scope: "project" | "global", workspaceRoot: string): string {
-  if (scope === "global") return resolveGlobalOpencodeConfigPath();
+  if (scope === "global") return resolveGlobalOpenCodeConfigPath(serverRocketPaths());
   return opencodeConfigPath(workspaceRoot);
 }
 

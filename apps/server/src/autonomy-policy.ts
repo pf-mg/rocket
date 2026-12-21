@@ -14,6 +14,7 @@ import { realpathSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { serverRocketPaths, type RocketPaths } from "./rocket-paths.js";
 
 export const AUTONOMY_MODES = ["supervised", "semi", "fully"] as const;
 export type AutonomyMode = (typeof AUTONOMY_MODES)[number];
@@ -281,6 +282,7 @@ export function defaultAutonomyPolicy(
   mode: AutonomyMode,
   workspaceRoot: string,
   overrides: AutonomyPolicyInput = {},
+  paths: RocketPaths = serverRocketPaths(),
 ): AutonomyPolicy {
   if (mode === "supervised") {
     return normalizeAutonomyPolicy(overrides, workspaceRoot, {
@@ -301,7 +303,7 @@ export function defaultAutonomyPolicy(
     version: 1,
     mode,
     operations: ["read", "write", "web", "browser", "question"],
-    allowedDirectories: unique([resolve(workspaceRoot), ...autonomyInternalDirectories()]),
+    allowedDirectories: unique([resolve(workspaceRoot), ...autonomyInternalDirectories(paths)]),
     artifactTypes: ["pdf", "docx", "xlsx", "pptx", "csv", "html", "json", "image", "text"],
     onUnauthorized: mode === "fully" ? "block" : "ask",
     allowQuestions: overrides.allowQuestions ?? (overrides.operations ?? []).includes("question"),
@@ -318,13 +320,14 @@ export function autonomyPolicyFromConfig(
   mode: AutonomyMode,
   workspaceRoot: string,
   overrides: AutonomyPolicyInput = {},
+  paths: RocketPaths = serverRocketPaths(),
 ): AutonomyPolicy {
   return defaultAutonomyPolicy(mode, workspaceRoot, {
     operations: config.operations,
     allowedDirectories: unique([
       resolve(workspaceRoot),
       ...config.allowedDirectories,
-      ...autonomyInternalDirectories(),
+      ...autonomyInternalDirectories(paths),
     ]),
     artifactTypes: config.artifactTypes,
     onUnauthorized: mode === "fully" ? "block" : "ask",
@@ -333,7 +336,7 @@ export function autonomyPolicyFromConfig(
     maxAttempts: config.maxAttempts,
     maxConcurrency: config.maxConcurrency,
     ...overrides,
-  });
+  }, paths);
 }
 
 export function normalizeAutonomyPolicy(
@@ -598,40 +601,14 @@ function envValue(key: string): string {
   return process.env[key]?.trim() ?? "";
 }
 
-function openworkConfigRoot(): string {
-  const override = envValue("OPENWORK_SERVER_CONFIG");
-  if (override) return dirname(resolve(override));
-  if (process.platform === "win32") {
-    const appData = envValue("APPDATA") || join(homedir(), "AppData", "Roaming");
-    return join(appData, "openwork");
-  }
-  return join(envValue("XDG_CONFIG_HOME") || join(homedir(), ".config"), "openwork");
-}
-
-function opencodeConfigRoot(): string {
-  const override = envValue("OPENCODE_CONFIG_DIR");
-  if (override) return resolve(override);
-  return join(envValue("XDG_CONFIG_HOME") || join(homedir(), ".config"), "opencode");
-}
-
 /**
- * Directories owned by Rocket/OpenCode. Templates, skills, apps and MCP
- * configuration are product assets, not user "external folders".
+ * Directories owned by Rocket. Templates, skills, apps and MCP configuration
+ * live under the Rocket app and cache roots; folders of other tools are never
+ * authorized implicitly.
  */
-export function autonomyInternalDirectories(): string[] {
-  const home = homedir();
-  return unique([
-    openworkConfigRoot(),
-    opencodeConfigRoot(),
-    join(home, ".config", "opencode"),
-    join(home, ".claude"),
-    join(home, ".agents"),
-    join(home, ".agent"),
-    join(home, ".local", "share", "opencode"),
-    join(home, ".openwork", "openwork-server"),
-  ].map((entry) => resolve(entry)));
+export function autonomyInternalDirectories(paths: RocketPaths): string[] {
+  return unique([paths.appRoot, paths.cacheRoot].map((entry) => resolve(entry)));
 }
-
 /**
  * OS temporary directory every session may use without a prompt. Scripts and
  * tools commonly write to `/tmp` on macOS and Linux; Windows has no `/tmp`, so
@@ -658,13 +635,13 @@ export function autonomyTempDirectories(): string[] {
   return unique(result.filter((entry) => !isDangerouslyBroadDirectory(entry)));
 }
 
-export function autonomyGlobalPoliciesDir(): string {
+export function autonomyGlobalPoliciesDir(paths: RocketPaths): string {
   const override = envValue("OPENWORK_AUTONOMY_GLOBAL_DIR");
-  return override ? resolve(override) : join(openworkConfigRoot(), "autonomy", "policies");
+  return override ? resolve(override) : join(paths.serverState, "autonomy", "policies");
 }
 
-export function globalAutonomySessionPolicyPath(sessionId: string): string {
-  return join(autonomyGlobalPoliciesDir(), `${sanitizeId(sessionId)}.json`);
+export function globalAutonomySessionPolicyPath(paths: RocketPaths, sessionId: string): string {
+  return join(autonomyGlobalPoliciesDir(paths), `${sanitizeId(sessionId)}.json`);
 }
 
 export function autonomyStoragePath(workspaceRoot: string): string {
@@ -718,7 +695,7 @@ export async function writeAutonomySessionPolicy(
   workspaceRoot: string,
   sessionId: string,
   policy: AutonomyPolicy,
-  options: { global?: boolean } = {},
+  options: { global?: boolean; paths?: RocketPaths } = {},
 ): Promise<string> {
   const path = autonomySessionPolicyPath(workspaceRoot, sessionId);
   const payload = {
@@ -727,21 +704,26 @@ export async function writeAutonomySessionPolicy(
   };
   await writeJsonAtomic(path, payload);
   if (options.global) {
-    await writeJsonAtomic(globalAutonomySessionPolicyPath(sessionId), payload);
+    await writeJsonAtomic(globalAutonomySessionPolicyPath(options.paths ?? serverRocketPaths(), sessionId), payload);
   }
   return path;
 }
 
-export async function removeAutonomySessionPolicy(workspaceRoot: string, sessionId: string): Promise<void> {
+export async function removeAutonomySessionPolicy(
+  workspaceRoot: string,
+  sessionId: string,
+  paths: RocketPaths = serverRocketPaths(),
+): Promise<void> {
   await Promise.all([
     rm(autonomySessionPolicyPath(workspaceRoot, sessionId), { force: true }),
-    rm(globalAutonomySessionPolicyPath(sessionId), { force: true }),
+    rm(globalAutonomySessionPolicyPath(paths, sessionId), { force: true }),
   ]);
 }
 
 export async function readAutonomySessionPolicy(
   workspaceRoot: string,
   sessionId: string,
+  paths: RocketPaths = serverRocketPaths(),
 ): Promise<AutonomyPolicy | null> {
   let workspacePolicy: AutonomyPolicy | null = null;
   let directory = resolve(workspaceRoot);
@@ -764,7 +746,7 @@ export async function readAutonomySessionPolicy(
 
   let globalPolicy: AutonomyPolicy | null = null;
   try {
-    const parsed: unknown = JSON.parse(await readFile(globalAutonomySessionPolicyPath(sessionId), "utf8"));
+    const parsed: unknown = JSON.parse(await readFile(globalAutonomySessionPolicyPath(paths, sessionId), "utf8"));
     if (isRecord(parsed)) {
       const policy = normalizeAutonomyPolicy(parsed, process.cwd(), defaultAutonomyPolicy("fully", process.cwd()));
       if (policy.expiresAt === undefined || Date.now() <= policy.expiresAt) globalPolicy = policy;

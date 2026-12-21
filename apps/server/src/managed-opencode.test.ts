@@ -1,9 +1,10 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createManagedOpencodeServer } from "./managed-opencode.js";
+import { countStoppedEngines, makeSpawnableScript } from "./test-fake-bin.js";
 
 const roots: string[] = [];
 
@@ -20,8 +21,7 @@ async function createRoot(): Promise<string> {
 async function writeExecutable(root: string, name: string, lines: string[]): Promise<string> {
   const path = join(root, name);
   await writeFile(path, ["#!/usr/bin/env bun", ...lines].join("\n"));
-  await chmod(path, 0o755);
-  return path;
+  return makeSpawnableScript(path);
 }
 
 describe("managed OpenCode startup", () => {
@@ -73,7 +73,10 @@ describe("managed OpenCode startup", () => {
     await managedOverride.close();
   });
 
-  test("waits for inherited diagnostic streams before retrying a code-1 EADDRINUSE exit", async () => {
+  // POSIX only: on Windows, Bun closes the child's stdout/stderr pipes as soon
+  // as the child exits, even when a grandchild inherited them, so the delayed
+  // diagnostic this scenario depends on never reaches the parent.
+  test.skipIf(process.platform === "win32")("waits for inherited diagnostic streams before retrying a code-1 EADDRINUSE exit", async () => {
     const root = await createRoot();
     const attemptsPath = join(root, "attempts.log");
     const markerPath = join(root, "first-attempt");
@@ -89,17 +92,19 @@ describe("managed OpenCode startup", () => {
       "appendFileSync(process.env.ATTEMPTS_PATH, `start:${port}\\n`);",
       "if (!existsSync(process.env.MARKER_PATH)) {",
       "  writeFileSync(process.env.MARKER_PATH, 'claimed');",
-      "  spawn(process.execPath, [process.env.DIAGNOSTIC_PATH, String(port)], { stdio: ['ignore', 'inherit', 'inherit'] }).unref();",
+      "  spawn(process.env.TEST_RUNTIME || process.execPath, [process.env.DIAGNOSTIC_PATH, String(port)], { stdio: ['ignore', 'inherit', 'inherit'] }).unref();",
       "  process.exit(1);",
       "}",
       "const server = Bun.serve({ hostname: '127.0.0.1', port, fetch: () => Response.json({ ok: true }) });",
+      "appendFileSync(process.env.ATTEMPTS_PATH, `PID ${process.pid}\\n`);",
       "console.log(`opencode server listening on http://127.0.0.1:${server.port}`);",
       "process.on('SIGTERM', () => { appendFileSync(process.env.ATTEMPTS_PATH, 'SIGTERM\\n'); server.stop(true); process.exit(0); });",
     ]);
     const managed = await createManagedOpencodeServer({
       bin,
       cwd: root,
-      env: { ATTEMPTS_PATH: attemptsPath, DIAGNOSTIC_PATH: diagnosticPath, MARKER_PATH: markerPath },
+      // A compiled fake engine (Windows) is its own execPath; run the helper with this runtime.
+      env: { ATTEMPTS_PATH: attemptsPath, DIAGNOSTIC_PATH: diagnosticPath, MARKER_PATH: markerPath, TEST_RUNTIME: process.execPath },
     });
 
     await managed.close();
@@ -108,7 +113,7 @@ describe("managed OpenCode startup", () => {
     const ports = lines.filter((line) => line.startsWith("start:")).map((line) => line.slice("start:".length));
     expect(ports).toHaveLength(2);
     expect(new Set(ports).size).toBe(2);
-    expect(lines.filter((line) => line === "SIGTERM")).toHaveLength(1);
+    expect(countStoppedEngines(lines)).toBe(1);
   });
 
   test("keeps an unknown code-1 exit actionable and does not retry it", async () => {

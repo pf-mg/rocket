@@ -9,7 +9,12 @@ import { readOpenworkWorkspaceConfig, writeOpenworkWorkspaceConfig } from "./ope
 import { readRuntimeOpencodeConfig, writeRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
 import { readSessionGroupState, writeSessionGroupState } from "./session-groups.js";
 import type { ServerConfig } from "./types.js";
-import { createWorkspaceKvStore, isRecord, workspaceKvStoreCacheStatsForTests } from "./workspace-kv-store.js";
+import {
+  closeWorkspaceKvStoreForTests,
+  createWorkspaceKvStore,
+  isRecord,
+  workspaceKvStoreCacheStatsForTests,
+} from "./workspace-kv-store.js";
 
 const WORKSPACE_ID = "ws_workspace_kv_store";
 const roots: string[] = [];
@@ -18,7 +23,11 @@ const previousRuntimeDb = process.env.OPENWORK_RUNTIME_DB;
 afterEach(async () => {
   while (roots.length) {
     const root = roots.pop();
-    if (root) await rm(root, { recursive: true, force: true });
+    if (!root) continue;
+    // The store caches its connection for the process; Windows cannot remove
+    // a directory that holds an open SQLite file.
+    await closeWorkspaceKvStoreForTests(join(root, "runtime.sqlite"));
+    await rm(root, { recursive: true, force: true });
   }
   if (previousRuntimeDb === undefined) delete process.env.OPENWORK_RUNTIME_DB;
   else process.env.OPENWORK_RUNTIME_DB = previousRuntimeDb;

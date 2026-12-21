@@ -28,6 +28,7 @@ import {
   updateEngineInstanceRole,
 } from "./engine-registry.js";
 import { createManagedOpencodeServer, type ManagedOpencodeServer } from "./managed-opencode.js";
+import { buildEngineSpawnEnv } from "./engine-spawn-env.js";
 import { loopbackFetch } from "./server-fetch.js";
 import type { ServerConfig, WorkspaceInfo } from "./types.js";
 
@@ -696,6 +697,9 @@ export class EnginePool {
     const { reason, workspace, fingerprint, primary } = input;
     this.hooks.logger?.log("info", "Engine rollover requested.", { "engine.rollover.reason": reason });
 
+    // disposeAll() may run while this rollover awaited its hooks; a standby
+    // spawned after that would outlive the pool.
+    if (this.disposed) return { action: "skipped", reason: "unchanged" };
     let handle: ManagedOpencodeServer;
     this.lastSpawnAt = Date.now();
     try {
@@ -706,6 +710,10 @@ export class EnginePool {
         "engine.rollover.failure": error instanceof Error ? error.message : String(error),
       });
       throw error;
+    }
+    if (this.disposed) {
+      await handle.close().catch(() => undefined);
+      return { action: "skipped", reason: "unchanged" };
     }
 
     const generation: Generation = {
@@ -1113,7 +1121,12 @@ export class EnginePool {
         this.generations = this.generations.filter((entry) => entry.id !== previous.id);
       }
 
+      if (this.disposed) return;
       const handle = await this.spawn();
+      if (this.disposed) {
+        await handle.close().catch(() => undefined);
+        return;
+      }
       replacement = handle;
       await this.waitForHealthy(handle);
       const generation: Generation = {
@@ -1190,10 +1203,10 @@ export class EnginePool {
       cwd: this.template.cwd,
       excludedPorts: this.template.reservedPorts(),
       ...(this.template.spawnTimeoutMs ? { timeoutMs: this.template.spawnTimeoutMs } : {}),
-      env: {
-        ...this.template.env,
-        OPENCODE_CONFIG: this.template.runtimeConfigPath,
-      },
+      env: buildEngineSpawnEnv({
+        extra: this.template.env,
+        runtimeConfigPath: this.template.runtimeConfigPath,
+      }),
     });
   }
 

@@ -1,16 +1,20 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { mkdtempOutsideOsTemp } from "./test-workspace-root.js";
+import { join, parse, resolve } from "node:path";
+import { resolveRocketPaths } from "@openwork/paths";
 
 import {
   AUTONOMY_ALLOWED_COMMANDS_ENV,
+  autonomyInternalDirectories,
   autonomyPolicyFromConfig,
   autonomyTempDirectories,
   defaultAutonomyAllowedCommands,
   defaultAutonomyConfig,
   defaultAutonomyPolicy,
   evaluateAutonomyPermission,
+  globalAutonomySessionPolicyPath,
   isPathInside,
   normalizeAutonomyConfig,
   normalizeAutonomyPolicy,
@@ -22,7 +26,7 @@ import {
 const roots: string[] = [];
 
 async function workspace() {
-  const root = await mkdtemp(join(tmpdir(), "rocket-autonomy-policy-"));
+  const root = await mkdtempOutsideOsTemp("rocket-autonomy-policy-");
   roots.push(root);
   return root;
 }
@@ -178,24 +182,40 @@ describe("autonomy session policy files", () => {
     expect(config.maxConcurrency).toBe(1);
   });
 
-  test("internal Rocket and OpenCode folders are never external", async () => {
+  test("only Rocket folders are internal; other tools' folders are not", async () => {
     const root = await workspace();
-    const xdg = join(root, "xdg");
-    const previous = process.env.XDG_CONFIG_HOME;
-    process.env.XDG_CONFIG_HOME = xdg;
-    try {
-      const policy = autonomyPolicyFromConfig(normalizeAutonomyConfig({}, root), "fully", root);
-      const template = join(xdg, "openwork", "templates", "relatorio", "instructions.md");
+    // Fora da pasta temporária, que toda política autoriza.
+    const base = join(parse(root).root, "rocket-autonomy-paths-test");
+    const homeDir = join(base, "home");
+    const paths = resolveRocketPaths({
+      platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
+      env: { XDG_CONFIG_HOME: join(base, "xdg") },
+      homeDir,
+      identity: "current",
+      currentUserData: join(base, "rocket"),
+    });
+    expect(autonomyInternalDirectories(paths)).toEqual([paths.appRoot, paths.cacheRoot]);
+    const policy = autonomyPolicyFromConfig(normalizeAutonomyConfig({}, root), "fully", root, {}, paths);
+    const template = join(paths.appRoot, "templates", "relatorio", "instructions.md");
+    expect(evaluateAutonomyPermission(policy, {
+      type: "external_directory",
+      metadata: { filepath: template },
+    }, root).action).toBe("allow");
+    for (const external of [
+      join(homeDir, ".claude", "skills", "x", "SKILL.md"),
+      join(homeDir, ".agents", "skills", "x", "SKILL.md"),
+      join(homeDir, ".config", "opencode", "opencode.json"),
+      join(base, "xdg", "openwork", "server.json"),
+    ]) {
       expect(evaluateAutonomyPermission(policy, {
         type: "external_directory",
-        metadata: { filepath: template },
-      }, root).action).toBe("allow");
-    } finally {
-      if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
-      else process.env.XDG_CONFIG_HOME = previous;
+        metadata: { filepath: external },
+      }, root).action).not.toBe("allow");
     }
+    expect(globalAutonomySessionPolicyPath(paths, "ses_x")).toBe(
+      join(paths.serverState, "autonomy", "policies", "ses_x.json"),
+    );
   });
-
   test("session policies inherit config directories and mode behavior", async () => {
     const root = await workspace();
     const config = normalizeAutonomyConfig({

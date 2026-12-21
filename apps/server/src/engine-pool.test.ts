@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -14,6 +14,8 @@ import {
   type EnginePoolHooks,
   type EngineSpawnTemplate,
 } from "./engine-pool.js";
+import { countStoppedEngines, makeSpawnableScript } from "./test-fake-bin.js";
+import { closeWorkspaceKvStoreForTests } from "./workspace-kv-store.js";
 import { createManagedOpencodeServer, type ManagedOpencodeServer } from "./managed-opencode.js";
 import { proxyOpencodeRequest, startServer } from "./server.js";
 import type { ServerConfig, WorkspaceInfo } from "./types.js";
@@ -152,11 +154,11 @@ async function writeFakeEngineBin(root: string): Promise<string> {
     "    return Response.json({ ok: true, port: server.port, path: url.pathname });",
     "  },",
     "});",
+    "append(`${server.port} PID ${process.pid}`);",
     "console.log(`opencode server listening on http://127.0.0.1:${server.port}`);",
     "process.on('SIGTERM', () => { append(`${server.port} SIGTERM`); server.stop(true); process.exit(0); });",
   ].join("\n"));
-  await chmod(binPath, 0o755);
-  return binPath;
+  return makeSpawnableScript(binPath);
 }
 
 /** A binary that starts and never prints a readiness line. */
@@ -167,8 +169,7 @@ async function writeUnreadyEngineBin(root: string): Promise<string> {
     "process.on('SIGTERM', () => process.exit(0));",
     "setInterval(() => undefined, 1000);",
   ].join("\n"));
-  await chmod(binPath, 0o755);
-  return binPath;
+  return makeSpawnableScript(binPath);
 }
 
 type Fixture = {
@@ -192,7 +193,10 @@ type Fixture = {
 
 async function createFixture(options?: { bin?: "ready" | "unready" }): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), "openwork-engine-pool-"));
-  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  cleanups.push(async () => {
+    await closeWorkspaceKvStoreForTests(join(root, "runtime.sqlite"));
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+  });
 
   const logPath = join(root, "engine.log");
   const statePath = join(root, "busy-state.json");
@@ -559,7 +563,7 @@ describe("engine pool", () => {
     expect(await waitUntil(() => !primary.isAlive(), 5_000)).toBe(true);
     expect(await waitUntil(async () => pool.snapshot().generations.length === 1, 5_000)).toBe(true);
     expect(pool.snapshot().generations[0]?.role).toBe("primary");
-    expect(await fixture.logLines()).toContain(`${oldPort} SIGTERM`);
+    expect(countStoppedEngines(await fixture.logLines(), `${oldPort} `)).toBeGreaterThan(0);
   });
 
   test("reports an active draining generation until it retires", async () => {
@@ -867,10 +871,10 @@ describe("engine pool", () => {
       .toBe("rolled_over");
 
     expect(await waitUntil(() => !primary.isAlive(), 15_000)).toBe(true);
-    expect(await waitUntil(async () => (await fixture.logLines()).includes(`${oldPort} SIGTERM`), 2_000)).toBe(true);
+    expect(await waitUntil(async () => countStoppedEngines(await fixture.logLines(), `${oldPort} `) > 0, 2_000)).toBe(true);
     const lines = await fixture.logLines();
     expect(lines).toContain(`${oldPort} POST /session/ses_stuck/abort`);
-    expect(lines).toContain(`${oldPort} SIGTERM`);
+    expect(countStoppedEngines(lines, `${oldPort} `)).toBeGreaterThan(0);
   });
 
   test("uses one global activity stream across many workspaces and never aborts an active session", async () => {
@@ -912,7 +916,7 @@ describe("engine pool", () => {
     await fixture.setBusy(oldPort, []);
     expect(await waitUntil(() => !primary.isAlive(), 5_000)).toBe(true);
     expect((await fixture.logLines()).some((line) => line.includes("/abort"))).toBe(false);
-    expect(await fixture.logLines()).toContain(`${oldPort} SIGTERM`);
+    expect(countStoppedEngines(await fixture.logLines(), `${oldPort} `)).toBeGreaterThan(0);
   });
 
   test("never runs more than one primary and one draining engine", async () => {
@@ -933,6 +937,35 @@ describe("engine pool", () => {
 
     const roles = pool.snapshot().generations.map((entry) => entry.role).sort();
     expect(roles).toEqual(["draining", "primary"]);
+  });
+
+  test("a rollover still deciding when the pool is disposed never spawns a standby", async () => {
+    const fixture = await createFixture();
+    const { pool } = await createPool(fixture);
+    await fixture.setRuntimeConfig(JSON.stringify({ generation: 2 }));
+    // The pool keeps the hooks object, so these overrides apply to it.
+    let releaseBusyCheck: () => void = () => undefined;
+    const busyCheckReached = new Promise<void>((resolveReached) => {
+      fixture.hooks.engineBusy = async () => {
+        resolveReached();
+        await new Promise<void>((resolve) => { releaseBusyCheck = resolve; });
+        return true;
+      };
+    });
+    let spawns = 0;
+    fixture.hooks.spawn = async (template) => {
+      spawns += 1;
+      return createManagedOpencodeServer({ bin: template.bin, cwd: template.cwd, env: template.env });
+    };
+
+    const rollover = pool.requestRollover({ reason: "config_changed", workspace: fixture.workspace });
+    await busyCheckReached;
+    await pool.disposeAll();
+    releaseBusyCheck();
+
+    expect(await rollover).toEqual({ action: "skipped", reason: "unchanged" });
+    expect(spawns).toBe(0);
+    expect(pool.snapshot().generations).toHaveLength(0);
   });
 
   test("leaves the live engine serving when the standby cannot start", async () => {
@@ -966,8 +999,8 @@ describe("engine pool", () => {
     expect(primary.isAlive()).toBe(false);
     expect(pool.snapshot().generations).toHaveLength(0);
     const lines = await fixture.logLines();
-    expect(lines).toContain(`${portOf(primary.url)} SIGTERM`);
-    expect(lines).toContain(`${portOf(replacementUrl ?? "http://127.0.0.1:0")} SIGTERM`);
+    expect(countStoppedEngines(lines, `${portOf(primary.url)} `)).toBeGreaterThan(0);
+    expect(countStoppedEngines(lines, `${portOf(replacementUrl ?? "http://127.0.0.1:0")} `)).toBeGreaterThan(0);
   });
 });
 
