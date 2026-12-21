@@ -176,6 +176,8 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ### Corrigido
 
+- **Banco do OpenCode isolado de instalações externas.** O Rocket passa a usar `OPENCODE_DB` próprio em `userData/opencode/opencode.db`, migrando na primeira abertura um banco legado compatível e ignorando bancos com schema de outra versão do OpenCode. Bancos isolados incompatíveis ou corrompidos são colocados em quarentena antes de iniciar um novo, evitando o erro `Database is not empty and has no session table` ao reabrir o aplicativo.
+
 - **Modelos Ollama instalados pela Biblioteca global aparecem no seletor.** O app empacotado injeta `OPENCODE_CONFIG` apontando para o `runtime-opencode-config.json` do servidor, e o OpenCode só relê o `opencode.jsonc` global em um reinício completo do processo. A instalação global do provedor local gravava apenas no arquivo global e o reload em andamento não o carregava. Agora o bloco também é espelhado na config runtime global do engine, mesclando os modelos já presentes nos dois arquivos, e a instalação do escopo workspace passou a ler corretamente `provider.<id>` da config efetiva para não perder modelos já instalados.
 
 - **Plugins empacotados em `Resources/opencode-plugins`.** O build do servidor passou a usar `--root src/opencode-plugins`, gravando os bundles autocontidos diretamente na pasta que o Electron empacota. Antes, o `bun build` aninhava os bundles em `src/opencode-plugins/` e o pacote copiava os arquivos do `tsc` sem bundle, com imports de `zod` e módulos relativos que não resolviam no app instalado; por isso as ferramentas `rocket_docs_search`/`rocket_docs_read` não apareciam no agente empacotado.

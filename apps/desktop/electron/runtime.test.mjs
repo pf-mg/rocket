@@ -14,6 +14,7 @@ import {
   prioritizeWorkspacePaths,
   resetRuntimeStatesAfterFailedServerStart,
   resolveEvalLocalServerDelayMs,
+  withIsolatedOpencodeDatabaseEnv,
   resolveOpenworkServerConfigPath,
   resolveOpenworkServerLogFile,
   resolveOpenworkServerReuse,
@@ -82,6 +83,25 @@ describe("workspace root preparation", () => {
 });
 
 describe("bundled OpenCode runtime", () => {
+  it("sets a Rocket-owned OPENCODE_DB unless an explicit override exists", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "openwork-opencode-env-"));
+    try {
+      const isolated = await withIsolatedOpencodeDatabaseEnv({}, root, {
+        legacyDbCandidates: [],
+      });
+      assert.equal(isolated.OPENCODE_DB, path.join(root, "opencode", "opencode.db"));
+
+      const explicit = await withIsolatedOpencodeDatabaseEnv(
+        { OPENCODE_DB: "/tmp/custom.db" },
+        root,
+        { legacyDbCandidates: [] },
+      );
+      assert.equal(explicit.OPENCODE_DB, "/tmp/custom.db");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("pins the engine release containing the timestamp-based session loop repair", async () => {
     const constantsPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../constants.json");
     const constants = JSON.parse(await readFile(constantsPath, "utf8"));
