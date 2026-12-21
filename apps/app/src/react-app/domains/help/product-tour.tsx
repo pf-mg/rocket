@@ -266,6 +266,28 @@ const TOUR_STEPS: Record<ProductTourId, TourStep[]> = {
     { id: "rag-toggle", selector: '[data-tour="rag-toggle"]', titleKey: "tour.rag_toggle.title", bodyKey: "tour.rag_toggle.body" },
     { id: "rag-actions", selector: '[data-tour="rag-actions"]', titleKey: "tour.rag_actions.title", bodyKey: "tour.rag_actions.body" },
   ],
+  browser: [
+    {
+      id: "browser-entry",
+      selector: '[data-tour="browser"]',
+      titleKey: "tour.browser_entry.title",
+      bodyKey: "tour.browser_entry.body",
+      nextKey: "tour.open",
+    },
+    {
+      id: "browser-toolbar",
+      selector: '[data-tour="browser-toolbar"]',
+      clickSelector: '[data-tour="browser"]',
+      titleKey: "tour.browser_toolbar.title",
+      bodyKey: "tour.browser_toolbar.body",
+    },
+    {
+      id: "browser-guards",
+      selector: null,
+      titleKey: "tour.browser_guards.title",
+      bodyKey: "tour.browser_guards.body",
+    },
+  ],
 };
 
 type TargetRect = {

@@ -89,6 +89,18 @@ const UI = {
 
 const DEFAULT_LOCALE = manifest.defaultLocale || "pt-BR";
 const FALLBACK_LOCALE = manifest.fallbackLocale || "en";
+const LOCALE_SWITCH_LABELS = {
+  en: { flag: "\u{1F1EC}\u{1F1E7}", label: "English" },
+  "pt-BR": { flag: "\u{1F1E7}\u{1F1F7}", label: "Português (BR)" },
+};
+function localeSwitchLabel(locale) {
+  return LOCALE_SWITCH_LABELS[locale] ?? { flag: "", label: locale === DEFAULT_LOCALE ? "Português (BR)" : "English" };
+}
+function renderLocaleSwitch(locale) {
+  const { flag, label } = localeSwitchLabel(locale);
+  const flagHtml = flag ? `<span class="lang-flag" aria-hidden="true">${flag}</span> ` : "";
+  return `${flagHtml}${label}`;
+}
 const LOCALE_PREFIX = Object.fromEntries(
   Object.keys(manifest.locales).map((locale) => [locale, locale === DEFAULT_LOCALE ? "" : `${locale}/`]),
 );
@@ -169,7 +181,6 @@ function brandMark() {
 function renderHeader(locale, alternateHref, options = {}) {
   const ui = uiFor(locale);
   const otherLocale = alternateLocale(locale);
-  const otherLabel = locale === DEFAULT_LOCALE ? "English" : "Português";
   const navLinks = [
     `<a href="${docsHomeUrl(locale)}">${ui.docs}</a>`,
     `<a class="hide-mobile" href="${repoUrl}" rel="noreferrer">${ui.github}</a>`,
@@ -184,7 +195,7 @@ function renderHeader(locale, alternateHref, options = {}) {
     <div class="header-nav">
       ${search}
       ${navLinks}
-      <a class="lang-switch" href="${alternateHref}" hreflang="${otherLocale}">${otherLabel}</a>
+      <a class="lang-switch" href="${alternateHref}" hreflang="${otherLocale}">${renderLocaleSwitch(otherLocale)}</a>
     </div>
   </div>
 </header>`;
@@ -204,7 +215,7 @@ function renderFooter(locale, alternateHref) {
       <a href="${issuesUrl}" rel="noreferrer">${ui.footerIssues}</a>
       <a href="${localePageUrl(locale, locale === DEFAULT_LOCALE ? "privacidade/" : "privacy/")}">${ui.footerPrivacy}</a>
       <a href="${localePageUrl(locale, locale === DEFAULT_LOCALE ? "contato/" : "contact/")}">${ui.footerContact}</a>
-      <a href="${alternateHref}" hreflang="${alternateLocale(locale)}">${locale === DEFAULT_LOCALE ? "English" : "Português"}</a>
+      <a href="${alternateHref}" hreflang="${alternateLocale(locale)}">${renderLocaleSwitch(alternateLocale(locale))}</a>
     </div>
   </div>
 </footer>`;

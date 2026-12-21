@@ -31,7 +31,7 @@ Next to the model, the autonomy selector controls what the agent can do without 
 - **Semi-autonomous** — runs what is already authorized and asks for the rest.
 - **Fully autonomous** — runs to completion using only authorized operations, without stopping to ask.
 
-New workspaces start in **Supervised** by default. See details in [autonomy and permissions](doc:trabalhar/autonomia-e-permissoes).
+New workspaces start in **Supervised** by default. See details in [autonomy and permissions](doc:trabalhar/autonomia-e-permissoes) and the step-by-step guide in [how to change the default execution mode](doc:trabalhar/modo-de-execucao).
 
 ## 4. Send a request
 

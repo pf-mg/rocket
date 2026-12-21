@@ -76,6 +76,16 @@ describe("help progress", () => {
     clearProductTourRequest();
   });
 
+  test("supports the browser tour id and marks its checklist item", () => {
+    requestProductTour("browser", { workspaceId: "ws_abc" });
+    expect(pendingProductTourId()).toBe("browser");
+    expect(pendingProductTourContext()).toEqual({ workspaceId: "ws_abc" });
+    clearProductTourRequest();
+
+    markChecklistItemForTour("browser");
+    expect(getHelpProgress().checklistDone.browser).toBe(true);
+  });
+
   test("detects Ollama and Pleiades connected providers for checklist completion", () => {
     expect(checklistItemsForConnectedProviders(["ollama"], {})).toEqual(["ollama"]);
     expect(checklistItemsForConnectedProviders(["ollama"], { ollama: true })).toEqual([]);

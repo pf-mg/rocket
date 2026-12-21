@@ -65,6 +65,7 @@ Cada artigo é Markdown com frontmatter (`title`, `description`, `sidebar.order`
 | `trabalhar/workspace-e-sessoes` | Criar, organizar e arquivar workspaces e sessões |
 | `trabalhar/arquivos-e-navegador` | Painel de arquivos e navegador integrado, incluindo guardas |
 | `trabalhar/autonomia-e-permissoes` | Modos de autonomia, permissões e limites |
+| `trabalhar/modo-de-execucao` | Como mudar o modo de execução da sessão atual e o padrão do workspace |
 | `recursos/biblioteca-e-prompts` | Biblioteca, prompts globais, skills e plugins |
 | `recursos/rag-do-workspace` | Indexação local, formatos e fontes |
 | `recursos/modelos-de-documentos` | Criar modelos e gerar documentos e apresentações |
@@ -151,7 +152,7 @@ Sugestões iniciais:
 - Explorar a Biblioteca de prompts
 - Conhecer o navegador integrado
 
-Os tours opcionais por recurso ficam ligados aos itens do checklist e à Ajuda, sem interromper quem não os usa.
+Os tours opcionais por recurso ficam ligados aos itens do checklist e à Ajuda, sem interromper quem não os usa. Todos os itens abrem o tour correspondente; “Conhecer o navegador integrado” abre o painel do navegador e destaca a barra de endereço, sem sair para a página de documentação.
 
 ### Estado local
 
