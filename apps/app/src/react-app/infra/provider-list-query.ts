@@ -3,6 +3,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Client, ModelRef, ProviderListItem } from "../../app/types";
 import { unwrap } from "../../app/lib/opencode";
 import { dispatchNewProviders } from "../../app/lib/provider-events";
+import { resolveProviderName } from "../../app/utils";
 import type { ProviderListResponse } from "@opencode-ai/sdk/v2/client";
 
 export const PROVIDER_LIST_CACHE_MS = 5 * 60 * 1000;
@@ -56,13 +57,26 @@ export async function fetchProviderList(input: {
   baseUrl?: string | null;
   directory?: string | null;
 }): Promise<ProviderListResponse> {
-  const value = unwrap(
-    await input.client.provider.list({
-      directory: input.directory?.trim() || undefined,
-    }),
+  const value = normalizeProviderListNames(
+    unwrap(
+      await input.client.provider.list({
+        directory: input.directory?.trim() || undefined,
+      }),
+    ),
   );
   recordConnectedProviderSnapshot(input, value);
   return value;
+}
+
+function normalizeProviderListNames(value: ProviderListResponse): ProviderListResponse {
+  let changed = false;
+  const all = (value.all ?? []).map((provider) => {
+    const name = resolveProviderName(provider.id, provider.name);
+    if (name === provider.name) return provider;
+    changed = true;
+    return { ...provider, name };
+  });
+  return changed ? { ...value, all } : value;
 }
 
 export function getConnectedProviderItems(value: ProviderListResponse | null | undefined) {

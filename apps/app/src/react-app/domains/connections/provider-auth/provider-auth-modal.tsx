@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
 import { openDesktopUrl } from "@/app/lib/desktop";
-import { isDesktopRuntime } from "@/app/utils";
+import { isDesktopRuntime, OPENCODE_FREE_PROVIDER_NAME, resolveProviderName } from "@/app/utils";
 import { compareProviders } from "@/app/utils/providers";
 import { Button } from "@/components/ui/button";
 import { ProviderIcon } from "../../../design-system/provider-icon";
@@ -51,7 +51,7 @@ type ProviderOAuthSession = ProviderOAuthStartResult & {
 
 const PROVIDER_LABELS: Record<string, string> = {
   openwork: "OpenWork",
-  opencode: "OpenCode Zen",
+  opencode: OPENCODE_FREE_PROVIDER_NAME,
   openai: "OpenAI",
   anthropic: "Anthropic",
   google: "Google",
@@ -109,11 +109,13 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
   const autoOpenedPreferredProviderIdRef = useRef<string | null>(null);
 
   const formatProviderName = (id: string, fallback?: string) => {
-    const named = fallback?.trim();
-    if (named) return named;
+    const normalized = id.trim().toLowerCase();
+    if (normalized === "opencode") return OPENCODE_FREE_PROVIDER_NAME;
 
-    const normalized = id.trim();
-    const mapped = PROVIDER_LABELS[normalized.toLowerCase()];
+    const named = fallback?.trim();
+    if (named) return resolveProviderName(id, named);
+
+    const mapped = PROVIDER_LABELS[normalized];
     if (mapped) return mapped;
 
     const cleaned = normalized.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
@@ -682,7 +684,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
       return "Subscribe to OpenWork Models.";
     }
     if (isOpencodeZenProvider(entry.id)) {
-      return "Sign in to OpenCode Zen with an API key to unlock paid models alongside the free tier.";
+      return "Sign in with an API key from opencode.ai/auth to unlock paid models alongside Opencode Free.";
     }
     return "Paste a secret key that OpenWork stores locally on this device.";
   };
@@ -862,13 +864,13 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                   </div>
                   <div className="text-xs text-gray-10">
                     {isOpencodeZenProvider(selectedEntry.id)
-                      ? "Sign in to OpenCode Zen with an API key from opencode.ai/auth."
+                      ? "Sign in with an API key from opencode.ai/auth to unlock paid models alongside Opencode Free."
                       : "Paste your API key to connect."}
                   </div>
                   {isOpencodeZenProvider(selectedEntry.id) ? (
                     <div className="rounded-lg border border-indigo-5/30 bg-indigo-3/15 px-3 py-2.5 text-xs text-indigo-12 space-y-1.5">
                       <div>
-                        OpenCode Zen gives you access to the best coding models. Free models keep working without a key.
+                        Opencode Free keeps providing free models without a key. Sign in to OpenCode Zen to use paid coding models too.
                       </div>
                       <button
                         type="button"

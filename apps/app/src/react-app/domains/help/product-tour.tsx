@@ -22,6 +22,7 @@ import {
   type ProductTourContext,
   type ProductTourId,
 } from "./help-progress";
+import { computeTourCardLayout, type TourRect } from "./tour-card-layout";
 
 type TourStep = {
   id: string;
@@ -290,14 +291,7 @@ const TOUR_STEPS: Record<ProductTourId, TourStep[]> = {
   ],
 };
 
-type TargetRect = {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-  bottom: number;
-  right: number;
-};
+type TargetRect = TourRect;
 
 type ProductTourProps = {
   readyToTour: boolean;
@@ -490,20 +484,18 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
   }, [measureTarget, open]);
 
   const cardStyle = useMemo(() => {
-    if (typeof window === "undefined" || !targetRect) return undefined;
-    const margin = 16;
-    const cardWidth = Math.min(340, window.innerWidth - margin * 2);
-    const estimatedHeight = 210;
-    const preferBelow = targetRect.bottom + 16 + estimatedHeight <= window.innerHeight;
-    const top = preferBelow
-      ? Math.min(targetRect.bottom + 16, window.innerHeight - estimatedHeight - margin)
-      : Math.max(margin, targetRect.top - 16 - estimatedHeight);
-    const left = Math.min(
-      Math.max(margin, targetRect.left + targetRect.width / 2 - cardWidth / 2),
-      window.innerWidth - cardWidth - margin,
-    );
-    return { top, left, width: cardWidth };
-  }, [targetRect]);
+    if (typeof window === "undefined") return undefined;
+    const browserContent = document.querySelector('[data-tour="browser-content"]');
+    const avoidRect = browserContent instanceof HTMLElement
+      ? browserContent.getBoundingClientRect()
+      : null;
+    return computeTourCardLayout({
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
+      targetRect,
+      avoidRect,
+    });
+  }, [targetRect, step]);
 
   if (!open || typeof document === "undefined") return null;
 

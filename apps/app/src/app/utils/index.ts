@@ -29,12 +29,14 @@ export function modelEquals(a: ModelRef, b: ModelRef) {
   return a.providerID === b.providerID && a.modelID === b.modelID;
 }
 
+export const OPENCODE_FREE_PROVIDER_NAME = "Opencode Free";
+
 /**
  * Provider ID → friendly display name.
  * Used when the backend doesn't return a provider name.
  */
 export const FRIENDLY_PROVIDER_LABELS: Record<string, string> = {
-  opencode: "OpenCode",
+  opencode: OPENCODE_FREE_PROVIDER_NAME,
   openai: "OpenAI",
   anthropic: "Anthropic",
   google: "Google",
@@ -128,6 +130,17 @@ export function resolveModelDisplayName(modelID: string): string {
  */
 export function resolveProviderDisplayName(providerID: string): string {
   return FRIENDLY_PROVIDER_LABELS[providerID.trim().toLowerCase()] ?? humanizeModelLabel(providerID);
+}
+
+/**
+ * Resolve the provider name for display. The built-in OpenCode provider is
+ * presented as "Opencode Free" regardless of the name returned by the engine.
+ */
+export function resolveProviderName(providerID: string, providedName?: string | null): string {
+  const normalized = providerID.trim().toLowerCase();
+  if (normalized === "opencode") return OPENCODE_FREE_PROVIDER_NAME;
+  const named = providedName?.trim();
+  return named || resolveProviderDisplayName(providerID);
 }
 
 const humanizeModelLabel = (value: string) => {

@@ -408,7 +408,7 @@ function BrowserPanelContent({
           <X />
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div data-tour="browser-content" className="min-h-0 flex-1 overflow-hidden">
         {isAvailable ? <div ref={contentRef} className="h-full overflow-hidden" /> : null}
       </div>
     </>
