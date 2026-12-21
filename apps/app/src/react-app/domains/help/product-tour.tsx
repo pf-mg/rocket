@@ -438,10 +438,14 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
       setTargetRect(null);
       return false;
     }
-    if (options?.scroll) {
+    const outOfView = rect.top < 0
+      || rect.left < 0
+      || rect.bottom > window.innerHeight
+      || rect.right > window.innerWidth;
+    if (options?.scroll || outOfView) {
       element.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
-    const next = options?.scroll ? element.getBoundingClientRect() : rect;
+    const next = options?.scroll || outOfView ? element.getBoundingClientRect() : rect;
     const measured: TargetRect = {
       top: next.top,
       left: next.left,
