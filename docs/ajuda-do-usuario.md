@@ -141,7 +141,7 @@ Regras:
 
 ### Checklist “Comece por aqui”
 
-Seção compacta e dispensável na barra lateral, com itens que abrem o tutorial ou a ação correspondente. Itens essenciais podem ser concluídos automaticamente quando a capacidade é detectada; itens opcionais aceitam marcação manual.
+Seção compacta e dispensável na barra lateral, com itens que abrem o tutorial ou a ação correspondente. Itens essenciais podem ser concluídos automaticamente quando a capacidade é detectada (por exemplo, ao conectar Pleiades ou Ollama) ou quando o tour correspondente é concluído no botão **Concluir**; pular ou fechar o tour não marca o item. Itens opcionais aceitam marcação manual.
 
 Sugestões iniciais:
 

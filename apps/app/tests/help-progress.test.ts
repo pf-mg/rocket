@@ -4,10 +4,13 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 GlobalRegistrator.register({ url: "http://localhost/" });
 
 const {
+  checklistItemsForConnectedProviders,
   clearHelpProgress,
   clearProductTourRequest,
   getHelpProgress,
   hasProductTourRequest,
+  markChecklistItemForTour,
+  markChecklistItemsDone,
   markProductTourSeen,
   pendingProductTourContext,
   pendingProductTourId,
@@ -71,5 +74,29 @@ describe("help progress", () => {
     expect(pendingProductTourId()).toBe("pleiades");
     expect(pendingProductTourContext()).toEqual({ workspaceId: "ws_abc" });
     clearProductTourRequest();
+  });
+
+  test("detects Ollama and Pleiades connected providers for checklist completion", () => {
+    expect(checklistItemsForConnectedProviders(["ollama"], {})).toEqual(["ollama"]);
+    expect(checklistItemsForConnectedProviders(["ollama"], { ollama: true })).toEqual([]);
+    expect(checklistItemsForConnectedProviders(["ollama", "pleiades"], {})).toEqual([
+      "ollama",
+      "pleiades",
+    ]);
+    expect(checklistItemsForConnectedProviders(["openai"], {})).toEqual([]);
+  });
+
+  test("marks checklist items when a resource tour is finished", () => {
+    markChecklistItemForTour("ollama");
+    expect(getHelpProgress().checklistDone.ollama).toBe(true);
+
+    markChecklistItemForTour("documents");
+    expect(getHelpProgress().checklistDone.templates).toBe(true);
+
+    markChecklistItemForTour("essential");
+    expect(getHelpProgress().checklistDone).toEqual({ ollama: true, templates: true });
+
+    markChecklistItemsDone(["ollama", "templates"]);
+    expect(getHelpProgress().checklistDone).toEqual({ ollama: true, templates: true });
   });
 });

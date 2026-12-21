@@ -4,8 +4,9 @@ import { useNavigate } from "react-router";
 import { BookOpen, CheckCircle2, Circle, RotateCcw, X } from "lucide-react";
 
 import { t } from "@/i18n";
-import { PLEIADES_PROVIDER_ID } from "@/app/lib/pleiades";
 import {
+  checklistItemsForConnectedProviders,
+  markChecklistItemsDone,
   requestProductTour,
   setHelpProgress,
   useHelpProgress,
@@ -85,16 +86,14 @@ const QUICK_START_ITEMS: QuickStartItem[] = [
 export function QuickStartChecklist({ workspaceId, connectedProviderIds }: QuickStartChecklistProps) {
   const navigate = useNavigate();
   const progress = useHelpProgress();
-  const pleiadesConnected = connectedProviderIds.includes(PLEIADES_PROVIDER_ID);
 
   useEffect(() => {
-    if (!pleiadesConnected) return;
-    if (progress.checklistDone.pleiades) return;
-    setHelpProgress((current) => ({
-      ...current,
-      checklistDone: { ...current.checklistDone, pleiades: true },
-    }));
-  }, [pleiadesConnected, progress.checklistDone.pleiades]);
+    const completedIds = checklistItemsForConnectedProviders(
+      connectedProviderIds,
+      progress.checklistDone,
+    );
+    if (completedIds.length > 0) markChecklistItemsDone(completedIds);
+  }, [connectedProviderIds, progress.checklistDone]);
 
   if (progress.checklistDismissed) return null;
 

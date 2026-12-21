@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { PLEIADES_PROVIDER_ID } from "@/app/lib/pleiades";
+
 export type ProductTourId =
   | "essential"
   | "create_workspace"
@@ -37,6 +39,22 @@ const TOUR_IDS: ProductTourId[] = [
   "prompts",
   "rag",
 ];
+
+const PROVIDER_CHECKLIST_ITEMS = [
+  { itemId: "ollama", providerId: "ollama" },
+  { itemId: "pleiades", providerId: PLEIADES_PROVIDER_ID },
+] as const;
+
+const TOUR_CHECKLIST_ITEMS: Partial<Record<ProductTourId, string>> = {
+  create_workspace: "create_workspace",
+  start_session: "start_session",
+  external_providers: "external_providers",
+  ollama: "ollama",
+  pleiades: "pleiades",
+  documents: "templates",
+  prompts: "prompts",
+  rag: "rag",
+};
 
 const DEFAULT_PROGRESS: HelpProgress = {
   tourSeen: false,
@@ -182,6 +200,36 @@ export function clearProductTourRequest(): void {
   } catch {
     // ignore
   }
+}
+
+export function markChecklistItemsDone(itemIds: readonly string[]): void {
+  const normalized = itemIds.map((id) => id.trim()).filter(Boolean);
+  if (normalized.length === 0) return;
+  setHelpProgress((current) => {
+    const checklistDone = { ...current.checklistDone };
+    let changed = false;
+    for (const id of normalized) {
+      if (checklistDone[id] === true) continue;
+      checklistDone[id] = true;
+      changed = true;
+    }
+    return changed ? { ...current, checklistDone } : current;
+  });
+}
+
+export function checklistItemsForConnectedProviders(
+  connectedProviderIds: readonly string[],
+  checklistDone: Record<string, boolean>,
+): string[] {
+  const connected = new Set(connectedProviderIds);
+  return PROVIDER_CHECKLIST_ITEMS
+    .filter(({ itemId, providerId }) => connected.has(providerId) && checklistDone[itemId] !== true)
+    .map(({ itemId }) => itemId);
+}
+
+export function markChecklistItemForTour(tourId: ProductTourId): void {
+  const itemId = TOUR_CHECKLIST_ITEMS[tourId];
+  if (itemId) markChecklistItemsDone([itemId]);
 }
 
 export function markProductTourSeen(tourId: ProductTourId = "essential"): void {

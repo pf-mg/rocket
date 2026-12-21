@@ -14,6 +14,7 @@ import {
 import {
   clearProductTourRequest,
   getHelpProgress,
+  markChecklistItemForTour,
   markProductTourSeen,
   OPEN_PRODUCT_TOUR_EVENT,
   pendingProductTourContext,
@@ -302,6 +303,11 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
     clearProductTourRequest();
   }, [activeTour]);
 
+  const finish = useCallback(() => {
+    markChecklistItemForTour(activeTour);
+    close();
+  }, [activeTour, close]);
+
   const openTour = useCallback((tourId: ProductTourId, nextContext: ProductTourContext = {}) => {
     setActiveTour(tourId);
     setStepIndex(0);
@@ -549,7 +555,7 @@ export function ProductTour({ readyToTour, autoStart = true }: ProductTourProps)
               type="button"
               size="sm"
               onClick={() => {
-                if (isLast) close();
+                if (isLast) finish();
                 else setStepIndex((current) => Math.min(steps.length - 1, current + 1));
               }}
             >
