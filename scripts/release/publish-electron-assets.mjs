@@ -17,7 +17,7 @@ export function isReleaseAsset(path) {
   const name = basename(path);
   if (isUpdaterManifest(path)) return false;
   if (!name.startsWith("openwork-") && !name.startsWith(ROCKET_PREFIX)) return false;
-  return /\.(AppImage|blockmap|dmg|exe|rpm|zip)$/i.test(name) || /\.tar\.gz$/i.test(name);
+  return /\.(AppImage|blockmap|dmg|exe|msi|rpm|zip)$/i.test(name) || /\.tar\.gz$/i.test(name);
 }
 
 function walk(dir) {

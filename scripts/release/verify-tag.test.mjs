@@ -31,6 +31,29 @@ test("recovery mode reruns an existing tag without monotonicity", () => {
   assert.equal(result.version, "0.18.22");
 });
 
+test("beta and rc tags are accepted while the stable version is still unreleased", () => {
+  for (const tag of ["v0.19.0-beta.1", "v0.19.0-rc.2", "v1.0.0-beta.10"]) {
+    for (const mode of ["fresh", "recovery"]) {
+      const result = verifyReleaseTag({ tag, mode, tags });
+      assert.equal(result.ok, true, `expected ${tag} to pass`);
+      assert.equal(result.prerelease, true);
+      assert.equal(result.version, tag.slice(1));
+    }
+  }
+  assert.equal(verifyReleaseTag({ tag: "v0.18.24", mode: "fresh", tags }).prerelease, false);
+});
+test("a prerelease is rejected once its stable version exists", () => {
+  for (const tag of ["v0.18.23-beta.1", "v0.18.22-rc.1", "v0.17.0-beta.3"]) {
+    const result = verifyReleaseTag({ tag, mode: "fresh", tags });
+    assert.equal(result.ok, false, `expected ${tag} to fail`);
+    assert.match(result.problems[0], /greater than the highest stable tag v0\.18\.23/);
+  }
+});
+test("malformed prerelease tags are rejected", () => {
+  for (const tag of ["v1.0.0-beta", "v1.0.0-beta.0", "v1.0.0-beta.01", "v1.0.0-beta.1.2", "v1.0.0-BETA.1", "v1.0.0-beta.1+x"]) {
+    assert.equal(verifyReleaseTag({ tag, mode: "fresh", tags }).ok, false, `expected ${tag} to fail`);
+  }
+});
 test("non-stable tags are rejected in every mode", () => {
   for (const tag of ["v0.18.24-alpha.1", "0.18.24", "vffe6fee-dev", "", "v1.2"]) {
     const fresh = verifyReleaseTag({ tag, mode: "fresh", tags });

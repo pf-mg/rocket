@@ -126,18 +126,20 @@ jobs:
           node scripts/release/stamp-version.mjs --version "$RELEASE_TAG"
           echo "RELEASE_VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
 
-      - name: Build Windows x64 NSIS installer
+      - name: Build Windows x64 NSIS and MSI installers
         run: pnpm --filter @openwork/desktop run package:rocket:win
 
       # This block stays inactive until SignPath Foundation approves the project.
       # See CODE_SIGNING.md for repository variables and secret names.
-      - name: Upload unsigned Windows installer for SignPath
+      - name: Upload unsigned Windows installers for SignPath
         id: upload-unsigned-windows
         if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: rocket-windows-unsigned-installer
-          path: apps/desktop/dist-rocket-win/Rocket-win-x64-${{ env.RELEASE_VERSION }}.exe
+          path: |
+            apps/desktop/dist-rocket-win/Rocket-win-x64-${{ env.RELEASE_VERSION }}.exe
+            apps/desktop/dist-rocket-win/Rocket-win-x64-${{ env.RELEASE_VERSION }}.msi
           if-no-files-found: error
           retention-days: 1
           overwrite: true
@@ -156,20 +158,25 @@ jobs:
           wait-for-completion-timeout-in-seconds: 1800
           output-artifact-directory: ${{ runner.temp }}/rocket-signed-windows
 
-      - name: Verify signed installer and refresh update metadata
+      - name: Verify signed installers and refresh update metadata
         if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
         shell: pwsh
         run: |
-          $installer = Join-Path $PWD "apps/desktop/dist-rocket-win/Rocket-win-x64-$env:RELEASE_VERSION.exe"
+          $dist = Join-Path $PWD "apps/desktop/dist-rocket-win"
           $signedRoot = Join-Path $env:RUNNER_TEMP "rocket-signed-windows"
-          $signed = Get-ChildItem -Path $signedRoot -Recurse -Filter (Split-Path $installer -Leaf) | Select-Object -First 1
-          if (-not $signed) { throw "Signed installer not found under $signedRoot" }
-          Copy-Item -Path $signed.FullName -Destination $installer -Force
-          $signature = Get-AuthenticodeSignature -FilePath $installer
-          if ($signature.Status -ne 'Valid') {
-            throw "Invalid Authenticode signature for $installer : $($signature.Status)"
+          foreach ($extension in @('exe', 'msi')) {
+            $installer = Join-Path $dist "Rocket-win-x64-$env:RELEASE_VERSION.$extension"
+            $signed = Get-ChildItem -Path $signedRoot -Recurse -Filter (Split-Path $installer -Leaf) | Select-Object -First 1
+            if (-not $signed) { throw "Signed installer not found under $signedRoot : $(Split-Path $installer -Leaf)" }
+            Copy-Item -Path $signed.FullName -Destination $installer -Force
+            $signature = Get-AuthenticodeSignature -FilePath $installer
+            if ($signature.Status -ne 'Valid') {
+              throw "Invalid Authenticode signature for $installer : $($signature.Status)"
+            }
+            Write-Host "Signed by: $($signature.SignerCertificate.Subject)"
           }
-          Write-Host "Signed by: $($signature.SignerCertificate.Subject)"
+          # Stable-name copy used by releases/latest/download/Rocket-win-x64.msi
+          Copy-Item -Path (Join-Path $dist "Rocket-win-x64-$env:RELEASE_VERSION.msi") -Destination (Join-Path $dist "Rocket-win-x64.msi") -Force
           node scripts/release/refresh-signed-windows-artifacts.mjs apps/desktop/dist-rocket-win 1
 
       - name: Upload Windows artifacts
@@ -178,6 +185,8 @@ jobs:
           name: rocket-windows-x64
           path: |
             apps/desktop/dist-rocket-win/Rocket-win-x64-${{ env.RELEASE_VERSION }}.exe
+            apps/desktop/dist-rocket-win/Rocket-win-x64-${{ env.RELEASE_VERSION }}.msi
+            apps/desktop/dist-rocket-win/Rocket-win-x64.msi
             apps/desktop/dist-rocket-win/latest.yml
             apps/desktop/dist-rocket-win/*.blockmap
           if-no-files-found: error
@@ -239,7 +248,9 @@ jobs:
               exit 1
             fi
           else
-            gh release create "$RELEASE_TAG" --draft --title "Rocket $RELEASE_TAG" --generate-notes
+            prerelease_flag=""
+            case "$RELEASE_TAG" in *-*) prerelease_flag="--prerelease" ;; esac
+            gh release create "$RELEASE_TAG" --draft $prerelease_flag --title "Rocket $RELEASE_TAG" --generate-notes
           fi
 
       - name: Upload assets and updater manifests to draft

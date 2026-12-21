@@ -1,5 +1,5 @@
 extends: ./electron-builder.base.yml
-appId: com.github.agnoldo.rocket
+appId: com.github.pf-mg.rocket
 productName: Rocket
 artifactName: Rocket-win-x64-${version}.${ext}
 directories:
@@ -9,3 +9,12 @@ win:
     - target: nsis
       arch:
         - x64
+    - target: msi
+      arch:
+        - x64
+msi:
+  oneClick: false
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: false
