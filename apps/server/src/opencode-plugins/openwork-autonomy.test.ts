@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
+import { mkdtempOutsideOsTemp } from "../test-workspace-root.js";
 import { join } from "node:path";
 
 import {
@@ -13,7 +13,7 @@ import { OpenWorkAutonomy } from "./openwork-autonomy.js";
 const roots: string[] = [];
 
 async function workspace() {
-  const root = await mkdtemp(join(tmpdir(), "rocket-autonomy-plugin-"));
+  const root = await mkdtempOutsideOsTemp("rocket-autonomy-plugin-");
   roots.push(root);
   return root;
 }

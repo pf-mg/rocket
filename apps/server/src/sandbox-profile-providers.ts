@@ -4,10 +4,11 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { opencodeDataDirs, resolveGlobalOpencodeConfigPath } from "@openwork/paths";
 import { parse, type ParseError } from "jsonc-parser";
 import { EnvService, isReservedEnvKey } from "./env-file.js";
 import { selectPrimaryCredentialEnvName } from "./managed-provider-auth.js";
+import { resolveGlobalOpenCodeConfigPath } from "./mcp.js";
+import { serverRocketPaths } from "./rocket-paths.js";
 import { ENGINE_GLOBAL_RUNTIME_CONFIG_ID, listRuntimeOpencodeConfigRows } from "./runtime-opencode-config-store.js";
 import { serve } from "./serve-node.js";
 import type { ServerConfig } from "./types.js";
@@ -106,8 +107,10 @@ function projectProviders(
 }
 
 export async function startSandboxProfileProviders(config: ServerConfig) {
+  // Só a configuração e as credenciais do motor do próprio Rocket; nada do OpenCode externo.
+  const paths = serverRocketPaths();
   const [global, rows] = await Promise.all([
-    readConfig(resolveGlobalOpencodeConfigPath(), true),
+    readConfig(resolveGlobalOpenCodeConfigPath(paths), true),
     listRuntimeOpencodeConfigRows(config),
   ]);
   const runtime = rows.find(row => row.workspaceId === ENGINE_GLOBAL_RUNTIME_CONFIG_ID)?.value;
@@ -117,7 +120,7 @@ export async function startSandboxProfileProviders(config: ServerConfig) {
   const source = { ...record(global.provider), ...record(runtime?.provider) };
   if (!Object.keys(source).length) return null;
   const [auth, variables] = await Promise.all([
-    readConfig(join(opencodeDataDirs()[0]!, "auth.json")),
+    readConfig(join(paths.engine.data, "opencode", "auth.json")),
     new EnvService().list(),
   ]);
   const targets = projectProviders(source, disabled, auth,

@@ -71,7 +71,7 @@ function printHelp() {
     "  openwork-bootstrap install app --manifest <url-or-file> [--app-dir <path>] [--json]",
     "  openwork-bootstrap doctor [--bin-dir <path>] [--install-dir <path>] [--base-url <url>] [--desktop-bootstrap] [--json]",
     "  OPENWORK_OWNER_PASSWORD=<password> openwork-bootstrap cloud onboard --base-url <url> --owner-email <email> --org-name <name> --invite-email <email> [--skill-name <name>] [--web-base-url <url>] [--prepare-desktop] [--json]",
-    "  openwork-bootstrap cloud bootstrap-workspace --base-url <url> --workspace-name <name> [--skill-name <name>] [--owner-email <email>] [--teammate-emails a@x.com,b@y.com] [--claim-roles owner,member] [--web-base-url <url>] [--prepare-desktop] [--json]",
+    "  openwork-bootstrap cloud bootstrap-workspace --base-url <url> --workspace-name <name> [--skill-name <name>] [--owner-email <email>] [--teammate-emails a@example.com,b@example.com] [--claim-roles owner,member] [--web-base-url <url>] [--prepare-desktop] [--json]",
     "  openwork-bootstrap cloud claim-link [--role owner] [--desktop-bootstrap-path <path>] [--json]",
     "",
     "Commands:",
@@ -131,8 +131,20 @@ function configHomeDir() {
   return join(process.env.HOME || process.cwd(), ".config")
 }
 
+// Mantém em sincronia com `rocketDefaultAppRoot` e `ROCKET_APP_DATA_DIR_NAME` de
+// packages/paths (este pacote não depende de @openwork/paths).
+const ROCKET_APP_DATA_DIR_NAME = "com.differentai.openwork"
+function defaultRocketAppRoot() {
+  if (process.env.ROCKET_APP_ROOT) return process.env.ROCKET_APP_ROOT
+  const home = process.env.HOME || process.env.USERPROFILE || process.cwd()
+  if (process.platform === "win32") {
+    return join(process.env.APPDATA || join(process.env.USERPROFILE || home, "AppData", "Roaming"), ROCKET_APP_DATA_DIR_NAME)
+  }
+  if (process.platform === "darwin") return join(home, "Library", "Application Support", ROCKET_APP_DATA_DIR_NAME)
+  return join(process.env.XDG_CONFIG_HOME || join(home, ".config"), ROCKET_APP_DATA_DIR_NAME)
+}
 function defaultDesktopBootstrapPath() {
-  return process.env.OPENWORK_DESKTOP_BOOTSTRAP_PATH || join(configHomeDir(), "openwork", "desktop-bootstrap.json")
+  return process.env.OPENWORK_DESKTOP_BOOTSTRAP_PATH || join(defaultRocketAppRoot(), "config", "desktop-bootstrap.json")
 }
 
 function defaultSkillsDir() {

@@ -36,6 +36,7 @@ import { keepOpenworkRuntimeConfigFileFresh, writeOpenworkRuntimeConfigFile } fr
 import { migrateOpenworkCloudMcpRuntimeConfig } from "./cloud-mcp-health.js";
 import { migrateWorkspaceRuntimeConfigToEngineGlobal } from "./runtime-opencode-config-store.js";
 import { resolveOpencodeModelsUrl } from "./opencode-models-url.js";
+import { buildEngineSpawnEnv } from "./engine-spawn-env.js";
 import type { EmbeddedSandboxOptions } from "./sandbox-embedded.js";
 import type { ServeResult } from "./serve-node.js";
 import type { LocalManagedMcpVaultKeyProvider, ServerConfig } from "./types.js";
@@ -71,6 +72,9 @@ export type EmbeddedServerHandle = {
   /** Stop the HTTP server and managed OpenCode (if any). */
   stop: () => Promise<void>;
 };
+
+/** Usado pelo desktop para iniciar o motor (ex.: `mcp auth`) com o mesmo ambiente isolado. */
+export { buildEngineSpawnEnv };
 
 export async function startEmbeddedServer(options: EmbeddedServerOptions): Promise<EmbeddedServerHandle> {
   const config = await resolveServerConfig(options);
@@ -242,7 +246,7 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
         bin: opencodeBin,
         cwd,
         excludedPorts: [config.port],
-        env: engineEnv,
+        env: buildEngineSpawnEnv({ extra: engineEnv, runtimeConfigPath }),
       }));
 
       config.opencodeBaseUrl = managedOpencode.url;

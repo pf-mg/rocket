@@ -52,8 +52,8 @@ describe("normalizeOrganizationServerInput", () => {
   });
 
   test("rejects URL-parser userinfo and backslash oddities", () => {
-    expect(normalizeOrganizationServerInput("https://admin@openwork.acme.com")).toBeNull();
-    expect(normalizeOrganizationServerInput("https://admin:secret@openwork.acme.com/path")).toBeNull();
+    expect(normalizeOrganizationServerInput("https://admin@openwork.example.com")).toBeNull();
+    expect(normalizeOrganizationServerInput("https://admin:secret@openwork.example.com/path")).toBeNull();
     expect(normalizeOrganizationServerInput("https:\\openwork.acme.com\\dashboard")).toBeNull();
     expect(normalizeOrganizationServerInput("openwork.acme.com\\@attacker.example")).toBeNull();
   });

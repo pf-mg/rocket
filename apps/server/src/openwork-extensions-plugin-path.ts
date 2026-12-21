@@ -44,3 +44,4 @@ export const openworkTemplateStudioPluginPath = () => openworkPluginPath("openwo
 export const openworkSkillMemoryPluginPath = () => openworkPluginPath("openwork-skill-memory");
 export const openworkAutonomyPluginPath = () => openworkPluginPath("openwork-autonomy");
 export const openworkWorkspaceRagPluginPath = () => openworkPluginPath("openwork-workspace-rag");
+export const rocketShellEnvPluginPath = () => openworkPluginPath("rocket-shell-env");

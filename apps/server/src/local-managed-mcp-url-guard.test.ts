@@ -67,7 +67,7 @@ describe("local managed MCP outbound URL guard", () => {
   test("classifies private and reserved IPv4 and IPv6 ranges", () => {
     expect(isLocalManagedMcpPrivateAddress("127.0.0.1")).toBe(true);
     expect(isLocalManagedMcpPrivateAddress("169.254.169.254")).toBe(true);
-    expect(isLocalManagedMcpPrivateAddress("192.168.1.10")).toBe(true);
+    expect(isLocalManagedMcpPrivateAddress("192.168.1.10")).toBe(true); // neutrality:allow private-ip
     expect(isLocalManagedMcpPrivateAddress("::1")).toBe(true);
     expect(isLocalManagedMcpPrivateAddress("fc00::1")).toBe(true);
     expect(isLocalManagedMcpPrivateAddress("8.8.8.8")).toBe(false);

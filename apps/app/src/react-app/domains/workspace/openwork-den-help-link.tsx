@@ -12,13 +12,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const SUPPORT_EMAIL = "team@openworklabs.com";
-const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=OpenWork%20Den%20remote%20worker%20upgrade`;
 
 /**
  * Small inline link rendered inside the remote-worker error card. When clicked,
  * it opens a dialog explaining the OpenWork Den upgrade situation and how to
- * reach support.
+ * report it. There is no support contact address: the in-app Feedback button is
+ * the only channel.
  */
 export function OpenWorkDenHelpLink() {
   const [open, setOpen] = useState(false);
@@ -45,38 +44,18 @@ export function OpenWorkDenHelpLink() {
           </DialogHeader>
 
           <div className="space-y-3 text-[13px] leading-5 text-gray-11">
-            <p>To get back online, you have two options:</p>
-            <ul className="ml-4 list-disc space-y-2">
-              <li>
-                Email{" "}
-                <a
-                  href={SUPPORT_MAILTO}
-                  className="font-medium text-blue-11 hover:underline"
-                >
-                  {SUPPORT_EMAIL}
-                </a>{" "}
-                and ask us to upgrade your worker.
-              </li>
-              <li>
-                Use the in-app{" "}
-                <span className="font-medium text-dls-text">Feedback</span>{" "}
-                button to send us a note, and we&apos;ll pick it up from there.
-              </li>
-            </ul>
+            <p>
+              To get back online, use the in-app{" "}
+              <span className="font-medium text-dls-text">Feedback</span>{" "}
+              button to report the problem and ask for your worker to be
+              upgraded.
+            </p>
           </div>
 
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" />}>
               Close
             </DialogClose>
-            <Button
-              type="button"
-              onClick={() => {
-                window.location.href = SUPPORT_MAILTO;
-              }}
-            >
-              Email support
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

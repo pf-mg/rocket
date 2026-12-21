@@ -14,7 +14,7 @@ import {
   prioritizeWorkspacePaths,
   resetRuntimeStatesAfterFailedServerStart,
   resolveEvalLocalServerDelayMs,
-  withIsolatedOpencodeDatabaseEnv,
+  prepareRocketAppEnv,
   resolveOpenworkServerConfigPath,
   resolveOpenworkServerLogFile,
   resolveOpenworkServerReuse,
@@ -83,20 +83,15 @@ describe("workspace root preparation", () => {
 });
 
 describe("bundled OpenCode runtime", () => {
-  it("sets a Rocket-owned OPENCODE_DB unless an explicit override exists", async () => {
+  it("points the engine at the Rocket root and prepares its database there, ignoring an inherited OPENCODE_DB", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "openwork-opencode-env-"));
     try {
-      const isolated = await withIsolatedOpencodeDatabaseEnv({}, root, {
-        legacyDbCandidates: [],
+      const { env, paths } = await prepareRocketAppEnv({ OPENCODE_DB: "/tmp/custom.db" }, root, {
+        platform: process.platform,
+        homeDir: path.join(root, "home"),
       });
-      assert.equal(isolated.OPENCODE_DB, path.join(root, "opencode", "opencode.db"));
-
-      const explicit = await withIsolatedOpencodeDatabaseEnv(
-        { OPENCODE_DB: "/tmp/custom.db" },
-        root,
-        { legacyDbCandidates: [] },
-      );
-      assert.equal(explicit.OPENCODE_DB, "/tmp/custom.db");
+      assert.equal(env.ROCKET_APP_ROOT, root);
+      assert.equal(paths.engine.db, path.join(root, "engine", "opencode.db"));
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -216,14 +211,14 @@ describe("resolveOpenworkServerReuse", () => {
 describe("prioritizeWorkspacePaths", () => {
   it("keeps the active runtime workspace first", () => {
     assert.deepEqual(
-      prioritizeWorkspacePaths("/workspace/current", ["/workspace/other", "/workspace/current"]),
+      prioritizeWorkspacePaths("/workspace/current", ["/workspace/other", "/workspace/current"], { platform: "linux" }),
       ["/workspace/current", "/workspace/other"],
     );
   });
 
   it("dedupes equivalent paths", () => {
     assert.deepEqual(
-      prioritizeWorkspacePaths("/workspace/current/../current", ["/workspace/current"]),
+      prioritizeWorkspacePaths("/workspace/current/../current", ["/workspace/current"], { platform: "linux" }),
       ["/workspace/current/../current"],
     );
   });
@@ -339,8 +334,8 @@ describe("embeddedServerImportUrl", () => {
 describe("resolveOpenworkServerConfigPath", () => {
   it("respects explicit server config path", () => {
     assert.equal(
-      resolveOpenworkServerConfigPath({ OPENWORK_SERVER_CONFIG: "/tmp/openwork/server.json" }),
-      "/tmp/openwork/server.json",
+      resolveOpenworkServerConfigPath({ OPENWORK_SERVER_CONFIG: path.resolve("/tmp/openwork/server.json") }),
+      path.resolve("/tmp/openwork/server.json"),
     );
   });
 

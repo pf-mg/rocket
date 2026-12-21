@@ -7,11 +7,14 @@
     ".": {
       "types": "./index.d.ts",
       "default": "./index.mjs"
-    }
+    },
+    "./test-generators": "./test-generators.mjs"
   },
   "files": [
     "index.d.ts",
-    "index.mjs"
+    "index.mjs",
+    "rocket-paths.mjs",
+    "test-generators.mjs"
   ],
   "scripts": {
     "test": "bun test",

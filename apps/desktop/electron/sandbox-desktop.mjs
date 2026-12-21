@@ -155,7 +155,7 @@ export async function launchSandboxDesktop(configPath) {
     host: "127.0.0.1", port: 0, workspaces: [workspace], token,
     hostToken: randomBytes(32).toString("base64url"),
     mandatorySandbox: { binary, pluginDir, privateRoot, historyDir, image, offlineImage, providers, recoveryWait,
-      useProfileProviders: !configPath, useLegacySessions: !configPath },
+      useProfileProviders: !configPath },
   }));
   if (!server) {
     app.quit();
@@ -168,8 +168,7 @@ export async function launchSandboxDesktop(configPath) {
   const window = new BrowserWindow({
     width: 900, height: 720, title: "Rocket · Sandbox obrigatório",
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false,
-      devTools: false, partition: "rocket-sandbox", preload: path.join(root, "sandbox-desktop-preload.cjs"),
-      additionalArguments: configPath ? [] : ["--rocket-legacy-sessions"] },
+      devTools: false, partition: "rocket-sandbox", preload: path.join(root, "sandbox-desktop-preload.cjs") },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", event => event.preventDefault());
@@ -188,6 +187,7 @@ export async function launchSandboxDesktop(configPath) {
     callback({ cancel: !allowed });
   });
   async function call(endpoint, payload) {
+    // loopback-fetch: servidor embutido do sandbox em 127.0.0.1
     const response = await fetch(server.url + mount + endpoint, {
       method: payload ? "POST" : "GET", headers: { Authorization: `Bearer ${token}` },
       body: payload ? JSON.stringify(payload) : undefined, redirect: "error", signal: AbortSignal.timeout(30_000),
@@ -211,6 +211,7 @@ export async function launchSandboxDesktop(configPath) {
         const [selected] = selection.filePaths;
         if (selection.canceled || !selected || window.isDestroyed()) return null;
         const bytes = await readSandboxImport(selected);
+        // loopback-fetch: servidor embutido do sandbox em 127.0.0.1
         const response = await fetch(endpoint + "/import", {
           method: "POST", headers, body: new Uint8Array(bytes), redirect: "error", signal: signal(),
         });
@@ -225,6 +226,7 @@ export async function launchSandboxDesktop(configPath) {
         message: "Escolha um novo arquivo de destino.",
       });
       if (selection.canceled || !selection.filePath || window.isDestroyed()) return null;
+      // loopback-fetch: servidor embutido do sandbox em 127.0.0.1
       const response = await fetch(endpoint + "/export/" + encodeURIComponent(name), {
         headers, redirect: "error", signal: signal(),
       });
@@ -246,14 +248,6 @@ export async function launchSandboxDesktop(configPath) {
     if (operation === "models") return call("/api/model");
     if (operation === "sessions") return call("/api/session");
     if (operation === "importFile" || operation === "exportFile") return transferFile(operation, payload?.name);
-    if (operation === "importLegacy" && !configPath) {
-      const response = await fetch(server.url + "/sandbox/sessions/import-legacy", {
-        method: "POST", headers: { Authorization: `Bearer ${server.config.hostToken}` },
-        redirect: "error", signal: AbortSignal.timeout(30_000),
-      });
-      if (!response.ok) throw new Error("Não foi possível importar as sessões legadas.");
-      return (await response.json()).data;
-    }
     if (operation === "create" && typeof payload?.providerID === "string" && typeof payload?.id === "string") {
       return call("/api/session", { model: { providerID: payload.providerID, id: payload.id }, permissions: [{ action: "*", resource: "*", effect: "allow" }] });
     }

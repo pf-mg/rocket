@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { opencodeDataDirs } from "@openwork/paths";
+import { serverRocketPaths, type RocketPaths } from "./rocket-paths.js";
 
 /**
  * OpenAI-compatible providers can rename or re-alias their models without the
@@ -176,9 +176,15 @@ export function buildProviderModelsConfig(
   return models;
 }
 
-/** Read the credential the engine already stores for this provider. */
-export async function readEngineProviderApiKey(providerId: string): Promise<string> {
-  for (const dataDir of opencodeDataDirs()) {
+/**
+ * Read the credential the Rocket engine already stores for this provider. Only
+ * the engine data folder of Rocket is read (`<engine.data>/opencode/auth.json`).
+ */
+export async function readEngineProviderApiKey(
+  providerId: string,
+  paths: RocketPaths = serverRocketPaths(),
+): Promise<string> {
+  for (const dataDir of [join(paths.engine.data, "opencode")]) {
     try {
       const raw = await readFile(join(dataDir, "auth.json"), "utf8");
       const parsed: unknown = JSON.parse(raw);

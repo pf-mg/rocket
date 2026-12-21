@@ -13,10 +13,11 @@ import {
   normalizeWorkspaceRootPath,
   openworkEnvStorePath,
   openworkServerConfigPath,
+  resolveRocketPaths,
   resolveWorkspaceOpencodeConfigPath,
 } from "@openwork/paths";
 import { exposeMacLoginKeychain } from "./dev-profile-keychain.mjs";
-import { prepareIsolatedOpencodeDatabase } from "./opencode-db.mjs";
+import { prepareRocketDatabase } from "./opencode-db.mjs";
 import {
   dedupeCertificates,
   resolveSystemCaBundle,
@@ -663,6 +664,52 @@ function extraPathEntries() {
   return candidates.filter((entry) => entry && isDirectory(entry));
 }
 
+export const ENGINE_MISSING_MESSAGE = "Instalação do Rocket incompleta. Reinstale o Rocket.";
+
+export class EngineMissingError extends Error {
+  constructor(message = ENGINE_MISSING_MESSAGE) {
+    super(message);
+    this.name = "EngineMissingError";
+    this.code = "ENGINE_MISSING";
+  }
+}
+
+/**
+ * Resolves a binary. Packaged builds only look inside the package's own
+ * sidecar folders (plus explicit extraPaths); PATH and system folders are never
+ * searched. Development builds fall back to PATH.
+ */
+export function resolveBinaryInfoIn({
+  baseName,
+  sidecarDirs = [],
+  extraPaths = [],
+  packaged = false,
+  pathEnv = process.env.PATH,
+  exists = existsSync,
+}) {
+  for (const directory of [...sidecarDirs, ...extraPaths]) {
+    for (const fileName of binaryFileNames(baseName)) {
+      const candidate = path.join(directory, fileName);
+      if (exists(candidate)) {
+        return { path: candidate, source: "bundled" };
+      }
+    }
+  }
+
+  if (packaged) return null;
+
+  const pathEntries = (enrichedPath([], pathEnv) ?? "").split(path.delimiter).filter(Boolean);
+  for (const entry of pathEntries) {
+    for (const fileName of binaryFileNames(baseName)) {
+      const candidate = path.join(entry, fileName);
+      if (exists(candidate)) {
+        return { path: candidate, source: "path" };
+      }
+    }
+  }
+  return null;
+}
+
 function enrichedPath(sidecarDirs, currentPath) {
   const entries = [
     ...sidecarDirs.filter(isDirectory),
@@ -1153,7 +1200,7 @@ async function resolveChainRepairOrigins(options) {
   if (chainRepair.origins) return normalizeRepairOrigins(chainRepair.origins);
   const envOrigins = typeof env.OPENWORK_CHAIN_REPAIR_ORIGINS === "string" ? env.OPENWORK_CHAIN_REPAIR_ORIGINS : "";
   if (envOrigins.trim()) return normalizeRepairOrigins(envOrigins.split(","));
-  const bootstrapPath = chainRepair.bootstrapPath ?? desktopBootstrapPath({ env });
+  const bootstrapPath = chainRepair.bootstrapPath ?? desktopBootstrapPath({ env, appRoot: options.userDataDir });
   const origin = await readActivatedEnterpriseOrigin(bootstrapPath);
   return origin ? [origin] : [];
 }
@@ -1358,24 +1405,47 @@ export async function resolveSystemCaEnv(options) {
   return (await resolveSystemCa(options)).childEnv;
 }
 
+/** Perfil de desenvolvimento isolado (não usa o estado compartilhado do usuário). */
+export function isIsolatedDevProfile(env = process.env) {
+  return env.OPENWORK_DEV_MODE === "1" && env.OPENWORK_DEV_SHARED_STATE !== "1";
+}
+/**
+ * Raiz do Rocket (`appRoot`) a partir do `userData` do Electron: o próprio
+ * `userData`, ou a pasta `openwork-dev-data` dentro dele no perfil de dev.
+ * É a mesma raiz que o servidor recebe em `ROCKET_APP_ROOT`.
+ * @param {string} userDataDir
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+export function rocketAppRootFor(userDataDir, env = process.env) {
+  return isIsolatedDevProfile(env) ? path.join(userDataDir, "openwork-dev-data") : userDataDir;
+}
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} appRoot
+ * @param {{ platform?: import("@openwork/paths").RocketPlatform, homeDir?: string, logWarn?: (message: string) => void }} [options]
+ */
+export async function prepareRocketAppEnv(env, appRoot, options = {}) {
+  const platform = options.platform ?? process.platform;
+  const paths = resolveRocketPaths({
+    platform,
+    env,
+    homeDir: options.homeDir ?? os.homedir(),
+    identity: "current",
+    currentUserData: appRoot,
+  });
+  await prepareRocketDatabase({ dbPath: paths.engine.db, logWarn: options.logWarn });
+  // O servidor deriva os caminhos do motor desta raiz; quem inicia o motor
+  // aplica o isolamento com buildEngineEnv (apps/server/src/engine-env.ts).
+  env.ROCKET_APP_ROOT = appRoot;
+  return { env, paths };
+}
+
 /**
  * @param {NodeJS.ProcessEnv} [baseEnv]
  * @param {NodeJS.ProcessEnv} [caEnv]
  * @param {NodeJS.ProcessEnv} [extra]
  * @returns {NodeJS.ProcessEnv}
  */
-export async function withIsolatedOpencodeDatabaseEnv(env, userDataDir, options = {}) {
-  if (typeof env.OPENCODE_DB === "string" && env.OPENCODE_DB.trim()) return env;
-  const isolatedDatabase = await prepareIsolatedOpencodeDatabase({
-    userDataDir,
-    env,
-    platform: options.platform ?? process.platform,
-    ...options,
-  });
-  env.OPENCODE_DB = isolatedDatabase.path;
-  return env;
-}
-
 export function mergeSystemCaChildEnv(baseEnv = {}, caEnv = {}, extra = {}) {
   return {
     // Node child processes trust the OS store directly;
@@ -1547,6 +1617,7 @@ export function createRuntimeManager({
   async function ensureDevModePaths() {
     const root = path.join(userDataDir, "openwork-dev-data");
     const paths = {
+      root,
       homeDir: path.join(root, "home"),
       xdgConfigHome: path.join(root, "xdg", "config"),
       xdgDataHome: path.join(root, "xdg", "data"),
@@ -1567,12 +1638,51 @@ export function createRuntimeManager({
     return paths;
   }
 
-  async function buildChildEnv(extra = {}) {
+  /**
+   * Carrega `buildEngineSpawnEnv` (-> `buildEngineEnv`) do bundle do servidor,
+   * que é TypeScript e por isso não pode ser importado direto deste .mjs.
+   */
+  async function loadBuildEngineSpawnEnv() {
+    const embeddedPath = resolveEmbeddedServerPath();
+    const mod = await import(embeddedServerImportUrl(embeddedPath));
+    return mod.buildEngineSpawnEnv;
+  }
+
+  function resolveEmbeddedServerPath() {
+    // Dev must prefer apps/server/dist; build output also stages a packaged
+    // copy under apps/desktop/server for electron-builder.
+    const devPath = path.resolve(__runtimeDir, "..", "..", "server", "dist", "embedded.js");
+    const packagedPaths = [
+      path.resolve(__runtimeDir, "..", "server", "dist", "embedded.js"),
+      ...(process.resourcesPath ? [path.resolve(process.resourcesPath, "server", "dist", "embedded.js")] : []),
+    ];
+    const candidates = process.env.OPENWORK_DEV_MODE === "1"
+      ? [devPath, ...packagedPaths]
+      : [...packagedPaths, devPath];
+    const embeddedPath = candidates.find((candidate) => existsSync(candidate));
+    if (!embeddedPath) {
+      throw new Error(`Cannot find OpenWork embedded server bundle. Checked: ${candidates.join(", ")}`);
+    }
+    return embeddedPath;
+  }
+
+  function runtimeConfigPathForEngine(env) {
+    const dbOverride = env.OPENWORK_RUNTIME_DB?.trim();
+    const dir = dbOverride ? path.dirname(path.resolve(dbOverride)) : path.dirname(resolveOpenworkServerConfigPath(env));
+    return path.join(dir, "runtime-opencode-config.json");
+  }
+
+  /**
+   * `options.forEngine`: o processo filho é o próprio motor, então o ambiente
+   * passa por `buildEngineEnv`. Sem isso é o ambiente do servidor, que aplica
+   * `buildEngineEnv` ao iniciar o motor (embedded.ts, cli.ts, engine-pool.ts).
+   */
+  async function buildChildEnv(extra = {}, options = {}) {
     /** @type {NodeJS.ProcessEnv} */
     // User env is layered first so process.env + any caller overrides always
     // win. See apps/server/src/env-file.ts — all loaders must agree on path +
     // reserved-keys policy.
-    const devPaths = process.env.OPENWORK_DEV_MODE === "1" && process.env.OPENWORK_DEV_SHARED_STATE !== "1"
+    const devPaths = isIsolatedDevProfile(process.env)
       ? await ensureDevModePaths()
       : null;
     const userEnvPathEnv = devPaths
@@ -1616,55 +1726,35 @@ export function createRuntimeManager({
       env.OPENWORK_DEV_MODE = "1";
       env.HOME = devPaths.homeDir;
       env.USERPROFILE = devPaths.homeDir;
-      env.XDG_CONFIG_HOME = devPaths.xdgConfigHome;
-      env.XDG_DATA_HOME = devPaths.xdgDataHome;
-      env.XDG_CACHE_HOME = devPaths.xdgCacheHome;
-      env.XDG_STATE_HOME = devPaths.xdgStateHome;
-      env.OPENCODE_CONFIG_DIR = devPaths.opencodeConfigDir;
-      env.OPENCODE_TEST_HOME = devPaths.homeDir;
     }
-    if (!env.OPENCODE_DB?.trim()) {
-      await withIsolatedOpencodeDatabaseEnv(env, userDataDir);
+    // No modo de desenvolvimento a raiz do Rocket é a pasta do perfil de dev.
+    const appRoot = rocketAppRootFor(userDataDir, process.env);
+    const { paths } = await prepareRocketAppEnv(env, appRoot);
+    // O bootstrap é do app (<userData>/config), não do perfil de dev: o servidor
+    // precisa ler o mesmo arquivo que o desktop, apesar de ROCKET_APP_ROOT apontar
+    // para a pasta de dev.
+    if (devPaths && !String(env.OPENWORK_DESKTOP_BOOTSTRAP_PATH ?? "").trim()) {
+      env.OPENWORK_DESKTOP_BOOTSTRAP_PATH = desktopBootstrapPath({ env, appRoot: userDataDir });
+    }
+    if (options.forEngine) {
+      const buildEngineSpawnEnv = await loadBuildEngineSpawnEnv();
+      return buildEngineSpawnEnv({
+        processEnv: env,
+        runtimeConfigPath: runtimeConfigPathForEngine(env),
+        paths,
+      });
     }
     return env;
   }
 
   function resolveBinaryInfo(baseName, extraPaths = []) {
-    for (const directory of [...sidecarDirs, ...extraPaths]) {
-      for (const fileName of binaryFileNames(baseName)) {
-        const candidate = path.join(directory, fileName);
-        if (existsSync(candidate)) {
-          return { path: candidate, source: "bundled" };
-        }
-      }
-    }
-
-    const pathEntries = (enrichedPath([], process.env.PATH) ?? "")
-      .split(path.delimiter)
-      .filter(Boolean);
-    for (const entry of pathEntries) {
-      for (const fileName of binaryFileNames(baseName)) {
-        const candidate = path.join(entry, fileName);
-        if (existsSync(candidate)) {
-          return { path: candidate, source: "path" };
-        }
-      }
-    }
-
-    if (baseName === "opencode") {
-      for (const candidate of [
-        path.join(app.getPath("home"), ".opencode", "bin", process.platform === "win32" ? "opencode.exe" : "opencode"),
-        path.join("/opt/homebrew/bin", process.platform === "win32" ? "opencode.exe" : "opencode"),
-        path.join("/usr/local/bin", process.platform === "win32" ? "opencode.exe" : "opencode"),
-        path.join("/usr/bin", process.platform === "win32" ? "opencode.exe" : "opencode"),
-      ]) {
-        if (existsSync(candidate)) {
-          return { path: candidate, source: "known-location" };
-        }
-      }
-    }
-
-    return null;
+    return resolveBinaryInfoIn({
+      baseName,
+      sidecarDirs,
+      extraPaths,
+      packaged: app.isPackaged === true,
+      pathEnv: process.env.PATH,
+    });
   }
 
   function resolveBinary(baseName, extraPaths = []) {
@@ -1778,7 +1868,9 @@ export function createRuntimeManager({
         resolvedSource: null,
         version: null,
         supportsServe: false,
-        notes: ["OpenCode binary not found in bundled sidecars or PATH."],
+        notes: [
+          app.isPackaged ? ENGINE_MISSING_MESSAGE : "OpenCode binary not found in bundled sidecars or PATH.",
+        ],
         serveHelpStatus: null,
         serveHelpStdout: null,
         serveHelpStderr: null,
@@ -1807,16 +1899,6 @@ export function createRuntimeManager({
       serveHelpStdout: helpResult.stdout?.trim() || null,
       serveHelpStderr: helpResult.stderr?.trim() || null,
     };
-  }
-
-  async function pinnedOpencodeInstallCommand() {
-    const constantsPath = path.resolve(desktopRoot, "../../constants.json");
-    const payload = JSON.parse(await readFile(constantsPath, "utf8"));
-    const version = String(payload?.opencodeVersion ?? "").trim().replace(/^v/, "");
-    if (!version) {
-      throw new Error("constants.json is missing opencodeVersion");
-    }
-    return `curl -fsSL https://opencode.ai/install | bash -s -- --version ${version} --no-modify-path`;
   }
 
   function processMatchesSidecar(command) {
@@ -1939,6 +2021,9 @@ export function createRuntimeManager({
     const host = options.remoteAccessEnabled ? "0.0.0.0" : "127.0.0.1";
 
     const managedOpencode = options.manageOpencode ? resolveOpencodeBinary(options.opencodeBinPath) : null;
+    if (options.manageOpencode && !managedOpencode && app.isPackaged) {
+      throw new EngineMissingError();
+    }
     openworkServerState.managedOpencodeBinPath = managedOpencode?.path ?? null;
     openworkServerState.managedOpencodeBinSource = managedOpencode?.source ?? null;
     if (options.manageOpencode) {
@@ -1967,20 +2052,8 @@ export function createRuntimeManager({
     const tokens = await loadServerCredentials();
 
     // One call: resolve config, spawn managed OpenCode, start HTTP server.
-    // Dev must prefer apps/server/dist; build output also stages a packaged
-    // copy under apps/desktop/server for electron-builder.
-    const devPath = path.resolve(__runtimeDir, "..", "..", "server", "dist", "embedded.js");
-    const packagedPaths = [
-      path.resolve(__runtimeDir, "..", "server", "dist", "embedded.js"),
-      ...(process.resourcesPath ? [path.resolve(process.resourcesPath, "server", "dist", "embedded.js")] : []),
-    ];
-    const candidates = process.env.OPENWORK_DEV_MODE === "1"
-      ? [devPath, ...packagedPaths]
-      : [...packagedPaths, devPath];
-    const embeddedPath = candidates.find((candidate) => existsSync(candidate));
-    if (!embeddedPath) {
-      throw new Error(`Cannot find OpenWork embedded server bundle. Checked: ${candidates.join(", ")}`);
-    }
+    const embeddedPath = resolveEmbeddedServerPath();
+
     // Must be set before the bundle loads: the server memoizes its file sink
     // from process.env the first time it creates a logger.
     const logFilePath = resolveOpenworkServerLogFile(userDataDir);
@@ -2285,28 +2358,8 @@ export function createRuntimeManager({
   }
 
   async function engineInstall() {
-    if (process.platform === "win32") {
-      return {
-        ok: false,
-        status: -1,
-        stdout: "",
-        stderr:
-          "Guided install is not supported on Windows yet. Install the OpenWork-pinned OpenCode version manually, then restart OpenWork.",
-      };
-    }
-
-    const installDir = path.join(app.getPath("home"), ".opencode", "bin");
-    const command = await pinnedOpencodeInstallCommand();
-    const result = await runShellCommand("bash", ["-lc", command], {
-      env: { ...(await buildChildEnv()), OPENCODE_INSTALL_DIR: installDir },
-      timeoutMs: 180_000,
-    });
-    return {
-      ok: result.status === 0,
-      status: result.status,
-      stdout: result.stdout,
-      stderr: result.stderr,
-    };
+    // O motor vem embutido no pacote; não há instalação guiada externa.
+    return { ok: false, status: -1, stdout: "", stderr: ENGINE_MISSING_MESSAGE };
   }
 
   async function opencodeMcpAuth(projectDir, serverName) {
@@ -2326,7 +2379,7 @@ export function createRuntimeManager({
 
     const result = await runShellCommand(program, ["mcp", "auth", safeServerName], {
       cwd: safeProjectDir,
-      env: await buildChildEnv(),
+      env: await buildChildEnv({}, { forEngine: true }),
       timeoutMs: 120_000,
     });
     return {

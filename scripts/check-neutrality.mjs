@@ -213,15 +213,52 @@ export function hasPrivateIp(line) {
   return false;
 }
 
-export function genericChecks(line) {
+// Reserved placeholder hosts (RFC 2606/6761) and asset file names such as
+// "icon@2x.png" are not real contacts.
+const placeholderTlds = new Set(["test", "example", "invalid", "localhost"]);
+const placeholderDomains = ["example.com", "example.net", "example.org"];
+const assetExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "ico", "bmp"]);
+const emailGlobalPattern = new RegExp(emailPattern.source, "g");
+
+export function isPlaceholderEmail(email) {
+  const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+  const tld = domain.slice(domain.lastIndexOf(".") + 1);
+  return (
+    placeholderTlds.has(tld) ||
+    assetExtensions.has(tld) ||
+    placeholderDomains.some((base) => domain === base || domain.endsWith(`.${base}`))
+  );
+}
+
+export function hasRealEmail(line) {
+  for (const match of line.matchAll(emailGlobalPattern)) {
+    if (!isPlaceholderEmail(match[0])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Inline opt-out for deliberate private-IP fixtures (e.g. SSRF guard tests).
+export const PRIVATE_IP_ALLOW_MARKER = "neutrality:allow private-ip";
+
+// Package lock files carry npm author e-mails and base64 integrity hashes.
+const lockFileNames = new Set(["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock"]);
+const integrityPattern = /sha(?:1|256|384|512)-[A-Za-z0-9+/]{20,}={0,2}/g;
+
+export function isLockFile(relPath) {
+  return lockFileNames.has(String(relPath).split(/[\\/]/).pop());
+}
+
+export function genericChecks(line, { lockFile = false } = {}) {
   const labels = [];
-  if (hasPrivateIp(line)) {
+  if (hasPrivateIp(line) && !line.includes(PRIVATE_IP_ALLOW_MARKER)) {
     labels.push(LABEL_PRIVATE_IP);
   }
   if (govDomainPattern.test(line)) {
     labels.push(LABEL_GOV_DOMAIN);
   }
-  if (emailPattern.test(line)) {
+  if (!lockFile && hasRealEmail(line)) {
     labels.push(LABEL_EMAIL);
   }
   return labels;
@@ -244,16 +281,18 @@ export function scanContent(relPath, content, terms = []) {
   const wanted = normalizedTerms(terms);
   const findings = [];
   const lines = content.split(/\r\n|\r|\n/);
+  const lockFile = isLockFile(relPath);
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     const lineNumber = index + 1;
     if (wanted.length > 0) {
-      const normalized = normalize(line);
+      // Short terms can occur by chance inside lock file integrity hashes.
+      const normalized = normalize(lockFile ? line.replace(integrityPattern, "") : line);
       if (wanted.some((term) => normalized.includes(term))) {
         findings.push({ path: relPath, line: lineNumber, label: LABEL_TERM });
       }
     }
-    for (const label of genericChecks(line)) {
+    for (const label of genericChecks(line, { lockFile })) {
       findings.push({ path: relPath, line: lineNumber, label });
     }
   }

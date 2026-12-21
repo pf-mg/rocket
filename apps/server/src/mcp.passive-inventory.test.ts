@@ -3,46 +3,40 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { resolveRocketPaths } from "@openwork/paths";
 import {
   inspectMcpLayersFromRuntimeSnapshot,
   resolveGlobalOpenCodeConfigPath,
 } from "./mcp.js";
 
 describe("passive MCP layer inspection", () => {
-  test("resolves safe OPENCODE_CONFIG_DIR before XDG_CONFIG_HOME", async () => {
+  test("resolves the global config only inside the Rocket engine config folder", async () => {
     const root = await mkdtemp(join(tmpdir(), "openwork-passive-mcp-xdg-"));
-    const xdgConfigHome = join(root, "xdg-config");
-    const opencodeConfigDir = join(root, "explicit-opencode-config");
     const homeDir = join(root, "home");
+    const paths = resolveRocketPaths({
+      platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
+      env: {},
+      homeDir,
+      identity: "current",
+      currentUserData: join(root, "rocket"),
+    });
     try {
-      await mkdir(join(xdgConfigHome, "opencode"), { recursive: true });
-      await mkdir(opencodeConfigDir, { recursive: true });
+      const engineDir = join(paths.engine.config, "opencode");
+      await mkdir(engineDir, { recursive: true });
       await mkdir(join(homeDir, ".config", "opencode"), { recursive: true });
-      const xdgJson = join(xdgConfigHome, "opencode", "opencode.json");
-      const xdgJsonc = join(xdgConfigHome, "opencode", "opencode.jsonc");
-      const homeJsonc = join(homeDir, ".config", "opencode", "opencode.jsonc");
-      const explicitJson = join(opencodeConfigDir, "opencode.json");
-      await writeFile(xdgJson, "{}", "utf8");
-      await writeFile(homeJsonc, "{}", "utf8");
-      await writeFile(explicitJson, "{}", "utf8");
-
-      expect(resolveGlobalOpenCodeConfigPath({ opencodeConfigDir: "", xdgConfigHome, homeDir })).toBe(xdgJson);
-      expect(resolveGlobalOpenCodeConfigPath({ opencodeConfigDir, xdgConfigHome, homeDir })).toBe(explicitJson);
-
-      await writeFile(xdgJsonc, "{}", "utf8");
-      expect(resolveGlobalOpenCodeConfigPath({ opencodeConfigDir: "", xdgConfigHome, homeDir })).toBe(xdgJsonc);
-      expect(resolveGlobalOpenCodeConfigPath({ opencodeConfigDir: "", xdgConfigHome: "relative/config", homeDir })).toBe(homeJsonc);
-      expect(resolveGlobalOpenCodeConfigPath({ opencodeConfigDir: "", xdgConfigHome: `${xdgConfigHome}\n`, homeDir })).toBe(homeJsonc);
-      expect(resolveGlobalOpenCodeConfigPath({
-        opencodeConfigDir: "relative/config",
-        xdgConfigHome,
-        homeDir,
-      })).toBe(xdgJsonc);
+      await writeFile(join(homeDir, ".config", "opencode", "opencode.jsonc"), "{}", "utf8");
+      const json = join(engineDir, "opencode.json");
+      const jsonc = join(engineDir, "opencode.jsonc");
+      expect(resolveGlobalOpenCodeConfigPath(paths)).toBe(jsonc);
+      await writeFile(json, "{}", "utf8");
+      expect(resolveGlobalOpenCodeConfigPath(paths)).toBe(json);
+      await writeFile(jsonc, "{}", "utf8");
+      expect(resolveGlobalOpenCodeConfigPath(paths)).toBe(jsonc);
+      expect(paths.isRocketOwned(resolveGlobalOpenCodeConfigPath(paths))).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
   });
-
   test("reports the bounded selected sources and ordered collisions without claiming complete resolution", async () => {
     const root = await mkdtemp(join(tmpdir(), "openwork-passive-mcp-layers-"));
     const globalConfigPath = join(root, "global-opencode.jsonc");

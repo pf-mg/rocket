@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtempOutsideOsTemp } from "./test-workspace-root.js";
+import { join, resolve } from "node:path";
 
 import { autonomySessionPolicyPath, defaultAutonomyPolicy } from "./autonomy-policy.js";
 import { ExecutionJournal } from "./execution-journal.js";
@@ -15,7 +15,7 @@ import type { ExecutionRecord, ExecutionTaskRecord } from "./execution-types.js"
 const roots: string[] = [];
 
 async function workspace() {
-  const root = await mkdtemp(join(tmpdir(), "rocket-execution-runner-"));
+  const root = await mkdtempOutsideOsTemp("rocket-execution-runner-");
   roots.push(root);
   return root;
 }
@@ -224,7 +224,7 @@ describe("OpenCode execution runner", () => {
   });
 
   test("policy for a task keeps the engine deny untouched", () => {
-    const root = "/tmp/rocket-runner-policy";
+    const root = resolve("/tmp/rocket-runner-policy");
     const policy = defaultAutonomyPolicy("fully", root, {
       executionId: "exe_runner",
       taskId: "task-1",

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, realpath, utimes, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -43,8 +43,13 @@ async function withIsolatedBootstrapStore(callback) {
     return await callback({
       store,
       createStore,
-      canonicalPath: path.join(xdg, "openwork", "desktop-bootstrap.json"),
-      legacyPath: path.join(home, ".config", "openwork", "desktop-bootstrap.json"),
+      // O bootstrap mora na pasta de configuração do Rocket: <userData>/config.
+      canonicalPath: path.join(root, "userData", "config", "desktop-bootstrap.json"),
+      // Locais externos antigos: nunca são lidos, copiados nem apagados.
+      externalPaths: [
+        path.join(home, ".config", "openwork", "desktop-bootstrap.json"),
+        path.join(xdg, "openwork", "desktop-bootstrap.json"),
+      ],
       root,
       userDataPath: path.join(root, "userData"),
     });
@@ -342,56 +347,42 @@ test("forgetting a local workspace removes its recovery token", async () => {
   assert.equal(tokens.workspaces[retainedWorkspace].token, "retained");
 });
 
-test("desktop bootstrap prefers a newer canonical writtenAt over stale legacy", async () => {
-  await withIsolatedBootstrapStore(async ({ store, canonicalPath, legacyPath }) => {
+test("desktop bootstrap lê <userData>/config/desktop-bootstrap.json", async () => {
+  await withIsolatedBootstrapStore(async ({ store, canonicalPath }) => {
     await writeBootstrapConfig(canonicalPath, {
       baseUrl: "https://canonical.example.com",
       requireSignin: false,
       writtenAt: "2026-01-02T00:00:00.000Z",
     });
-    await writeBootstrapConfig(legacyPath, {
-      baseUrl: "https://legacy.example.com",
-      requireSignin: true,
-      writtenAt: "2026-01-01T00:00:00.000Z",
-    });
-
     const config = await store.getDesktopBootstrapConfig();
     assert.equal(config.baseUrl, "https://canonical.example.com");
     assert.equal(config.fromFile, true);
-
-    const persisted = JSON.parse(await readFile(canonicalPath, "utf8"));
-    assert.equal(persisted.baseUrl, "https://canonical.example.com");
   });
 });
-
-test("desktop bootstrap migrates a newer legacy writtenAt to canonical", async () => {
-  await withIsolatedBootstrapStore(async ({ store, canonicalPath, legacyPath }) => {
-    await writeBootstrapConfig(canonicalPath, {
-      baseUrl: "https://canonical.example.com",
-      requireSignin: false,
-      writtenAt: "2026-01-01T00:00:00.000Z",
-    });
-    await writeBootstrapConfig(legacyPath, {
-      baseUrl: "https://legacy.example.com",
-      requireSignin: true,
-      writtenAt: "2026-01-02T00:00:00.000Z",
-    });
-
+test("desktop bootstrap ignora arquivos em ~/.config/openwork e no XDG, sem copiá-los nem apagá-los", async () => {
+  await withIsolatedBootstrapStore(async ({ store, canonicalPath, externalPaths }) => {
+    for (const externalPath of externalPaths) {
+      await writeBootstrapConfig(externalPath, {
+        baseUrl: "https://external.example.com",
+        requireSignin: true,
+        writtenAt: "2026-01-02T00:00:00.000Z",
+      });
+    }
     const config = await store.getDesktopBootstrapConfig();
-    assert.equal(config.baseUrl, "https://legacy.example.com");
-    assert.equal(config.requireSignin, true);
-    assert.equal(config.fromFile, true);
-
-    const migrated = JSON.parse(await readFile(canonicalPath, "utf8"));
-    assert.equal(migrated.baseUrl, "https://legacy.example.com");
+    assert.equal(config.fromFile, false);
+    assert.equal(config.baseUrl, "https://default.example.com");
+    assert.deepEqual(store.readDesktopBootstrapConfigSync(), config);
+    await assert.rejects(readFile(canonicalPath, "utf8"));
+    for (const externalPath of externalPaths) {
+      assert.equal(JSON.parse(await readFile(externalPath, "utf8")).baseUrl, "https://external.example.com");
+    }
   });
 });
-
-test("explicit desktop bootstrap path never inherits legacy activation state", async () => {
-  await withIsolatedBootstrapStore(async ({ store, legacyPath, root }) => {
+test("explicit desktop bootstrap path never inherits external activation state", async () => {
+  await withIsolatedBootstrapStore(async ({ store, externalPaths, root }) => {
     const explicitPath = path.join(root, "isolated", "desktop-bootstrap.json");
     process.env.OPENWORK_DESKTOP_BOOTSTRAP_PATH = explicitPath;
-    await writeBootstrapConfig(legacyPath, {
+    await writeBootstrapConfig(externalPaths[0], {
       baseUrl: "https://app.openworklabs.com",
       requireSignin: true,
       enterpriseActivation: {
@@ -399,14 +390,12 @@ test("explicit desktop bootstrap path never inherits legacy activation state", a
         denBaseUrl: "https://app.openworklabs.com/api/den",
       },
     });
-
     const config = await store.getDesktopBootstrapConfig();
     assert.equal(config.fromFile, false);
     assert.equal(config.enterpriseActivation, undefined);
     await assert.rejects(readFile(explicitPath, "utf8"));
   });
 });
-
 test("explicit desktop bootstrap path still reads its configured bootstrap", async () => {
   await withIsolatedBootstrapStore(async ({ store, root }) => {
     const explicitPath = path.join(root, "isolated", "desktop-bootstrap.json");
@@ -415,103 +404,13 @@ test("explicit desktop bootstrap path still reads its configured bootstrap", asy
       baseUrl: "https://enterprise.example.com",
       requireSignin: true,
     });
-
     const config = await store.getDesktopBootstrapConfig();
     assert.equal(config.fromFile, true);
     assert.equal(config.baseUrl, "https://enterprise.example.com");
     assert.equal("requireActivation" in config, false);
   });
 });
-
-test("desktop bootstrap prefers an older legacy organization config over a newer canonical hosted default", async () => {
-  await withIsolatedBootstrapStore(async ({ store, canonicalPath, legacyPath }) => {
-    await writeBootstrapConfig(canonicalPath, {
-      baseUrl: "https://app.openworklabs.com/api/den/",
-      apiBaseUrl: "https://api.unrelated.example",
-      requireSignin: false,
-      writtenAt: "2026-07-10T13:00:00.000Z",
-    });
-    await writeBootstrapConfig(legacyPath, {
-      baseUrl: "https://openwork.organization.internal.example",
-      apiBaseUrl: "https://api.organization.internal.example",
-      requireSignin: true,
-      writtenAt: "2026-07-09T12:00:00.000Z",
-    });
-
-    const config = await store.getDesktopBootstrapConfig();
-    assert.equal(config.baseUrl, "https://openwork.organization.internal.example");
-    assert.equal(config.fromFile, true);
-    const migrated = JSON.parse(await readFile(canonicalPath, "utf8"));
-    assert.equal(migrated.baseUrl, "https://openwork.organization.internal.example");
-  });
-});
-
-test("desktop bootstrap keeps an older canonical organization config over a newer legacy hosted default", async () => {
-  await withIsolatedBootstrapStore(async ({ store, canonicalPath, legacyPath }) => {
-    await writeBootstrapConfig(canonicalPath, {
-      baseUrl: "https://openwork.organization.internal.example",
-      apiBaseUrl: "https://api.organization.internal.example",
-      requireSignin: true,
-      writtenAt: "2026-07-09T12:00:00.000Z",
-    });
-    await writeBootstrapConfig(legacyPath, {
-      baseUrl: "https://api.openworklabs.com/v1/",
-      apiBaseUrl: "https://api.unrelated.example",
-      requireSignin: false,
-      writtenAt: "2026-07-10T13:00:00.000Z",
-    });
-
-    const config = await store.getDesktopBootstrapConfig();
-    assert.equal(config.baseUrl, "https://openwork.organization.internal.example");
-    assert.equal(config.fromFile, true);
-    const persisted = JSON.parse(await readFile(canonicalPath, "utf8"));
-    assert.equal(persisted.baseUrl, "https://openwork.organization.internal.example");
-  });
-});
-
-test("desktop bootstrap ignores a newer malformed canonical config when legacy is valid", async () => {
-  await withIsolatedBootstrapStore(async ({ store, canonicalPath, legacyPath }) => {
-    await writeBootstrapConfig(legacyPath, {
-      baseUrl: "https://legacy.organization.internal.example",
-      requireSignin: true,
-    });
-    await mkdir(path.dirname(canonicalPath), { recursive: true });
-    await writeFile(canonicalPath, "{ malformed", "utf8");
-    const older = new Date("2026-07-09T12:00:00.000Z");
-    const newer = new Date("2026-07-10T12:00:00.000Z");
-    await utimes(legacyPath, older, older);
-    await utimes(canonicalPath, newer, newer);
-
-    const config = await store.getDesktopBootstrapConfig();
-    assert.equal(config.baseUrl, "https://legacy.organization.internal.example");
-    assert.equal(config.fromFile, true);
-    const migrated = JSON.parse(await readFile(canonicalPath, "utf8"));
-    assert.equal(migrated.baseUrl, "https://legacy.organization.internal.example");
-  });
-});
-
-test("desktop bootstrap falls back to mtime when writtenAt is missing", async () => {
-  await withIsolatedBootstrapStore(async ({ store, canonicalPath, legacyPath }) => {
-    await writeBootstrapConfig(canonicalPath, {
-      baseUrl: "https://canonical.example.com",
-      requireSignin: false,
-    });
-    await writeBootstrapConfig(legacyPath, {
-      baseUrl: "https://legacy.example.com",
-      requireSignin: true,
-    });
-    const older = new Date("2026-01-01T00:00:00.000Z");
-    const newer = new Date("2026-01-02T00:00:00.000Z");
-    await utimes(canonicalPath, older, older);
-    await utimes(legacyPath, newer, newer);
-
-    const config = await store.getDesktopBootstrapConfig();
-    assert.equal(config.baseUrl, "https://legacy.example.com");
-    assert.equal(config.fromFile, true);
-  });
-});
-
-test("sync desktop bootstrap reader matches async reader for canonical, legacy, and missing configs", async () => {
+test("sync desktop bootstrap reader matches async reader for canonical and missing configs", async () => {
   await withIsolatedBootstrapStore(async ({ store, canonicalPath }) => {
     await writeBootstrapConfig(canonicalPath, {
       baseUrl: "https://canonical.example.com",
@@ -520,28 +419,13 @@ test("sync desktop bootstrap reader matches async reader for canonical, legacy, 
     });
     assert.deepEqual(store.readDesktopBootstrapConfigSync(), await store.getDesktopBootstrapConfig());
   });
-
-  await withIsolatedBootstrapStore(async ({ store, legacyPath }) => {
-    await writeBootstrapConfig(legacyPath, {
-      baseUrl: "https://legacy.example.com",
-      requireSignin: true,
-      writtenAt: "2026-01-02T00:00:00.000Z",
-    });
-    const syncConfig = store.readDesktopBootstrapConfigSync();
-    const asyncConfig = await store.getDesktopBootstrapConfig();
-    assert.deepEqual(syncConfig, asyncConfig);
-    assert.equal(syncConfig.fromFile, true);
-  });
-
   await withIsolatedBootstrapStore(async ({ store }) => {
     const syncConfig = store.readDesktopBootstrapConfigSync();
     const asyncConfig = await store.getDesktopBootstrapConfig();
     assert.deepEqual(syncConfig, asyncConfig);
     assert.equal(syncConfig.fromFile, false);
   });
-});
-
-test("desktop bootstrap fallback marks fromFile false only when no parseable file is available", async () => {
+});test("desktop bootstrap fallback marks fromFile false only when no parseable file is available", async () => {
   await withIsolatedBootstrapStore(async ({ store, canonicalPath }) => {
     await mkdir(path.dirname(canonicalPath), { recursive: true });
     await writeFile(canonicalPath, "{ malformed", "utf8");
@@ -614,15 +498,15 @@ test("an omitted requireActivation is never materialized into the shared bootstr
 });
 
 test("clearDesktopBootstrapConfig removes bootstrap files without deleting workspace state", async () => {
-  await withIsolatedBootstrapStore(async ({ store, canonicalPath, legacyPath, userDataPath }) => {
+  await withIsolatedBootstrapStore(async ({ store, canonicalPath, externalPaths, userDataPath }) => {
     const workspaceStatePath = path.join(userDataPath, "openwork-workspaces.json");
     await writeBootstrapConfig(canonicalPath, {
       baseUrl: "https://canonical.example.com",
       requireSignin: false,
       writtenAt: "2026-01-02T00:00:00.000Z",
     });
-    await writeBootstrapConfig(legacyPath, {
-      baseUrl: "https://legacy.example.com",
+    await writeBootstrapConfig(externalPaths[0], {
+      baseUrl: "https://external.example.com",
       requireSignin: true,
       writtenAt: "2026-01-01T00:00:00.000Z",
     });
@@ -632,7 +516,7 @@ test("clearDesktopBootstrapConfig removes bootstrap files without deleting works
     await store.clearDesktopBootstrapConfig();
 
     await assert.rejects(readFile(canonicalPath, "utf8"));
-    await assert.rejects(readFile(legacyPath, "utf8"));
+    assert.equal(JSON.parse(await readFile(externalPaths[0], "utf8")).baseUrl, "https://external.example.com");
     const workspaceState = JSON.parse(await readFile(workspaceStatePath, "utf8"));
     assert.equal(workspaceState.selectedId, "ws_keep");
 

@@ -209,6 +209,11 @@ declare global {
         restorePrevious?: () => Promise<RecoveryActionResult>;
         use?: (id: string) => Promise<RecoveryActionResult>;
       };
+      engineConfig?: {
+        diagnose?: (output: string) => Promise<{ file: string; details: string[]; owned: boolean } | null>;
+        openFile?: (output: string) => Promise<{ ok: boolean; reason?: string }>;
+        restoreDefault?: (output: string) => Promise<{ ok: boolean; backup?: string; reason?: string }>;
+      };
       browser?: {
         show?: (bounds: { x: number; y: number; width: number; height: number }, sessionId?: string | null) => Promise<void>;
         hide?: () => Promise<void>;

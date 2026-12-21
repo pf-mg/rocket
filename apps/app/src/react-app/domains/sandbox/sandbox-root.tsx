@@ -2,14 +2,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 
 type Model = { providerID: string; id: string; name?: string };
-type Session = { id: string; title?: string; legacy?: boolean };
+type Session = { id: string; title?: string };
 type Message = { id: string; role?: string; text?: string; content?: { type: string; text?: string }[] };
 export type SandboxBridge = {
   models(): Promise<Model[]>;
   sessions(): Promise<Session[]>;
   importFile(): Promise<{ name: string; fileName: string; bytes: number } | null>;
   exportFile(name: string): Promise<{ fileName: string; bytes: number } | null>;
-  importLegacy?(): Promise<{ imported: number; skipped: number; limited: boolean; firstId: string | null }>;
   create(model: Model): Promise<Session>;
   messages(id: string): Promise<Message[]>;
   prompt(id: string, text: string): Promise<unknown>;
@@ -26,7 +25,6 @@ export function SandboxRoot({ bridge }: { bridge: SandboxBridge }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [exportName, setExportName] = useState("");
-  const readOnly = sessions.some(item => item.id === session && item.legacy);
   const modelKey = (item: Model) => JSON.stringify([item.providerID, item.id]);
 
   useEffect(() => {
@@ -75,29 +73,11 @@ export function SandboxRoot({ bridge }: { bridge: SandboxBridge }) {
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
-    if (!session || readOnly || !text.trim() || busy) return;
+    if (!session || !text.trim() || busy) return;
     setBusy(true);
     setError("");
     try { await bridge.prompt(session, text); setText(""); }
     catch { setError("Não foi possível enviar a mensagem."); }
-    finally { setBusy(false); }
-  };
-
-  const importLegacy = async () => {
-    if (busy || !bridge.importLegacy) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await bridge.importLegacy();
-      setSessions(await bridge.sessions());
-      if (result.firstId) setSession(result.firstId);
-      const summary = result.imported === 1 ? "Uma sessão importada." : result.imported > 1
-        ? `${result.imported} sessões importadas.`
-        : result.firstId ? "As sessões deste lote já foram importadas." : "Nenhuma sessão disponível para importação.";
-      setNotice([summary, result.skipped ? `${result.skipped} sem texto importável ou acima do limite.` : "",
-        result.limited ? "Foram avaliadas as 100 sessões mais recentes." : ""].filter(Boolean).join(" "));
-    } catch { setError("Não foi possível importar as sessões legadas."); }
     finally { setBusy(false); }
   };
 
@@ -136,11 +116,10 @@ export function SandboxRoot({ bridge }: { bridge: SandboxBridge }) {
           </select>
         </label>
         <Button id="sandbox-create" type="button" disabled={busy || !model} onClick={() => { void create(); }}>Nova sessão</Button>
-        {bridge.importLegacy && <Button type="button" variant="outline" disabled={busy} onClick={() => { void importLegacy(); }}>Importar sessões legadas</Button>}
         <label className="grid gap-1 text-sm">Sessão
           <select id="sandbox-session" className="rounded-md border bg-background px-2 py-2" value={session} onChange={event => setSession(event.target.value)}>
             <option value="">Selecione uma sessão</option>
-            {sessions.map(item => <option key={item.id} value={item.id}>{item.title || item.id}{item.legacy ? " · Legada" : ""}</option>)}
+            {sessions.map(item => <option key={item.id} value={item.id}>{item.title || item.id}</option>)}
           </select>
         </label>
       </div>
@@ -164,11 +143,11 @@ export function SandboxRoot({ bridge }: { bridge: SandboxBridge }) {
           return content ? <li key={message.id} className="whitespace-pre-wrap break-words rounded-md border p-3">{content}</li> : null;
         })}
       </ol>
-      {readOnly ? <p className="text-muted-foreground">Sessão legada importada. Somente leitura.</p> : <form className="grid gap-2" id="sandbox-prompt" onSubmit={send}>
+      <form className="grid gap-2" id="sandbox-prompt" onSubmit={send}>
         <label htmlFor="sandbox-text">Mensagem</label>
         <textarea id="sandbox-text" className="min-h-24 rounded-md border bg-background p-3" value={text} onChange={event => setText(event.target.value)} required />
         <Button type="submit" className="justify-self-start" disabled={!session || busy || !text.trim()}>Enviar</Button>
-      </form>}
+      </form>
     </div>
   </main>;
 }

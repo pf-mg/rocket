@@ -1,6 +1,8 @@
 import { minimatch } from "minimatch";
-import { resolveGlobalOpencodeConfigPath } from "@openwork/paths";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { McpItem, ServerConfig } from "./types.js";
+import { serverRocketPaths, type RocketPaths } from "./rocket-paths.js";
 import { sanitizeDiagnosticString } from "./diagnostic-sanitizer.js";
 import { readJsoncFile } from "./jsonc.js";
 import { opencodeConfigPath } from "./workspace-files.js";
@@ -34,21 +36,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const DIAGNOSTIC_STATIC_CONFIG_MAX_BYTES = 1024 * 1024;
 
-export function resolveGlobalOpenCodeConfigPath(input?: {
-  opencodeConfigDir?: string;
-  xdgConfigHome?: string;
-  homeDir?: string;
-}): string {
-  return resolveGlobalOpencodeConfigPath({
-    env: {
-      ...process.env,
-      ...(input?.opencodeConfigDir !== undefined ? { OPENCODE_CONFIG_DIR: input.opencodeConfigDir } : {}),
-      ...(input?.xdgConfigHome !== undefined ? { XDG_CONFIG_HOME: input.xdgConfigHome } : {}),
-    },
-    homeDir: input?.homeDir,
-  });
+/**
+ * Global OpenCode config file used by the Rocket engine. The engine runs with
+ * `XDG_CONFIG_HOME` pointing at `paths.engine.config`, so its global config
+ * lives in `<engine.config>/opencode`. Other tools' config is never read.
+ */
+export function resolveGlobalOpenCodeConfigPath(paths: RocketPaths): string {
+  const base = join(paths.engine.config, "opencode");
+  const jsonc = join(base, "opencode.jsonc");
+  const json = join(base, "opencode.json");
+  if (existsSync(jsonc)) return jsonc;
+  if (existsSync(json)) return json;
+  return jsonc;
 }
-
 function getMcpConfig(config: Record<string, unknown>): Record<string, Record<string, unknown>> {
   const mcp = config.mcp;
   if (!isRecord(mcp)) return {};
@@ -311,9 +311,10 @@ export async function diagnoseMcpToolDenies(
   workspaceRoot: string,
   name: string,
   toolIds?: string[],
+  paths: RocketPaths = serverRocketPaths(),
 ): Promise<McpToolDeny[]> {
   const { data: config } = await readJsoncFile(opencodeConfigPath(workspaceRoot), {} as Record<string, unknown>, { allowInvalid: true });
-  const { data: globalConfig } = await readJsoncFile(resolveGlobalOpenCodeConfigPath(), {} as Record<string, unknown>, { allowInvalid: true });
+  const { data: globalConfig } = await readJsoncFile(resolveGlobalOpenCodeConfigPath(paths), {} as Record<string, unknown>, { allowInvalid: true });
   return diagnoseMcpToolDeniesFromConfigs({ projectConfig: config, globalConfig, name, toolIds });
 }
 
@@ -531,9 +532,10 @@ async function inspectMcpConfigLayer(
 export async function listMcpFromRuntimeSnapshot(
   workspaceRoot: string,
   runtimeConfig: RuntimeOpencodeConfig,
+  paths: RocketPaths = serverRocketPaths(),
 ): Promise<McpItem[]> {
   const { data: config } = await readJsoncFile(opencodeConfigPath(workspaceRoot), {} as Record<string, unknown>, { allowInvalid: true });
-  const { data: globalConfig } = await readJsoncFile(resolveGlobalOpenCodeConfigPath(), {} as Record<string, unknown>, { allowInvalid: true });
+  const { data: globalConfig } = await readJsoncFile(resolveGlobalOpenCodeConfigPath(paths), {} as Record<string, unknown>, { allowInvalid: true });
 
   const projectMcpMap = getMcpConfig(config);
   const globalMcpMap = getMcpConfig(globalConfig);
@@ -592,6 +594,7 @@ export async function inspectMcpLayersFromRuntimeSnapshot(
   runtimeConfig: RuntimeOpencodeConfig,
   options?: {
     globalConfigPath?: string;
+    paths?: RocketPaths;
     maxConfigBytes?: number;
     signal?: AbortSignal;
     toolPolicy?: { agentName: string; mcpName: string; toolIds: string[] };
@@ -605,7 +608,7 @@ export async function inspectMcpLayersFromRuntimeSnapshot(
   const [projectLayer, globalLayer] = await Promise.all([
     inspectMcpConfigLayer(opencodeConfigPath(workspaceRoot), layerReadOptions),
     inspectMcpConfigLayer(
-      options?.globalConfigPath ?? resolveGlobalOpenCodeConfigPath(),
+      options?.globalConfigPath ?? resolveGlobalOpenCodeConfigPath(options?.paths ?? serverRocketPaths()),
       layerReadOptions,
     ),
   ]);

@@ -144,6 +144,33 @@ test("government domains and e-mail addresses are reported generically", () => {
   assert.ok(!genericChecks(`site ${joinDomain(["exemplo", "com"])}`).includes(LABEL_GOV_DOMAIN));
 });
 
+test("placeholder e-mail hosts and asset names are not reported, real hosts still are", () => {
+  for (const host of [["example", "com"], ["sub", "example", "org"], ["acme", "test"], ["x", "example"], ["a", "invalid"]]) {
+    assert.ok(!genericChecks(`c ${joinEmail("pessoa", host)}`).includes(LABEL_EMAIL), host.join("."));
+  }
+  assert.ok(!genericChecks("path icons/128x128@2x.png").includes(LABEL_EMAIL));
+  assert.ok(genericChecks(`c ${joinEmail("pessoa", ["acme", "com"])}`).includes(LABEL_EMAIL));
+  // A real address next to a placeholder is still reported.
+  const mixed = `${joinEmail("a", ["example", "com"])} ${joinEmail("b", ["empresa", "com"])}`;
+  assert.ok(genericChecks(mixed).includes(LABEL_EMAIL));
+});
+
+test("private-IP inline marker only silences its own line", () => {
+  const ip = joinIp(10, 0, 0, 5);
+  assert.ok(!genericChecks(`x("${ip}"); // neutrality:allow private-ip`).includes(LABEL_PRIVATE_IP));
+  assert.ok(genericChecks(`x("${ip}");`).includes(LABEL_PRIVATE_IP));
+});
+
+test("lock files ignore author e-mails and integrity-hash term matches, other files do not", () => {
+  const term = "zqab";
+  const hash = `sha512-AAAAAAAAAAAAAAAA${term}BBBBBBBBBBBBBBBBBBBB==`;
+  const lockLine = `  resolution: {integrity: ${hash}}\n  author: ${joinEmail("dev", ["autor", "me"])}\n`;
+  assert.deepEqual(scanContent("pnpm-lock.yaml", lockLine, [term]), []);
+  assert.deepEqual(scanContent("sub/pnpm-lock.yaml", lockLine, [term]), []);
+  assert.equal(scanContent("notes.txt", lockLine, [term]).length, 2);
+  assert.equal(scanContent("pnpm-lock.yaml", `name: ${term}\n`, [term]).length, 1);
+});
+
 test("path-term is reported on the path, without a line number", () => {
   const term = "zqneutralterm";
   assert.deepEqual(scanPath(`dir/${term}-file.txt`, [term]), [

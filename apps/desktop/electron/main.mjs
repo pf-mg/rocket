@@ -16,15 +16,16 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { globalOpencodeConfigDir, workspaceOpencodeConfigCandidates } from "@openwork/paths";
+import { resolveRocketPaths, workspaceOpencodeConfigCandidates } from "@openwork/paths";
 
 import { configureFakeMediaForTests, installMediaPermissionHandlers } from "./media-permissions.mjs";
 import { registerMigrationIpc } from "./migration.mjs";
 import { createSystemProxyRelay, shouldUseSystemProxy, systemProxyRelayEnv } from "./system-proxy-relay.mjs";
 import { resolveRemoteDebugPort } from "./remote-debug-port.mjs";
-import { createRuntimeManager, createSystemCaCertificateVerifyProc } from "./runtime.mjs";
+import { createRuntimeManager, createSystemCaCertificateVerifyProc, rocketAppRootFor } from "./runtime.mjs";
 import { createPleiadesTlsStore, createPleiadesVerifyProc } from "./pleiades-tls.mjs";
 import { registerUpdaterIpc } from "./updater.mjs";
+import { registerEngineConfigIpc } from "./engine-config-error.mjs";
 import {
   checkComputerUsePermissions,
   getComputerUseMcpCommand,
@@ -1244,8 +1245,20 @@ function flushPendingDeepLinks() {
   mainWindow.webContents.send(NATIVE_DEEP_LINK_EVENT, urls);
 }
 
+// Caminhos do Rocket: a mesma raiz que o servidor recebe em ROCKET_APP_ROOT.
+function currentRocketPaths() {
+  return resolveRocketPaths({
+    platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
+    env: process.env,
+    homeDir: os.homedir(),
+    identity: "current",
+    currentUserData: rocketAppRootFor(app.getPath("userData"), process.env),
+  });
+}
+// Configuração global do motor do Rocket (`<engine.config>/opencode`). Nunca
+// consulta OPENCODE_CONFIG_DIR, XDG_CONFIG_HOME nem ~/.config/opencode.
 function globalOpencodeRoot() {
-  return globalOpencodeConfigDir();
+  return path.join(currentRocketPaths().engine.config, "opencode");
 }
 
 function resolveGlobalConfigPath(relativePath) {
@@ -1681,9 +1694,6 @@ async function collectGlobalSkillRoots() {
   const roots = [];
   const candidates = [
     path.join(globalOpencodeRoot(), "skills"),
-    path.join(os.homedir(), ".claude", "skills"),
-    path.join(os.homedir(), ".agents", "skills"),
-    path.join(os.homedir(), ".agent", "skills"),
   ];
 
   for (const candidate of candidates) {
@@ -2936,6 +2946,7 @@ ipcMain.handle("openwork:terminal:kill", (event, terminalId) => {
 browserPanel.registerIpc(ipcMain);
 
 registerMigrationIpc({ app, ipcMain });
+registerEngineConfigIpc({ ipcMain, shell, getUserDataPath: () => app.getPath("userData") });
 const { ensureAutoUpdater } = registerUpdaterIpc({
   app,
   ipcMain,

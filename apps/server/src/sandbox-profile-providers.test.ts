@@ -9,7 +9,7 @@ import type { ServerConfig } from "./types.js";
 
 test("the profile relay keeps saved credentials on the host and refuses redirects and unknown models", async () => {
   const root = await mkdtemp(join(tmpdir(), "rocket-profile-providers-"));
-  const keys = ["OPENWORK_RUNTIME_DB", "OPENWORK_ENV_STORE", "OPENCODE_CONFIG_DIR", "XDG_DATA_HOME"];
+  const keys = ["OPENWORK_RUNTIME_DB", "OPENWORK_ENV_STORE", "ROCKET_APP_ROOT", "OPENCODE_CONFIG_DIR", "XDG_DATA_HOME"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   const config = { configPath: join(root, "server.json"), workspaces: [{ id: "ws_local" }] } as ServerConfig;
   let relay: Awaited<ReturnType<typeof startSandboxProfileProviders>> = null;
@@ -23,10 +23,14 @@ test("the profile relay keeps saved credentials on the host and refuses redirect
   try {
     process.env.OPENWORK_RUNTIME_DB = join(root, "runtime.sqlite");
     process.env.OPENWORK_ENV_STORE = join(root, "env.json");
-    process.env.OPENCODE_CONFIG_DIR = join(root, "config");
-    process.env.XDG_DATA_HOME = join(root, "data");
-    await mkdir(join(root, "data", "opencode"), { recursive: true });
-    await writeFile(join(root, "data", "opencode", "auth.json"), JSON.stringify({ local: { type: "api", key: "host-only-key" } }));
+    process.env.ROCKET_APP_ROOT = join(root, "rocket");
+    // Credenciais externas do OpenCode não podem ser lidas: o relay usa só engine.data do Rocket.
+    process.env.OPENCODE_CONFIG_DIR = join(root, "external-config");
+    process.env.XDG_DATA_HOME = join(root, "external-data");
+    await mkdir(join(root, "external-data", "opencode"), { recursive: true });
+    await writeFile(join(root, "external-data", "opencode", "auth.json"), JSON.stringify({ local: { type: "api", key: "external-key" } }));
+    await mkdir(join(root, "rocket", "engine", "data", "opencode"), { recursive: true });
+    await writeFile(join(root, "rocket", "engine", "data", "opencode", "auth.json"), JSON.stringify({ local: { type: "api", key: "host-only-key" } }));
     await writeFile(join(root, "env.json"), JSON.stringify({ variables: [{ key: "REDIRECT_API_KEY", value: "local-env-key" }] }));
     const local = { npm: "@ai-sdk/openai-compatible", options: { baseURL: `http://localhost:${model.port}/v1` }, models: { "model-1": { name: "Local" } } };
     await writeGlobalRuntimeOpencodeConfig(config, () => ({ provider: {
@@ -39,6 +43,7 @@ test("the profile relay keeps saved credentials on the host and refuses redirect
     expect(relay?.catalog.map(item => item.providerID)).toEqual(["local", "redirect"]);
     expect(JSON.stringify(relay?.providers)).not.toContain("host-only-key");
     expect(JSON.stringify(relay?.providers)).not.toContain("local-env-key");
+    expect(JSON.stringify(relay?.providers)).not.toContain("external-key");
     const request = (id: string, modelId: string, authenticated = true) => {
       const settings = relay!.providers[id]!.settings;
       return fetch(settings.baseURL + "/chat/completions", {

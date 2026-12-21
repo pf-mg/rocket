@@ -4,12 +4,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
+  ROCKET_APP_DATA_DIR_NAME,
   desktopBootstrapPath,
   globalOpencodeConfigDir,
-  legacyDesktopBootstrapPath,
   MAX_CONFIG_ROOT_LENGTH,
   normalizeWorkspaceRootPath,
-  opencodeDbCandidates,
   openworkEnvStorePath,
   openworkServerConfigPath,
   resolveGlobalOpencodeConfigPath,
@@ -81,28 +80,6 @@ describe("workspace root paths", () => {
   });
 });
 
-describe("OpenCode database paths", () => {
-  test("uses the production channel name and honors explicit overrides", () => {
-    expect(opencodeDbCandidates({
-      env: {},
-      homeDir: "/Users/ada",
-      platform: "darwin",
-      defaultChannel: "latest",
-    })).toContain("/Users/ada/Library/Application Support/opencode/opencode.db");
-    expect(opencodeDbCandidates({
-      env: { OPENCODE_CHANNEL: "preview" },
-      dataDirs: ["/tmp/opencode"],
-      homeDir: "/Users/ada",
-      platform: "darwin",
-    })[0]).toBe("/tmp/opencode/opencode-preview.db");
-    expect(opencodeDbCandidates({
-      env: { OPENCODE_DB: "/tmp/production.db" },
-      homeDir: "/Users/ada",
-      platform: "darwin",
-    })).toEqual(["/tmp/production.db"]);
-  });
-});
-
 describe("openwork server config paths", () => {
   test("uses APPDATA on Windows", () => {
     expect(openworkServerConfigPath({
@@ -159,21 +136,25 @@ describe("openwork env store and desktop bootstrap paths", () => {
     })).toBe("/tmp/bootstrap.json");
   });
 
-  test("preserves dev-data desktop bootstrap path when userDataDir is injected", () => {
+  test("puts the bootstrap file in the Rocket config folder of the given appRoot", () => {
     expect(desktopBootstrapPath({
-      env: { OPENWORK_DEV_MODE: "1" },
-      homeDir: "/Users/ada",
-      platform: "darwin",
-      userDataDir: "/tmp/openwork-userdata",
-    })).toBe("/tmp/openwork-userdata/openwork-dev-data/home/.config/openwork/desktop-bootstrap.json");
+      env: { XDG_CONFIG_HOME: "/tmp/xdg" },
+      homeDir: "/home/ada",
+      platform: "linux",
+      appRoot: "/tmp/rocket-root",
+    })).toBe("/tmp/rocket-root/config/desktop-bootstrap.json");
   });
-
-  test("resolves the legacy desktop bootstrap path from the chosen home", () => {
-    expect(legacyDesktopBootstrapPath({ env: {}, homeDir: "/Users/ada", platform: "darwin" }))
-      .toBe("/Users/ada/.config/openwork/desktop-bootstrap.json");
+  test("falls back to ROCKET_APP_ROOT and then to the Rocket default root, never to ~/.config/openwork", () => {
+    expect(desktopBootstrapPath({
+      env: { ROCKET_APP_ROOT: "/tmp/from-env" },
+      homeDir: "/home/ada",
+      platform: "linux",
+    })).toBe("/tmp/from-env/config/desktop-bootstrap.json");
+    const fallback = desktopBootstrapPath({ env: {}, homeDir: "/home/ada", platform: "linux" });
+    expect(fallback).toBe(`/home/ada/.config/${ROCKET_APP_DATA_DIR_NAME}/config/desktop-bootstrap.json`);
+    expect(fallback).not.toContain("/openwork/");
   });
 });
-
 describe("global OpenCode config paths", () => {
   test("accepts safe OPENCODE_CONFIG_DIR as the config directory", async () => {
     await withTempDir(async (root) => {
@@ -185,7 +166,8 @@ describe("global OpenCode config paths", () => {
       const opts = {
         env: { OPENCODE_CONFIG_DIR: opencodeConfigDir, XDG_CONFIG_HOME: path.join(root, "xdg") },
         homeDir: path.join(root, "home"),
-        platform: "linux",
+        // Real files on disk: use the host path rules so the temp path is absolute.
+        platform: process.platform,
       };
       expect(globalOpencodeConfigDir(opts)).toBe(opencodeConfigDir);
       expect(resolveGlobalOpencodeConfigPath(opts)).toBe(json);
@@ -196,7 +178,7 @@ describe("global OpenCode config paths", () => {
     await withTempDir(async (root) => {
       const dir = path.join(root, "xdg", "opencode");
       await mkdir(dir, { recursive: true });
-      const opts = { env: { XDG_CONFIG_HOME: path.join(root, "xdg") }, homeDir: path.join(root, "home"), platform: "linux" };
+      const opts = { env: { XDG_CONFIG_HOME: path.join(root, "xdg") }, homeDir: path.join(root, "home"), platform: process.platform };
       const jsonc = path.join(dir, "opencode.jsonc");
       const json = path.join(dir, "opencode.json");
 
@@ -239,10 +221,10 @@ describe("global OpenCode config paths", () => {
 describe("workspace OpenCode config paths", () => {
   test("returns the four server candidates in order", () => {
     expect(workspaceOpencodeConfigCandidates("/repo/workspace")).toEqual([
-      "/repo/workspace/opencode.jsonc",
-      "/repo/workspace/opencode.json",
-      "/repo/workspace/.opencode/opencode.jsonc",
-      "/repo/workspace/.opencode/opencode.json",
+      path.join("/repo/workspace", "opencode.jsonc"),
+      path.join("/repo/workspace", "opencode.json"),
+      path.join("/repo/workspace", ".opencode", "opencode.jsonc"),
+      path.join("/repo/workspace", ".opencode", "opencode.json"),
     ]);
   });
 

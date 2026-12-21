@@ -254,6 +254,23 @@ export function createWorkspaceKvStore<T>(options: WorkspaceKvStoreOptions<T>) {
   };
 }
 
+/**
+ * Closes and forgets the cached connection for `path`. The cache lives for the
+ * whole process, so tests call this before deleting a temporary runtime DB:
+ * Windows refuses to remove a directory holding an open SQLite file.
+ */
+export async function closeWorkspaceKvStoreForTests(path: string): Promise<void> {
+  const db = dbByPath.get(path);
+  dbByPath.delete(path);
+  tableDbByPath.delete(path);
+  const runtime = db ? await db.catch(() => undefined) : undefined;
+  if (!runtime) return;
+  // Bun's default close() leaves the file open while drizzle's prepared
+  // statements are alive; close(true) finalizes them and releases the file.
+  if (runtime.kind === "bun") runtime.sqlite.close(true);
+  else runtime.close();
+}
+
 export function workspaceKvStoreCacheStatsForTests(path: string): { connectionEntries: number; tableEntries: number } {
   return {
     connectionEntries: dbByPath.has(path) ? 1 : 0,

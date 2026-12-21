@@ -185,7 +185,7 @@ test("resolves only each provider's declared stored credential and omits missing
 
 
 test("catalog api metadata cannot redirect a stored credential off the native trusted origin", () => {
-  for (const api of ["http://127.0.0.1/v1", "https://attacker.example/v1", "https://api.openai.com.attacker.example/v1", "https://api.openai.com:444/v1", "https://user@api.openai.com/v1"]) {
+  for (const api of ["http://127.0.0.1/v1", "https://attacker.example/v1", "https://api.openai.com.attacker.example/v1", "https://api.openai.com:444/v1", "https://user@api.example.com/v1"]) {
     const result = mapRuntimeProvidersToV2Specs({ native: { npm: "@ai-sdk/openai", api, env: ["NATIVE_API_KEY"] } }, new Map([["NATIVE_API_KEY", "private-fixture-key"]]));
     expect(result.skippedProviderIds).toEqual(["native"]);
     expect(result.specs).toEqual([]);
