@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { mkdir, rm, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { externalFetch } from "../server-fetch.js";
 import type { RagProviderConfig } from "./types.js";
 
@@ -87,8 +92,85 @@ type FeatureExtractionPipeline = (
 
 const localPipelineCache = new Map<string, Promise<FeatureExtractionPipeline>>();
 
+/**
+ * Known integrity metadata for the bundled/default model. Transformers.js
+ * caches downloads by file presence only, so an interrupted download leaves a
+ * truncated ONNX file that fails later with "Protobuf parsing failed". Checking
+ * size and hash before loading lets us discard that cache and download cleanly.
+ */
+export const DEFAULT_LOCAL_MODEL_INTEGRITY: Record<string, { file: string; size: number; sha256: string }> = {
+  "Xenova/multilingual-e5-small": {
+    file: "onnx/model_quantized.onnx",
+    size: 118_308_185,
+    sha256: "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193",
+  },
+};
+
+export function resolveLocalModelCacheDir(explicit?: string): string {
+  const trimmed = explicit?.trim() || process.env.OPENWORK_RAG_MODEL_CACHE?.trim();
+  return trimmed || join(homedir(), ".cache", "rocket", "rag-models");
+}
+
+function localModelCachePath(cacheRoot: string, model: string): string {
+  return join(cacheRoot, ...model.split("/").filter(Boolean));
+}
+
+async function sha256File(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  await new Promise<void>((resolveHash, rejectHash) => {
+    const stream = createReadStream(path);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("error", rejectHash);
+    stream.on("end", () => resolveHash());
+  });
+  return hash.digest("hex");
+}
+
+export async function ensureLocalModelCacheIntegrity(
+  model: string,
+  cacheRoot: string,
+): Promise<{ reset: boolean }> {
+  const integrity = DEFAULT_LOCAL_MODEL_INTEGRITY[model];
+  if (!integrity) return { reset: false };
+  const modelDir = localModelCachePath(cacheRoot, model);
+  const filePath = join(modelDir, integrity.file);
+  let info;
+  try {
+    info = await stat(filePath);
+  } catch {
+    return { reset: false };
+  }
+  let corrupt = !info.isFile() || info.size !== integrity.size;
+  if (!corrupt) {
+    try {
+      corrupt = (await sha256File(filePath)) !== integrity.sha256;
+    } catch {
+      corrupt = true;
+    }
+  }
+  if (!corrupt) return { reset: false };
+  await rm(modelDir, { recursive: true, force: true }).catch(() => undefined);
+  return { reset: true };
+}
+
+function isModelCacheLoadError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /protobuf parsing failed|failed to load|invalid model|unexpected end|onnxruntime|model.*corrupt|load model/i.test(message);
+}
+
+function formatLocalModelError(model: string, error: unknown): Error {
+  const detail = error instanceof Error ? error.message : String(error);
+  if (isModelCacheLoadError(error)) {
+    return new Error(
+      `Falha ao carregar o modelo local de embeddings (${model}). O cache do modelo foi limpo; tente reindexar. Detalhe: ${detail}`,
+    );
+  }
+  return new Error(`Falha ao carregar o modelo local de embeddings (${model}): ${detail}`);
+}
+
 async function loadLocalPipeline(model: string, cacheDir?: string): Promise<FeatureExtractionPipeline> {
-  const key = `${model}\0${cacheDir ?? ""}`;
+  const cacheRoot = resolveLocalModelCacheDir(cacheDir);
+  const key = `${model}\0${cacheRoot}`;
   const cached = localPipelineCache.get(key);
   if (cached) return await cached;
   const loading = (async () => {
@@ -104,13 +186,27 @@ async function loadLocalPipeline(model: string, cacheDir?: string): Promise<Feat
         `Runtime local de embeddings indisponível (@huggingface/transformers não instalado): ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+    const allowRemote = !(process.env.OPENWORK_RAG_ALLOW_MODEL_DOWNLOAD === "0" || process.env.OPENWORK_RAG_ALLOW_MODEL_DOWNLOAD === "false");
     if (transformers.env) {
-      if (cacheDir) transformers.env.cacheDir = cacheDir;
-      const allow = process.env.OPENWORK_RAG_ALLOW_MODEL_DOWNLOAD;
-      if (allow === "0" || allow === "false") transformers.env.allowRemoteModels = false;
+      transformers.env.cacheDir = cacheRoot;
+      if (!allowRemote) transformers.env.allowRemoteModels = false;
     }
-    const extractor = await transformers.pipeline("feature-extraction", model, { dtype: "q8" });
-    return extractor as FeatureExtractionPipeline;
+    await mkdir(cacheRoot, { recursive: true }).catch(() => undefined);
+    await ensureLocalModelCacheIntegrity(model, cacheRoot);
+    const create = async () => await transformers.pipeline("feature-extraction", model, { dtype: "q8" });
+    try {
+      return await create() as FeatureExtractionPipeline;
+    } catch (error) {
+      if (!allowRemote || !isModelCacheLoadError(error)) throw formatLocalModelError(model, error);
+      // A corrupt/truncated cache may also slip past the size check; purge and
+      // retry the download once before surfacing the failure.
+      await rm(localModelCachePath(cacheRoot, model), { recursive: true, force: true }).catch(() => undefined);
+      try {
+        return await create() as FeatureExtractionPipeline;
+      } catch (retryError) {
+        throw formatLocalModelError(model, retryError);
+      }
+    }
   })();
   localPipelineCache.set(key, loading);
   try {
