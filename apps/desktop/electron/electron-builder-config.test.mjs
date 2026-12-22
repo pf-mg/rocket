@@ -23,6 +23,7 @@ describe("Electron distribution configs", () => {
       from: ".electron-runtime/node_modules",
       to: "node_modules",
     });
+    assert.ok(config.files.includes("!**/node_modules/onnxruntime-web/**"));
     assert.equal(config.linux.syncDesktopName, true);
     assert.equal(config.linux.icon, "resources/icons/linux");
     assert.deepEqual(config.linux.extraResources[0], {
