@@ -17,14 +17,14 @@ The files panel gathers artifacts produced or changed in the session: documents,
 - The agent only reads and writes where it has permission; it tells you when it needs access to an additional folder.
 
 <figure class="doc-figure">
-  <img src="imagens/app/arquivos-workspace.webp" alt="Rocket workspace Files panel listing folders, Markdown files, PDFs, and book covers" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/arquivos-workspace.webp" alt="Rocket workspace Files panel listing folders, Markdown files, PDFs, and book covers" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>The <strong>Workspace files</strong> panel gathers the files from the current workspace folder.</figcaption>
 </figure>
 
 When generating documents in PDF, HTML, or Markdown, the artifact appears in the panel for review before you save or export it.
 
 <figure class="doc-figure">
-  <img src="imagens/app/resposta-com-arquivos.webp" alt="Completed Rocket response next to the open Workspace files panel, showing Markdown notes, images, and PDFs" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/resposta-com-arquivos.webp" alt="Completed Rocket response next to the open Workspace files panel, showing Markdown notes, images, and PDFs" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>After a task, generated or changed files appear in the panel next to the conversation.</figcaption>
 </figure>
 

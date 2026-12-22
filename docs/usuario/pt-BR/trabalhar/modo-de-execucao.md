@@ -37,7 +37,7 @@ A mudança vale apenas para a sessão atual. Nenhum modo amplia permissões que 
 O padrão é por workspace. Ao trocar de workspace, confira **Configurações → Permissões** novamente se quiser outro modo padrão.
 
 <figure class="doc-figure">
-  <img src="imagens/app/menu-status.webp" alt="Menu de status no rodapé da barra lateral do Rocket com o item Configurações entre as opções" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/menu-status.webp" alt="Menu de status no rodapé da barra lateral do Rocket com o item Configurações entre as opções" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>O menu de status no rodapé da barra lateral dá acesso a <strong>Configurações</strong>.</figcaption>
 </figure>
 
