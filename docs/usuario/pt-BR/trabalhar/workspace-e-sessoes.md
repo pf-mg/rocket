@@ -14,6 +14,11 @@ Um workspace representa uma pasta do seu computador. Tudo o que o agente faz em 
 - Use o menu **...** do workspace para renomear, abrir configurações, compartilhar ou arquivar.
 - Workspaces arquivados saem da lista principal e continuam disponíveis na seção **Arquivados**. Arquivar não apaga arquivos nem conversas.
 
+<figure class="doc-figure">
+  <img src="imagens/app/menu-workspace.webp" alt="Menu do workspace no Rocket com as opções Editar workspace, Renomear workspace, Compartilhar, Mostrar no Finder, Novo grupo, Arquivar workspace e Remover workspace" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>O menu <strong>...</strong> do workspace reúne as ações de edição, compartilhamento e arquivamento.</figcaption>
+</figure>
+
 Também é possível fixar workspaces e sessões para encontrá-los rapidamente no topo da barra lateral.
 
 ## Sessões

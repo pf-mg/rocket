@@ -46,9 +46,10 @@ If **User Account Control** (UAC) appears asking whether the application can mak
 
 ## 5. Open Rocket
 
-Open Rocket from the Start menu. On first launch, choose or create a local workspace.
+Open Rocket from the Start menu. On first launch, Rocket shows the **Welcome to Rocket** screen, which explains what a workspace is and offers **Choose a folder to get started** (or **View tutorials**). After you choose the folder, the main window opens with the workspace and sessions sidebar, the conversation, and the Files panel.
 
-<!-- pending capture: windows-05-app-aberto-en.png — first Rocket window open, with workspace selection -->
+<!-- pending capture: windows-05-boas-vindas-en.png — "Welcome to Rocket" screen explaining workspaces, with the Choose a folder to get started button and View tutorials link -->
+<!-- pending capture: windows-06-app-workspace-en.png — Rocket main window in use, with a workspace open, workspace and sessions sidebar, conversation, and Files panel -->
 
 ## On managed computers
 

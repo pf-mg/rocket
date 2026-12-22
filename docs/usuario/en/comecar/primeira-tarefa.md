@@ -14,6 +14,11 @@ A **workspace** is a folder on your computer. The agent can read and write only 
 
 To edit documents in another folder, see [authorized folders and permissions](doc:trabalhar/autonomia-e-permissoes).
 
+<figure class="doc-figure">
+  <img src="imagens/app/tour-boas-vindas.webp" alt="Rocket guided welcome tour with a card explaining the workspaces area in the sidebar" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>During the guided tour, Rocket introduces the workspace and the main parts of the interface.</figcaption>
+</figure>
+
 ## 2. Choose a model
 
 Use the model picker in the message box. If the list is empty or the model is unavailable:
@@ -22,6 +27,11 @@ Use the model picker in the message box. If the list is empty or the model is un
 - for offline use, [configure a local provider](doc:configurar/provedores-locais).
 
 The first time you send a prompt with an external cloud model, Rocket shows a notice explaining that the prompt text, attachments, and workspace context leave this computer. The dialog also points to where to change the model, where to configure other providers in **Settings → AI Providers**, and how to start the Ollama tutorial from the Library. Local and Pleiades models do not show this notice.
+
+<figure class="doc-figure">
+  <img src="imagens/app/aviso-nuvem-externa.webp" alt="Rocket warning dialog explaining that an external cloud model sends the prompt text, attachments, and workspace context outside this computer" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>Notice shown the first time an external cloud model is used.</figcaption>
+</figure>
 
 ## 3. Choose an autonomy mode
 
@@ -32,6 +42,11 @@ Next to the model, the autonomy selector controls what the agent can do without 
 - **Fully autonomous** — runs to completion using only authorized operations, without stopping to ask.
 
 New workspaces start in **Supervised** by default. See details in [autonomy and permissions](doc:trabalhar/autonomia-e-permissoes) and the step-by-step guide in [how to change the default execution mode](doc:trabalhar/modo-de-execucao).
+
+<figure class="doc-figure">
+  <img src="imagens/app/nova-sessao-workspace.webp" alt="Rocket message box with the model selector and the Supervised execution mode selector next to it" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>In the composer, choose the model and execution mode before sending the request.</figcaption>
+</figure>
 
 ## 4. Send a request
 
@@ -45,9 +60,19 @@ Type what you need and press Enter. Examples:
 
 The agent may ask for permission to read files, run commands, or open pages. Reply in the conversation.
 
+<figure class="doc-figure">
+  <img src="imagens/app/sessao-executando.webp" alt="Rocket session in progress showing executed commands and task progress" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>Session in progress: Rocket shows executed commands and task progress.</figcaption>
+</figure>
+
 ## 5. Review the result
 
 Files created or changed appear in the **Files** panel on the right. You can open, compare, and export the result before continuing.
+
+<figure class="doc-figure">
+  <img src="imagens/app/resposta-concluida.webp" alt="Completed Rocket response listing the Markdown files and covers adjusted in the workspace" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>Completed response listing what was changed in the workspace.</figcaption>
+</figure>
 
 ## If something goes wrong
 

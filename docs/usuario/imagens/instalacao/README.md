@@ -1,11 +1,13 @@
 # Capturas de instalação — lista para produção
 
+> **Status (22/12/2026):** as capturas do **macOS** foram recebidas, convertidas para WebP e aplicadas aos artigos de instalação e de funcionalidades. As imagens de instalação ficam em `docs/usuario/imagens/instalacao/` e as do app em `docs/usuario/imagens/app/`. Permanecem pendentes as capturas do **Windows** e as variantes em inglês (`-en`).
+
 Lista atualizada das capturas necessárias para os artigos de instalação:
 
 - pt-BR: `docs/usuario/pt-BR/instalar/macos.md` e `windows.md`
 - en: `docs/usuario/en/instalar/macos.md` e `windows.md`
 
-Os espaços estão reservados nos artigos como comentários `<!-- captura pendente: ... -->`.
+Os espaços ainda pendentes estão nos artigos como comentários `<!-- captura pendente: ... -->`.
 Enquanto as imagens não existem, nenhum placeholder vazio é exibido ao usuário.
 
 ## Nomenclatura
@@ -25,7 +27,7 @@ Se não houver ambiente em inglês na primeira rodada, usar a versão em portugu
 - Anotações opcionais: no máximo uma seta ou caixa por imagem, na cor `#8a6a12`, ou entregar a captura limpa.
 - O nome do arquivo e a versão aparecem na captura; a legenda no artigo explica que a versão pode variar.
 
-## macOS Apple Silicon — 6 capturas
+## macOS Apple Silicon — 7 capturas
 
 Arquivos em `docs/usuario/imagens/instalacao/`:
 
@@ -36,7 +38,8 @@ Arquivos em `docs/usuario/imagens/instalacao/`:
 | `macos-03-ajustes-privacidade-seguranca.png` | `macos-03-ajustes-privacidade-seguranca-en.png` | Janela completa de Ajustes do Sistema → Privacidade e Segurança → Segurança | Aviso do Rocket bloqueado e botão **Abrir Mesmo Assim / Open Anyway** | Essencial |
 | `macos-04-abrir-mesmo-assim-detalhe.png` | `macos-04-abrir-mesmo-assim-detalhe-en.png` | Recorte ampliado da linha “O app Rocket… foi bloqueado para proteger o Mac” / “The app Rocket… was blocked to protect your Mac” | Botão **Abrir Mesmo Assim / Open Anyway** em destaque | Recomendada |
 | `macos-05-autenticacao.png` | `macos-05-autenticacao-en.png` | Prompt de Touch ID ou senha do macOS depois de clicar em Abrir Mesmo Assim | Pedido de autenticação do sistema | Opcional |
-| `macos-06-app-aberto.png` | `macos-06-app-aberto-en.png` | Primeira janela do Rocket aberta, com a escolha de workspace | Janela inicial limpa, sem dados reais | Recomendada |
+| `macos-06-boas-vindas.png` | `macos-06-boas-vindas-en.png` | Tela **Boas-vindas ao Rocket**, com a explicação do que é um workspace, botão **Escolher uma pasta para começar** e link **Ver tutoriais** | Tela completa e legível; sem dados pessoais | Recomendada |
+| `macos-07-app-workspace.png` | `macos-07-app-workspace-en.png` | Tela principal do Rocket rodando normalmente, com um workspace aberto, barra lateral de workspaces e sessões, conversa e painel de arquivos | Workspace de demonstração com nome neutro e conteúdo fictício | Recomendada |
 
 Cuidados específicos do macOS:
 
@@ -45,7 +48,7 @@ Cuidados específicos do macOS:
 - Não capturar alertas de atualização do sistema, notificações ou Spotlight.
 - O botão **Abrir Mesmo Assim** fica disponível por cerca de uma hora após a tentativa de abertura; fazer a captura dentro desse período.
 
-## Windows x64 — 5 capturas
+## Windows x64 — 6 capturas
 
 Arquivos em `docs/usuario/imagens/instalacao/`:
 
@@ -55,7 +58,8 @@ Arquivos em `docs/usuario/imagens/instalacao/`:
 | `windows-02-smartscreen-detalhes.png` | `windows-02-smartscreen-detalhes-en.png` | SmartScreen expandido, mostrando o nome do app e “Editor desconhecido / Unknown publisher” | Botão **Executar assim mesmo / Run anyway** e o aviso de publicador desconhecido | Essencial |
 | `windows-03-uac.png` | `windows-03-uac-en.png` | Prompt do Controle de Conta de Usuário perguntando se o Rocket pode fazer alterações | Nome Rocket e botão **Sim / Yes** | Recomendada |
 | `windows-04-instalador.png` | `windows-04-instalador-en.png` | Tela final do instalador MSI com a conclusão | Conclusão da instalação | Opcional |
-| `windows-05-app-aberto.png` | `windows-05-app-aberto-en.png` | Primeira janela do Rocket aberta, com a escolha de workspace | Janela inicial limpa, sem dados reais | Recomendada |
+| `windows-05-boas-vindas.png` | `windows-05-boas-vindas-en.png` | Tela **Boas-vindas ao Rocket**, com a explicação do que é um workspace, botão **Escolher uma pasta para começar** e link **Ver tutoriais** | Tela completa e legível; sem dados pessoais | Recomendada |
+| `windows-06-app-workspace.png` | `windows-06-app-workspace-en.png` | Tela principal do Rocket rodando normalmente, com um workspace aberto, barra lateral de workspaces e sessões, conversa e painel de arquivos | Workspace de demonstração com nome neutro e conteúdo fictício | Recomendada |
 
 Cuidados específicos do Windows:
 

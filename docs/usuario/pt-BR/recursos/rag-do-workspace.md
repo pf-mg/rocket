@@ -24,6 +24,16 @@ O índice fica em `.rocket/rag/` dentro do workspace, em um banco SQLite local. 
 3. Ajuste, se necessário, a quantidade de trechos recuperados (`topK`), o tamanho dos blocos e o limiar mínimo.
 4. Aguarde a indexação inicial. A partir daí, alterações nos arquivos são atualizadas de forma incremental.
 
+<figure class="doc-figure">
+  <img src="imagens/app/rag-desabilitado.webp" alt="Cabeçalho da conversa do Rocket mostrando o aviso RAG desabilitado neste workspace ao passar o mouse sobre o indicador" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>O indicador no cabeçalho da conversa mostra quando o RAG está desabilitado neste workspace.</figcaption>
+</figure>
+
+<figure class="doc-figure">
+  <img src="imagens/app/rag-indexando.webp" alt="Cabeçalho da conversa do Rocket mostrando o indicador de progresso Indexando 26% durante a indexação do RAG" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>Durante a indexação inicial, o cabeçalho mostra o progresso do RAG.</figcaption>
+</figure>
+
 ## Limites e cuidados
 
 - O limite inicial é de 100 MB por workspace e cerca de 1.000 documentos.

@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
-import { resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -29,6 +29,52 @@ if (shortHostname && shortHostname !== hostname) {
 const appRoot = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const appPackagePath = resolve(appRoot, "package.json");
 const desktopPackagePath = resolve(appRoot, "..", "desktop", "package.json");
+const docsImagesRoot = resolve(appRoot, "..", "..", "docs", "usuario", "imagens");
+
+const HELP_IMAGE_TYPES: Record<string, string> = {
+  ".gif": "image/gif",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".webp": "image/webp",
+};
+
+function listHelpImages(dir = docsImagesRoot): string[] {
+  if (!existsSync(dir)) return [];
+  const files: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = resolve(dir, entry);
+    if (statSync(full).isDirectory()) files.push(...listHelpImages(full));
+    else if (entry.slice(entry.lastIndexOf(".")).toLowerCase() in HELP_IMAGE_TYPES) files.push(full);
+  }
+  return files;
+}
+
+function rocketHelpImagesPlugin(): Plugin {
+  return {
+    name: "rocket-help-images",
+    configureServer(server) {
+      server.middlewares.use("/help-imagens", (req, res, next) => {
+        const relativePath = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/").replace(/^\/+/, "");
+        const file = resolve(docsImagesRoot, relativePath);
+        const ext = file.slice(file.lastIndexOf(".")).toLowerCase();
+        if (!file.startsWith(`${docsImagesRoot}${sep}`) || !existsSync(file) || statSync(file).isDirectory() || !(ext in HELP_IMAGE_TYPES)) {
+          next();
+          return;
+        }
+        res.setHeader("Content-Type", HELP_IMAGE_TYPES[ext]);
+        res.end(readFileSync(file));
+      });
+    },
+    generateBundle() {
+      for (const file of listHelpImages()) {
+        const rel = relative(docsImagesRoot, file).split(sep).join("/");
+        this.emitFile({ type: "asset", fileName: `help-imagens/${rel}`, source: readFileSync(file) });
+      }
+    },
+  };
+}
 
 function firstNonEmpty(values: Array<string | null | undefined>): string | null {
   for (const value of values) {
@@ -91,6 +137,7 @@ export default defineConfig({
     "import.meta.env.VITE_OPENWORK_BUILD_SHA": JSON.stringify(shortBuildSha),
   },
   plugins: [
+    rocketHelpImagesPlugin(),
     {
       name: "openwork-dev-server-id",
       configureServer(server) {
