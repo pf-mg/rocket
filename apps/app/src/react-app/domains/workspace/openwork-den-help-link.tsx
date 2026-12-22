@@ -29,17 +29,17 @@ export function OpenWorkDenHelpLink() {
         className="mt-2 inline-flex items-center text-[11px] font-medium text-blue-11 underline-offset-2 hover:underline"
         onClick={() => setOpen(true)}
       >
-        Using OpenWork Den Remote Workers? Click here
+        Using Rocket Den Remote Workers? Click here
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>OpenWork Den remote workers</DialogTitle>
+            <DialogTitle>Rocket Den remote workers</DialogTitle>
             <DialogDescription>
               We recently upgraded our servers. If your remote worker was
               provisioned before that upgrade, it may no longer be compatible
-              with the current OpenWork app.
+              with the current Rocket app.
             </DialogDescription>
           </DialogHeader>
 

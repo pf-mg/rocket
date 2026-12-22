@@ -43,7 +43,7 @@ export function BrandOriginPopover() {
             data-sidebar-brand-origin
             className="mac:titlebar-no-drag mt-[6px] shrink-0 cursor-pointer border-0 bg-transparent p-0 text-[9px] font-semibold uppercase leading-none tracking-[0.08em] text-sidebar-foreground/50 transition-colors hover:text-sidebar-foreground hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            OpenWork
+            Rocket
           </button>
         }
       />

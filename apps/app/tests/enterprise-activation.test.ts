@@ -130,7 +130,7 @@ describe("enterprise desktop activation", () => {
     expect(activationGateSource).toContain('data-testid="organization-server-input"');
     expect(activationGateSource).toContain('data-testid="organization-server-confirm"');
     expect(activationGateSource).toContain("Connect this app to");
-    expect(activationGateSource).toContain("binds OpenWork Enterprise to it");
+    expect(activationGateSource).toContain("binds Rocket Enterprise to it");
     expect(activationGateSource).toContain("Continue in browser");
     expect(activationGateSource).not.toContain('htmlFor="enterprise-openwork-link"');
     expect(activationGateSource).not.toContain("OpenWork link");

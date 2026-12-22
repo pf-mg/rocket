@@ -68,7 +68,7 @@ mac:
     - from: resources/helpers
       to: helpers
       filter:
-        - "OpenWork Computer Use.app/**"
+        - "Rocket Computer Use.app/**"
   target:
     - dmg
     - zip

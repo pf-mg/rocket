@@ -646,7 +646,7 @@ export function createWorkspaceStore({
         cache: "no-store",
       });
       if (!response.ok) {
-        throw new Error(`OpenWork workspace discovery failed (${response.status} ${response.statusText || "HTTP error"})`);
+        throw new Error(`Rocket workspace discovery failed (${response.status} ${response.statusText || "HTTP error"})`);
       }
       return await response.json();
     } finally {
@@ -742,7 +742,7 @@ export function createWorkspaceStore({
       const recoveredWorkspaces = await recoverWorkspacesFromKnownState();
       if (recoveredWorkspaces.length > 0) {
         const selectedWorkspace = recoveredWorkspaces[0];
-        console.info("[migration] recovered desktop workspaces from persisted OpenWork state", {
+        console.info("[migration] recovered desktop workspaces from persisted Rocket state", {
           count: recoveredWorkspaces.length,
           selectedWorkspaceId: selectedWorkspace.id,
         });
@@ -928,8 +928,8 @@ export function createWorkspaceStore({
       if (!discovered?.id) {
         throw new Error(
           directory
-            ? `OpenWork server has no workspace matching ${directory}.`
-            : "OpenWork server returned no workspaces.",
+            ? `Rocket server has no workspace matching ${directory}.`
+            : "Rocket server returned no workspaces.",
         );
       }
       resolvedOpenworkWorkspaceId = String(discovered.id).trim();
@@ -1003,8 +1003,8 @@ export function createWorkspaceStore({
           if (!discovered?.id) {
             throw new Error(
               directory
-                ? `OpenWork server has no workspace matching ${directory}.`
-                : "OpenWork server returned no workspaces.",
+                ? `Rocket server has no workspace matching ${directory}.`
+                : "Rocket server returned no workspaces.",
             );
           }
           remoteWorkspaceId = String(discovered.id).trim();

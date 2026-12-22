@@ -32,9 +32,9 @@ function reconnectStatus(connectionId = "emc_knowledge", connectionName = "Knowl
 describe("chat tool error attribution", () => {
   test("identifies an OpenWork-created capability deadline", () => {
     expect(attributeChatToolError("The capability call exceeded 180s. Retry once.")).toEqual({
-      label: "OpenWork timeout",
+      label: "Rocket timeout",
       confidence: "Confirmed",
-      description: "OpenWork created this deadline. The external operation may still have completed, so verify its state before retrying.",
+      description: "Rocket created this deadline. The external operation may still have completed, so verify its state before retrying.",
     })
   })
 
@@ -47,7 +47,7 @@ describe("chat tool error attribution", () => {
         phase: "MCP_TOOL_EXECUTION",
       },
     }))).toMatchObject({
-      label: "OpenWork timeout",
+      label: "Rocket timeout",
       confidence: "Confirmed",
     })
   })
@@ -56,7 +56,7 @@ describe("chat tool error attribution", () => {
     expect(attributeChatToolError(JSON.stringify({
       diagnostic: { code: "MCP_URL_BLOCKED", category: "security_blocked" },
     }))).toMatchObject({
-      label: "Blocked by OpenWork",
+      label: "Blocked by Rocket",
       confidence: "Confirmed",
     })
   })

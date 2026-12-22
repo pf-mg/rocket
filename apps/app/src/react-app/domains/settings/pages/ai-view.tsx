@@ -318,7 +318,7 @@ export function AiSettingsView(props: AiSettingsViewProps) {
               <ProviderIcon providerId="openwork" size={20} className="text-muted-foreground" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium text-dls-text">OpenWork Models</span>
+                  <span className="truncate text-sm font-medium text-dls-text">Rocket Models</span>
                   <span className="shrink-0 rounded-full border border-dls-border bg-dls-sidebar/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                     Not connected
                   </span>
@@ -345,13 +345,13 @@ export function AiSettingsView(props: AiSettingsViewProps) {
               <ProviderIcon providerId="openwork" size={20} className="text-amber-11" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium text-dls-text">OpenWork Models</span>
+                  <span className="truncate text-sm font-medium text-dls-text">Rocket Models</span>
                   <span className="shrink-0 rounded-full border border-amber-6 bg-amber-3 px-2 py-0.5 text-[10px] font-medium text-amber-11">
                     Included — syncing
                   </span>
                 </div>
                 <div className="truncate text-xs text-muted-foreground">
-                  OpenWork Models will become available automatically when the pending workspace reload completes.
+                  Rocket Models will become available automatically when the pending workspace reload completes.
                 </div>
               </div>
             </div>

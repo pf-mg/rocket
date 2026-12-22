@@ -84,7 +84,7 @@ async function main() {
     const contents = path.join(app, "Contents");
     run("codesign", ["--verify", "--deep", "--strict", app]);
     if (team) {
-      for (const target of [app, path.join(contents, "Resources/helpers/OpenWork Computer Use.app")]) {
+      for (const target of [app, path.join(contents, "Resources/helpers/Rocket Computer Use.app")]) {
         verifyDeveloperId(target, team);
       }
       const archive = path.join(staging, "Rocket.zip");

@@ -58,7 +58,7 @@ function discoveryPaths() {
   return [
     process.env.OPENWORK_UI_CONTROL_DISCOVERY?.trim(),
     join(rocketAppRoot(), "electron", DISCOVERY_FILE),
-    join(userAppDataDir(), "com.differentai.openwork.dev", DISCOVERY_FILE),
+    join(userAppDataDir(), "com.github.pf-mg.rocket.dev", DISCOVERY_FILE),
   ].filter(Boolean);
 }
 

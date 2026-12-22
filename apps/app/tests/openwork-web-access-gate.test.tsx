@@ -127,7 +127,7 @@ describe("OpenWork Web product-origin gate", () => {
       />,
     );
     expect(unavailable).toContain('data-state="error"');
-    expect(unavailable).toContain("OpenWork Web remains locked");
+    expect(unavailable).toContain("Rocket Web remains locked");
     expect(unavailable).toContain("Retry");
   });
 });

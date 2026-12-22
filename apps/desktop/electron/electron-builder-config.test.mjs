@@ -17,7 +17,7 @@ describe("Electron distribution configs", () => {
       await readFile(path.resolve(dirname, "..", "package.json"), "utf8"),
     );
     const config = await readConfig("electron-builder.base.yml");
-    assert.equal(packageMetadata.desktopName, "com.differentai.openwork");
+    assert.equal(packageMetadata.desktopName, "com.github.pf-mg.rocket");
     assert.equal(config.npmRebuild, false);
     assert.deepEqual(config.files.at(-1), {
       from: ".electron-runtime/node_modules",

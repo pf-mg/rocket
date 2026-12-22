@@ -306,14 +306,14 @@ export function McpAppSandboxView({ app, toolName, inputArguments, result, unava
         "MCP_APP_SANDBOX_ORIGIN_INVALID",
         "sandbox-proxy",
         null,
-        "The sandbox resolved to the same origin as the OpenWork host.",
+        "The sandbox resolved to the same origin as the Rocket host.",
         sandbox.expectedOrigin,
       )
       return
     }
     const bridge = new AppBridge(
       null,
-      { name: "OpenWork", version: "1.0.0" },
+      { name: "Rocket", version: "1.0.0" },
       readOnly ? {} : { serverTools: {} },
       {
         hostContext: {

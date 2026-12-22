@@ -14,7 +14,7 @@ describe("autonomy settings panel", () => {
       }),
     );
     expect(html).toContain("Padrões da execução autônoma");
-    expect(html).toContain("Conecte o servidor OpenWork");
+    expect(html).toContain("Conecte o servidor Rocket");
   });
 
   test("marks the panel as an autonomy defaults surface", () => {

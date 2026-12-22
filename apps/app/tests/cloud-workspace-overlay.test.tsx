@@ -485,8 +485,8 @@ describe("cloud workspace boot takeover", () => {
       });
 
       const buttons = Array.from(container.querySelectorAll("button"));
-      const purchase = buttons.find((button) => button.textContent?.includes("Get OpenWork Web"));
-      if (!purchase) throw new Error("Expected Get OpenWork Web action");
+      const purchase = buttons.find((button) => button.textContent?.includes("Get Rocket Web"));
+      if (!purchase) throw new Error("Expected Get Rocket Web action");
       expect(buttons.some((button) => button.textContent?.includes("Check again"))).toBe(true);
       expect(buttons.some((button) => button.textContent?.includes("Sign out"))).toBe(true);
 

@@ -1300,7 +1300,7 @@ const RetryMessage = React.memo(({ status }: RetryMessageProps) => {
               </p>
               <p className="text-xs text-amber-900">
                 {freeModelLimit
-                  ? "OpenWork will keep retrying. To keep working now, connect your own model provider."
+                  ? "Rocket will keep retrying. To keep working now, connect your own model provider."
                   : action.message}
               </p>
               {freeModelLimit ? (

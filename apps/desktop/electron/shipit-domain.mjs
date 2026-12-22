@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-export const DEFAULT_SHIP_IT_BUNDLE_IDENTIFIER = "com.differentai.openwork";
+export const DEFAULT_SHIP_IT_BUNDLE_IDENTIFIER = "com.github.pf-mg.rocket";
 const DEV_ELECTRON_BUNDLE_IDENTIFIER_PREFIX = "com.github.Electron";
 
 export function readBundleIdentifierFromExecutable(
@@ -26,7 +26,7 @@ export function readBundleIdentifierFromExecutable(
 /**
  * Squirrel.Mac stores its settings and cache under `<bundle id>.ShipIt`.
  * Resolve the installed bundle identifier from the running executable so the
- * Rocket build (`com.github.pf-mg.rocket`) and OpenWork builds each get
+ * Rocket build (`com.github.pf-mg.rocket`) and other builds each get
  * their own domain instead of sharing a hardcoded one.
  */
 export function resolveShipItDefaultsDomain({
