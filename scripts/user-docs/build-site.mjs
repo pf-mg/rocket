@@ -242,8 +242,8 @@ function renderFooter(locale, alternateHref) {
 </footer>`;
 }
 
-function renderPage({ locale, title, description, body, alternateHref, canonicalPath, search = false }) {
-  const fullTitle = title ? `${title} — Rocket` : "Rocket";
+function renderPage({ locale, title, documentTitle, description, body, alternateHref, canonicalPath, search = false }) {
+  const fullTitle = documentTitle ?? (title ? `${title} — Rocket` : "Rocket");
   const canonical = `${origin}${base.replace(/\/$/, "")}/${canonicalPath.replace(/^\//, "")}`;
   return `<!doctype html>
 <html lang="${locale}"${manifest.locales[locale]?.dir === "rtl" ? ' dir="rtl"' : ""} data-base="${escapeHtml(base)}" data-locale="${locale}">
@@ -390,9 +390,9 @@ function renderLanding(locale) {
 </main>`;
   return renderPage({
     locale,
-    title: isEn
-      ? "Desktop AI workspace with local control"
-      : "Espaço de trabalho desktop de IA com controle local",
+    documentTitle: isEn
+      ? "Rocket — Desktop AI app with local control"
+      : "Rocket — App desktop de IA com controle local",
     description: isEn
       ? "Rocket is an institutional, local-first desktop workspace for AI agents, with Pleiades, local models, RAG, browser, and offline help."
       : "O Rocket é um espaço de trabalho desktop institucional e local-first para agentes de IA, com Pleiades, modelos locais, RAG, navegador e ajuda offline.",
