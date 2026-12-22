@@ -2197,6 +2197,9 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
       error: localProviderError,
       installedModels: installedOllamaModels,
       onInstall: installLocalProvider,
+      onSaveApiKey: async (providerId, apiKey) => {
+        await providerAuthStore.submitProviderApiKey(providerId, apiKey);
+      },
     },
   });
   const extensionCatalogPlatform = resolveOpenWorkExtensionCatalogPlatform(platform.platform, platform.os);

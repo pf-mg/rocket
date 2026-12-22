@@ -7,7 +7,10 @@ import {
   getPleiadesStatus,
   isPleiadesAppVersion,
   normalizePleiadesModels,
+  normalizePleiadesQuota,
   PLEIADES_MODELS_PATH,
+  pleiadesRetryAfterSeconds,
+  type PleiadesStatus,
   pleiadesInferenceBaseURL,
   pleiadesRequestJson,
   resolvePleiadesBaseUrls,
@@ -183,5 +186,107 @@ describe("checkPleiadesServer", () => {
   test("retorna null para origem Den (fallback local preservado)", async () => {
     const fetchImpl = stubFetch(() => jsonResponse({ version: "0.0.0" }));
     await expect(checkPleiadesServer(BASE, { fetchImpl })).resolves.toBe(null);
+  });
+});
+
+describe("getPleiadesStatus (tabela (status, code), Req 12.1)", () => {
+  const table: Array<[number, string, PleiadesStatus]> = [
+    [401, "invalid_token", "unauthorized"],
+    [403, "account_pending", "pending"],
+    [403, "forbidden_origin", "forbidden"],
+    [403, "forbidden", "forbidden"],
+    [403, "qualquer_outro", "forbidden"],
+    [429, "quota_exceeded", "quota"],
+    [429, "quota_wait_timeout", "quota"],
+    [429, "too_many_requests", "busy"],
+    [503, "identity_unavailable", "identity-unavailable"],
+    [404, "not_found", "not-pleiades"],
+    [0, "network_unreachable", "unreachable"],
+    [500, "internal_error", "unreachable"],
+    [503, "service_unavailable", "unreachable"],
+    [429, "rate_limited", "unreachable"],
+  ];
+  test.each(table)("%d %s -> %s", (status, code, expected) => {
+    expect(getPleiadesStatus(new DenApiError(status, code, "x"))).toBe(expected);
+  });
+
+  // **Validates: Requirements 12.1**
+  // Propriedade 20: a função é total, estável e só devolve estados definidos.
+  test("Property 20: total, estável e restrita aos estados definidos", () => {
+    const defined = new Set<PleiadesStatus>([
+      "connected", "unreachable", "not-pleiades", "unauthorized",
+      "pending", "forbidden", "quota", "busy", "identity-unavailable",
+    ]);
+    const statuses = [0, 200, 400, 401, 403, 404, 409, 429, 500, 502, 503, 504];
+    const codes = [
+      "invalid_token", "account_pending", "forbidden_origin", "forbidden", "quota_exceeded",
+      "quota_wait_timeout", "too_many_requests", "identity_unavailable", "not_found",
+      "network_unreachable", "internal_error", "", "zzz", "request_failed",
+    ];
+    let seed = 20;
+    const next = (n: number) => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    for (let i = 0; i < 300; i += 1) {
+      const status = statuses[next(statuses.length)]!;
+      const code = codes[next(codes.length)]!;
+      const first = getPleiadesStatus(new DenApiError(status, code, "m"));
+      expect(defined.has(first)).toBe(true);
+      expect(getPleiadesStatus(new DenApiError(status, code, "m"))).toBe(first);
+      if (status === 0) expect(first).toBe("unreachable");
+    }
+    for (const value of [null, undefined, "x", 42, {}, new Error("x")]) {
+      expect(getPleiadesStatus(value)).toBe("unreachable");
+    }
+  });
+});
+
+describe("Retry-After em resposta 429", () => {
+  test("chega ao erro e é lido por pleiadesRetryAfterSeconds", async () => {
+    const fetchImpl = stubFetch(
+      () =>
+        new Response(JSON.stringify({ error: "quota_exceeded", message: "m" }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": "120" },
+        }),
+    );
+    const error = await pleiadesRequestJson(BASE, PLEIADES_MODELS_PATH, { fetchImpl }).catch((e: unknown) => e);
+    expect(getPleiadesStatus(error)).toBe("quota");
+    expect(pleiadesRetryAfterSeconds(error)).toBe(120);
+    expect(pleiadesRetryAfterSeconds(new DenApiError(429, "quota_exceeded", "m"))).toBe(null);
+  });
+});
+
+describe("normalizePleiadesModels: auto primeiro e multiplicador", () => {
+  test("move auto para o início e lê pleiades.multiplier", () => {
+    const models = normalizePleiadesModels({
+      data: [
+        { id: "qwen3:32b", pleiades: { multiplier: 3 } },
+        { id: "auto", pleiades: { multiplier: 1 } },
+        { id: "minha-gpu/x", pleiades: { multiplier: 0 } },
+      ],
+    });
+    expect(models.map((model) => model.id)).toEqual(["auto", "qwen3:32b", "minha-gpu/x"]);
+    expect(models.map((model) => model.multiplier)).toEqual([1, 3, 0]);
+  });
+});
+
+describe("normalizePleiadesQuota", () => {
+  test("lê janelas com e sem limite e ignora payload inválido", () => {
+    const windows = normalizePleiadesQuota({
+      windows: {
+        "5h": { used: 10, limit: 100, exceeded: false },
+        week: { used: 500, limit: null, exceeded: false },
+        month: { used: 9, limit: 5, exceeded: true, retry_after_seconds: 60 },
+      },
+    });
+    expect(windows).toEqual([
+      { id: "5h", used: 10, limit: 100, exceeded: false, retryAfterSeconds: null },
+      { id: "week", used: 500, limit: null, exceeded: false, retryAfterSeconds: null },
+      { id: "month", used: 9, limit: 5, exceeded: true, retryAfterSeconds: 60 },
+    ]);
+    expect(normalizePleiadesQuota(null)).toEqual([]);
+    expect(normalizePleiadesQuota({ windows: { x: { limit: 1 } } })).toEqual([]);
   });
 });

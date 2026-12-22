@@ -43,6 +43,8 @@ export type ExtensionConfigContext = {
     /** Model IDs already present in this workspace's local provider block. */
     installedModels?: string[];
     onInstall: (input: LocalProviderInstallInput) => void | Promise<void>;
+    /** Grava a chave como credencial do provedor (armazém de credenciais da engine). */
+    onSaveApiKey: (providerId: string, apiKey: string) => void | Promise<void>;
   };
 };
 

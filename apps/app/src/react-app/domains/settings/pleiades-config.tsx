@@ -48,15 +48,22 @@ import {
   useInferencePolicyStore,
 } from "./inference-policy-store";
 import {
+  PLEIADES_AUTO_MODEL_ID,
   PLEIADES_MODELS_PATH,
   PLEIADES_PROVIDER_ID,
   PLEIADES_PROVIDER_NAME,
+  PLEIADES_QUOTA_PATH,
   checkPleiadesServer,
+  getPleiadesStatus,
   normalizePleiadesModels,
+  normalizePleiadesQuota,
   pleiadesInferenceBaseURL,
   pleiadesRequestJson,
+  pleiadesRetryAfterSeconds,
   resolvePleiadesBaseUrls,
   type PleiadesModelSummary,
+  type PleiadesQuotaWindow,
+  type PleiadesStatus as PleiadesErrorStatus,
 } from "../../../app/lib/pleiades";
 import { PleiadesExtraRoot } from "./pleiades-extra-root";
 import type { LocalProviderInstallInput } from "./openai-image-extension";
@@ -68,6 +75,7 @@ const pleiadesConfigFactory = (ctx: ExtensionConfigContext) => (
     status={ctx.localProvider.status}
     error={ctx.localProvider.error}
     onInstall={ctx.localProvider.onInstall}
+    onSaveApiKey={ctx.localProvider.onSaveApiKey}
   />
 );
 
@@ -78,45 +86,95 @@ registerExtensionConfig("pleiades", pleiadesConfigFactory);
 export const PLEIADES_EXAMPLE_URL = "https://pleiades.instituicao";
 
 type PleiadesProbe =
-  | { status: "invalid"; apiBaseUrl: null; models: [] }
-  | { status: "unreachable" | "not-pleiades"; apiBaseUrl: null; models: [] }
+  | { status: "invalid" | "no-key" | "not-pleiades"; apiBaseUrl: null; models: [] }
   | { status: "connected"; apiBaseUrl: string; models: PleiadesModelSummary[] };
 
-type PleiadesStatus = "checking" | PleiadesProbe["status"];
+type PleiadesStatus = "checking" | PleiadesProbe["status"] | PleiadesErrorStatus;
+
+const KEY_DEBOUNCE_MS = 500;
+
+function useDebouncedValue(value: string, delayMs: number): string {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+/** Mensagem do estado mapeado; `unreachable` é só rede/timeout (Req 12.2). */
+function pleiadesStatusMessage(status: PleiadesStatus, retryAfterSeconds: number | null): string | null {
+  switch (status) {
+    case "unauthorized":
+      return t("pleiades.status_unauthorized");
+    case "pending":
+      return t("pleiades.status_pending");
+    case "forbidden":
+      return t("pleiades.status_forbidden");
+    case "quota":
+      return retryAfterSeconds === null
+        ? t("pleiades.status_quota")
+        : t("pleiades.status_quota_retry", { seconds: retryAfterSeconds });
+    case "busy":
+      return t("pleiades.status_busy");
+    case "identity-unavailable":
+      return t("pleiades.status_identity_unavailable");
+    default:
+      return null;
+  }
+}
 
 function usePleiadesModels(baseUrl: string, appKey: string) {
   const trimmedBaseUrl = baseUrl.trim();
   const trimmedKey = appKey.trim();
-  const { data, isFetching, refetch } = useQuery({
-    queryKey: ["pleiades", "models", trimmedBaseUrl, trimmedKey ? "key" : "nokey"],
+  const { data, error, isFetching, refetch } = useQuery({
+    // A chave faz parte da chave de cache: trocar a chave refaz a sonda, e um
+    // resultado aceito para uma chave nunca vale para outra (Req 11.4).
+    queryKey: ["pleiades", "models", trimmedBaseUrl, trimmedKey],
     queryFn: async (): Promise<PleiadesProbe> => {
       const baseUrls = resolvePleiadesBaseUrls({ baseUrl: trimmedBaseUrl });
       if (!baseUrls) return { status: "invalid", apiBaseUrl: null, models: [] };
-      const key = trimmedKey ? trimmedKey : null;
-      let appVersion: Awaited<ReturnType<typeof checkPleiadesServer>>;
-      try {
-        appVersion = await checkPleiadesServer(baseUrls, { token: key });
-      } catch {
-        return { status: "unreachable", apiBaseUrl: null, models: [] };
-      }
+      if (!trimmedKey) return { status: "no-key", apiBaseUrl: null, models: [] };
+      // Erros de resposta do Pleiades (DenApiError) sobem para `getPleiadesStatus`.
+      const appVersion = await checkPleiadesServer(baseUrls, { token: trimmedKey });
       if (!appVersion) return { status: "not-pleiades", apiBaseUrl: null, models: [] };
-      try {
-        const payload = await pleiadesRequestJson<unknown>(baseUrls, PLEIADES_MODELS_PATH, { token: key });
-        return {
-          status: "connected",
-          apiBaseUrl: baseUrls.apiBaseUrl,
-          models: normalizePleiadesModels(payload),
-        };
-      } catch {
-        return { status: "unreachable", apiBaseUrl: null, models: [] };
-      }
+      const payload = await pleiadesRequestJson<unknown>(baseUrls, PLEIADES_MODELS_PATH, { token: trimmedKey });
+      return {
+        status: "connected",
+        apiBaseUrl: baseUrls.apiBaseUrl,
+        models: normalizePleiadesModels(payload),
+      };
     },
+    retry: false,
     refetchOnWindowFocus: false,
   });
 
-  const status: PleiadesStatus = isFetching ? "checking" : (data?.status ?? "invalid");
+  const status: PleiadesStatus = isFetching
+    ? "checking"
+    : error
+      ? getPleiadesStatus(error)
+      : (data?.status ?? "invalid");
+  const retryAfterSeconds = error ? pleiadesRetryAfterSeconds(error) : null;
 
-  return { data, isFetching, refetch, status };
+  return { data: error ? undefined : data, isFetching, refetch, status, retryAfterSeconds };
+}
+
+function usePleiadesQuota(apiBaseUrl: string | null, appKey: string) {
+  const key = appKey.trim();
+  const { data } = useQuery({
+    queryKey: ["pleiades", "quota", apiBaseUrl, key],
+    enabled: apiBaseUrl !== null && key.length > 0,
+    queryFn: async (): Promise<PleiadesQuotaWindow[]> => {
+      const payload = await pleiadesRequestJson<unknown>({ baseUrl: apiBaseUrl!, apiBaseUrl: apiBaseUrl! }, PLEIADES_QUOTA_PATH, {
+        token: key,
+      });
+      return normalizePleiadesQuota(payload);
+    },
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  // Falha ou resposta vazia: o bloco some e o resto da tela segue usável (Req 12.6).
+  return data ?? [];
 }
 
 export type PleiadesConfigProps = {
@@ -124,6 +182,8 @@ export type PleiadesConfigProps = {
   status: string | null;
   error: string | null;
   onInstall: (input: LocalProviderInstallInput) => void | Promise<void>;
+  /** Grava a chave como credencial do provedor (mesmo armazém do provedor customizado). */
+  onSaveApiKey: (providerId: string, apiKey: string) => void | Promise<void>;
 };
 
 export function PleiadesConfig(props: PleiadesConfigProps) {
@@ -135,8 +195,24 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
   const setExternalProviderPolicy = useInferencePolicyStore((state) => state.setExternalProviderPolicy);
   const externalProvidersAllowed = useExternalProvidersAllowed();
 
-  const { data, isFetching, refetch, status } = usePleiadesModels(baseUrl, appKey);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const debouncedBaseUrl = useDebouncedValue(baseUrl, KEY_DEBOUNCE_MS);
+  const debouncedKey = useDebouncedValue(appKey, KEY_DEBOUNCE_MS);
+  // A sonda só vale quando corresponde ao que está digitado agora.
+  const probeSettled =
+    debouncedBaseUrl.trim() === baseUrl.trim() && debouncedKey.trim() === appKey.trim();
+
+  const { data, isFetching, refetch, status, retryAfterSeconds } = usePleiadesModels(
+    debouncedBaseUrl,
+    debouncedKey,
+  );
   const models = data?.status === "connected" ? data.models : [];
+  const quotaWindows = usePleiadesQuota(
+    data?.status === "connected" ? data.apiBaseUrl : null,
+    debouncedKey,
+  );
+  const statusMessage = pleiadesStatusMessage(status, retryAfterSeconds);
+  const canAdd = probeSettled && status === "connected" && appKey.trim().length > 0;
 
   const toggleModel = (modelId: string) => {
     setSelectedModels((current) =>
@@ -145,8 +221,9 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
   };
 
   useEffect(() => {
-    if (selectedModels.length === 0 && models[0]) {
-      setSelectedModels([models[0].id]);
+    if (selectedModels.length === 0 && models.length > 0) {
+      const first = models.find((model) => model.id === PLEIADES_AUTO_MODEL_ID) ?? models[0];
+      if (first) setSelectedModels([first.id]);
     }
   }, [models, selectedModels.length]);
 
@@ -154,17 +231,28 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
     setSelectedModels([]);
   }, [baseUrl, appKey]);
 
-  const handleInstall = () => {
-    if (selectedModels.length === 0 || data?.status !== "connected" || !data.apiBaseUrl) {
+  const handleInstall = async () => {
+    const key = appKey.trim();
+    if (!canAdd || selectedModels.length === 0 || data?.status !== "connected" || !data.apiBaseUrl || !key) {
       return;
     }
     const chosen = selectedModels
       .map((id) => models.find((model) => model.id === id))
       .filter((model) => model !== undefined);
-    const main = chosen[0];
+    // `auto` é o padrão do workspace sempre que estiver entre os escolhidos (Req 12.3).
+    const main = chosen.find((model) => model.id === PLEIADES_AUTO_MODEL_ID) ?? chosen[0];
     if (!main) return;
-    const extras = chosen.slice(1);
-    void props.onInstall({
+    const extras = chosen.filter((model) => model.id !== main.id);
+    // Credencial primeiro: se não puder ser gravada, o bloco do provedor não é
+    // escrito e a chave digitada continua no campo (Req 11.1–11.3).
+    setKeyError(null);
+    try {
+      await props.onSaveApiKey(PLEIADES_PROVIDER_ID, key);
+    } catch {
+      setKeyError(t("pleiades.key_save_failed"));
+      return;
+    }
+    await props.onInstall({
       providerId: PLEIADES_PROVIDER_ID,
       name: PLEIADES_PROVIDER_NAME,
       baseURL: pleiadesInferenceBaseURL(data.apiBaseUrl),
@@ -231,6 +319,11 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
               <FieldDescription>
                 {t("pleiades.key_desc")}
               </FieldDescription>
+              {keyError ? (
+                <FieldDescription role="alert" className="text-destructive">
+                  {keyError}
+                </FieldDescription>
+              ) : null}
             </Field>
             <PleiadesExtraRoot serverUrl={baseUrl} />
           </FieldGroup>
@@ -312,7 +405,9 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
                   ? t("pleiades.not_pleiades")
                   : status === "invalid"
                     ? t("pleiades.prompt_url")
-                    : t("pleiades.unreachable")}
+                    : status === "no-key"
+                      ? t("pleiades.prompt_key")
+                      : (statusMessage ?? t("pleiades.unreachable"))}
           </AlertDescription>
         </Alert>
 
@@ -342,6 +437,10 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
               </Button>
             </EmptyContent>
           </Empty>
+        ) : null}
+
+        {status === "connected" && quotaWindows.length > 0 ? (
+          <PleiadesQuotaBar windows={quotaWindows} />
         ) : null}
 
         {status === "connected" && models.length > 0 ? (
@@ -401,8 +500,8 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
           </Field>
         </FieldGroup>
         <Button
-          onClick={handleInstall}
-          disabled={props.busy || selectedModels.length === 0 || status !== "connected"}
+          onClick={() => void handleInstall()}
+          disabled={props.busy || selectedModels.length === 0 || !canAdd}
         >
           {props.busy && <Loader2 className="size-4 animate-spin" />}
           {selectedModels.length > 1
@@ -432,9 +531,78 @@ function PleiadesModelCheckRow({ model, checked, onCheckedChange }: {
         />
         <FieldContent className="flex-row justify-between w-full">
           <FieldTitle>{model.name}</FieldTitle>
-          <FieldDescription>{model.id}</FieldDescription>
+          <FieldDescription>
+            {model.multiplier !== undefined
+              ? `${model.id} · ${t("pleiades.multiplier", { value: model.multiplier })}`
+              : model.id}
+          </FieldDescription>
         </FieldContent>
       </Field>
     </FieldLabel>
+  );
+}
+
+function formatTokens(value: number): string {
+  return Math.round(value).toLocaleString();
+}
+
+function quotaWindowLabel(id: string): string {
+  if (id === "5h") return t("pleiades.quota_window_5h");
+  if (id === "week") return t("pleiades.quota_window_week");
+  if (id === "month") return t("pleiades.quota_window_month");
+  return id;
+}
+
+/** Uso por janela de cota: barra com texto. Não é renderizado quando a leitura falha. */
+export function PleiadesQuotaBar({ windows }: { windows: PleiadesQuotaWindow[] }) {
+  return (
+    <FieldSet className="gap-3" data-testid="pleiades-quota">
+      <FieldLegend variant="label">{t("pleiades.quota_section")}</FieldLegend>
+      <div className="flex w-full flex-col gap-3">
+        {windows.map((window) => {
+          const percent =
+            window.limit !== null && window.limit > 0
+              ? Math.min(100, Math.round((window.used / window.limit) * 100))
+              : 0;
+          return (
+            <div key={window.id} className="flex flex-col gap-1">
+              <div className="flex justify-between text-sm">
+                <span>{quotaWindowLabel(window.id)}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  {window.limit === null
+                    ? t("pleiades.quota_unlimited", { used: formatTokens(window.used) })
+                    : t("pleiades.quota_used_of", {
+                        used: formatTokens(window.used),
+                        limit: formatTokens(window.limit),
+                      })}
+                </span>
+              </div>
+              {window.limit !== null ? (
+                <div
+                  role="progressbar"
+                  aria-label={quotaWindowLabel(window.id)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent}
+                  className="h-2 w-full overflow-hidden rounded-full bg-muted"
+                >
+                  <div
+                    className={window.exceeded ? "h-full bg-destructive" : "h-full bg-primary"}
+                    style={{ width: `${percent}%` }}
+                  />
+                </div>
+              ) : null}
+              {window.exceeded ? (
+                <span className="text-xs text-destructive">
+                  {window.retryAfterSeconds === null
+                    ? t("pleiades.quota_exceeded")
+                    : t("pleiades.quota_exceeded_retry", { seconds: window.retryAfterSeconds })}
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </FieldSet>
   );
 }
