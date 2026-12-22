@@ -188,6 +188,7 @@ class WorkspaceRagIndex {
   private readonly secretPath?: string;
   private readonly reconcileMs: number;
   private readonly embedderFactory: (provider: RagWorkspaceConfig["provider"], secrets: RagProviderSecrets) => RagEmbedder;
+  private readonly modelCacheDir?: string;
 
   constructor(
     readonly workspaceId: string,
@@ -197,12 +198,14 @@ class WorkspaceRagIndex {
       secretPath?: string;
       reconcileMs?: number;
       embedderFactory?: (provider: RagWorkspaceConfig["provider"], secrets: RagProviderSecrets) => RagEmbedder;
+      modelCacheDir?: string;
     } = {},
   ) {
     this.config = normalizeRagConfig(undefined);
     this.secretPath = options.secretPath;
     this.reconcileMs = options.reconcileMs ?? DEFAULT_RECONCILE_MS;
     this.embedderFactory = options.embedderFactory ?? createEmbedder;
+    this.modelCacheDir = options.modelCacheDir;
     this.secrets = {};
     this.initialized = this.init();
   }
@@ -258,7 +261,12 @@ class WorkspaceRagIndex {
   private getEmbedder(): RagEmbedder {
     const signature = this.signature();
     if (!this.embedder || this.embedderSignature !== signature) {
-      this.embedder = this.embedderFactory(this.config.provider, this.secrets);
+      const provider = this.config.provider.kind === "local"
+        && !this.config.provider.cacheDir
+        && this.modelCacheDir
+        ? { ...this.config.provider, cacheDir: this.modelCacheDir }
+        : this.config.provider;
+      this.embedder = this.embedderFactory(provider, this.secrets);
       this.embedderSignature = signature;
     }
     return this.embedder;
@@ -420,7 +428,13 @@ class WorkspaceRagIndex {
         if (existing && existing.status === "skipped" && existing.size === entry.size && existing.mtimeMs === entry.mtimeMs) {
           continue;
         }
-        if (existing && existing.status === "error" && existing.size === entry.size && existing.mtimeMs === entry.mtimeMs) {
+        if (
+          existing
+          && existing.status === "error"
+          && existing.size === entry.size
+          && existing.mtimeMs === entry.mtimeMs
+          && Date.now() - existing.updatedAt < 30_000
+        ) {
           continue;
         }
         if (existing && this.queued.has(entry.relativePath)) continue;
@@ -522,6 +536,7 @@ class WorkspaceRagIndex {
         await this.releaseLock();
         if (!this.paused) {
           const store = await this.getStore();
+          if (store.counts().failed === 0) this.lastError = null;
           store.setMeta("last_indexed_at", String(Date.now()));
           this.lastIndexedAt = Date.now();
           store.setMeta("last_error", this.lastError ?? "");
@@ -828,6 +843,7 @@ export class WorkspaceRagService {
       traceFilePath?: string;
       reconcileMs?: number;
       embedderFactory?: (provider: RagWorkspaceConfig["provider"], secrets: RagProviderSecrets) => RagEmbedder;
+      modelCacheDir?: string;
     } = {},
   ) {
     this.traceFile = options.traceFilePath ?? null;
@@ -888,6 +904,7 @@ export class WorkspaceRagService {
       secretPath: this.options.localSecretPath,
       reconcileMs: this.options.reconcileMs,
       embedderFactory: this.options.embedderFactory,
+      modelCacheDir: this.options.modelCacheDir,
     });
     this.indexes.set(workspace.id, index);
     return index;

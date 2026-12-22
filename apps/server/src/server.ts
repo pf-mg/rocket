@@ -1030,6 +1030,7 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
     logger,
     localSecretPath: join(runtimeStorageDir(config), "rag-secrets.json"),
     traceFilePath: join(runtimeStorageDir(config), "rag-traces.json"),
+    modelCacheDir: join(runtimeStorageDir(config), "rag-models"),
   });
   const routes = createRoutes(
     config,

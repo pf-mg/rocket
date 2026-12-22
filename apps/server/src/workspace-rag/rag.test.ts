@@ -7,7 +7,7 @@ import JSZip from "jszip";
 import { chunkSegments } from "./chunk.js";
 import { normalizeRagConfig, modelSignature, ragConfigPath, ragDatabasePath } from "./config.js";
 import { extractSource } from "./extract.js";
-import { normalizeVector, OpenAiEmbedder, openAiEmbeddingsEndpoint, type RagEmbedder } from "./embeddings.js";
+import { ensureLocalModelCacheIntegrity, normalizeVector, OpenAiEmbedder, openAiEmbeddingsEndpoint, resolveLocalModelCacheDir, type RagEmbedder } from "./embeddings.js";
 import { RagStore } from "./store.js";
 import { WorkspaceRagService, waitForRagIdle } from "./service.js";
 import { LOCAL_E5_SMALL } from "./types.js";
@@ -155,6 +155,27 @@ describe("rag config and embeddings", () => {
     expect(seenBody).toEqual({ model: "e5-small", input: ["olá"] });
     expect(vector[0]).toBeCloseTo(0.6, 5);
     expect(vector[1]).toBeCloseTo(0.8, 5);
+  });
+});
+
+describe("local embedding model cache", () => {
+  test("removes truncated ONNX cache before loading", async () => {
+    const root = await tempRoot("rocket-rag-cache-");
+    const modelRoot = join(root, "Xenova", "multilingual-e5-small");
+    const modelDir = join(modelRoot, "onnx");
+    const { mkdir, stat } = await import("node:fs/promises");
+    await mkdir(modelDir, { recursive: true });
+    await writeFile(join(modelDir, "model_quantized.onnx"), Buffer.alloc(1024, 1));
+    const result = await ensureLocalModelCacheIntegrity("Xenova/multilingual-e5-small", root);
+    expect(result.reset).toBe(true);
+    expect(await stat(modelRoot).catch(() => null)).toBeNull();
+    const missing = await ensureLocalModelCacheIntegrity("Xenova/multilingual-e5-small", root);
+    expect(missing.reset).toBe(false);
+  });
+
+  test("uses explicit cache dir or user cache fallback", () => {
+    expect(resolveLocalModelCacheDir("/tmp/custom-cache")).toBe("/tmp/custom-cache");
+    expect(resolveLocalModelCacheDir()).toContain("rag-models");
   });
 });
 
