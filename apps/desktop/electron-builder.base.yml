@@ -26,8 +26,6 @@ files:
   - from: .electron-runtime/node_modules
     to: node_modules
 extraResources:
-  - from: .electron-runtime/openwork-sentry.json
-    to: openwork-sentry.json
   - from: ../app/dist
     to: app-dist
   - from: server/dist/opencode-plugins
@@ -41,8 +39,6 @@ extraResources:
       - "**/*.md"
 asar: true
 asarUnpack:
-  - "**/node_modules/microsandbox/**"
-  - "**/node_modules/@superradcompany/microsandbox*/**"
   - node_modules/.pnpm/@lydell+node-pty*/**
   - node_modules/node-pty/**
 npmRebuild: false

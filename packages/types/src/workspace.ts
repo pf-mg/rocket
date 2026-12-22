@@ -36,7 +36,7 @@ export type WorkspaceWire = {
   openworkWorkspaceId?: string | null;
   openworkWorkspaceName?: string | null;
   /**
-   * Vocabulary differs per producer today ("docker" | "microsandbox" on the
+   * Vocabulary differs per producer today ("docker" on the
    * desktop, "none" | "docker" | "container" in openwork-server), so the wire
    * stays a plain string until the backends converge.
    */

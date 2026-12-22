@@ -108,14 +108,6 @@ contextBridge.exposeInMainWorld("__OPENWORK_ELECTRON__", {
       return ipcRenderer.invoke("openwork:system:askMicrophoneAccess");
     },
   },
-  migration: {
-    readSnapshot() {
-      return ipcRenderer.invoke("openwork:migration:read");
-    },
-    ackSnapshot() {
-      return ipcRenderer.invoke("openwork:migration:ack");
-    },
-  },
   brandIcon: {
     apply(url) {
       return ipcRenderer.invoke("openwork:desktop", "__applyBrandIcon", url ?? null);

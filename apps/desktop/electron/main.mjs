@@ -19,7 +19,6 @@ import { fileURLToPath } from "node:url";
 import { resolveRocketPaths, workspaceOpencodeConfigCandidates } from "@openwork/paths";
 
 import { configureFakeMediaForTests, installMediaPermissionHandlers } from "./media-permissions.mjs";
-import { registerMigrationIpc } from "./migration.mjs";
 import { createSystemProxyRelay, shouldUseSystemProxy, systemProxyRelayEnv } from "./system-proxy-relay.mjs";
 import { resolveRemoteDebugPort } from "./remote-debug-port.mjs";
 import { createRuntimeManager, createSystemCaCertificateVerifyProc, rocketAppRootFor } from "./runtime.mjs";
@@ -83,11 +82,6 @@ import {
 } from "./brand-icon-windows.mjs";
 import { resetMacDockIcon } from "./brand-icon-darwin.mjs";
 import { createDesktopVaultKeyProvider } from "./secure-vault-key.mjs";
-import {
-  clearOpenworkSentrySession,
-  initOpenworkSentry,
-  setOpenworkSentrySession,
-} from "./sentry.mjs";
 import { installStdioErrorHandlers } from "./stdio-errors.mjs";
 import {
   createRendererCrashRecovery,
@@ -98,34 +92,6 @@ import {
 const require = createRequire(import.meta.url);
 const desktopPackageMetadata = require("../package.json");
 const { app } = require("electron");
-const installerRequiresSandbox = app.isPackaged && desktopPackageMetadata.rocketMandatorySandbox === true;
-const sandboxPolicy = installerRequiresSandbox ? "1" : process.env.ROCKET_MANDATORY_SANDBOX;
-const sandboxConfig = installerRequiresSandbox ? undefined : process.env.ROCKET_MANDATORY_SANDBOX_CONFIG;
-if (sandboxPolicy !== undefined || sandboxConfig) {
-  const { dialog } = require("electron");
-  app.commandLine.removeSwitch("remote-debugging-port");
-  app.commandLine.removeSwitch("remote-debugging-pipe");
-  void (async () => {
-    try {
-      if (sandboxPolicy !== undefined && (sandboxPolicy !== "1" || sandboxConfig)) {
-        throw new Error("Use ROCKET_MANDATORY_SANDBOX=1 para abrir com o perfil local do Rocket.");
-      }
-      const { launchSandboxDesktop } = await import("./sandbox-desktop.mjs");
-      await launchSandboxDesktop(sandboxConfig);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      console.error("Rocket sandbox startup failed:", detail);
-      try {
-        if (sandboxPolicy !== undefined) {
-          await app.whenReady();
-          await dialog.showMessageBox({ type: "error", title: "Rocket", message: "O sandbox obrigatório não pôde iniciar.", detail });
-        }
-      } finally {
-        app.exit(1);
-      }
-    }
-  })();
-} else {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, "../../..");
 // Electron 35 eagerly resolves every export in a named ESM import, including
@@ -148,11 +114,7 @@ const pty = require(["node", "pty"].join("-"));
 const NATIVE_DEEP_LINK_EVENT = "openwork:deep-link-native";
 const AUTOMATION_RUNNER_CREDENTIAL_REJECTED_EVENT = "openwork:automation-runner:credential-rejected";
 const isDevMode = process.env.OPENWORK_DEV_MODE === "1";
-const DESKTOP_DISTRIBUTION = resolveDesktopDistribution({
-  isPackaged: app.isPackaged,
-  packageFlavor: Reflect.get(desktopPackageMetadata, "openworkDistribution"),
-  environmentFlavor: process.env.OPENWORK_DESKTOP_DISTRIBUTION,
-});
+const DESKTOP_DISTRIBUTION = resolveDesktopDistribution();
 const TAURI_APP_IDENTIFIER = DESKTOP_DISTRIBUTION.appIdentifier;
 const DEV_APP_IDENTIFIER = `${DESKTOP_DISTRIBUTION.appIdentifier}.dev`;
 const DESKTOP_PROTOCOL_SCHEME = DESKTOP_DISTRIBUTION.protocolScheme;
@@ -168,11 +130,6 @@ const APP_VERSION = resolveDesktopAppVersion(app, desktopPackageMetadata);
 let currentDisplayAppName = APP_NAME;
 installStdioErrorHandlers();
 installSocketTypeOfServiceGuard();
-await initOpenworkSentry({
-  app,
-  distribution: DESKTOP_DISTRIBUTION,
-  packageMetadata: desktopPackageMetadata,
-});
 const BASE_APP_IDENTIFIER = isDevMode ? DEV_APP_IDENTIFIER : TAURI_APP_IDENTIFIER;
 const APP_IDENTIFIER = resolveAppIdentifier({
   appIdentifierOverride: process.env.OPENWORK_ELECTRON_APP_IDENTIFIER,
@@ -1192,12 +1149,6 @@ async function persistConnectLinkClaims(claims) {
     persistBootstrap: (config) => workspaceStore.setDesktopBootstrapConfig(config),
     applyBrandIconUrl: (iconUrl) => applyBrandIconUrl(iconUrl).catch((error) =>
       brandIconFailure("connect-apply-failed", error)),
-    enterpriseActivation: DESKTOP_DISTRIBUTION.flavor === "enterprise"
-      ? {
-          activatedAt: new Date().toISOString(),
-          denBaseUrl: claims.den.baseUrl,
-        }
-      : null,
   });
   if (
     desktopActivationRequired(DESKTOP_DISTRIBUTION, previous)
@@ -1987,18 +1938,6 @@ const desktopCommandHandlers = {
   "desktopNotificationShow": async (event, ...args) => {
       return showDesktopNotification(args[0] ?? {});
   },
-  "desktopSentrySetSession": async (event, ...args) => {
-      const input = args[0] ?? {};
-      return {
-        enabled: setOpenworkSentrySession({
-          userId: input.userId,
-          orgId: input.orgId,
-        }),
-      };
-  },
-  "desktopSentryClearSession": async (event, ...args) => {
-      return { enabled: clearOpenworkSentrySession() };
-  },
   "desktopIntegrationStatus": async (event, ...args) => {
       return linuxDesktopIntegration.getStatus();
   },
@@ -2420,7 +2359,7 @@ const desktopCommandHandlers = {
   },
   "__applyBrandAppName": async (event, ...args) => {
     currentDisplayAppName = applyBrandAppName(
-      BLANK_SLATE_LAUNCH.enabled || DESKTOP_DISTRIBUTION.flavor === "enterprise" ? null : args[0],
+      BLANK_SLATE_LAUNCH.enabled ? null : args[0],
       {
       fallbackName: APP_NAME,
       platform: process.platform,
@@ -2945,18 +2884,11 @@ ipcMain.handle("openwork:terminal:kill", (event, terminalId) => {
 
 browserPanel.registerIpc(ipcMain);
 
-registerMigrationIpc({ app, ipcMain });
 registerEngineConfigIpc({ ipcMain, shell, getUserDataPath: () => app.getPath("userData") });
 const { ensureAutoUpdater } = registerUpdaterIpc({
   app,
   ipcMain,
   getMainWindow: () => mainWindow,
-  // All distributions intentionally share one application identifier, so they also
-  // share Squirrel's ShipIt domain. Keep the shared default rather than
-  // implying an isolation the bundle identifier cannot provide.
-  manifestChannel: DESKTOP_DISTRIBUTION.flavor === "public"
-    ? "latest"
-    : DESKTOP_DISTRIBUTION.flavor,
   electronNet,
   shell,
   distribution: DESKTOP_DISTRIBUTION.flavor,
@@ -3039,7 +2971,7 @@ or use: pnpm dev:worktree`);
     });
     const bootstrapConfig = await workspaceStore.getDesktopBootstrapConfig();
     currentDisplayAppName = applyBrandAppName(
-      BLANK_SLATE_LAUNCH.enabled || DESKTOP_DISTRIBUTION.flavor === "enterprise"
+      BLANK_SLATE_LAUNCH.enabled
         ? null
         : bootstrapConfig.brandAppName,
       {
@@ -3126,4 +3058,3 @@ or use: pnpm dev:worktree`);
   });
 }
 
-}

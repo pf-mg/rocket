@@ -62,10 +62,9 @@ export async function recordHealthyVersion(app, distribution, rawVersion) {
 }
 
 export function recoveryManifestName(platform, arch, distribution) {
-  const channel = distribution === "public" ? "latest" : distribution;
-  if (platform === "darwin") return `${channel}-mac.yml`;
-  if (platform === "win32") return `${channel}.yml`;
-  return `${channel}-linux${arch === "arm64" ? "-arm64" : ""}.yml`;
+  if (platform === "darwin") return "latest-mac.yml";
+  if (platform === "win32") return "latest.yml";
+  return `latest-linux${arch === "arm64" ? "-arm64" : ""}.yml`;
 }
 
 export function parseRecoveryManifest(raw) {
@@ -95,7 +94,7 @@ function validRecoveryArtifactIdentity(artifact) {
   if (!version || artifact.version !== version) return false;
   if (!["darwin", "win32", "linux"].includes(artifact.platform)) return false;
   if (!["arm64", "x64"].includes(artifact.arch)) return false;
-  if (!["public", "cloud", "enterprise"].includes(artifact.distribution)) return false;
+  if (artifact.distribution !== "public") return false;
   if (typeof artifact.url !== "string" || typeof artifact.sha512 !== "string" || !artifact.sha512.trim()) return false;
   let url;
   try {
@@ -108,13 +107,12 @@ function validRecoveryArtifactIdentity(artifact) {
   const assetArch = artifact.platform === "linux" && artifact.arch === "x64" ? "x86_64" : artifact.arch;
   const platformSlug = artifact.platform === "darwin" ? "mac" : artifact.platform === "win32" ? "win" : "linux";
   const fileName = path.basename(url.pathname);
-  const distributionSlug = artifact.distribution === "public" ? "" : `${artifact.distribution}-`;
-  return fileName === `openwork-${distributionSlug}${platformSlug}-${assetArch}-${version}${installerExtension(artifact.platform)}`;
+  return fileName === `openwork-${platformSlug}-${assetArch}-${version}${installerExtension(artifact.platform)}`;
 }
 
 export function selectRecoveryArtifact(files, { version, platform, arch, distribution }) {
   const normalizedVersion = stableVersion(version);
-  if (!normalizedVersion || !["public", "cloud", "enterprise"].includes(distribution)) return null;
+  if (!normalizedVersion || distribution !== "public") return null;
   const assetArch = platform === "linux" && arch === "x64" ? "x86_64" : arch;
   const extension = installerExtension(platform);
   const matching = files.filter((file) =>

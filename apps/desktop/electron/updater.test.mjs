@@ -178,7 +178,7 @@ describe("recovery metadata and candidates", () => {
         previousVersion: "1.2.3",
       });
       assert.match(await readFile(path.join(userData, "app-recovery.v1.json"), "utf8"), /"previousVersion": "1\.2\.3"/);
-      assert.deepEqual(await readRecoveryState(app, "cloud"), {
+      assert.deepEqual(await readRecoveryState(app, "other"), {
         currentVersion: null,
         previousVersion: null,
       });
@@ -229,34 +229,15 @@ describe("recovery metadata and candidates", () => {
     }), null);
   });
 
-  it("accepts each artifact flavor only for its matching distribution", () => {
-    const artifacts = {
-      public: "openwork-mac-arm64-1.2.3.dmg",
-      cloud: "openwork-cloud-mac-arm64-1.2.3.dmg",
-      enterprise: "openwork-enterprise-mac-arm64-1.2.3.dmg",
-    };
-    for (const [distribution, fileName] of Object.entries(artifacts)) {
-      const files = [{ url: fileName, sha512: `${distribution}-checksum` }];
-      assert.equal(selectRecoveryArtifact(files, {
-        version: "1.2.3", platform: "darwin", arch: "arm64", distribution,
-      })?.url, `https://github.com/pf-mg/rocket/releases/download/v1.2.3/${fileName}`);
-      for (const otherDistribution of Object.keys(artifacts).filter((flavor) => flavor !== distribution)) {
-        assert.equal(selectRecoveryArtifact(files, {
-          version: "1.2.3", platform: "darwin", arch: "arm64", distribution: otherDistribution,
-        }), null);
-      }
-    }
-  });
-
   it("parses representative builder manifests and selects published installer extensions", () => {
     const files = parseRecoveryManifest(`version: 1.2.3
 files:
   - url: openwork-mac-arm64-1.2.3.dmg
     sha512: mac-checksum
     size: 100
-  - url: openwork-cloud-win-x64-1.2.3.exe
+  - url: openwork-win-x64-1.2.3.exe
     sha512: win-checksum
-  - url: openwork-enterprise-linux-x86_64-1.2.3.AppImage
+  - url: openwork-linux-x86_64-1.2.3.AppImage
     sha512: linux-checksum
 path: openwork-mac-arm64-1.2.3.zip
 sha512: updater-zip-checksum
@@ -266,14 +247,14 @@ releaseDate: '2026-08-11T00:00:00.000Z'
       version: "1.2.3", platform: "darwin", arch: "arm64", distribution: "public",
     })?.url.endsWith(".dmg"), true);
     assert.equal(selectRecoveryArtifact(files, {
-      version: "1.2.3", platform: "win32", arch: "x64", distribution: "cloud",
+      version: "1.2.3", platform: "win32", arch: "x64", distribution: "public",
     })?.url.endsWith(".exe"), true);
     assert.equal(selectRecoveryArtifact(files, {
-      version: "1.2.3", platform: "linux", arch: "x64", distribution: "enterprise",
+      version: "1.2.3", platform: "linux", arch: "x64", distribution: "public",
     })?.url.endsWith(".AppImage"), true);
     assert.equal(recoveryManifestName("darwin", "arm64", "public"), "latest-mac.yml");
-    assert.equal(recoveryManifestName("win32", "x64", "cloud"), "cloud.yml");
-    assert.equal(recoveryManifestName("linux", "arm64", "enterprise"), "enterprise-linux-arm64.yml");
+    assert.equal(recoveryManifestName("win32", "x64", "public"), "latest.yml");
+    assert.equal(recoveryManifestName("linux", "arm64", "public"), "latest-linux-arm64.yml");
   });
 
   it("rejects a checksum mismatch without producing a cached installer", async () => {
@@ -593,33 +574,6 @@ describe("release channel changes", () => {
 
     preventPendingUpdaterInstall(updater);
     assert.equal(updater.autoInstallOnAppQuit, false);
-  });
-
-  it("pins enterprise builds to their parallel stable manifest channel", async () => {
-    const handlers = new Map();
-    const userData = await mkdtemp(path.join(os.tmpdir(), "openwork-enterprise-updater-"));
-    try {
-      registerUpdaterIpc({
-        app: {
-          isPackaged: false,
-          getVersion: () => desktopVersion,
-          getPath: () => userData,
-        },
-        ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
-        getMainWindow: () => null,
-        manifestChannel: "enterprise",
-      });
-
-      const setChannel = handlers.get("openwork:updater:setChannel");
-      assert.equal(typeof setChannel, "function");
-      assert.deepEqual(await setChannel(null, "alpha"), {
-        channel: "stable",
-        feedUrl: "https://github.com/pf-mg/rocket/releases/latest/download",
-        currentVersion: desktopVersion,
-      });
-    } finally {
-      await rm(userData, { recursive: true, force: true });
-    }
   });
 
   it("does not let a check overwrite the selected channel", {

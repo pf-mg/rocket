@@ -19,5 +19,4 @@ paths = [
   '''apps/server/src/workspace-export-safety\.test\.ts$''',
   '''packages/enterprise-mcp-client/test/slack-mcp-compat\.test\.ts$''',
   '''packages/install-config/tests/index\.test\.ts$''',
-  '''scripts/build-microsandbox-openwork-image\.sh$''',
 ]

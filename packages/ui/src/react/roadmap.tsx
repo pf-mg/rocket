@@ -107,7 +107,7 @@ export const roadmapSections: RoadmapSection[] = [
       },
       {
         title: "Isolated sandbox workspaces",
-        description: "Run work in a separate Docker or microsandbox environment, with some platform and setup limitations today.",
+        description: "Run work in a separate Docker environment, with some platform and setup limitations today.",
         status: "partial",
       },
       {

@@ -24,7 +24,6 @@ export const PRIVATE_IP_ALLOWLIST = [
   "apps/app/tests/provider-origin.test.ts",
   "apps/server/src/extensions/google-workspace.test.ts",
   "apps/server/src/local-managed-mcp-url-guard.test.ts",
-  "packages/sandbox-microsandbox/src/provider.test.ts",
 ];
 
 function isPrivateIpAllowlisted(relPath) {

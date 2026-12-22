@@ -10,7 +10,7 @@ const ROCKET_MAC_ARM64_PREFIX = "Rocket-mac-arm64-";
 const ROCKET_WIN_X64_PREFIX = "Rocket-win-x64-";
 
 export function isUpdaterManifest(path) {
-  return /^(?:latest|cloud|enterprise).*\.ya?ml$/.test(basename(path));
+  return /^latest.*\.ya?ml$/.test(basename(path));
 }
 
 export function isReleaseAsset(path) {
@@ -150,12 +150,7 @@ export function mergeManifests(name, paths) {
 }
 
 export function validateManifest(name, manifest) {
-  const manifestDistribution = name.startsWith("cloud")
-    ? "cloud"
-    : name.startsWith("enterprise")
-      ? "enterprise"
-      : null;
-  const feedName = name.replace(/^(?:cloud|enterprise)(?=\.|-)/, "latest");
+  const feedName = name;
   const urls = manifest.files.map((file) => String(file.url || ""));
   if (urls.length === 0) {
     throw new Error(`${name} contains no files.`);
@@ -167,9 +162,6 @@ export function validateManifest(name, manifest) {
     throw new Error(`${name} mixes Rocket and OpenWork artifacts.`);
   }
   if (hasRocket) {
-    if (manifestDistribution) {
-      throw new Error(`${name} contains a Rocket artifact from a different desktop distribution.`);
-    }
     if (!urls.every((url) => url.startsWith(ROCKET_PREFIX))) {
       throw new Error(`${name} contains an artifact from an unknown desktop distribution.`);
     }
@@ -191,12 +183,7 @@ export function validateManifest(name, manifest) {
     throw new Error(`${name} cannot contain Rocket artifacts; Rocket publishes latest-mac.yml and latest.yml only.`);
   }
 
-  const distribution = manifestDistribution ?? "public";
-  const expectedPrefix = distribution === "public" ? "openwork-" : `openwork-${distribution}-`;
-  if (
-    urls.some((url) => !url.startsWith(expectedPrefix))
-    || (distribution === "public" && urls.some((url) => /^openwork-(?:cloud|enterprise)-/.test(url)))
-  ) {
+  if (urls.some((url) => !url.startsWith("openwork-"))) {
     throw new Error(`${name} contains an artifact from a different desktop distribution.`);
   }
   if (feedName === "latest-mac.yml") {

@@ -22,10 +22,9 @@ import {
   type OpenworkServerInfo,
   type WorkspaceList,
 } from "@/app/lib/desktop";
-import { createClient, unwrap } from "@/app/lib/opencode";
-import { createClientV2 } from "@/app/lib/opencode-v2-adapter";
+import { createClient } from "@/app/lib/opencode";
 import { getNativeSession } from "@/app/lib/opencode-session-native";
-import { createOpenworkServerClient, OpenworkServerError, type OpenworkServerClient } from "@/app/lib/openwork-server";
+import { createOpenworkServerClient, type OpenworkServerClient } from "@/app/lib/openwork-server";
 import { readDenBootstrapConfig } from "@/app/lib/den";
 import { isDesktopRuntime } from "@/app/lib/runtime-env";
 import type { ResolvedWorkspaceEndpoint } from "@/app/lib/workspace-endpoint";
@@ -67,7 +66,6 @@ import {
   stabilizeRouteWorkspaceOrder,
   type RouteSession,
   type RouteWorkspace,
-  v2RouteSessionList,
 } from "./route-workspaces";
 import {
   readActiveWorkspaceId,
@@ -187,11 +185,6 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
   const [client, setClient] = useState<OpenworkServerClient | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [token, setToken] = useState("");
-  const [engineV2ChatRouting, setEngineV2ChatRouting] = useState(false);
-  const [engineRoutingReady, setEngineRoutingReady] = useState(false);
-  const engineV2ChatRoutingRef = useRef(engineV2ChatRouting);
-  engineV2ChatRoutingRef.current = engineV2ChatRouting;
-  const previousEngineV2ChatRoutingRef = useRef<boolean | null>(null);
   const [workspaces, setWorkspaces] = useState<RouteWorkspace[]>([]);
   const [workspaceOrderIds, setWorkspaceOrderIds] = useState<string[]>(() => readWorkspaceOrderIds());
   const [sessionsByWorkspaceId, setSessionsByWorkspaceId] = useState<Record<string, RouteSession[]>>({});
@@ -353,10 +346,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
           }));
         }
         try {
-          // The sidebar lists from whichever engine chat is routed to.
-          const fetchedItems = workspace.workspaceType !== "remote" && engineV2ChatRoutingRef.current
-            ? await listRouteSessions(endpoint, v2RouteSessionList)
-            : await listRouteSessions(endpoint);
+          const fetchedItems = await listRouteSessions(endpoint);
           const workspaceRoot = normalizeDirectoryPath(workspace.path ?? "");
           const items = workspaceRoot && !isRemoteOpenworkWorkspace
             ? fetchedItems.filter((session) =>
@@ -1015,48 +1005,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
   const selectedWorkspaceEndpoint = useWorkspaceServerClient(selectedWorkspace, { baseUrl, token });
   const selectedWorkspaceServerToken = selectedWorkspaceEndpoint?.token ?? "";
   const defaultOpencodeBaseUrl = selectedWorkspaceEndpoint?.opencodeBaseUrl ?? "";
-  const opencode2BaseUrl = selectedWorkspaceEndpoint ? `${selectedWorkspaceEndpoint.mountedBaseUrl}/opencode2` : "";
-  const routingServerUrl = selectedWorkspaceEndpoint?.baseUrl ?? "";
-  const routingServerToken = selectedWorkspaceEndpoint?.token ?? "";
-  useEffect(() => {
-    if (!routingServerUrl || !routingServerToken) {
-      setEngineV2ChatRouting(false);
-      return;
-    }
-    const openworkClient = createOpenworkServerClient({ baseUrl: routingServerUrl, token: routingServerToken });
-    let cancelled = false;
-    const refresh = async () => {
-      try {
-        const status = await openworkClient.getEngineV2PreviewStatus();
-        if (!cancelled) {
-          setEngineV2ChatRouting(status.enabled && status.chatRouting);
-          setEngineRoutingReady(true);
-        }
-      } catch (error) {
-        if (cancelled) return;
-        // Older servers do not expose the preview endpoint and use v1.
-        if (error instanceof OpenworkServerError && error.status === 404) setEngineRoutingReady(true);
-        console.warn("[opencode-v2] failed to read chat routing status; retaining the current engine", error);
-      }
-    };
-    setEngineV2ChatRouting(false);
-    setEngineRoutingReady(false);
-    void refresh();
-    window.addEventListener("openwork-server-settings-changed", refresh);
-    const interval = window.setInterval(() => { void refresh(); }, 15_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      window.removeEventListener("openwork-server-settings-changed", refresh);
-    };
-  }, [routingServerUrl, routingServerToken]);
-  useEffect(() => {
-    const previous = previousEngineV2ChatRoutingRef.current;
-    previousEngineV2ChatRoutingRef.current = engineV2ChatRouting;
-    if (previous === null || previous === engineV2ChatRouting || !selectedWorkspaceId) return;
-    void reloadWorkspaceSessions(selectedWorkspaceId);
-  }, [engineV2ChatRouting, reloadWorkspaceSessions, selectedWorkspaceId]);
-  const opencodeBaseUrl = engineV2ChatRouting ? opencode2BaseUrl : defaultOpencodeBaseUrl;
+  const opencodeBaseUrl = defaultOpencodeBaseUrl;
   const selectedWorkspaceError = errorsByWorkspaceId[selectedWorkspaceId] ?? null;
   const selectedSessionKnown = Boolean(
     selectedSessionId &&
@@ -1070,8 +1019,6 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
         selectedWorkspaceEndpoint.workspaceId,
         selectedWorkspaceEndpoint.token,
         routeRefreshVersion,
-        engineV2ChatRouting,
-        engineRoutingReady,
       ])
     : "";
   const modernRouteSessionLoadPending = Boolean(
@@ -1103,7 +1050,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
     });
   }, [selectedSessionId, selectedWorkspaceId]);
   useEffect(() => {
-    if (!engineRoutingReady || !modernRouteSessionLoadKey || !selectedWorkspaceEndpoint || !selectedSessionId) {
+    if (!modernRouteSessionLoadKey || !selectedWorkspaceEndpoint || !selectedSessionId) {
       setModernRouteSessionResolution(null);
       return;
     }
@@ -1119,11 +1066,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (cancelled) return;
         try {
-          const session = engineV2ChatRouting
-            ? unwrap(await createClientV2(opencode2BaseUrl, selectedWorkspaceRoot || undefined, {
-                token: selectedWorkspaceServerToken,
-              }).session.get({ sessionID: selectedSessionId }))
-            : await getNativeSession(selectedWorkspaceEndpoint, selectedSessionId);
+          const session = await getNativeSession(selectedWorkspaceEndpoint, selectedSessionId);
           if (cancelled) return;
           if (session.id !== selectedSessionId) {
             setModernRouteSessionResolution({
@@ -1191,17 +1134,13 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
 
   const opencodeClient = useMemo(
     () =>
-      engineRoutingReady && opencodeBaseUrl && selectedWorkspaceServerToken && !selectedWorkspaceError
-        ? engineV2ChatRouting
-          ? createClientV2(opencodeBaseUrl, selectedWorkspaceRoot || undefined, {
-              token: selectedWorkspaceServerToken,
-            })
-          : createClient(opencodeBaseUrl, selectedWorkspaceRoot || undefined, {
-              token: selectedWorkspaceServerToken,
-              mode: "openwork",
-            })
+      opencodeBaseUrl && selectedWorkspaceServerToken && !selectedWorkspaceError
+        ? createClient(opencodeBaseUrl, selectedWorkspaceRoot || undefined, {
+            token: selectedWorkspaceServerToken,
+            mode: "openwork",
+          })
         : null,
-    [engineRoutingReady, engineV2ChatRouting, opencodeBaseUrl, selectedWorkspaceError, selectedWorkspaceRoot, selectedWorkspaceServerToken],
+    [opencodeBaseUrl, selectedWorkspaceError, selectedWorkspaceRoot, selectedWorkspaceServerToken],
   );
   useEffect(() => {
     if (!developerMode || !opencodeClient) return;
