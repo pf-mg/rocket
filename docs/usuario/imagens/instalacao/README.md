@@ -1,6 +1,6 @@
 # Capturas de instalação — lista para produção
 
-> **Status (22/12/2026):** as capturas do **macOS** foram recebidas, convertidas para WebP e aplicadas aos artigos de instalação e de funcionalidades. As imagens de instalação ficam em `docs/usuario/imagens/instalacao/` e as do app em `docs/usuario/imagens/app/`. Permanecem pendentes as capturas do **Windows** e as variantes em inglês (`-en`).
+> **Status (22/12/2026):** as capturas do **macOS** e do **Windows** foram recebidas, convertidas para WebP e aplicadas aos artigos de instalação e de funcionalidades. As imagens de instalação ficam em `docs/usuario/imagens/instalacao/` e as do app em `docs/usuario/imagens/app/`. Permanecem pendentes apenas as variantes em inglês (`-en`). As capturas do workspace de edição de vídeo no Windows foram usadas em Autonomia e permissões e em Sua primeira tarefa; as que exibiam nome de usuário/caminho pessoal ou rosto em vídeo não foram publicadas.
 
 Lista atualizada das capturas necessárias para os artigos de instalação:
 
