@@ -1,8 +1,8 @@
 {
-  "_comment": "Limite provisório (tarefa 2.6): cerca de 8% acima do MSI Windows medido sem sandbox (194.607.447 bytes), o maior instalador. O mac usa o mesmo valor até ser medido. O checkpoint 2.7 substitui por tamanho medido + 5%.",
+  "_comment": "Checkpoint 2.7. win: MSI medido sem sandbox (194.607.447 bytes, maior instalador do Windows) mais 5%. mac: ainda provisório (210.000.000), pois não foi possível medir o instalador macOS no Windows; substituir por tamanho medido mais 5% quando houver build no macOS.",
   "provisional": true,
   "installerMaxBytes": {
-    "win": 210000000,
+    "win": 204337820,
     "mac": 210000000
   }
 }
