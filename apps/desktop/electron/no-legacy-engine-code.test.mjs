@@ -77,12 +77,6 @@ test("main.mjs: a raiz global do OpenCode vem de paths.engine.config", () => {
   assert.doesNotMatch(body, /OPENCODE_CONFIG_DIR|XDG_CONFIG_HOME|homedir|["'/\\]\.config/);
 });
 
-test("sandbox-profile-providers.ts lê só a configuração e as credenciais do motor do Rocket", () => {
-  const source = fs.readFileSync(path.join(repo, "apps", "server", "src", "sandbox-profile-providers.ts"), "utf8");
-  assert.match(source, /engine\.data/);
-  assert.match(source, /resolveGlobalOpenCodeConfigPath\(paths\)/);
-  assert.doesNotMatch(source, /@openwork\/paths|opencodeDataDirs|OPENCODE_CONFIG_DIR|XDG_/);
-});
 
 test("o bootstrap e o sentinela do reset não vêm de pastas do OpenWork", () => {
   const nuke = fs.readFileSync(path.join(desktop, "electron", "nuke.mjs"), "utf8");

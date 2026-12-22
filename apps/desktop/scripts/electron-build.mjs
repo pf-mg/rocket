@@ -50,8 +50,6 @@ run(nodeCmd, [resolve(__dirname, "prepare-sidecar.mjs"), "--force", "--outdir", 
 run(nodeCmd, [resolve(__dirname, "prepare-computer-use-helper.mjs"), "--force", "--outdir", electronHelperDir], desktopRoot);
 run(nodeCmd, [resolve(__dirname, "prepare-runtime-node-modules.mjs"), "--outdir", packagedRuntimeRoot], desktopRoot);
 writeSentryBuildConfig();
-run(pnpmCmd, ["--filter", "@openwork/sandbox", "build"], repoRoot);
-run(pnpmCmd, ["--filter", "@openwork/sandbox-microsandbox", "build"], repoRoot);
 // Build the server TS → JS so Electron can import it in-process
 run(pnpmCmd, ["--filter", "openwork-server", "build"], repoRoot);
 // automation-runner.mjs imports @openwork/headless-threads through its

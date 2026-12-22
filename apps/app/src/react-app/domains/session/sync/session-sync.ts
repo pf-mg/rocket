@@ -6,7 +6,6 @@ import { getReactQueryClient } from "../../../infra/query-client";
 import { captureAnalyticsEvent, takeTaskRunStart } from "@/app/lib/analytics";
 import { trackTaskCompleted, trackTaskFailed } from "@/app/lib/den-telemetry";
 import { createClient, unwrap } from "@/app/lib/opencode";
-import { createClientV2, isOpencodeV2BaseUrl } from "@/app/lib/opencode-v2-adapter";
 import { perfNow, recordPerfLog } from "@/app/lib/perf-log";
 import { isGeneratedSessionTitle } from "@/app/lib/session-title";
 import { normalizeEvent } from "@/app/utils";
@@ -178,9 +177,7 @@ type SessionStatusFetcher = (
 ) => Promise<Record<string, SessionStatus>>;
 
 function createSyncClient(baseUrl: string, openworkToken: string) {
-  return isOpencodeV2BaseUrl(baseUrl)
-    ? createClientV2(baseUrl, undefined, { token: openworkToken })
-    : createClient(baseUrl, undefined, { token: openworkToken, mode: "openwork" });
+  return createClient(baseUrl, undefined, { token: openworkToken, mode: "openwork" });
 }
 
 const defaultSyncSubscriptionFactory: SyncSubscriptionFactory = async (baseUrl, openworkToken, signal) => {

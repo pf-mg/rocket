@@ -16,8 +16,7 @@ describe("Automations availability", () => {
     const source = read("src/react-app/kernel/local-provider.tsx")
     expect(source).not.toContain("automations:")
 
-    const flags = read("src/react-app/domains/settings/state/feature-flags-preferences.ts")
-    expect(flags).not.toContain("automations")
+    expect(source).not.toContain("featureFlags")
   })
 
   test("the deployment gate stays off unless desktop config explicitly opts in", () => {
