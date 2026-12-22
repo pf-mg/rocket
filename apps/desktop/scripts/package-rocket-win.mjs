@@ -2,9 +2,13 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertFileWithinBudget } from "./size-budget.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
-const output = path.join(desktop, "dist-rocket-win");
+// ROCKET_WIN_OUTPUT_DIR permite gerar em outra pasta (ex.: quando dist-rocket-win está em uso).
+const output = process.env.ROCKET_WIN_OUTPUT_DIR
+  ? path.resolve(process.env.ROCKET_WIN_OUTPUT_DIR)
+  : path.join(desktop, "dist-rocket-win");
 const version = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8")).version;
 const args = process.argv.slice(2);
 const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
@@ -55,6 +59,7 @@ async function main() {
     "electron-builder",
     "--config",
     "electron-builder.rocket-win.yml",
+    `-c.directories.output=${output}`,
     "--x64",
     "--publish",
     "never",
@@ -72,6 +77,7 @@ async function main() {
   if (!existsSync(msi) || statSync(msi).size === 0) {
     throw new Error(`Instalador MSI do Rocket não foi gerado: ${msiName}`);
   }
+  for (const file of [installer, msi]) assertFileWithinBudget(file, "win");
   // Nome fixo (sem versão) para o link estável releases/latest/download/Rocket-win-x64.msi.
   copyFileSync(msi, path.join(output, "Rocket-win-x64.msi"));
   if (!existsSync(manifest)) {
