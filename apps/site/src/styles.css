@@ -716,13 +716,16 @@ img {
 }
 
 .doc-figure {
-  margin: 22px 0;
+  max-width: 100%;
+  margin: 22px auto;
 }
 
 .doc-figure img {
   display: block;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   height: auto;
+  margin: 0 auto;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
@@ -734,6 +737,19 @@ img {
   color: var(--muted);
   font-size: 12.5px;
   line-height: 1.5;
+}
+
+.doc-figure-compact {
+  max-width: 420px;
+}
+
+.doc-figure-medium {
+  max-width: 700px;
+}
+
+.doc-figure-compact figcaption,
+.doc-figure-medium figcaption {
+  text-align: center;
 }
 
 .article-body table {
