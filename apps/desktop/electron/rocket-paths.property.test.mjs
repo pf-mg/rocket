@@ -8,12 +8,22 @@ import { createGenerators } from "@openwork/paths/test-generators";
 
 const gen = createGenerators(fc);
 
-// Cenário: plataforma, home, userData atual do Electron e ambiente do usuário.
+// Cenário: plataforma, home, ambiente do usuário e, opcionalmente, um appRoot explícito.
+// Sem appRoot vale a raiz padrão do Rocket. O appRoot explícito nasce sob uma pasta
+// própria ("rocket-profile"), que nenhuma Pasta_Externa contém, então o cenário já é
+// válido por construção e não precisa de descarte.
 const scenario = gen.platform.chain((platform) =>
   fc.record({
     platform: fc.constant(platform),
     homeDir: gen.absolutePathFor(platform, { minDepth: 1, maxDepth: 3 }),
-    appRoot: gen.absolutePathFor(platform, { minDepth: 1, maxDepth: 4 }),
+    appRoot: fc.option(
+      fc.array(gen.pathSegment, { minLength: 1, maxLength: 3 }).map((parts) =>
+        platform === "win32"
+          ? `C:\\rocket-profile\\${parts.join("\\")}`
+          : `/rocket-profile/${parts.join("/")}`,
+      ),
+      { nil: undefined },
+    ),
     env: gen.env({ platform }),
   }),
 );
@@ -51,16 +61,27 @@ function writeTargets(paths) {
 }
 
 // Feature: rocket-independence, Property 4: Todo destino de escrita pertence ao Rocket
-// **Validates: Requirements 3.1, 3.2**
+// **Validates: Requirements 3.1, 4.2, 4.3**
 test("Property 4: todo destino de escrita pertence ao Rocket e nenhum cai em Pasta_Externa", () => {
   fc.assert(
     fc.property(scenario, (input) => {
       const paths = resolveRocketPaths({ ...input, identity: "rocket" });
       const externals = paths.externalRoots();
 
-      // userData dentro de uma pasta externa (ou a própria) foge do domínio do requisito.
-      fc.pre(
-        !buildAllExternal(input).some((root) => inside(input.platform, input.appRoot, root)),
+      // As pastas legadas do OpenWork continuam sendo externas, em qualquer plataforma.
+      const api = pathApi(input.platform);
+      const home = api.resolve(input.homeDir);
+      const appData = input.env.APPDATA || api.join(home, "AppData", "Roaming");
+      const legacyBase =
+        input.platform === "win32"
+          ? appData
+          : input.platform === "darwin"
+            ? api.join(home, "Library", "Application Support")
+            : api.join(home, ".config");
+      const legacy = api.join(legacyBase, "com.differentai.openwork");
+      assert.ok(
+        externals.some((root) => key(input.platform, root) === key(input.platform, legacy)),
+        `externalRoots() não inclui ${legacy}`,
       );
 
       for (const target of writeTargets(paths)) {
@@ -81,17 +102,8 @@ test("Property 4: todo destino de escrita pertence ao Rocket e nenhum cai em Pas
   );
 });
 
-// As raízes externas sem o filtro de appRoot: calculadas com um userData neutro,
-// que não coincide com nenhuma delas.
-function buildAllExternal(input) {
-  const api = pathApi(input.platform);
-  const neutral = input.platform === "win32" ? "Z:\\rocket-neutral" : "/rocket-neutral";
-  assert.ok(api.isAbsolute(neutral));
-  return resolveRocketPaths({ ...input, appRoot: neutral, identity: "rocket" }).externalRoots();
-}
-
 // Feature: rocket-independence, Property 4: Todo destino de escrita pertence ao Rocket
-// **Validates: Requirements 3.1, 3.2**
+// **Validates: Requirements 3.1, 4.2, 4.3**
 test("Property 4: isRocketOwned ignora separadores e caixa no Windows e rejeita irmãos e relativos", () => {
   fc.assert(
     fc.property(
