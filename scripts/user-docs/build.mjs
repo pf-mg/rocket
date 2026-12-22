@@ -149,6 +149,12 @@ function rewriteDocLinks(html, resolveDocUrl) {
   });
 }
 
+function rewriteAppImages(html) {
+  return html.replace(/(src=")(\/?imagens\/[^"]+)(")/g, (_match, prefix, src, suffix) => {
+    return `${prefix}help-imagens/${src.replace(/^\/?imagens\//, "")}${suffix}`;
+  });
+}
+
 function build() {
   const knownSlugsByLocale = new Map();
   const parsedByLocale = new Map();
@@ -203,7 +209,7 @@ function build() {
     const docs = parsedByLocale.get(locale.id).map((doc) => {
       const html = renderMarkdown(doc.body, locale.id);
       validateDocLinks(html, doc.slug, known, doc.file);
-      const appHtml = rewriteDocLinks(html, (slug) => `/help/${slug}`);
+      const appHtml = rewriteAppImages(rewriteDocLinks(html, (slug) => `/help/${slug}`));
       return {
         slug: doc.slug,
         section: doc.section,

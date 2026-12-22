@@ -11,8 +11,6 @@ tags: installation, macOS, Apple Silicon, Gatekeeper, DMG, Open Anyway
 
 macOS blocks applications downloaded from the internet that have not been signed and notarized by Apple. Because Rocket's public builds do not have that signature yet, the system shows a warning on the first launch attempt. The flow below authorizes Rocket only, without disabling Gatekeeper.
 
-<!-- pending capture: macos-01-dmg-arrastar-en.png — DMG window with the Rocket icon and the Applications shortcut, with an arrow pointing to the drag -->
-
 ## Before you start
 
 - Download `Rocket-mac-arm64-<version>.dmg` only from the official [Releases](https://github.com/pf-mg/rocket/releases) page.
@@ -23,6 +21,11 @@ macOS blocks applications downloaded from the internet that have not been signed
 
 Double-click the downloaded DMG file. In the window that opens, drag the **Rocket** icon to the **Applications** folder. Wait for the copy to finish and eject the DMG.
 
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-01-dmg-arrastar.webp" alt="Rocket DMG window with an arrow pointing to drag the Rocket icon into the Applications folder" loading="lazy" decoding="async" width="652" height="411">
+  <figcaption>Drag Rocket into the Applications folder.</figcaption>
+</figure>
+
 ## 2. Try to open it and click OK, not Move to Trash
 
 Open the **Applications** folder and double-click **Rocket**. macOS will show a warning titled something like **“The Item Rocket-mac-arm64-… Was Not Opened”**, saying that Apple could not verify whether the item is free of malware.
@@ -32,7 +35,10 @@ Click **OK**. **Do not click “Move to Trash.”** The application has not been
 > [!CAUTION]
 > Never click **Move to Trash** in this warning. The file would be deleted and you would have to download the DMG again.
 
-<!-- pending capture: macos-02-aviso-mover-para-lixo-en.png — "The Item Rocket-mac-arm64-... Was Not Opened" dialog; highlight OK and point out not to click Move to Trash -->
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-02-aviso-mover-para-lixo.webp" alt="macOS warning saying the Rocket item was not opened, with Move to Trash and OK buttons" loading="lazy" decoding="async" width="632" height="684">
+  <figcaption>In the Gatekeeper warning, click <strong>OK</strong> — not <strong>Move to Trash</strong>.</figcaption>
+</figure>
 
 ## 3. Authorize Rocket in System Settings
 
@@ -43,17 +49,38 @@ Find the message **“The app Rocket-mac-arm64-… was blocked to protect your M
 > [!NOTE]
 > The **Open Anyway** button stays available for about an hour after the launch attempt. If it does not appear, open Rocket from Applications again and return to this screen.
 
-<!-- pending capture: macos-03-ajustes-privacidade-seguranca-en.png — full System Settings > Privacy & Security > Security window with the Rocket notice and the Open Anyway button -->
-<!-- pending capture: macos-04-abrir-mesmo-assim-detalhe-en.png — close-up of the "The app Rocket... was blocked to protect your Mac" row with the Open Anyway button -->
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-03-ajustes-privacidade-seguranca.webp" alt="macOS System Settings under Privacy & Security showing the notice that Rocket was blocked to protect the Mac and the Open Anyway button" loading="lazy" decoding="async" width="1600" height="1420">
+  <figcaption>In the <strong>Security</strong> section, find the Rocket notice and the <strong>Open Anyway</strong> button.</figcaption>
+</figure>
+
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-04-abrir-mesmo-assim-detalhe.webp" alt="Close-up of the Security section showing that the Rocket app was blocked and the Open Anyway button" loading="lazy" decoding="async" width="1080" height="378">
+  <figcaption>Detail of the Rocket notice with the <strong>Open Anyway</strong> button.</figcaption>
+</figure>
 
 Do not change **Allow applications from** to accept applications from anywhere. The **Open Anyway** button releases Rocket without disabling Gatekeeper.
 
 ## 4. Confirm and open Rocket
 
-If macOS asks for confirmation, choose **Open Anyway** or **Open**. Rocket should open on its start screen, where you choose or create a workspace.
+If macOS asks for confirmation, choose **Open Anyway** or **Open**.
 
-<!-- pending capture: macos-05-autenticacao-en.png (optional) — macOS Touch ID or password prompt after clicking Open Anyway -->
-<!-- pending capture: macos-06-app-aberto-en.png — first Rocket window open, with workspace selection -->
+On first launch, Rocket shows the **Welcome to Rocket** screen, which explains what a workspace is and offers **Choose a folder to get started** (or **View tutorials**). After you choose the folder, the main window opens with the workspace and sessions sidebar, the conversation, and the Files panel.
+
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-05-autenticacao.webp" alt="macOS dialog asking for Touch ID or an administrator password to allow Rocket to open" loading="lazy" decoding="async" width="630" height="630">
+  <figcaption>Authenticate with Touch ID or an administrator password when macOS asks.</figcaption>
+</figure>
+
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-06-boas-vindas.webp" alt="Rocket welcome screen explaining what a workspace is, with the Choose a folder to get started button and the View tutorials link" loading="lazy" decoding="async" width="1290" height="931">
+  <figcaption>On first launch, choose a folder to get started or browse the tutorials.</figcaption>
+</figure>
+
+<figure class="doc-figure">
+  <img src="imagens/app/nova-sessao-workspace.webp" alt="Rocket main window with a workspace open, workspace and sessions sidebar, message box, and execution mode selector" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>Rocket's main window with the workspace open and the message box ready for the first request.</figcaption>
+</figure>
 
 ## If something goes wrong
 

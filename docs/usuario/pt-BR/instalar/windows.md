@@ -46,9 +46,10 @@ Se aparecer o **Controle de Conta de Usuário** (UAC) perguntando se o aplicativ
 
 ## 5. Abra o Rocket
 
-Abra o Rocket pelo menu Iniciar. Na primeira execução, escolha ou crie um workspace local.
+Abra o Rocket pelo menu Iniciar. Na primeira execução, o Rocket mostra a tela **Boas-vindas ao Rocket**, que explica o que é um workspace e oferece **Escolher uma pasta para começar** (ou **Ver tutoriais**). Depois de escolher a pasta, a janela principal abre com a barra lateral de workspaces e sessões, a conversa e o painel de arquivos.
 
-<!-- captura pendente: windows-05-app-aberto.png — primeira janela do Rocket aberta, com a escolha de workspace -->
+<!-- captura pendente: windows-05-boas-vindas.png — tela "Boas-vindas ao Rocket" com explicação do workspace, botão Escolher uma pasta para começar e link Ver tutoriais -->
+<!-- captura pendente: windows-06-app-workspace.png — tela principal do Rocket em uso, com workspace aberto, barra lateral de workspaces e sessões, conversa e painel de arquivos -->
 
 ## Em computadores gerenciados
 

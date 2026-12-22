@@ -117,5 +117,23 @@
     });
   }
 
+  function setupPlatformDownload() {
+    var button = document.querySelector("[data-download-primary]");
+    if (!button) return;
+    var platform = String(
+      (navigator.userAgentData && navigator.userAgentData.platform) ||
+        navigator.platform ||
+        navigator.userAgent ||
+        "",
+    );
+    if (!/win/i.test(platform)) return;
+    var label = button.getAttribute("data-windows-label");
+    if (label) button.textContent = label;
+    var note = document.querySelector("[data-download-note]");
+    var noteText = note && note.getAttribute("data-windows-text");
+    if (note && noteText) note.textContent = noteText;
+  }
+
+  setupPlatformDownload();
   document.querySelectorAll("[data-site-search]").forEach(setupSearch);
 })();

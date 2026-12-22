@@ -183,7 +183,7 @@ function rewriteDocImages(html) {
 }
 
 function collectReferencedDocImages() {
-  const images = new Set();
+  const images = new Set(["app/resposta-com-arquivos.webp"]);
   for (const bundle of Object.values(manifest.locales)) {
     if (!bundle) continue;
     for (const article of bundle.articles) {
@@ -291,10 +291,14 @@ function renderLanding(locale) {
       ? "Rocket is an institutional desktop workspace for talking to AI models and running agent tasks with your files. Choose where inference runs: on your computer, on your institutional network, or in an external cloud only when policy allows."
       : "O Rocket é um espaço de trabalho desktop institucional para conversar com modelos de IA e executar tarefas com agentes usando os seus arquivos. Escolha onde a inferência acontece: no seu computador, na rede institucional ou, quando a política permitir, na nuvem externa.",
     download: isEn ? "Download for macOS" : "Baixar para macOS",
+    downloadWindows: isEn ? "Download for Windows" : "Baixar para Windows",
     docs: isEn ? "Read the docs" : "Ler a documentação",
     note: isEn
       ? "Currently packaged for macOS Apple Silicon. Releases are published on GitHub."
       : "Pacote validado para macOS Apple Silicon. As versões são publicadas no GitHub Releases.",
+    noteWindows: isEn
+      ? "Installer for Windows x64 (MSI). Releases are published on GitHub."
+      : "Instalador para Windows x64 (MSI). As versões são publicadas no GitHub Releases.",
     installLink: isEn
       ? "Installers are not signed yet — see how to install safely."
       : "Instaladores ainda sem assinatura — veja como instalar com segurança.",
@@ -327,6 +331,12 @@ function renderLanding(locale) {
       ? "Rocket includes an offline help center with search, a guided first-run tour, and a quick-start checklist. The same content powers this public documentation."
       : "O Rocket inclui uma central de ajuda offline com busca, tour guiado no primeiro uso e checklist de primeiros passos. O mesmo conteúdo alimenta esta documentação pública.",
     helpDocs: isEn ? "Browse documentation" : "Explorar a documentação",
+    showcaseAlt: isEn
+      ? "Rocket window showing a conversation with the agent on the left and the workspace Files panel on the right"
+      : "Janela do Rocket com uma conversa com o agente à esquerda e o painel de Arquivos do workspace à direita",
+    showcaseCaption: isEn
+      ? "A conversation with the agent, files from the workspace, and the result in a single window."
+      : "Conversa com o agente, arquivos do workspace e o resultado na mesma janela.",
     aboutTitle: isEn ? "About" : "Sobre",
     contactTitle: isEn ? "Contact" : "Contato",
     privacyTitle: isEn ? "Privacy" : "Privacidade",
@@ -342,10 +352,10 @@ function renderLanding(locale) {
         <h1>${escapeHtml(t.title)}</h1>
         <p class="lead">${escapeHtml(t.lead)}</p>
         <div class="actions">
-          <a class="button" href="${releasesUrl}" rel="noreferrer">${escapeHtml(t.download)}</a>
+          <a class="button" data-download-primary href="${releasesUrl}" rel="noreferrer" data-windows-label="${escapeHtml(t.downloadWindows)}">${escapeHtml(t.download)}</a>
           <a class="button secondary" href="${docsHomeUrl(locale)}">${escapeHtml(t.docs)}</a>
         </div>
-        <p class="hero-note">${escapeHtml(t.note)}</p>
+        <p class="hero-note" data-download-note data-windows-text="${escapeHtml(t.noteWindows)}">${escapeHtml(t.note)}</p>
         <p class="hero-note install-note"><a href="${docSlugUrl(locale, "instalar/visao-geral")}">${escapeHtml(t.installLink)}</a></p>
       </div>
       <div class="hero-card">
@@ -354,6 +364,15 @@ function renderLanding(locale) {
         <ol class="step-list">${steps}</ol>
         <p class="hero-note">${escapeHtml(t.cardNote)}</p>
       </div>
+    </div>
+  </section>
+
+  <section class="section showcase-section" style="padding-top:0">
+    <div class="container">
+      <figure class="showcase">
+        <img src="${base}assets/imagens/app/resposta-com-arquivos.webp" alt="${escapeHtml(t.showcaseAlt)}" width="1600" height="1154" loading="lazy" decoding="async">
+        <figcaption>${escapeHtml(t.showcaseCaption)}</figcaption>
+      </figure>
     </div>
   </section>
 

@@ -11,8 +11,6 @@ tags: instalação, macOS, Apple Silicon, Gatekeeper, DMG, Abrir Mesmo Assim
 
 O macOS bloqueia aplicativos baixados da internet que não tenham sido assinados e notarizados pela Apple. Como os builds públicos do Rocket ainda não têm essa assinatura, o sistema mostra um aviso na primeira tentativa de abertura. O fluxo abaixo autoriza somente o Rocket, sem desativar o Gatekeeper.
 
-<!-- captura pendente: macos-01-dmg-arrastar.png — janela do DMG com o ícone Rocket e o atalho Aplicativos, com seta indicando o arrasto -->
-
 ## Antes de começar
 
 - Baixe `Rocket-mac-arm64-<versão>.dmg` somente na página oficial de [Releases](https://github.com/pf-mg/rocket/releases).
@@ -23,6 +21,11 @@ O macOS bloqueia aplicativos baixados da internet que não tenham sido assinados
 
 Dê duplo clique no arquivo DMG baixado. Na janela que abrir, arraste o ícone **Rocket** para a pasta **Aplicativos**. Aguarde a cópia terminar e ejete o DMG.
 
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-01-dmg-arrastar.webp" alt="Janela do DMG do Rocket com uma seta indicando arrastar o ícone Rocket para a pasta Aplicativos" loading="lazy" decoding="async" width="652" height="411">
+  <figcaption>Arraste o Rocket para a pasta Aplicativos.</figcaption>
+</figure>
+
 ## 2. Tente abrir e clique em OK, não em Mover para o Lixo
 
 Abra a pasta **Aplicativos** e dê duplo clique em **Rocket**. O macOS vai exibir um aviso com o título parecido com **“O Item Rocket-mac-arm64-… Não Foi Aberto”** e o texto dizendo que a Apple não pôde verificar se o item está livre de malware.
@@ -32,7 +35,10 @@ Clique em **OK**. **Não clique em “Mover para o Lixo”.** O aplicativo não 
 > [!CAUTION]
 > Nunca clique em **Mover para o Lixo** nesse aviso. O arquivo seria apagado e você teria de baixar o DMG novamente.
 
-<!-- captura pendente: macos-02-aviso-mover-para-lixo.png — diálogo "O Item Rocket-mac-arm64-... Não Foi Aberto"; destacar OK e indicar para não clicar em Mover para o Lixo -->
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-02-aviso-mover-para-lixo.webp" alt="Aviso do macOS dizendo que o item Rocket não foi aberto, com os botões Mover para o Lixo e OK" loading="lazy" decoding="async" width="632" height="684">
+  <figcaption>No aviso do Gatekeeper, clique em <strong>OK</strong> — não em <strong>Mover para o Lixo</strong>.</figcaption>
+</figure>
 
 ## 3. Autorize o Rocket em Ajustes do Sistema
 
@@ -43,17 +49,38 @@ Procure a mensagem **“O app Rocket-mac-arm64-… foi bloqueado para proteger o
 > [!NOTE]
 > O botão **Abrir Mesmo Assim** fica disponível por cerca de uma hora após a tentativa de abertura. Se ele não aparecer, abra o Rocket em Aplicativos novamente e volte a esta tela.
 
-<!-- captura pendente: macos-03-ajustes-privacidade-seguranca.png — janela completa de Ajustes do Sistema > Privacidade e Segurança > Segurança, com o aviso do Rocket e o botão Abrir Mesmo Assim -->
-<!-- captura pendente: macos-04-abrir-mesmo-assim-detalhe.png — recorte ampliado da linha "O app Rocket... foi bloqueado para proteger o Mac" com o botão Abrir Mesmo Assim -->
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-03-ajustes-privacidade-seguranca.webp" alt="Ajustes do Sistema do macOS em Privacidade e Segurança com o aviso de que o Rocket foi bloqueado para proteger o Mac e o botão Abrir Mesmo Assim" loading="lazy" decoding="async" width="1600" height="1420">
+  <figcaption>Na seção <strong>Segurança</strong>, localize o aviso do Rocket e o botão <strong>Abrir Mesmo Assim</strong>.</figcaption>
+</figure>
+
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-04-abrir-mesmo-assim-detalhe.webp" alt="Detalhe da seção Segurança com a mensagem de que o app Rocket foi bloqueado e o botão Abrir Mesmo Assim" loading="lazy" decoding="async" width="1080" height="378">
+  <figcaption>Detalhe do aviso do Rocket com o botão <strong>Abrir Mesmo Assim</strong>.</figcaption>
+</figure>
 
 Não altere a opção **Permitir aplicativos de** para aceitar aplicativos de qualquer lugar. O botão **Abrir Mesmo Assim** já libera o Rocket sem desativar o Gatekeeper.
 
 ## 4. Confirme e abra o Rocket
 
-Se o macOS pedir confirmação, escolha **Abrir Mesmo Assim** ou **Abrir**. O Rocket deve abrir na tela inicial, onde você escolhe ou cria um workspace.
+Se o macOS pedir confirmação, escolha **Abrir Mesmo Assim** ou **Abrir**.
 
-<!-- captura pendente: macos-05-autenticacao.png (opcional) — prompt de Touch ID ou senha do macOS após clicar em Abrir Mesmo Assim -->
-<!-- captura pendente: macos-06-app-aberto.png — primeira janela do Rocket aberta, com a escolha de workspace -->
+Na primeira abertura, o Rocket mostra a tela **Boas-vindas ao Rocket**, que explica o que é um workspace e oferece **Escolher uma pasta para começar** (ou **Ver tutoriais**). Depois de escolher a pasta, a janela principal abre com a barra lateral de workspaces e sessões, a conversa e o painel de arquivos.
+
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-05-autenticacao.webp" alt="Diálogo do macOS pedindo Touch ID ou senha de administrador para permitir que o Rocket seja aberto" loading="lazy" decoding="async" width="630" height="630">
+  <figcaption>Autentique com Touch ID ou com a senha de um administrador quando o macOS pedir.</figcaption>
+</figure>
+
+<figure class="doc-figure">
+  <img src="imagens/instalacao/macos-06-boas-vindas.webp" alt="Tela de boas-vindas do Rocket explicando o que é um workspace, com o botão Escolher uma pasta para começar e o link Ver tutoriais" loading="lazy" decoding="async" width="1290" height="931">
+  <figcaption>Na primeira abertura, escolha uma pasta para começar ou veja os tutoriais.</figcaption>
+</figure>
+
+<figure class="doc-figure">
+  <img src="imagens/app/nova-sessao-workspace.webp" alt="Tela principal do Rocket com um workspace aberto, barra lateral de workspaces e sessões, caixa de mensagem e seletor de modo de execução" loading="lazy" decoding="async" width="1600" height="1154">
+  <figcaption>Tela principal do Rocket com o workspace aberto e a caixa de mensagem pronta para o primeiro pedido.</figcaption>
+</figure>
 
 ## Se algo der errado
 
