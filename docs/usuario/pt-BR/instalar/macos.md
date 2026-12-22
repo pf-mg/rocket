@@ -21,7 +21,7 @@ O macOS bloqueia aplicativos baixados da internet que não tenham sido assinados
 
 Dê duplo clique no arquivo DMG baixado. Na janela que abrir, arraste o ícone **Rocket** para a pasta **Aplicativos**. Aguarde a cópia terminar e ejete o DMG.
 
-<figure class="doc-figure">
+<figure class="doc-figure doc-figure-medium">
   <img src="imagens/instalacao/macos-01-dmg-arrastar.webp" alt="Janela do DMG do Rocket com uma seta indicando arrastar o ícone Rocket para a pasta Aplicativos" loading="lazy" decoding="async" width="540" height="300">
   <figcaption>Arraste o Rocket para a pasta Aplicativos.</figcaption>
 </figure>
@@ -35,7 +35,7 @@ Clique em **OK**. **Não clique em “Mover para o Lixo”.** O aplicativo não 
 > [!CAUTION]
 > Nunca clique em **Mover para o Lixo** nesse aviso. O arquivo seria apagado e você teria de baixar o DMG novamente.
 
-<figure class="doc-figure">
+<figure class="doc-figure doc-figure-compact">
   <img src="imagens/instalacao/macos-02-aviso-mover-para-lixo.webp" alt="Aviso do macOS dizendo que o item Rocket não foi aberto, com os botões Mover para o Lixo e OK" loading="lazy" decoding="async" width="632" height="684">
   <figcaption>No aviso do Gatekeeper, clique em <strong>OK</strong> — não em <strong>Mover para o Lixo</strong>.</figcaption>
 </figure>
@@ -49,12 +49,12 @@ Procure a mensagem **“O app Rocket-mac-arm64-… foi bloqueado para proteger o
 > [!NOTE]
 > O botão **Abrir Mesmo Assim** fica disponível por cerca de uma hora após a tentativa de abertura. Se ele não aparecer, abra o Rocket em Aplicativos novamente e volte a esta tela.
 
-<figure class="doc-figure">
+<figure class="doc-figure doc-figure-medium">
   <img src="imagens/instalacao/macos-03-ajustes-privacidade-seguranca.webp" alt="Ajustes do Sistema do macOS em Privacidade e Segurança com o aviso de que o Rocket foi bloqueado para proteger o Mac e o botão Abrir Mesmo Assim" loading="lazy" decoding="async" width="1600" height="1395">
   <figcaption>Na seção <strong>Segurança</strong>, localize o aviso do Rocket e o botão <strong>Abrir Mesmo Assim</strong>.</figcaption>
 </figure>
 
-<figure class="doc-figure">
+<figure class="doc-figure doc-figure-medium">
   <img src="imagens/instalacao/macos-04-abrir-mesmo-assim-detalhe.webp" alt="Detalhe da seção Segurança com a mensagem de que o app Rocket foi bloqueado e o botão Abrir Mesmo Assim" loading="lazy" decoding="async" width="1080" height="378">
   <figcaption>Detalhe do aviso do Rocket com o botão <strong>Abrir Mesmo Assim</strong>.</figcaption>
 </figure>
@@ -67,12 +67,12 @@ Se o macOS pedir confirmação, escolha **Abrir Mesmo Assim** ou **Abrir**.
 
 Na primeira abertura, o Rocket mostra a tela **Boas-vindas ao Rocket**, que explica o que é um workspace e oferece **Escolher uma pasta para começar** (ou **Ver tutoriais**). Depois de escolher a pasta, a janela principal abre com a barra lateral de workspaces e sessões, a conversa e o painel de arquivos.
 
-<figure class="doc-figure">
+<figure class="doc-figure doc-figure-compact">
   <img src="imagens/instalacao/macos-05-autenticacao.webp" alt="Diálogo do macOS pedindo Touch ID ou senha de administrador para permitir que o Rocket seja aberto" loading="lazy" decoding="async" width="630" height="630">
   <figcaption>Autentique com Touch ID ou com a senha de um administrador quando o macOS pedir.</figcaption>
 </figure>
 
-<figure class="doc-figure">
+<figure class="doc-figure doc-figure-medium">
   <img src="imagens/instalacao/macos-06-boas-vindas.webp" alt="Tela de boas-vindas do Rocket explicando o que é um workspace, com o botão Escolher uma pasta para começar e o link Ver tutoriais" loading="lazy" decoding="async" width="1180" height="820">
   <figcaption>Na primeira abertura, escolha uma pasta para começar ou veja os tutoriais.</figcaption>
 </figure>
