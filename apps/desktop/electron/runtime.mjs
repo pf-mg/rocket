@@ -18,6 +18,7 @@ import {
 } from "@openwork/paths";
 import { exposeMacLoginKeychain } from "./dev-profile-keychain.mjs";
 import { prepareRocketDatabase } from "./opencode-db.mjs";
+import { ensureRocketProfile } from "./rocket-profile.mjs";
 import {
   dedupeCertificates,
   resolveSystemCaBundle,
@@ -1445,6 +1446,7 @@ export async function prepareRocketAppEnv(env, appRoot, options = {}) {
     identity: "rocket",
     appRoot,
   });
+  await ensureRocketProfile(paths);
   await prepareRocketDatabase({ dbPath: paths.engine.db, logWarn: options.logWarn });
   // O servidor deriva os caminhos do motor desta raiz; quem inicia o motor
   // aplica o isolamento com buildEngineEnv (apps/server/src/engine-env.ts).

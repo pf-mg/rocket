@@ -145,31 +145,6 @@ export function createWorkspaceStore({
     });
   }
 
-  // Earlier Electron alpha builds copied Tauri's openwork-workspaces.json into
-  // an Electron-only workspace-state.json. Keep importing that file when the
-  // shared canonical file is missing, but write openwork-workspaces.json going
-  // forward so Tauri rollback and Electron both read the same desktop state.
-  function legacyElectronWorkspaceStatePath() {
-    return path.join(app.getPath("userData"), "workspace-state.json");
-  }
-
-  async function migrateLegacyElectronWorkspaceStateIfNeeded() {
-    const current = workspaceStatePath();
-    const legacy = legacyElectronWorkspaceStatePath();
-    try {
-      if (existsSync(current)) return false;
-      if (!existsSync(legacy)) return false;
-      await mkdir(path.dirname(current), { recursive: true });
-      const raw = await readFile(legacy, "utf8");
-      await writeFile(current, raw, "utf8");
-      console.info("[migration] copied workspace-state.json to openwork-workspaces.json");
-      return true;
-    } catch (error) {
-      console.warn("[migration] legacy Electron workspace-state copy failed", error);
-      return false;
-    }
-  }
-
   function normalizeDesktopBootstrapConfig(input) {
     const baseUrl = typeof input?.baseUrl === "string" ? input.baseUrl.trim() : "";
     if (!baseUrl) {
@@ -1152,7 +1127,6 @@ export function createWorkspaceStore({
     importConfig,
     listLocalWorkspacePaths,
     listRemoteWorkspaceUrlPrefixes,
-    migrateLegacyElectronWorkspaceStateIfNeeded,
     readDesktopBootstrapConfigSync,
     readWorkspaceOpenworkConfig,
     readWorkspaceState,

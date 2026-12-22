@@ -109,6 +109,14 @@ test("a migração Tauri → Electron não existe mais", () => {
   assert.ok(!fs.existsSync(path.join(repo, "apps", "app", "src", "app", "lib", "migration.ts")));
 });
 
+// Tarefa 3.4 (requisitos 5.1, 5.4): o estado do workspace não é importado de arquivos antigos.
+test("não há importação de workspace-state.json antigo", () => {
+  const offenders = files
+    .filter((f) => /migrateLegacyElectronWorkspaceState|legacyElectronWorkspaceStatePath/.test(fs.readFileSync(f, "utf8")))
+    .map(rel);
+  assert.deepEqual(offenders, []);
+});
+
 test("não há cópia de banco com VACUUM INTO", () => {
   const offenders = files.filter((f) => /VACUUM\s+INTO/i.test(fs.readFileSync(f, "utf8"))).map(rel);
   assert.deepEqual(offenders, []);
