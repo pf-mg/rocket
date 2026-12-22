@@ -16,7 +16,6 @@ import {
   type WorkspaceInfo,
   type WorkspaceList,
 } from "../../app/lib/desktop";
-import { ingestMigrationSnapshotOnElectronBoot } from "../../app/lib/migration";
 import {
   hydrateOpenworkServerSettingsFromEnv,
   readOpenworkServerSettings,
@@ -82,18 +81,6 @@ export function useDesktopRuntimeBoot() {
       try {
         const evalFatalFailure = window.__OPENWORK_ELECTRON__?.meta?.evalFatalBootstrapFailure;
         if (evalFatalFailure) throw new Error(evalFatalFailure);
-        // On Electron specifically: if the previous Tauri install dropped
-        // a migration snapshot, fold it into localStorage before any of
-        // the boot code reads workspace preferences. Idempotent across
-        // launches (the helper only writes keys that are still empty
-        // and acks the file after ingestion).
-        if (isElectronRuntime()) {
-          const hydrated = await ingestMigrationSnapshotOnElectronBoot();
-          if (hydrated > 0) {
-            // eslint-disable-next-line no-console -- valuable one-time signal
-            console.info(`[migration] hydrated ${hydrated} localStorage keys from Tauri snapshot`);
-          }
-        }
         hydrateOpenworkServerSettingsFromEnv();
         const preferredRemoteAccess = readOpenworkServerSettings().remoteAccessEnabled === true;
 

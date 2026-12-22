@@ -91,6 +91,24 @@ test("o bootstrap e o sentinela do reset não vêm de pastas do OpenWork", () =>
   assert.doesNotMatch(body, /"openwork"|XDG_CONFIG_HOME|LOCALAPPDATA/);
 });
 
+// Tarefa 2.3 (requisitos 5.4, 10.1, 10.4): a migração Tauri → Electron saiu.
+test("a migração Tauri → Electron não existe mais", () => {
+  const appSources = [
+    path.join(repo, "apps", "app", "vite.config.ts"),
+    ...listSources(path.join(repo, "apps", "app", "src")),
+  ];
+  const offenders = [...files, ...appSources]
+    .flatMap((f) => {
+      const source = fs.readFileSync(f, "utf8");
+      return ["loadMigrationReleaseEnv", "registerMigrationIpc", "ingestMigrationSnapshotOnElectronBoot", "openwork:migration:"]
+        .filter((name) => source.includes(name))
+        .map((name) => `${rel(f)}: ${name}`);
+    });
+  assert.deepEqual(offenders, []);
+  assert.ok(!fs.existsSync(path.join(desktop, "electron", "migration.mjs")));
+  assert.ok(!fs.existsSync(path.join(repo, "apps", "app", "src", "app", "lib", "migration.ts")));
+});
+
 test("não há cópia de banco com VACUUM INTO", () => {
   const offenders = files.filter((f) => /VACUUM\s+INTO/i.test(fs.readFileSync(f, "utf8"))).map(rel);
   assert.deepEqual(offenders, []);

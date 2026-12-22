@@ -19,7 +19,6 @@ import { fileURLToPath } from "node:url";
 import { resolveRocketPaths, workspaceOpencodeConfigCandidates } from "@openwork/paths";
 
 import { configureFakeMediaForTests, installMediaPermissionHandlers } from "./media-permissions.mjs";
-import { registerMigrationIpc } from "./migration.mjs";
 import { createSystemProxyRelay, shouldUseSystemProxy, systemProxyRelayEnv } from "./system-proxy-relay.mjs";
 import { resolveRemoteDebugPort } from "./remote-debug-port.mjs";
 import { createRuntimeManager, createSystemCaCertificateVerifyProc, rocketAppRootFor } from "./runtime.mjs";
@@ -2907,7 +2906,6 @@ ipcMain.handle("openwork:terminal:kill", (event, terminalId) => {
 
 browserPanel.registerIpc(ipcMain);
 
-registerMigrationIpc({ app, ipcMain });
 registerEngineConfigIpc({ ipcMain, shell, getUserDataPath: () => app.getPath("userData") });
 const { ensureAutoUpdater } = registerUpdaterIpc({
   app,

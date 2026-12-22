@@ -160,10 +160,6 @@ declare global {
           granted: boolean;
         }>;
       };
-      migration?: {
-        readSnapshot?: () => Promise<unknown>;
-        ackSnapshot?: () => Promise<{ ok: boolean; moved: boolean }>;
-      };
       brandIcon?: {
         apply?: (url: string | null) => Promise<BrandIconApplyResult>;
         getState?: () => Promise<BrandIconState>;
