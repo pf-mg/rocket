@@ -28,8 +28,7 @@ const ELECTRON_UPDATER_FEEDS = Object.freeze({
   alpha: "https://github.com/pf-mg/rocket/releases/download/alpha-macos-latest",
 });
 
-function normalizeElectronUpdaterChannel(value, manifestChannel = "latest") {
-  if (manifestChannel !== "latest") return "stable";
+function normalizeElectronUpdaterChannel(value) {
   if (value === "alpha" && process.platform === "darwin") return "alpha";
   return "stable";
 }
@@ -38,18 +37,18 @@ function electronUpdaterChannelPath(app) {
   return path.join(app.getPath("userData"), ELECTRON_UPDATER_CHANNEL_FILENAME);
 }
 
-async function readElectronUpdaterChannel(app, manifestChannel = "latest") {
+async function readElectronUpdaterChannel(app) {
   try {
     const raw = await readFile(electronUpdaterChannelPath(app), "utf8");
     const parsed = JSON.parse(raw);
-    return normalizeElectronUpdaterChannel(parsed?.channel, manifestChannel);
+    return normalizeElectronUpdaterChannel(parsed?.channel);
   } catch {
     return "stable";
   }
 }
 
-async function writeElectronUpdaterChannel(app, channel, manifestChannel = "latest") {
-  const normalized = normalizeElectronUpdaterChannel(channel, manifestChannel);
+async function writeElectronUpdaterChannel(app, channel) {
+  const normalized = normalizeElectronUpdaterChannel(channel);
   const outputPath = electronUpdaterChannelPath(app);
   await mkdir(path.dirname(outputPath), { recursive: true });
   await writeFile(
@@ -60,8 +59,8 @@ async function writeElectronUpdaterChannel(app, channel, manifestChannel = "late
   return normalized;
 }
 
-function electronUpdaterFeedUrl(channel, manifestChannel = "latest") {
-  return ELECTRON_UPDATER_FEEDS[normalizeElectronUpdaterChannel(channel, manifestChannel)];
+function electronUpdaterFeedUrl(channel) {
+  return ELECTRON_UPDATER_FEEDS[normalizeElectronUpdaterChannel(channel)];
 }
 
 function normalizeStableTargetVersion(value) {
@@ -159,14 +158,14 @@ export function targetedStableUpdaterFeed(currentVersion, targetVersion, allowOl
   return `https://github.com/pf-mg/rocket/releases/download/v${normalizedTarget}`;
 }
 
-function updaterChannelState(app, channel, targetVersion = null, manifestChannel = "latest") {
-  const normalized = normalizeElectronUpdaterChannel(channel, manifestChannel);
+function updaterChannelState(app, channel, targetVersion = null) {
+  const normalized = normalizeElectronUpdaterChannel(channel);
   const currentVersion = resolveAppVersion(app);
   return {
     channel: normalized,
     feedUrl: targetVersion
       ? targetedStableUpdaterFeed(currentVersion, targetVersion)
-      : electronUpdaterFeedUrl(normalized, manifestChannel),
+      : electronUpdaterFeedUrl(normalized),
     currentVersion,
   };
 }
@@ -175,13 +174,12 @@ async function applyElectronUpdaterFeed(
   app,
   updater,
   targetVersion = null,
-  manifestChannel = "latest",
   allowOlder = false,
   channelOverride,
 ) {
   const channel = channelOverride === undefined
-    ? await readElectronUpdaterChannel(app, manifestChannel)
-    : normalizeElectronUpdaterChannel(channelOverride, manifestChannel);
+    ? await readElectronUpdaterChannel(app)
+    : normalizeElectronUpdaterChannel(channelOverride);
   if (targetVersion && channel !== "stable") {
     throw new Error("Version-specific update feeds are supported only on the stable channel.");
   }
@@ -192,21 +190,15 @@ async function applyElectronUpdaterFeed(
         feedUrl: targetedStableUpdaterFeed(currentVersion, targetVersion, allowOlder),
         currentVersion,
       }
-    : updaterChannelState(app, channel, null, manifestChannel);
+    : updaterChannelState(app, channel, null);
   updater.allowPrerelease = state.channel === "alpha";
   // Moving from alpha back to stable can be a semver downgrade; still show
   // the latest stable so users can return to the stable channel deliberately.
   updater.allowDowngrade = state.channel === "stable" && (!targetVersion || allowOlder);
-  // Select the manifest through the generic provider's own `channel` option
-  // rather than AppUpdater#channel: that setter is a no-op unless the instance
-  // was constructed with a channel, which would silently leave a custom
-  // distribution reading latest*.yml and updating itself into the public app.
-  // Public builds pass no channel and keep the provider's `latest` default.
   if (updater?.setFeedURL) {
     updater.setFeedURL({
       provider: "generic",
       url: state.feedUrl,
-      ...(manifestChannel !== "latest" ? { channel: manifestChannel } : {}),
     });
   }
   return state;
@@ -277,7 +269,6 @@ export function registerUpdaterIpc({
   ipcMain,
   getMainWindow,
   loadAutoUpdater = () => import("electron-updater"),
-  manifestChannel = "latest",
   shipItDefaultsDomain = SHIP_IT_DEFAULTS_DOMAIN,
   electronNet = null,
   shell = null,
@@ -352,7 +343,7 @@ export function registerUpdaterIpc({
                 delta: info.delta ?? 0,
               });
             });
-            await applyElectronUpdaterFeed(app, autoUpdaterInstance, null, manifestChannel);
+            await applyElectronUpdaterFeed(app, autoUpdaterInstance, null);
           }
         } catch (error) {
           console.warn("[updater] electron-updater not available", error);
@@ -527,7 +518,7 @@ export function registerUpdaterIpc({
     const updater = await ensureAutoUpdater();
     if (updater && app.isPackaged) {
       try {
-        await applyElectronUpdaterFeed(app, updater, release.version, manifestChannel, true);
+        await applyElectronUpdaterFeed(app, updater, release.version, true);
         const result = await updater.checkForUpdates();
         if (compareVersions(result?.updateInfo?.version ?? "", release.version) !== 0) {
           throw new Error("Recovery manifest resolved to a different version.");
@@ -577,12 +568,12 @@ export function registerUpdaterIpc({
   }));
 
   ipcMain.handle("openwork:updater:getChannel", async () => queueUpdaterOperation(async () => {
-    const channel = await readElectronUpdaterChannel(app, manifestChannel);
-    return updaterChannelState(app, channel, null, manifestChannel);
+    const channel = await readElectronUpdaterChannel(app);
+    return updaterChannelState(app, channel, null);
   }));
 
   ipcMain.handle("openwork:updater:setChannel", async (_event, rawChannel) => queueUpdaterOperation(async () => {
-    const channel = await writeElectronUpdaterChannel(app, rawChannel, manifestChannel);
+    const channel = await writeElectronUpdaterChannel(app, rawChannel);
     checkedUpdateVersion = null;
     checkedUpdateTargetVersion = null;
     checkedUpdateChannel = null;
@@ -593,17 +584,17 @@ export function registerUpdaterIpc({
       // also prevents an Alpha build from installing automatically on quit
       // after an organization policy moves the desktop back to Stable.
       preventPendingUpdaterInstall(updater);
-      return applyElectronUpdaterFeed(app, updater, null, manifestChannel, false, channel);
+      return applyElectronUpdaterFeed(app, updater, null, false, channel);
     }
-    return updaterChannelState(app, channel, null, manifestChannel);
+    return updaterChannelState(app, channel, null);
   }));
 
   ipcMain.handle("openwork:updater:check", async (_event, rawChannel, rawTargetVersion) => queueUpdaterOperation(async () => {
     // A check selects a feed for this operation only. The persisted preference
     // belongs exclusively to setChannel so a stale check cannot undo a choice.
     const channel = rawChannel === undefined
-      ? await readElectronUpdaterChannel(app, manifestChannel)
-      : normalizeElectronUpdaterChannel(rawChannel, manifestChannel);
+      ? await readElectronUpdaterChannel(app)
+      : normalizeElectronUpdaterChannel(rawChannel);
     const updater = await ensureAutoUpdater();
     try {
       const targetVersion = rawTargetVersion === undefined
@@ -613,8 +604,8 @@ export function registerUpdaterIpc({
         throw new Error("Target update version must use the stable x.y.z format.");
       }
       const channelState = updater
-        ? await applyElectronUpdaterFeed(app, updater, targetVersion, manifestChannel, false, channel)
-        : updaterChannelState(app, channel, targetVersion, manifestChannel);
+        ? await applyElectronUpdaterFeed(app, updater, targetVersion, false, channel)
+        : updaterChannelState(app, channel, targetVersion);
       if (!updater) return { available: false, reason: "unavailable", ...channelState };
 
       const result = await updater.checkForUpdates();
@@ -648,7 +639,6 @@ export function registerUpdaterIpc({
           app,
           channel,
           null,
-          manifestChannel,
         ),
       };
     }
@@ -662,7 +652,6 @@ export function registerUpdaterIpc({
         app,
         updater,
         checkedUpdateTargetVersion,
-        manifestChannel,
         false,
         checkedUpdateChannel ?? undefined,
       );

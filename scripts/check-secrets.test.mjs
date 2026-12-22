@@ -48,7 +48,7 @@ test("local patterns come from .scan-local.txt only when it exists", () => {
 test("the private-ip allowlist is per-path and never covers key rules", () => {
   const value = ip(10, 0, 0, 1);
   const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
-  assert.equal(PRIVATE_IP_ALLOWLIST.length, 4);
+  assert.equal(PRIVATE_IP_ALLOWLIST.length, 3);
   for (const file of PRIVATE_IP_ALLOWLIST) {
     assert.deepEqual(scanText(file, `host ${value}`), [], file);
     assert.deepEqual(scanText(file, header).map((f) => f.rule), [PRIVATE_KEY_RULE], file);

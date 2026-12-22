@@ -23,6 +23,7 @@ describe("Electron distribution configs", () => {
       from: ".electron-runtime/node_modules",
       to: "node_modules",
     });
+    assert.ok(config.files.includes("!**/node_modules/onnxruntime-web/**"));
     assert.equal(config.linux.syncDesktopName, true);
     assert.equal(config.linux.icon, "resources/icons/linux");
     assert.deepEqual(config.linux.extraResources[0], {
@@ -55,7 +56,6 @@ describe("Electron distribution configs", () => {
     const base = await readConfig("electron-builder.base.yml");
     const sidecars = base.mac.extraResources.find((entry) => entry.to === "sidecars");
     assert.deepEqual(sidecars.filter, ["opencode", "versions.json"]);
-    assert.equal(base.mac.extraResources.some((entry) => entry.to === "sandbox-offline"), false);
   });
 
   it("packages the Rocket Windows installer as unsigned x64 NSIS and MSI artifacts", async () => {

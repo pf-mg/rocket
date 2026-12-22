@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout } from "node:timers/promises";
+import { assertFileWithinBudget } from "./size-budget.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const output = path.join(desktop, "dist-rocket-mac");
@@ -100,6 +101,7 @@ async function main() {
     const manifest = path.join(staging, "latest-mac.yml");
     if (!existsSync(dmg)) throw new Error(`DMG do Rocket não foi gerado: ${name}`);
     if (!existsSync(zip)) throw new Error(`ZIP do Rocket não foi gerado: ${zipName}`);
+    assertFileWithinBudget(dmg, "mac");
     if (!existsSync(manifest)) throw new Error("electron-builder não gerou latest-mac.yml para o Rocket.");
     const manifestContent = readFileSync(manifest, "utf8");
     if (!manifestContent.includes(zipName)) {

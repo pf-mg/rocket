@@ -231,20 +231,6 @@ function extraNativePaths(unpackedNodeModules, platformName, archName) {
   return result;
 }
 
-/**
- * The microVM sandbox (microsandbox) only runs on macOS Apple Silicon and
- * Linux with KVM; sandbox-mounts.ts refuses Windows. Its native package is
- * loaded only through dynamic imports when the mandatory sandbox starts, so on
- * Windows the hypervisor binaries (about 100 MB per architecture) are unused.
- */
-function windowsUnusedNativePaths(unpackedNodeModules) {
-  const scope = path.join(unpackedNodeModules, "@superradcompany");
-  if (!fs.existsSync(scope)) return [];
-  return fs
-    .readdirSync(scope, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith("microsandbox-win32-"))
-    .map((entry) => path.join(scope, entry.name));
-}
 
 function resolveNativeUnpackedDir(context) {
   if (context.electronPlatformName === "darwin") {
@@ -263,15 +249,6 @@ function pruneForeignNativeBinaries(context) {
   if (!unpacked) return;
   const targets = new Set(foreignNativePaths(unpacked, context.electronPlatformName, archName));
   for (const target of extraNativePaths(unpacked, context.electronPlatformName, archName)) targets.add(target);
-  if (context.electronPlatformName === "win32") {
-    for (const target of windowsUnusedNativePaths(unpacked)) targets.add(target);
-  }
-  if (context.electronPlatformName === "darwin" && archName === "arm64") {
-    for (const name of ["@superradcompany", "microsandbox", "@microsandbox"]) {
-      const target = path.join(unpacked, name);
-      if (fs.existsSync(target)) targets.add(target);
-    }
-  }
   let freed = 0;
   for (const target of targets) {
     if (!fs.existsSync(target)) continue;
@@ -371,4 +348,3 @@ module.exports.isForeignPlatformPackage = isForeignPlatformPackage;
 module.exports.foreignNativePaths = foreignNativePaths;
 module.exports.extraNativePaths = extraNativePaths;
 module.exports.windowsSidecarsToRemove = windowsSidecarsToRemove;
-module.exports.windowsUnusedNativePaths = windowsUnusedNativePaths;

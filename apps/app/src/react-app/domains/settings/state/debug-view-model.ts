@@ -9,13 +9,10 @@ import {
   debugDesktopBootstrapConfig,
   nukeOpenworkAndOpencodeConfigPreview,
   nukeOpenworkAndOpencodeConfigAndExit,
-  openDesktopUrl,
   openworkServerInfo as openworkServerInfoCmd,
   openworkServerRestart as openworkServerRestartCmd,
   pickFile,
-  revealDesktopItemInDir,
   resetOpenworkState,
-  updaterEnvironment as updaterEnvironmentCmd,
   workspaceBootstrap as workspaceBootstrapCmd,
   type AppBuildInfo,
   type DesktopBootstrapConfig,
@@ -24,10 +21,6 @@ import {
   type OpenworkServerInfo,
 } from "../../../../app/lib/desktop";
 import { createDenClient, readDenSettings } from "../../../../app/lib/den";
-import {
-  ELECTRON_ALPHA_RELEASE_PAGE_URL,
-  type ElectronAlphaArtifact,
-} from "../../../../app/lib/electron-alpha";
 import { downloadTextAsFile } from "../../../../app/lib/download";
 
 import {
@@ -306,12 +299,6 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
   );
   const [developerLog, setDeveloperLog] = useState<string[]>([]);
   const [developerLogStatus, setDeveloperLogStatus] = useState<string | null>(null);
-  const [electronMigrationUrl, setElectronMigrationUrl] = useState("");
-  const [electronMigrationSha256, setElectronMigrationSha256] = useState("");
-  const [electronMigrationSha512, setElectronMigrationSha512] = useState("");
-  const [electronMigrationArtifact, setElectronMigrationArtifact] = useState<ElectronAlphaArtifact | null>(null);
-  const [electronMigrationBusy] = useState(false);
-  const [electronMigrationStatus, setElectronMigrationStatus] = useState<string | null>(null);
   const [electronAlphaUpdaterBusy, setElectronAlphaUpdaterBusy] = useState(false);
   const [electronAlphaUpdaterStatus, setElectronAlphaUpdaterStatus] = useState<string | null>(null);
   const [electronAlphaUpdaterChannel, setElectronAlphaUpdaterChannel] = useState<ReleaseChannel>("stable");
@@ -533,60 +520,6 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
     }
   }, [developerLog]);
 
-  const onOpenElectronPreviewRelease = useCallback(async () => {
-    try {
-      await openDesktopUrl(ELECTRON_ALPHA_RELEASE_PAGE_URL);
-      setElectronMigrationStatus("Opened the rolling Electron alpha release. Download links live there after dev builds finish.");
-    } catch (error) {
-      setElectronMigrationStatus(error instanceof Error ? error.message : safeStringify(error));
-    }
-  }, []);
-
-  const onSetElectronMigrationUrl = useCallback((value: string) => {
-    setElectronMigrationUrl(value);
-    setElectronMigrationArtifact(null);
-  }, []);
-
-  const onSetElectronMigrationSha512 = useCallback((value: string) => {
-    setElectronMigrationSha512(value);
-    setElectronMigrationArtifact(null);
-  }, []);
-
-  const electronMigrationArtifactLabel = useMemo(() => {
-    if (!electronMigrationArtifact) return null;
-    return `Resolved v${electronMigrationArtifact.version} (${electronMigrationArtifact.arch}) · ${electronMigrationArtifact.path}`;
-  }, [electronMigrationArtifact]);
-
-  const onResolveElectronAlphaArtifact = useCallback(async () => {
-    setElectronMigrationStatus("Tauri → Electron migration controls were removed after Electron became the desktop runtime.");
-  }, []);
-
-  const onRevealElectronMigrationBackup = useCallback(async () => {
-    if (!isElectronRuntime()) {
-      setElectronMigrationStatus("Migration backup reveal is available only in the desktop app.");
-      return;
-    }
-    try {
-      const env = await updaterEnvironmentCmd() as { appBundlePath?: string };
-      const appBundlePath = env.appBundlePath?.trim();
-      if (!appBundlePath) {
-        setElectronMigrationStatus("Could not resolve the current OpenWork.app bundle path.");
-        return;
-      }
-      await revealDesktopItemInDir(`${appBundlePath}.migrate-bak`);
-      setElectronMigrationStatus("Requested Finder reveal for OpenWork.app.migrate-bak. The backup exists after an install handoff completes.");
-    } catch (error) {
-      setElectronMigrationStatus(error instanceof Error ? error.message : safeStringify(error));
-    }
-  }, []);
-
-  const onPrepareElectronMigrationSnapshot = useCallback(async () => {
-    setElectronMigrationStatus("Tauri migration snapshots are no longer available because Tauri has been removed.");
-  }, []);
-
-  const onInstallElectronPreviewFromTauri = useCallback(async () => {
-    setElectronMigrationStatus("Tauri → Electron install handoff is no longer available because Electron is now the desktop runtime.");
-  }, []);
 
   useEffect(() => {
     if (!developerMode || !isElectronRuntime()) return;
@@ -1027,22 +960,6 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
       onClearDeveloperLog,
       onCopyDeveloperLog,
       onExportDeveloperLog,
-      electronMigrationAvailable: false,
-      electronMigrationUrl,
-      electronMigrationSha256,
-      electronMigrationSha512,
-      electronMigrationArtifactLabel,
-      electronMigrationBusy,
-      electronMigrationStatus,
-      electronPreviewReleaseUrl: ELECTRON_ALPHA_RELEASE_PAGE_URL,
-      onSetElectronMigrationUrl,
-      onSetElectronMigrationSha256: setElectronMigrationSha256,
-      onSetElectronMigrationSha512,
-      onOpenElectronPreviewRelease,
-      onResolveElectronAlphaArtifact,
-      onRevealElectronMigrationBackup,
-      onPrepareElectronMigrationSnapshot,
-      onInstallElectronPreviewFromTauri,
       electronAlphaUpdaterAvailable: isElectronRuntime() && isMacPlatform(),
       electronAlphaUpdaterBusy,
       electronAlphaUpdaterStatus,
@@ -1110,12 +1027,6 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
       developerLogStatus,
       developerMode,
       bootstrapConfigDebugJson,
-      electronMigrationBusy,
-      electronMigrationArtifactLabel,
-      electronMigrationSha256,
-      electronMigrationSha512,
-      electronMigrationStatus,
-      electronMigrationUrl,
       electronAlphaUpdaterBusy,
       electronAlphaUpdaterChannel,
       electronAlphaUpdaterStatus,
@@ -1138,22 +1049,15 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
       onCopyRuntimeDebugReport,
       onExportDeveloperLog,
       onExportRuntimeDebugReport,
-      onInstallElectronPreviewFromTauri,
       onCheckElectronAlphaUpdates,
       onConfirmNukeOpenworkAndOpencodeConfig,
-      onOpenElectronPreviewRelease,
       onOpenNukeDialog,
       onOpenResetModal,
-      onPrepareElectronMigrationSnapshot,
       onPickEngineBinary,
-      onResolveElectronAlphaArtifact,
-      onRevealElectronMigrationBackup,
       onResetStartupPreference,
       onRestartOpencode,
       onRestartOpenworkServer,
       onSetElectronAlphaUpdaterChannel,
-      onSetElectronMigrationSha512,
-      onSetElectronMigrationUrl,
       onSetEngineSource,
       onStopHost,
       onCopyOpencodeLogs,

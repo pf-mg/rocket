@@ -77,12 +77,6 @@ test("main.mjs: a raiz global do OpenCode vem de paths.engine.config", () => {
   assert.doesNotMatch(body, /OPENCODE_CONFIG_DIR|XDG_CONFIG_HOME|homedir|["'/\\]\.config/);
 });
 
-test("sandbox-profile-providers.ts lê só a configuração e as credenciais do motor do Rocket", () => {
-  const source = fs.readFileSync(path.join(repo, "apps", "server", "src", "sandbox-profile-providers.ts"), "utf8");
-  assert.match(source, /engine\.data/);
-  assert.match(source, /resolveGlobalOpenCodeConfigPath\(paths\)/);
-  assert.doesNotMatch(source, /@openwork\/paths|opencodeDataDirs|OPENCODE_CONFIG_DIR|XDG_/);
-});
 
 test("o bootstrap e o sentinela do reset não vêm de pastas do OpenWork", () => {
   const nuke = fs.readFileSync(path.join(desktop, "electron", "nuke.mjs"), "utf8");
@@ -95,6 +89,24 @@ test("o bootstrap e o sentinela do reset não vêm de pastas do OpenWork", () =>
   assert.ok(start >= 0);
   const body = paths.slice(start, paths.indexOf("\nexport function", start + 10));
   assert.doesNotMatch(body, /"openwork"|XDG_CONFIG_HOME|LOCALAPPDATA/);
+});
+
+// Tarefa 2.3 (requisitos 5.4, 10.1, 10.4): a migração Tauri → Electron saiu.
+test("a migração Tauri → Electron não existe mais", () => {
+  const appSources = [
+    path.join(repo, "apps", "app", "vite.config.ts"),
+    ...listSources(path.join(repo, "apps", "app", "src")),
+  ];
+  const offenders = [...files, ...appSources]
+    .flatMap((f) => {
+      const source = fs.readFileSync(f, "utf8");
+      return ["loadMigrationReleaseEnv", "registerMigrationIpc", "ingestMigrationSnapshotOnElectronBoot", "openwork:migration:"]
+        .filter((name) => source.includes(name))
+        .map((name) => `${rel(f)}: ${name}`);
+    });
+  assert.deepEqual(offenders, []);
+  assert.ok(!fs.existsSync(path.join(desktop, "electron", "migration.mjs")));
+  assert.ok(!fs.existsSync(path.join(repo, "apps", "app", "src", "app", "lib", "migration.ts")));
 });
 
 test("não há cópia de banco com VACUUM INTO", () => {
