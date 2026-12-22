@@ -25,6 +25,15 @@ The selector sits in the message box next to the model:
 
 New workspaces start in **Supervised** by default. Increase autonomy in **Settings → Permissions** when you trust the flow. For the step-by-step guide to the current session and the workspace default, see [how to change the default execution mode](doc:trabalhar/modo-de-execucao).
 
+## Reviewing long tasks
+
+At the end of long tasks, Rocket may present a summary of what was done and ask for your approval before finishing. Use **Approve** to accept the result or **Request adjustments** to describe what should change.
+
+<figure class="doc-figure">
+  <img src="imagens/app/windows-sessao-aprovacao.webp" alt="Rocket session on Windows showing the result of a video editing task with the Approve and Request adjustments options" loading="lazy" decoding="async" width="1180" height="827">
+  <figcaption>On long tasks, you can approve the result or request adjustments before finishing.</figcaption>
+</figure>
+
 ## Authorized folders
 
 The agent only accesses the current workspace and folders you explicitly add. To add a folder:

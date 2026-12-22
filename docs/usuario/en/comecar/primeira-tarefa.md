@@ -74,6 +74,13 @@ Files created or changed appear in the **Files** panel on the right. You can ope
   <figcaption>Completed response listing what was changed in the workspace.</figcaption>
 </figure>
 
+On long tasks, such as this video editing example on Windows, the final response can include a summary of what was done, the generated file, and a diagram of the result.
+
+<figure class="doc-figure">
+  <img src="imagens/app/windows-resultado-video.webp" alt="Rocket final response on Windows for a video editing task, with a summary of the steps and a timeline diagram of the final file" loading="lazy" decoding="async" width="1182" height="827">
+  <figcaption>Example result of a long task: summary, generated file, and diagram.</figcaption>
+</figure>
+
 ## If something goes wrong
 
 - No models available: check the provider and credentials.

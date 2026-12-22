@@ -11,7 +11,10 @@ tags: instalação, Windows, SmartScreen, Defender, MSI, Executar assim mesmo
 
 Como os instaladores do Rocket ainda não têm assinatura de código, o Windows pode exibir o aviso **“O Windows protegeu seu PC”** (SmartScreen) e mostrar o publicador como **Editor desconhecido**. O fluxo abaixo autoriza somente o Rocket, sem desativar o SmartScreen ou o Defender.
 
-<!-- captura pendente: windows-01-smartscreen.png — tela azul "O Windows protegeu seu PC" com o botão Mais informações destacado -->
+<figure class="doc-figure doc-figure-compact">
+  <img src="imagens/instalacao/windows-01-smartscreen.webp" alt="Tela azul do Windows dizendo que o Windows protegeu o computador e que o Microsoft Defender SmartScreen impediu o aplicativo não reconhecido, com o link Mais informações" loading="lazy" decoding="async" width="538" height="509">
+  <figcaption>Na tela do SmartScreen, clique em <strong>Mais informações</strong>.</figcaption>
+</figure>
 
 ## Antes de começar
 
@@ -28,7 +31,10 @@ Dê duplo clique no arquivo `.msi` baixado. Como o arquivo veio da internet, o W
 
 Na tela **“O Windows protegeu seu PC”**, clique em **Mais informações**. Não feche a janela nem desative o SmartScreen.
 
-<!-- captura pendente: windows-02-smartscreen-detalhes.png — SmartScreen expandido mostrando Aplicativo Rocket-win-x64-..., Publicador: Editor desconhecido e o botão Executar assim mesmo destacado -->
+<figure class="doc-figure doc-figure-compact">
+  <img src="imagens/instalacao/windows-02-smartscreen-detalhes.webp" alt="SmartScreen expandido mostrando o aplicativo Rocket-win-x64-1.0.0-beta.4.msi, fornecedor desconhecido e o botão Executar assim mesmo" loading="lazy" decoding="async" width="542" height="506">
+  <figcaption>Depois de clicar em <strong>Mais informações</strong>, clique em <strong>Executar assim mesmo</strong>.</figcaption>
+</figure>
 
 > [!CAUTION]
 > **Editor desconhecido** é o resultado esperado para um instalador sem assinatura de código. Só clique em **Executar assim mesmo** se o arquivo veio da página oficial de Releases e o SHA-256 conferiu.
@@ -41,15 +47,34 @@ Depois de clicar em **Mais informações**, o Windows mostra o nome do aplicativ
 
 Se aparecer o **Controle de Conta de Usuário** (UAC) perguntando se o aplicativo pode fazer alterações no dispositivo, confirme que o nome é Rocket e clique em **Sim**. Depois, siga as telas do instalador até concluir.
 
-<!-- captura pendente: windows-03-uac.png — prompt do Controle de Conta de Usuário com o nome Rocket e o botão Sim destacado -->
-<!-- captura pendente: windows-04-instalador.png (opcional) — tela final do instalador MSI com a conclusão da instalação -->
+<figure class="doc-figure doc-figure-compact">
+  <img src="imagens/instalacao/windows-03-setup-wizard-passo1.webp" alt="Primeira tela do assistente de instalação do Rocket no Windows, com o botão Next" loading="lazy" decoding="async" width="505" height="389">
+  <figcaption>Assistente de instalação do Rocket no Windows.</figcaption>
+</figure>
+
+<figure class="doc-figure doc-figure-compact">
+  <img src="imagens/instalacao/windows-04-setup-wizard-passo3.webp" alt="Tela do assistente de instalação do Rocket pronta para instalar, com o botão Install" loading="lazy" decoding="async" width="501" height="388">
+  <figcaption>Confira as opções e clique em <strong>Install</strong> para iniciar a instalação.</figcaption>
+</figure>
+
+<figure class="doc-figure doc-figure-compact">
+  <img src="imagens/instalacao/windows-05-instalador-concluido.webp" alt="Tela final do assistente de instalação do Rocket no Windows, com o botão Finish" loading="lazy" decoding="async" width="503" height="394">
+  <figcaption>Conclua o assistente clicando em <strong>Finish</strong>.</figcaption>
+</figure>
 
 ## 5. Abra o Rocket
 
 Abra o Rocket pelo menu Iniciar. Na primeira execução, o Rocket mostra a tela **Boas-vindas ao Rocket**, que explica o que é um workspace e oferece **Escolher uma pasta para começar** (ou **Ver tutoriais**). Depois de escolher a pasta, a janela principal abre com a barra lateral de workspaces e sessões, a conversa e o painel de arquivos.
 
-<!-- captura pendente: windows-05-boas-vindas.png — tela "Boas-vindas ao Rocket" com explicação do workspace, botão Escolher uma pasta para começar e link Ver tutoriais -->
-<!-- captura pendente: windows-06-app-workspace.png — tela principal do Rocket em uso, com workspace aberto, barra lateral de workspaces e sessões, conversa e painel de arquivos -->
+<figure class="doc-figure doc-figure-medium">
+  <img src="imagens/instalacao/windows-06-boas-vindas.webp" alt="Tela de boas-vindas do Rocket no Windows explicando o que é um workspace, com o botão Escolher uma pasta para começar e o link Ver tutoriais" loading="lazy" decoding="async" width="1176" height="819">
+  <figcaption>Na primeira abertura, escolha uma pasta para começar ou veja os tutoriais.</figcaption>
+</figure>
+
+<figure class="doc-figure">
+  <img src="imagens/instalacao/windows-07-app-workspace.webp" alt="Tela principal do Rocket no Windows com um workspace aberto, barra lateral de workspaces e sessões, caixa de mensagem e seletor de modo de execução" loading="lazy" decoding="async" width="1181" height="824">
+  <figcaption>Tela principal do Rocket no Windows com o workspace aberto.</figcaption>
+</figure>
 
 ## Em computadores gerenciados
 

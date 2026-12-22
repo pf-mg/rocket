@@ -74,6 +74,13 @@ Arquivos criados ou alterados aparecem no painel de **Arquivos** à direita. Voc
   <figcaption>Resposta concluída com a lista do que foi alterado no workspace.</figcaption>
 </figure>
 
+Em tarefas longas, como este exemplo de edição de vídeo no Windows, a resposta final pode trazer um resumo do que foi feito, o arquivo gerado e um diagrama com o resultado.
+
+<figure class="doc-figure">
+  <img src="imagens/app/windows-resultado-video.webp" alt="Resposta final do Rocket no Windows para uma tarefa de edição de vídeo, com o resumo das etapas e um diagrama de linha do tempo do arquivo final" loading="lazy" decoding="async" width="1182" height="827">
+  <figcaption>Exemplo de resultado de uma tarefa longa: resumo, arquivo gerado e diagrama.</figcaption>
+</figure>
+
 ## Se algo der errado
 
 - Sem modelos disponíveis: confira o provedor e as credenciais.

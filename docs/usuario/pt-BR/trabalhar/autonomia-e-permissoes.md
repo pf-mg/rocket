@@ -25,6 +25,15 @@ O seletor fica na caixa de mensagem, ao lado do modelo:
 
 Novos workspaces começam em **Supervisionado** por padrão. Aumente a autonomia em **Configurações → Permissões** quando estiver confiante no fluxo. Para o passo a passo da sessão atual e do padrão do workspace, veja [como mudar o modo padrão de execução](doc:trabalhar/modo-de-execucao).
 
+## Revisão de tarefas longas
+
+Ao final de tarefas longas, o Rocket pode apresentar um resumo do que foi feito e pedir sua aprovação antes de concluir. Use **Aprovar** para aceitar o resultado ou **Pedir ajustes** para descrever o que deve mudar.
+
+<figure class="doc-figure">
+  <img src="imagens/app/windows-sessao-aprovacao.webp" alt="Sessão do Rocket no Windows exibindo o resultado de uma tarefa de edição de vídeo e as opções Aprovar e Pedir ajustes" loading="lazy" decoding="async" width="1180" height="827">
+  <figcaption>Em tarefas longas, você pode aprovar o resultado ou pedir ajustes antes de concluir.</figcaption>
+</figure>
+
 ## Pastas autorizadas
 
 O agente só acessa o workspace atual e pastas incluídas explicitamente. Para adicionar uma pasta:
