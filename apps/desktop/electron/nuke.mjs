@@ -30,6 +30,7 @@ const NUKE_WORKER_ENV_KEYS = [
   "OPENWORK_TOKEN_STORE",
   "OPENCODE_CONFIG_DIR",
   "OPENCODE_DB",
+  "ROCKET_APP_ROOT",
   "XDG_CACHE_HOME",
   "XDG_CONFIG_HOME",
   "XDG_DATA_HOME",
@@ -151,8 +152,11 @@ function uniquePaths(rawPaths, paths, platform) {
 function resolveNukePlan(input) {
   const resolved = resolveNukeEnvironment(input);
   const { env, homedir, platform, paths, userDataPath } = resolved;
-  const rocketPaths = resolveRocketPaths({ platform, env, homeDir: homedir, identity: "current", currentUserData: userDataPath });
-  const bootstrapPath = desktopBootstrapPath(env, homedir, platform, userDataPath);
+  // Raiz do Rocket: no perfil de dev é a pasta de userData do perfil; fora dele,
+  // ROCKET_APP_ROOT (definida pelo desktop) ou a raiz padrão da plataforma.
+  const appRoot = isTruthyDevMode(env) ? userDataPath : envValue(env, "ROCKET_APP_ROOT") || userDataPath;
+  const rocketPaths = resolveRocketPaths({ platform, env, homeDir: homedir, identity: "rocket", appRoot });
+  const bootstrapPath = desktopBootstrapPath(env, homedir, platform, rocketPaths.appRoot);
   // Por padrão o bootstrap mora em <appRoot>/config e é do Rocket. Um caminho
   // explícito fora do Rocket (OPENWORK_DESKTOP_BOOTSTRAP_PATH) nunca é tocado.
   const bootstrapOwned = rocketPaths.isRocketOwned(bootstrapPath);

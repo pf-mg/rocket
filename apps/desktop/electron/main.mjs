@@ -216,12 +216,29 @@ if (
 ) {
   app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL_SCHEME);
 }
-const userDataPath = BLANK_SLATE_LAUNCH.userDataPath ?? resolveUserDataPath({
-  appDataPath: app.getPath("appData"),
-  appIdentifier: APP_IDENTIFIER,
-  userDataOverride: process.env.OPENWORK_ELECTRON_USERDATA,
+// Raízes do Rocket (RocketPaths, identity "rocket"). Produção usa a raiz padrão
+// da plataforma e `<appRoot>/electron` como userData. Perfis de desenvolvimento,
+// identificador explícito e OPENWORK_ELECTRON_USERDATA mantêm o userData próprio.
+const explicitUserDataPath = BLANK_SLATE_LAUNCH.userDataPath ?? (process.env.OPENWORK_ELECTRON_USERDATA?.trim() || null);
+const isolatedProfile = isDevMode || Boolean(process.env.OPENWORK_ELECTRON_APP_IDENTIFIER?.trim());
+const presetRocketRoot = process.env.ROCKET_APP_ROOT?.trim() || "";
+const defaultRocketPaths = resolveRocketPaths({
+  platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
+  env: process.env,
+  homeDir: os.homedir(),
+  identity: "rocket",
+  appRoot: presetRocketRoot || undefined,
 });
+const userDataPath = explicitUserDataPath ?? (isolatedProfile
+  ? resolveUserDataPath({ appDataPath: app.getPath("appData"), appIdentifier: APP_IDENTIFIER })
+  : defaultRocketPaths.electronUserData);
 app.setPath("userData", userDataPath);
+// Desktop e servidor leem a mesma raiz: o servidor a recebe em ROCKET_APP_ROOT.
+if (!presetRocketRoot) {
+  process.env.ROCKET_APP_ROOT = isolatedProfile || explicitUserDataPath
+    ? rocketAppRootFor(userDataPath, process.env)
+    : defaultRocketPaths.appRoot;
+}
 const linuxDesktopIntegration = createLinuxDesktopIntegration({
   app,
   dialog,
@@ -1175,7 +1192,7 @@ function forwardedDeepLinks(argv) {
     .filter(
       (entry) =>
         entry.startsWith(`${DESKTOP_PROTOCOL_SCHEME}://`) ||
-        (!app.isPackaged && entry.startsWith("openwork-dev://")) ||
+        (!app.isPackaged && entry.startsWith(`${DESKTOP_PROTOCOL_SCHEME}-dev://`)) ||
         entry.startsWith("https://") ||
         entry.startsWith("http://"),
     );
@@ -1202,8 +1219,8 @@ function currentRocketPaths() {
     platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
     env: process.env,
     homeDir: os.homedir(),
-    identity: "current",
-    currentUserData: rocketAppRootFor(app.getPath("userData"), process.env),
+    identity: "rocket",
+    appRoot: rocketAppRootFor(app.getPath("userData"), process.env),
   });
 }
 // Configuração global do motor do Rocket (`<engine.config>/opencode`). Nunca
@@ -1422,7 +1439,7 @@ function showShutdownScreen() {
   <body>
     <main>
       <div class="spinner" aria-hidden="true"></div>
-      <div class="title">Stopping OpenWork services</div>
+      <div class="title">Stopping Rocket services</div>
       <div class="body">Closing local workers and background services...</div>
     </main>
   </body>
@@ -1445,13 +1462,13 @@ async function disposeRuntimeBeforeQuit() {
 
 function assertOpenworkServerReady(info) {
   if (!info?.running) {
-    throw new Error("OpenWork server did not stay running after startup.");
+    throw new Error("Rocket server did not stay running after startup.");
   }
   if (!info.baseUrl) {
-    throw new Error("OpenWork server did not report a base URL after startup.");
+    throw new Error("Rocket server did not report a base URL after startup.");
   }
   if (!info.ownerToken && !info.clientToken) {
-    throw new Error("OpenWork server did not report an access token after startup.");
+    throw new Error("Rocket server did not report an access token after startup.");
   }
   return info;
 }
@@ -2632,7 +2649,7 @@ function assertDesktopActivation() {
     DESKTOP_DISTRIBUTION,
     workspaceStore.readDesktopBootstrapConfigSync(),
   )) {
-    throw new Error("OpenWork must be activated from your Den portal before this command is available.");
+    throw new Error("Rocket must be activated from your Den portal before this command is available.");
   }
 }
 
@@ -2736,7 +2753,7 @@ async function createMainWindow() {
     onRepeatedCrash: (details) => {
       dialog.showErrorBox(
         `${APP_NAME} could not recover`,
-        `The app renderer stopped repeatedly (${details.reason ?? "unknown reason"}). Quit and reopen OpenWork. Your workspace files were not deleted.`,
+        `The app renderer stopped repeatedly (${details.reason ?? "unknown reason"}). Quit and reopen Rocket. Your workspace files were not deleted.`,
       );
     },
   });
@@ -2898,7 +2915,7 @@ const { ensureAutoUpdater } = registerUpdaterIpc({
 
 if (!app.requestSingleInstanceLock()) {
   if (isDevMode && !app.isPackaged) {
-    console.error(`[openwork] Another OpenWork dev instance already holds this profile directory:
+    console.error(`[openwork] Another Rocket dev instance already holds this profile directory:
   ${app.getPath("userData")}
 The second process is exiting so its CDP port is released.
 Run this worktree with an isolated profile: OPENWORK_DEV_PROFILE=auto pnpm dev
@@ -2995,10 +3012,6 @@ or use: pnpm dev:worktree`);
       await runtimeManager.prepareFreshRuntime().catch(() => undefined);
     }
 
-    // Use Tauri's existing workspace state file as canonical so rollback and
-    // Electron see the same workspace list. Import the short-lived
-    // Electron-only filename only when the shared file is missing.
-    await workspaceStore.migrateLegacyElectronWorkspaceStateIfNeeded();
     // The UI-control bridge evaluates arbitrary JavaScript in the renderer, so
     // it stays down until the installation is activated. Otherwise it is a
     // local bypass of the pre-activation restriction.
@@ -3038,7 +3051,7 @@ or use: pnpm dev:worktree`);
     console.error("[desktop] startup failed", error);
     dialog.showErrorBox(
       `${APP_NAME} could not start`,
-      "OpenWork hit an unexpected startup error. Quit and reopen the app. If it continues, switch to a Stable build and share the diagnostics with support.",
+      "Rocket hit an unexpected startup error. Quit and reopen the app. If it continues, switch to a Stable build and share the diagnostics with support.",
     );
     app.quit();
   });

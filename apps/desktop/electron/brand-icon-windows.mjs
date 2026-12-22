@@ -67,16 +67,16 @@ export function windowsBrandAppUserModelId(baseAppId, sourceUrl) {
 }
 
 export function windowsBrandShortcutFileName(appName) {
-  const safeName = String(appName ?? "OpenWork")
+  const safeName = String(appName ?? "Rocket")
     .replace(/[<>:"/\\|?*]/g, "-")
-    .trim() || "OpenWork";
+    .trim() || "Rocket";
   return `${safeName}.lnk`;
 }
 
 export function windowsInstalledShortcutFileName(appName) {
-  const safeName = String(appName ?? "OpenWork")
+  const safeName = String(appName ?? "Rocket")
     .replace(/[<>:"/\\|?*]/g, "-")
-    .trim() || "OpenWork";
+    .trim() || "Rocket";
   return `${safeName}.lnk`;
 }
 

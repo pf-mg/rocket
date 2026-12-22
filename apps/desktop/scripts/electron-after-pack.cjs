@@ -4,7 +4,7 @@ const { spawnSync } = require("node:child_process");
 const asar = require("@electron/asar");
 const { Arch } = require("electron-builder");
 
-const computerUseHelperAppName = "OpenWork Computer Use.app";
+const computerUseHelperAppName = "Rocket Computer Use.app";
 
 // These packages are imported by the compiled in-process server (server/dist)
 // but are not dependencies of @openwork/desktop. The release build stages them

@@ -73,6 +73,9 @@ function failureOf(result) {
 }
 
 test("extracts only dedicated desktop connect links", () => {
+  assert.equal(extractConnectLinkToken("rocket://connect?token=a.b.c"), "a.b.c");
+  assert.equal(extractConnectLinkToken("rocket-dev://connect?token=a.b.c"), "a.b.c");
+  assert.equal(extractConnectLinkToken("rocket:///connect?token=a.b.c"), "a.b.c");
   assert.equal(extractConnectLinkToken("openwork://connect?token=a.b.c"), "a.b.c");
   assert.equal(extractConnectLinkToken("openwork-dev://connect?token=a.b.c"), "a.b.c");
   assert.equal(extractConnectLinkToken("openwork:///connect?token=a.b.c"), "a.b.c");

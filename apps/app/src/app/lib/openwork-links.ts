@@ -22,7 +22,9 @@ export type ConnectDeepLink = {
 
 function isSupportedDeepLinkProtocol(protocol: string): boolean {
   const normalized = protocol.toLowerCase();
-  return normalized === "openwork:"
+  return normalized === "rocket:"
+    || normalized === "rocket-dev:"
+    || normalized === "openwork:"
     || normalized === "openwork-dev:"
     || normalized === "https:"
     || normalized === "http:";
@@ -155,7 +157,7 @@ export function parseConnectDeepLink(rawUrl: string): ConnectDeepLink | null {
   // Unlike sibling parsers, organization connect credentials only ride the
   // dedicated desktop scheme, never ordinary web URLs.
   const protocol = url.protocol.toLowerCase();
-  if (protocol !== "openwork:" && protocol !== "openwork-dev:") {
+  if (!["rocket:", "rocket-dev:", "openwork:", "openwork-dev:"].includes(protocol)) {
     return null;
   }
 
@@ -183,7 +185,7 @@ function normalizeDebugDeepLinkInput(rawValue: string): string {
   const trimmed = rawValue.trim();
   if (!trimmed) return "";
 
-  const directMatch = trimmed.match(/(?:openwork-dev|openwork|https?):\/\/[^\s"'<>]+/i);
+  const directMatch = trimmed.match(/(?:rocket-dev|rocket|openwork-dev|openwork|https?):\/\/[^\s"'<>]+/i);
   if (directMatch) return directMatch[0];
 
   return trimmed;

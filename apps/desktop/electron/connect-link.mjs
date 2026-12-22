@@ -14,6 +14,7 @@ const CONNECT_LINK_ALGORITHM = "EdDSA";
 const CONNECT_LINK_AUDIENCE = "openwork-desktop-connect";
 const CONNECT_LINK_VERSION = 1;
 const CONNECT_LINK_ROUTE = "connect";
+const CONNECT_LINK_PROTOCOLS = new Set(["rocket:", "rocket-dev:", "openwork:", "openwork-dev:"]);
 const DEFAULT_CLOCK_SKEW_SECONDS = 60;
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
 const CONNECT_EXCHANGE_CODE_PATTERN = /^[A-Za-z0-9_-]{24,128}$/;
@@ -144,9 +145,9 @@ function normalizeClaims(payload) {
 }
 
 /**
- * Extracts the signed token from a connect deep link. Accepts the openwork
- * and openwork-dev schemes and both authority forms (openwork://connect and
- * openwork:///connect).
+ * Extracts the signed token from a connect deep link. Accepts the rocket and
+ * rocket-dev schemes (plus openwork and openwork-dev, for links pasted from
+ * Den) and both authority forms (rocket://connect and rocket:///connect).
  *
  * @param {string} rawUrl
  * @returns {string | null}
@@ -159,7 +160,7 @@ export function extractConnectLinkToken(rawUrl) {
   } catch {
     return null;
   }
-  if (parsed.protocol !== "openwork:" && parsed.protocol !== "openwork-dev:") return null;
+  if (!CONNECT_LINK_PROTOCOLS.has(parsed.protocol)) return null;
   const route = (parsed.hostname || parsed.pathname.replace(/^\/+|\/+$/g, "")).toLowerCase();
   if (route !== CONNECT_LINK_ROUTE) return null;
   if (parsed.searchParams.has("code") || parsed.searchParams.has("apiBaseUrl")) return null;
@@ -179,7 +180,7 @@ export function extractConnectExchange(rawUrl) {
   } catch {
     return null;
   }
-  if (parsed.protocol !== "openwork:" && parsed.protocol !== "openwork-dev:") return null;
+  if (!CONNECT_LINK_PROTOCOLS.has(parsed.protocol)) return null;
   const route = (parsed.hostname || parsed.pathname.replace(/^\/+|\/+$/g, "")).toLowerCase();
   if (route !== CONNECT_LINK_ROUTE || parsed.searchParams.has("token")) return null;
   const code = parsed.searchParams.get("code")?.trim() ?? "";

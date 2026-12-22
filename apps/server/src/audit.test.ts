@@ -15,8 +15,8 @@ async function fixture() {
     platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
     env: {},
     homeDir: join(root, "home"),
-    identity: "current",
-    currentUserData: join(root, "rocket"),
+    identity: "rocket",
+    appRoot: join(root, "rocket"),
   });
   return { root, workspace: join(root, "workspace"), paths };
 }

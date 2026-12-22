@@ -695,9 +695,9 @@ export function readDesktopDistributionInfo(): DesktopDistributionInfo {
     : window.__OPENWORK_ELECTRON__?.meta?.distribution;
   return distribution ?? {
     flavor: "public",
-    appName: "OpenWork",
-    appIdentifier: "com.differentai.openwork",
-    protocolScheme: "openwork",
+    appName: "Rocket",
+    appIdentifier: "com.github.pf-mg.rocket",
+    protocolScheme: "rocket",
     requireSignin: false,
     requireActivation: false,
   };

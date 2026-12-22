@@ -1233,7 +1233,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
   const installOpenAiImageExtension = useCallback(async (apiKey: string) => {
     const resolvedApiKey = apiKey.trim();
     if (!openworkClient) {
-      setImageExtensionError("OpenWork server is not connected.");
+      setImageExtensionError("Rocket server is not connected.");
       return;
     }
     if (!resolvedApiKey) {
@@ -1247,7 +1247,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     try {
       await openworkClient.upsertUserEnv([{ key: "OPENAI_API_KEY", value: resolvedApiKey }]);
       setUserEnvKeys((current) => Array.from(new Set([...current, "OPENAI_API_KEY"])));
-      setImageExtensionStatus("Saved OPENAI_API_KEY. Agents can use OpenWork extension actions for image generation.");
+      setImageExtensionStatus("Saved OPENAI_API_KEY. Agents can use Rocket extension actions for image generation.");
     } catch (error) {
       setImageExtensionError(describeRouteError(error));
     } finally {
@@ -1261,7 +1261,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     const apiKey = input.apiKey.trim();
     const prompt = input.prompt.trim();
     if (!client || !workspaceId) {
-      setImageGenerationError("OpenWork server is not connected for this workspace.");
+      setImageGenerationError("Rocket server is not connected for this workspace.");
       return;
     }
     if (!apiKey) {
@@ -1325,7 +1325,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
 
   const testVoiceSession = useCallback(async () => {
     if (!openworkClient) {
-      setVoiceError("OpenWork server is not connected.");
+      setVoiceError("Rocket server is not connected.");
       return;
     }
     setVoiceBusy(true);
@@ -1333,7 +1333,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     setVoiceError(null);
     try {
       const session = await openworkClient.createVoiceRealtimeSession();
-      setVoiceStatus(`Realtime ready with ${session.model} (${session.tools.length} OpenWork tools).`);
+      setVoiceStatus(`Realtime ready with ${session.model} (${session.tools.length} Rocket tools).`);
     } catch (error) {
       setVoiceError(describeRouteError(error));
     } finally {
@@ -1380,7 +1380,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     const modelId = input.modelId.trim();
     const globalScope = extensionsStore.libraryScope === "global";
     if (!globalScope && (!client || !workspaceId)) {
-      setLocalProviderError("OpenWork server is not connected for this workspace.");
+      setLocalProviderError("Rocket server is not connected for this workspace.");
       return;
     }
     if (globalScope && (!isDesktopRuntime() || selectedWorkspace?.workspaceType === "remote")) {
@@ -2423,7 +2423,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     setRenameWorkspaceBusy(true);
     try {
       if (!openworkClient) {
-        toast.error("OpenWork server is unavailable. Reconnect the server before renaming workspaces.");
+        toast.error("Rocket server is unavailable. Reconnect the server before renaming workspaces.");
         return;
       }
       await openworkClient.updateWorkspaceDisplayName(renameWorkspaceId, trimmed);
@@ -2460,7 +2460,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
       }
       return;
     }
-    throw new Error("OpenWork server is unavailable. Reconnect the server before exporting workspace config.");
+    throw new Error("Rocket server is unavailable. Reconnect the server before exporting workspace config.");
   }, [workspaceServerClientResolver, workspaces]);
 
   const handleForgetWorkspace = useCallback(async (workspaceId: string) => {
@@ -2635,7 +2635,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
                 onSaveEnvKey={async (envName, apiKey) => {
                   const client = selectedWorkspaceEndpoint?.client ?? openworkClient;
                   if (!client) {
-                    throw new Error("OpenWork server is not connected for this workspace.");
+                    throw new Error("Rocket server is not connected for this workspace.");
                   }
                   await client.upsertUserEnv([{ key: envName, value: apiKey }]);
                 }}

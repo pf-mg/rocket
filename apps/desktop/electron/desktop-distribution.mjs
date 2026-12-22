@@ -1,8 +1,8 @@
 export const PUBLIC_DESKTOP_DISTRIBUTION = Object.freeze({
   flavor: "public",
   appName: "Rocket",
-  appIdentifier: "com.differentai.openwork",
-  protocolScheme: "openwork",
+  appIdentifier: "com.github.pf-mg.rocket",
+  protocolScheme: "rocket",
   requireSignin: false,
   requireActivation: false,
 });

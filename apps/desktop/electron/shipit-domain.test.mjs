@@ -48,19 +48,19 @@ test("reads the bundle identifier from the installed app Info.plist", () => {
   }
 });
 
-test("keeps the OpenWork ShipIt domain for OpenWork bundles and fallbacks", () => {
-  const bundle = createFakeAppBundle("com.differentai.openwork");
+test("keeps the Rocket ShipIt domain for Rocket bundles and fallbacks", () => {
+  const bundle = createFakeAppBundle("com.github.pf-mg.rocket");
   try {
     assert.equal(
       resolveShipItDefaultsDomain({ execPath: bundle.execPath }),
-      "com.differentai.openwork.ShipIt",
+      "com.github.pf-mg.rocket.ShipIt",
     );
   } finally {
     bundle.cleanup();
   }
   assert.equal(
     resolveShipItDefaultsDomain({ execPath: "/missing/Contents/MacOS/Rocket" }),
-    "com.differentai.openwork.ShipIt",
+    "com.github.pf-mg.rocket.ShipIt",
   );
 });
 
@@ -69,7 +69,7 @@ test("ignores the Electron development bundle identifier", () => {
   try {
     assert.equal(
       resolveShipItDefaultsDomain({ execPath: bundle.execPath }),
-      "com.differentai.openwork.ShipIt",
+      "com.github.pf-mg.rocket.ShipIt",
     );
   } finally {
     bundle.cleanup();

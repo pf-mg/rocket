@@ -274,7 +274,7 @@ export function createSystemProxyRelay({ resolveProxy, log = () => {} }) {
     socket.end(`HTTP/1.1 ${status} ${reason}\r\n${extraHeaders}Content-Length: 0\r\nConnection: close\r\n\r\n`);
   };
 
-  const requireAuth = 'Proxy-Authenticate: Basic realm="OpenWork"\r\n';
+  const requireAuth = 'Proxy-Authenticate: Basic realm="Rocket"\r\n';
 
   const forwardedHeaders = (headers) => {
     const next = { ...headers };
@@ -332,7 +332,7 @@ export function createSystemProxyRelay({ resolveProxy, log = () => {} }) {
 
   server.on("request", (request, response) => {
     if (!authorized(request.headers)) {
-      response.writeHead(407, { "Proxy-Authenticate": 'Basic realm="OpenWork"', "Content-Length": "0" });
+      response.writeHead(407, { "Proxy-Authenticate": 'Basic realm="Rocket"', "Content-Length": "0" });
       response.end();
       return;
     }

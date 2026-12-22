@@ -151,7 +151,7 @@ export function resolveCollapsedStatus(
   if (connect && connect.state === "needs_attention") {
     return {
       variant: "disconnected",
-      label: `OpenWork Connect: ${connect.label}`,
+      label: `Rocket Connect: ${connect.label}`,
       detail: connect.description,
     };
   }
@@ -159,7 +159,7 @@ export function resolveCollapsedStatus(
   if (connect) {
     return {
       variant: connectDotVariant(connect),
-      label: `OpenWork Connect: ${connect.label}`,
+      label: `Rocket Connect: ${connect.label}`,
       detail: connect.description,
     };
   }
@@ -291,7 +291,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
     && props.providerConnectedIds.includes(PLEIADES_PROVIDER_ID);
   const accountLabel = signedIn
     ? user.name?.trim() || user.email
-    : restoringSession ? "OpenWork Cloud"
+    : restoringSession ? "Rocket Cloud"
       : shellConfig.cloudSignin ? t("account.sign_in") : t("account.models_title");
   const runtimeStatus = props.showConnectionStatus
     ? resolveRuntimeStatus({
@@ -314,7 +314,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
       ? t("account.pleiades_ready")
       : t("account.providers_connected", { count: providerCount });
   const accountDetail = signedIn
-    ? (user.name ? user.email : "OpenWork Cloud")
+    ? (user.name ? user.email : "Rocket Cloud")
     : restoringSession ? "Restoring your session"
       : shellConfig.cloudSignin ? t("account.sync_cloud")
         : providerSummary;
@@ -395,7 +395,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
               : !signedIn && !shellConfig.cloudSignin
                 ? `${accountLabel} · ${accountDetail}`
                 : connectStatus
-                  ? `${runtimeStatus ? `${runtimeStatus.label} · ` : ""}OpenWork Connect: ${connectStatus.label}`
+                  ? `${runtimeStatus ? `${runtimeStatus.label} · ` : ""}Rocket Connect: ${connectStatus.label}`
                   : runtimeStatus?.label}
           >
               {signedIn ? (
@@ -462,7 +462,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
                     </span>
                     <div className="min-w-0">
                       <div className="text-[11.5px] font-medium text-foreground">
-                        {`OpenWork Connect: ${connectStatus.label}`}
+                        {`Rocket Connect: ${connectStatus.label}`}
                       </div>
                       <div className="text-[10.5px] leading-tight text-muted-foreground">
                         {connectStatus.description}
@@ -516,7 +516,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
           >
             <Sparkles className="size-3.5 text-blue-11" />
             <span className="flex min-w-0 flex-col">
-              <span>OpenWork Models</span>
+              <span>Rocket Models</span>
               <span className="text-[10.5px] text-muted-foreground">hosted frontier models</span>
             </span>
           </DropdownMenuItem>
@@ -572,7 +572,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
             >
               <span className="inline-flex min-w-0 items-center gap-2">
                 <UserRound className="size-3.5" />
-                <span className="truncate">Sign in to OpenWork Cloud</span>
+                <span className="truncate">Sign in to Rocket Cloud</span>
               </span>
               <ArrowUpRight className="size-3.5" />
             </Button>

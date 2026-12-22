@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-import { resolveRocketPaths, rocketDefaultAppRoot } from "./rocket-paths.mjs";
+import { resolveRocketPaths } from "./rocket-paths.mjs";
 
 export { resolveRocketPaths, rocketDefaultAppRoot, ROCKET_APP_DATA_DIR_NAME, DESKTOP_BOOTSTRAP_FILENAME } from "./rocket-paths.mjs";
 
@@ -91,19 +91,28 @@ function optionHomeDir(opts) {
   return fromEnv || homedir();
 }
 
-function defaultOpenworkConfigDir(opts) {
+/**
+ * `RocketPaths` (identity "rocket") para as opções dadas. A raiz vem, nesta
+ * ordem, de `opts.appRoot`, de `ROCKET_APP_ROOT` ou da raiz padrão da plataforma.
+ * Nunca consulta pastas do OpenWork, do OpenCode ou do Claude Code.
+ */
+function rocketPathsFromOptions(opts) {
   const env = optionEnv(opts);
   const platform = optionPlatform(opts);
   const paths = pathApi(platform);
-  const homeDir = optionHomeDir(opts);
-  if (platform === "win32") {
-    const appData = envValue(env, "APPDATA");
-    const root = appData || paths.join(homeDir, "AppData", "Roaming");
-    return paths.join(root, "openwork");
-  }
-  const xdgConfigHome = envValue(env, "XDG_CONFIG_HOME");
-  const root = xdgConfigHome || paths.join(homeDir, ".config");
-  return paths.join(root, "openwork");
+  const rocketPlatform = platform === "win32" || platform === "darwin" ? platform : "linux";
+  const explicitRoot = opts?.appRoot?.trim() || envValue(env, "ROCKET_APP_ROOT");
+  return resolveRocketPaths({
+    platform: rocketPlatform,
+    env,
+    homeDir: optionHomeDir(opts),
+    identity: "rocket",
+    appRoot: explicitRoot ? paths.resolve(explicitRoot) : undefined,
+  });
+}
+
+function defaultOpenworkConfigDir(opts) {
+  return rocketPathsFromOptions(opts).serverState;
 }
 
 export function openworkConfigDir(opts) {
@@ -188,24 +197,9 @@ export function resolveWorkspaceOpencodeConfigPath(workspaceRoot) {
  * Nunca consulta `~/.config/openwork` nem outra pasta externa.
  */
 export function desktopBootstrapPath(opts) {
-  const env = optionEnv(opts);
-  const platform = optionPlatform(opts);
-  const paths = pathApi(platform);
-  const override = envValue(env, "OPENWORK_DESKTOP_BOOTSTRAP_PATH");
+  const override = envValue(optionEnv(opts), "OPENWORK_DESKTOP_BOOTSTRAP_PATH");
   if (override) return override;
-  const homeDir = optionHomeDir(opts);
-  const rocketPlatform = platform === "win32" || platform === "darwin" ? platform : "linux";
-  const explicitRoot = opts?.appRoot?.trim() || envValue(env, "ROCKET_APP_ROOT");
-  const appRoot = explicitRoot
-    ? paths.resolve(explicitRoot)
-    : rocketDefaultAppRoot({ platform: rocketPlatform, env, homeDir });
-  return resolveRocketPaths({
-    platform: rocketPlatform,
-    env,
-    homeDir,
-    identity: "current",
-    currentUserData: appRoot,
-  }).desktopBootstrap;
+  return rocketPathsFromOptions(opts).desktopBootstrap;
 }
 export function expandHomePath(value, opts) {
   if (value === "~") return optionHomeDir(opts);
@@ -221,7 +215,7 @@ export function openworkServerDataDir(opts) {
   const paths = pathApi(platform);
   const override = envValue(env, "OPENWORK_DATA_DIR");
   if (override) return expandHomePath(override, opts);
-  return paths.join(optionHomeDir(opts), ".openwork", "openwork-server");
+  return paths.join(rocketPathsFromOptions(opts).serverState, "data");
 }
 
 export function opencodeDataDirs(opts) {

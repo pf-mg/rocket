@@ -33,7 +33,7 @@ describe("OpenWork Connect status", () => {
       statusLabel: "Not configured",
       tone: "neutral",
       stageLabel: "Connect setup is not finished",
-      recommendedAction: "Sign in to OpenWork Cloud to finish setup.",
+      recommendedAction: "Sign in to Rocket Cloud to finish setup.",
     });
     expect(resolveOpenWorkConnectStateSummary("available", false)).toEqual({
       status: "disabled",
@@ -48,7 +48,7 @@ describe("OpenWork Connect status", () => {
         statusLabel: "Needs attention",
         tone: "error",
         stageLabel: "Connect settings are unavailable",
-        recommendedAction: "Restart OpenWork. If this continues, run diagnostics.",
+        recommendedAction: "Restart Rocket. If this continues, run diagnostics.",
       });
     }
   });

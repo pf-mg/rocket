@@ -191,8 +191,8 @@ describe("autonomy session policy files", () => {
       platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
       env: { XDG_CONFIG_HOME: join(base, "xdg") },
       homeDir,
-      identity: "current",
-      currentUserData: join(base, "rocket"),
+      identity: "rocket",
+      appRoot: join(base, "rocket"),
     });
     expect(autonomyInternalDirectories(paths)).toEqual([paths.appRoot, paths.cacheRoot]);
     const policy = autonomyPolicyFromConfig(normalizeAutonomyConfig({}, root), "fully", root, {}, paths);

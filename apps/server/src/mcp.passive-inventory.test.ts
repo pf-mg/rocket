@@ -17,8 +17,8 @@ describe("passive MCP layer inspection", () => {
       platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
       env: {},
       homeDir,
-      identity: "current",
-      currentUserData: join(root, "rocket"),
+      identity: "rocket",
+      appRoot: join(root, "rocket"),
     });
     try {
       const engineDir = join(paths.engine.config, "opencode");

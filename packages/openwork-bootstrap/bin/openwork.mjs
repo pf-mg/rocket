@@ -133,7 +133,7 @@ function configHomeDir() {
 
 // Mantém em sincronia com `rocketDefaultAppRoot` e `ROCKET_APP_DATA_DIR_NAME` de
 // packages/paths (este pacote não depende de @openwork/paths).
-const ROCKET_APP_DATA_DIR_NAME = "com.differentai.openwork"
+const ROCKET_APP_DATA_DIR_NAME = "Rocket"
 function defaultRocketAppRoot() {
   if (process.env.ROCKET_APP_ROOT) return process.env.ROCKET_APP_ROOT
   const home = process.env.HOME || process.env.USERPROFILE || process.cwd()
@@ -141,7 +141,7 @@ function defaultRocketAppRoot() {
     return join(process.env.APPDATA || join(process.env.USERPROFILE || home, "AppData", "Roaming"), ROCKET_APP_DATA_DIR_NAME)
   }
   if (process.platform === "darwin") return join(home, "Library", "Application Support", ROCKET_APP_DATA_DIR_NAME)
-  return join(process.env.XDG_CONFIG_HOME || join(home, ".config"), ROCKET_APP_DATA_DIR_NAME)
+  return join(process.env.XDG_DATA_HOME || join(home, ".local", "share"), ROCKET_APP_DATA_DIR_NAME.toLowerCase())
 }
 function defaultDesktopBootstrapPath() {
   return process.env.OPENWORK_DESKTOP_BOOTSTRAP_PATH || join(defaultRocketAppRoot(), "config", "desktop-bootstrap.json")

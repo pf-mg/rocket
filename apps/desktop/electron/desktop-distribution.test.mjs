@@ -13,6 +13,8 @@ describe("resolveDesktopDistribution", () => {
   it("always resolves the single public Rocket distribution", () => {
     assert.equal(resolveDesktopDistribution(), PUBLIC_DESKTOP_DISTRIBUTION);
     assert.equal(PUBLIC_DESKTOP_DISTRIBUTION.flavor, "public");
+    assert.equal(PUBLIC_DESKTOP_DISTRIBUTION.appIdentifier, "com.github.pf-mg.rocket");
+    assert.equal(PUBLIC_DESKTOP_DISTRIBUTION.protocolScheme, "rocket");
     assert.equal(PUBLIC_DESKTOP_DISTRIBUTION.requireSignin, false);
     assert.equal(PUBLIC_DESKTOP_DISTRIBUTION.requireActivation, false);
   });

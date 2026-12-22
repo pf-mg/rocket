@@ -155,8 +155,8 @@ test("buildNukeManifest só inclui as raízes do Rocket", () => {
     platform: HOST_PLATFORM,
     env: {},
     homeDir: input.homedir,
-    identity: "current",
-    currentUserData: input.userDataPath,
+    identity: "rocket",
+    appRoot: input.userDataPath,
   });
 
   assert.deepEqual(manifest.deletePaths.map((entry) => path.resolve(entry)), [rocket.appRoot, rocket.cacheRoot]);
@@ -806,8 +806,8 @@ test("o bootstrap padrão e o sentinela vêm de RocketPaths, nunca de ~/.config/
     platform: HOST_PLATFORM,
     env: {},
     homeDir: input.homedir,
-    identity: "current",
-    currentUserData: input.userDataPath,
+    identity: "rocket",
+    appRoot: input.userDataPath,
   });
   assert.ok(samePath(manifest.bootstrapPath, rocket.desktopBootstrap));
   assert.ok(samePath(manifest.preserveBootstrapPath, rocket.desktopBootstrap));

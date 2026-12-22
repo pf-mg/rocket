@@ -18,6 +18,7 @@ import {
 } from "@openwork/paths";
 import { exposeMacLoginKeychain } from "./dev-profile-keychain.mjs";
 import { prepareRocketDatabase } from "./opencode-db.mjs";
+import { ensureRocketProfile } from "./rocket-profile.mjs";
 import {
   dedupeCertificates,
   resolveSystemCaBundle,
@@ -503,13 +504,13 @@ export function resetRuntimeStatesAfterFailedServerStart(openworkServerStateRef,
 
 function assertOpenworkServerReady(snapshot) {
   if (!snapshot?.running) {
-    throw new Error("OpenWork server did not stay running after startup.");
+    throw new Error("Rocket server did not stay running after startup.");
   }
   if (!snapshot.baseUrl) {
-    throw new Error("OpenWork server did not report a base URL after startup.");
+    throw new Error("Rocket server did not report a base URL after startup.");
   }
   if (!snapshot.ownerToken && !snapshot.clientToken) {
-    throw new Error("OpenWork server did not report an access token after startup.");
+    throw new Error("Rocket server did not report an access token after startup.");
   }
   return snapshot;
 }
@@ -1200,7 +1201,7 @@ async function resolveChainRepairOrigins(options) {
   if (chainRepair.origins) return normalizeRepairOrigins(chainRepair.origins);
   const envOrigins = typeof env.OPENWORK_CHAIN_REPAIR_ORIGINS === "string" ? env.OPENWORK_CHAIN_REPAIR_ORIGINS : "";
   if (envOrigins.trim()) return normalizeRepairOrigins(envOrigins.split(","));
-  const bootstrapPath = chainRepair.bootstrapPath ?? desktopBootstrapPath({ env, appRoot: options.userDataDir });
+  const bootstrapPath = chainRepair.bootstrapPath ?? desktopBootstrapPath({ env, appRoot: options.userDataDir ? rocketBootstrapRoot(options.userDataDir, { ...process.env, ...env }) : undefined });
   const origin = await readActivatedEnterpriseOrigin(bootstrapPath);
   return origin ? [origin] : [];
 }
@@ -1214,14 +1215,14 @@ async function repairIncompleteChains(options) {
   const chainRepair = options.chainRepair ?? {};
   const logInfo = options.logInfo;
   if (chainRepair.disabled === true || String(env.OPENWORK_DISABLE_CHAIN_REPAIR ?? "").trim() === "1") {
-    if (typeof logInfo === "function") logInfo("OpenWork runtime: chain repair disabled by OPENWORK_DISABLE_CHAIN_REPAIR.");
+    if (typeof logInfo === "function") logInfo("Rocket runtime: chain repair disabled by OPENWORK_DISABLE_CHAIN_REPAIR.");
     return { pems: [], timedOut: false };
   }
 
   const origins = await resolveChainRepairOrigins(options);
   if (origins.length === 0) {
     if (!chainRepair.origins && !String(env.OPENWORK_CHAIN_REPAIR_ORIGINS ?? "").trim() && typeof logInfo === "function") {
-      logInfo("OpenWork runtime: chain repair skipped: no activation record.");
+      logInfo("Rocket runtime: chain repair skipped: no activation record.");
     }
     return { pems: [], timedOut: false };
   }
@@ -1242,7 +1243,7 @@ async function repairIncompleteChains(options) {
 
   if (typeof fetchImpl !== "function") {
     if (typeof logInfo === "function") {
-      for (const origin of origins) logInfo(`OpenWork runtime: chain repair skipped for ${origin}: fetch unavailable`);
+      for (const origin of origins) logInfo(`Rocket runtime: chain repair skipped for ${origin}: fetch unavailable`);
     }
     return { pems: [], timedOut: false };
   }
@@ -1252,27 +1253,27 @@ async function repairIncompleteChains(options) {
     for (const origin of origins) {
       const strictError = await strictProbeChainRepair(origin, tlsConnectImpl);
       if (strictError === null) {
-        if (typeof logInfo === "function") logInfo(`OpenWork runtime: chain ok for ${origin}`);
+        if (typeof logInfo === "function") logInfo(`Rocket runtime: chain ok for ${origin}`);
         continue;
       }
       if (strictError !== "UNABLE_TO_VERIFY_LEAF_SIGNATURE") {
-        if (typeof logInfo === "function") logInfo(`OpenWork runtime: chain repair skipped for ${origin}: ${strictError}`);
+        if (typeof logInfo === "function") logInfo(`Rocket runtime: chain repair skipped for ${origin}: ${strictError}`);
         continue;
       }
 
       const leafState = await introspectLeafCertificate(origin, tlsConnectImpl);
       if (!leafState) {
-        if (typeof logInfo === "function") logInfo(`OpenWork runtime: chain repair skipped for ${origin}: certificate introspection failed`);
+        if (typeof logInfo === "function") logInfo(`Rocket runtime: chain repair skipped for ${origin}: certificate introspection failed`);
         continue;
       }
       if (!leafState.leafOnly) {
-        if (typeof logInfo === "function") logInfo(`OpenWork runtime: chain repair skipped for ${origin}: served chain includes an intermediate`);
+        if (typeof logInfo === "function") logInfo(`Rocket runtime: chain repair skipped for ${origin}: served chain includes an intermediate`);
         continue;
       }
 
       const issuerUrls = caIssuerUrls(leafState.leaf);
       if (issuerUrls.length === 0) {
-        if (typeof logInfo === "function") logInfo(`OpenWork runtime: chain repair skipped for ${origin}: no CA Issuers AIA URL`);
+        if (typeof logInfo === "function") logInfo(`Rocket runtime: chain repair skipped for ${origin}: no CA Issuers AIA URL`);
         continue;
       }
 
@@ -1287,18 +1288,18 @@ async function repairIncompleteChains(options) {
         if (!intermediate) continue;
         const reason = refusalReason(leafState.leaf, intermediate, rootsProvider);
         if (reason) {
-          if (typeof logInfo === "function") logInfo(`OpenWork runtime: chain repair refused for ${origin}: ${reason}`);
+          if (typeof logInfo === "function") logInfo(`Rocket runtime: chain repair refused for ${origin}: ${reason}`);
           continue;
         }
         pems.push(intermediate.toString());
         repaired = true;
         if (typeof logInfo === "function") {
-          logInfo(`OpenWork runtime: chain repaired for ${origin}: added "${certificateCommonName(intermediate)}"`);
+          logInfo(`Rocket runtime: chain repaired for ${origin}: added "${certificateCommonName(intermediate)}"`);
         }
         break;
       }
       if (!repaired && typeof logInfo === "function") {
-        logInfo(`OpenWork runtime: chain repair skipped for ${origin}: no usable AIA issuer certificate`);
+        logInfo(`Rocket runtime: chain repair skipped for ${origin}: no usable AIA issuer certificate`);
       }
     }
     return { pems, timedOut: false };
@@ -1333,7 +1334,7 @@ async function resolveSystemCa({
   const env = parentEnv ?? {};
   if (Object.prototype.hasOwnProperty.call(env, "NODE_EXTRA_CA_CERTS")) {
     if (typeof logInfo === "function") {
-      logInfo("OpenWork runtime: NODE_EXTRA_CA_CERTS is already set; skipping system CA bundle export.");
+      logInfo("Rocket runtime: NODE_EXTRA_CA_CERTS is already set; skipping system CA bundle export.");
     }
     try {
       const configuredPem = await readFile(String(env.NODE_EXTRA_CA_CERTS), "utf8");
@@ -1356,7 +1357,7 @@ async function resolveSystemCa({
       platform: platformLoader,
     });
     if (typeof logInfo === "function") {
-      logInfo(`OpenWork runtime: system CA bundle sources ${summarizeSystemCaSources(bundle.sources)}`);
+      logInfo(`Rocket runtime: system CA bundle sources ${summarizeSystemCaSources(bundle.sources)}`);
     }
     let repairedPems = [];
     try {
@@ -1372,7 +1373,7 @@ async function resolveSystemCa({
       });
       repairedPems = repaired.pems;
       if (repaired.timedOut && typeof logInfo === "function") {
-        logInfo("OpenWork runtime: chain repair skipped: timed out");
+        logInfo("Rocket runtime: chain repair skipped: timed out");
       }
     } catch {
       repairedPems = [];
@@ -1417,7 +1418,19 @@ export function isIsolatedDevProfile(env = process.env) {
  * @param {NodeJS.ProcessEnv} [env]
  */
 export function rocketAppRootFor(userDataDir, env = process.env) {
-  return isIsolatedDevProfile(env) ? path.join(userDataDir, "openwork-dev-data") : userDataDir;
+  if (isIsolatedDevProfile(env)) return path.join(userDataDir, "openwork-dev-data");
+  return String(env.ROCKET_APP_ROOT ?? "").trim() || userDataDir;
+}
+/**
+ * Raiz que contém o `config/desktop-bootstrap.json`. É a raiz do Rocket
+ * (`ROCKET_APP_ROOT`, definida pelo `main.mjs`); no perfil de dev isolado é o
+ * próprio `userData`, porque o bootstrap é do app e não da pasta de dev.
+ * @param {string} userDataDir
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+export function rocketBootstrapRoot(userDataDir, env = process.env) {
+  if (isIsolatedDevProfile(env)) return userDataDir;
+  return String(env.ROCKET_APP_ROOT ?? "").trim() || userDataDir;
 }
 /**
  * @param {NodeJS.ProcessEnv} env
@@ -1430,9 +1443,10 @@ export async function prepareRocketAppEnv(env, appRoot, options = {}) {
     platform,
     env,
     homeDir: options.homeDir ?? os.homedir(),
-    identity: "current",
-    currentUserData: appRoot,
+    identity: "rocket",
+    appRoot,
   });
+  await ensureRocketProfile(paths);
   await prepareRocketDatabase({ dbPath: paths.engine.db, logWarn: options.logWarn });
   // O servidor deriva os caminhos do motor desta raiz; quem inicia o motor
   // aplica o isolamento com buildEngineEnv (apps/server/src/engine-env.ts).
@@ -1661,7 +1675,7 @@ export function createRuntimeManager({
       : [...packagedPaths, devPath];
     const embeddedPath = candidates.find((candidate) => existsSync(candidate));
     if (!embeddedPath) {
-      throw new Error(`Cannot find OpenWork embedded server bundle. Checked: ${candidates.join(", ")}`);
+      throw new Error(`Cannot find Rocket embedded server bundle. Checked: ${candidates.join(", ")}`);
     }
     return embeddedPath;
   }
@@ -1734,7 +1748,7 @@ export function createRuntimeManager({
     // precisa ler o mesmo arquivo que o desktop, apesar de ROCKET_APP_ROOT apontar
     // para a pasta de dev.
     if (devPaths && !String(env.OPENWORK_DESKTOP_BOOTSTRAP_PATH ?? "").trim()) {
-      env.OPENWORK_DESKTOP_BOOTSTRAP_PATH = desktopBootstrapPath({ env, appRoot: userDataDir });
+      env.OPENWORK_DESKTOP_BOOTSTRAP_PATH = desktopBootstrapPath({ env, appRoot: rocketBootstrapRoot(userDataDir, process.env) });
     }
     if (options.forEngine) {
       const buildEngineSpawnEnv = await loadBuildEngineSpawnEnv();
@@ -1983,7 +1997,7 @@ export function createRuntimeManager({
           "Content-Type": "application/json",
           "X-OpenWork-Host-Token": hostToken,
         },
-        body: JSON.stringify({ scope: "owner", label: "OpenWork desktop owner token" }),
+        body: JSON.stringify({ scope: "owner", label: "Rocket desktop owner token" }),
       },
       5000,
     );
@@ -2141,7 +2155,7 @@ export function createRuntimeManager({
           engineState.childExited = false;
         }
       } catch (error) {
-        appendOutput(openworkServerState, "lastStderr", `OpenWork server workspace probe: ${error instanceof Error ? error.message : String(error)}\n`);
+        appendOutput(openworkServerState, "lastStderr", `Rocket server workspace probe: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
     if (!portSelection.preferredPort || boundPort === portSelection.preferredPort) {
@@ -2193,7 +2207,7 @@ export function createRuntimeManager({
         opencodeBinPath: options.opencodeBinPath,
       });
     } catch (error) {
-      appendOutput(engineState, "lastStderr", `OpenWork server: ${error instanceof Error ? error.message : String(error)}\n`);
+      appendOutput(engineState, "lastStderr", `Rocket server: ${error instanceof Error ? error.message : String(error)}\n`);
       throw error;
     }
 

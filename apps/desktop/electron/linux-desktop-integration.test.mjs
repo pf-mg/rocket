@@ -55,7 +55,7 @@ async function createHarness(options = {}) {
   const integration = createLinuxDesktopIntegration({
     app,
     dialog,
-    appName: "OpenWork",
+    appName: "Rocket",
     distribution: "public",
     env: {
       APPIMAGE: appImagePath,
@@ -93,7 +93,7 @@ function relaunchAt(harness, appImagePath, options = {}) {
         return { response: 0, checkboxChecked: false };
       },
     },
-    appName: "OpenWork",
+    appName: "Rocket",
     distribution: "public",
     env: {
       APPIMAGE: appImagePath,
@@ -128,13 +128,13 @@ describe("Linux AppImage desktop integration", () => {
     assert.equal(quoteDesktopExec("`"), '"\\`"');
     const entry = buildOpenworkDesktopEntry({
       appImagePath,
-      appName: "OpenWork",
+      appName: "Rocket",
       appVersion: "0.18.7",
       distribution: "public",
     });
     assert.match(entry, /^Exec=".*" %U$/m);
-    assert.match(entry, /^MimeType=x-scheme-handler\/openwork;$/m);
-    assert.match(entry, /^StartupWMClass=com\.differentai\.openwork$/m);
+    assert.match(entry, /^MimeType=x-scheme-handler\/rocket;$/m);
+    assert.match(entry, /^StartupWMClass=com\.github\.pf-mg\.rocket$/m);
   });
 
   it("is unavailable outside a packaged Linux AppImage", async () => {
@@ -169,7 +169,7 @@ describe("Linux AppImage desktop integration", () => {
     const moved = createLinuxDesktopIntegration({
       app: { isPackaged: true, getVersion: () => "0.18.7" },
       dialog: { showMessageBox: async () => ({ response: 0, checkboxChecked: false }) },
-      appName: "OpenWork",
+      appName: "Rocket",
       distribution: "public",
       env: {
         APPIMAGE: movedPath,
@@ -271,7 +271,7 @@ Type=Application
 Name=OpenWork
 Exec=${quoteDesktopExec(harness.appImagePath)} %U
 TryExec=${harness.appImagePath}
-MimeType=x-scheme-handler/openwork;
+MimeType=x-scheme-handler/rocket;
 `);
 
     const status = await harness.integration.getStatus();
@@ -290,7 +290,7 @@ Type=Application
 Name=Manager-owned OpenWork
 Exec=${quoteDesktopExec(harness.appImagePath)} %U
 TryExec=${harness.appImagePath}
-MimeType=x-scheme-handler/openwork;
+MimeType=x-scheme-handler/rocket;
 `;
     await writeFile(harness.integration.paths.desktopEntryPath, original);
     const result = await harness.integration.install({ useExternalLauncher: true });
@@ -319,7 +319,7 @@ Type=Application
 Name=OpenWork
 Exec=${quoteDesktopExec(harness.appImagePath)} %U
 TryExec=${harness.appImagePath}
-MimeType=x-scheme-handler/openwork;
+MimeType=x-scheme-handler/rocket;
 `;
     await writeFile(managerPath, managerEntry);
 

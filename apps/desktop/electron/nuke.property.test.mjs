@@ -51,8 +51,8 @@ test("Property 5: todo alvo do reset é do Rocket ou fica em <workspace>/.rocket
         platform,
         env: input.env,
         homeDir: input.homedir,
-        identity: "current",
-        currentUserData: input.userDataPath,
+        identity: "rocket",
+        appRoot: input.userDataPath,
       });
       const externals = paths.externalRoots();
 

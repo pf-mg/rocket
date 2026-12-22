@@ -12,6 +12,7 @@ import {
   openworkServerConfigPath as resolveOpenworkServerConfigPath,
 } from "@openwork/paths";
 
+import { rocketAppRootFor, rocketBootstrapRoot } from "./runtime.mjs";
 import { openworkWorkspaceDisplayName, selectOpenworkWorkspaceForConnection } from "./remote-workspace.mjs";
 import { exportWorkspaceConfig, importWorkspaceConfig } from "./workspace-archive.mjs";
 
@@ -112,15 +113,15 @@ export function createWorkspaceStore({
   defaultRequireSignin,
   forceRequireSignin,
 }) {
-  // O bootstrap mora em <userData>/config/desktop-bootstrap.json (pasta do Rocket).
-  // Derivar de app.getPath("userData") mantém leituras antigas e novas no mesmo
-  // arquivo mesmo quando o modo de desenvolvimento troca process.env.HOME.
-  // OPENWORK_DESKTOP_BOOTSTRAP_PATH explícito define um perfil isolado.
+  // O bootstrap mora em <appRoot>/config/desktop-bootstrap.json (pasta do Rocket).
+  // A raiz vem de ROCKET_APP_ROOT (definida pelo main.mjs), o que mantém leituras
+  // antigas e novas no mesmo arquivo mesmo quando o modo de desenvolvimento troca
+  // process.env.HOME. OPENWORK_DESKTOP_BOOTSTRAP_PATH explícito define um perfil isolado.
   function desktopBootstrapPath() {
     return resolveDesktopBootstrapPath({
       env: process.env,
       homeDir: os.homedir(),
-      appRoot: app.getPath("userData"),
+      appRoot: rocketBootstrapRoot(app.getPath("userData"), process.env),
     });
   }
 
@@ -137,32 +138,11 @@ export function createWorkspaceStore({
   }
 
   function openworkServerConfigPath() {
-    return resolveOpenworkServerConfigPath({ env: process.env, homeDir: os.homedir() });
-  }
-
-  // Earlier Electron alpha builds copied Tauri's openwork-workspaces.json into
-  // an Electron-only workspace-state.json. Keep importing that file when the
-  // shared canonical file is missing, but write openwork-workspaces.json going
-  // forward so Tauri rollback and Electron both read the same desktop state.
-  function legacyElectronWorkspaceStatePath() {
-    return path.join(app.getPath("userData"), "workspace-state.json");
-  }
-
-  async function migrateLegacyElectronWorkspaceStateIfNeeded() {
-    const current = workspaceStatePath();
-    const legacy = legacyElectronWorkspaceStatePath();
-    try {
-      if (existsSync(current)) return false;
-      if (!existsSync(legacy)) return false;
-      await mkdir(path.dirname(current), { recursive: true });
-      const raw = await readFile(legacy, "utf8");
-      await writeFile(current, raw, "utf8");
-      console.info("[migration] copied workspace-state.json to openwork-workspaces.json");
-      return true;
-    } catch (error) {
-      console.warn("[migration] legacy Electron workspace-state copy failed", error);
-      return false;
-    }
+    return resolveOpenworkServerConfigPath({
+      env: process.env,
+      homeDir: os.homedir(),
+      appRoot: rocketAppRootFor(app.getPath("userData"), process.env),
+    });
   }
 
   function normalizeDesktopBootstrapConfig(input) {
@@ -641,7 +621,7 @@ export function createWorkspaceStore({
         cache: "no-store",
       });
       if (!response.ok) {
-        throw new Error(`OpenWork workspace discovery failed (${response.status} ${response.statusText || "HTTP error"})`);
+        throw new Error(`Rocket workspace discovery failed (${response.status} ${response.statusText || "HTTP error"})`);
       }
       return await response.json();
     } finally {
@@ -737,7 +717,7 @@ export function createWorkspaceStore({
       const recoveredWorkspaces = await recoverWorkspacesFromKnownState();
       if (recoveredWorkspaces.length > 0) {
         const selectedWorkspace = recoveredWorkspaces[0];
-        console.info("[migration] recovered desktop workspaces from persisted OpenWork state", {
+        console.info("[migration] recovered desktop workspaces from persisted Rocket state", {
           count: recoveredWorkspaces.length,
           selectedWorkspaceId: selectedWorkspace.id,
         });
@@ -923,8 +903,8 @@ export function createWorkspaceStore({
       if (!discovered?.id) {
         throw new Error(
           directory
-            ? `OpenWork server has no workspace matching ${directory}.`
-            : "OpenWork server returned no workspaces.",
+            ? `Rocket server has no workspace matching ${directory}.`
+            : "Rocket server returned no workspaces.",
         );
       }
       resolvedOpenworkWorkspaceId = String(discovered.id).trim();
@@ -998,8 +978,8 @@ export function createWorkspaceStore({
           if (!discovered?.id) {
             throw new Error(
               directory
-                ? `OpenWork server has no workspace matching ${directory}.`
-                : "OpenWork server returned no workspaces.",
+                ? `Rocket server has no workspace matching ${directory}.`
+                : "Rocket server returned no workspaces.",
             );
           }
           remoteWorkspaceId = String(discovered.id).trim();
@@ -1147,7 +1127,6 @@ export function createWorkspaceStore({
     importConfig,
     listLocalWorkspacePaths,
     listRemoteWorkspaceUrlPrefixes,
-    migrateLegacyElectronWorkspaceStateIfNeeded,
     readDesktopBootstrapConfigSync,
     readWorkspaceOpenworkConfig,
     readWorkspaceState,

@@ -16,7 +16,7 @@ describe("serverRocketPaths", () => {
       OPENWORK_SERVER_CONFIG: join(external, "server.json"),
       XDG_CONFIG_HOME: undefined,
     });
-    expect(paths.appRoot.endsWith(ROCKET_APP_DATA_DIR_NAME)).toBe(true);
+    expect(paths.appRoot.toLowerCase().endsWith(ROCKET_APP_DATA_DIR_NAME.toLowerCase())).toBe(true);
     expect(paths.appRoot.startsWith(external)).toBe(false);
     expect(paths.isRocketOwned(paths.engine.config)).toBe(true);
     for (const root of paths.externalRoots()) {
