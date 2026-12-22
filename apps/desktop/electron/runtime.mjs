@@ -1200,7 +1200,7 @@ async function resolveChainRepairOrigins(options) {
   if (chainRepair.origins) return normalizeRepairOrigins(chainRepair.origins);
   const envOrigins = typeof env.OPENWORK_CHAIN_REPAIR_ORIGINS === "string" ? env.OPENWORK_CHAIN_REPAIR_ORIGINS : "";
   if (envOrigins.trim()) return normalizeRepairOrigins(envOrigins.split(","));
-  const bootstrapPath = chainRepair.bootstrapPath ?? desktopBootstrapPath({ env, appRoot: options.userDataDir });
+  const bootstrapPath = chainRepair.bootstrapPath ?? desktopBootstrapPath({ env, appRoot: options.userDataDir ? rocketBootstrapRoot(options.userDataDir, { ...process.env, ...env }) : undefined });
   const origin = await readActivatedEnterpriseOrigin(bootstrapPath);
   return origin ? [origin] : [];
 }
@@ -1417,7 +1417,19 @@ export function isIsolatedDevProfile(env = process.env) {
  * @param {NodeJS.ProcessEnv} [env]
  */
 export function rocketAppRootFor(userDataDir, env = process.env) {
-  return isIsolatedDevProfile(env) ? path.join(userDataDir, "openwork-dev-data") : userDataDir;
+  if (isIsolatedDevProfile(env)) return path.join(userDataDir, "openwork-dev-data");
+  return String(env.ROCKET_APP_ROOT ?? "").trim() || userDataDir;
+}
+/**
+ * Raiz que contém o `config/desktop-bootstrap.json`. É a raiz do Rocket
+ * (`ROCKET_APP_ROOT`, definida pelo `main.mjs`); no perfil de dev isolado é o
+ * próprio `userData`, porque o bootstrap é do app e não da pasta de dev.
+ * @param {string} userDataDir
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+export function rocketBootstrapRoot(userDataDir, env = process.env) {
+  if (isIsolatedDevProfile(env)) return userDataDir;
+  return String(env.ROCKET_APP_ROOT ?? "").trim() || userDataDir;
 }
 /**
  * @param {NodeJS.ProcessEnv} env
@@ -1430,8 +1442,8 @@ export async function prepareRocketAppEnv(env, appRoot, options = {}) {
     platform,
     env,
     homeDir: options.homeDir ?? os.homedir(),
-    identity: "current",
-    currentUserData: appRoot,
+    identity: "rocket",
+    appRoot,
   });
   await prepareRocketDatabase({ dbPath: paths.engine.db, logWarn: options.logWarn });
   // O servidor deriva os caminhos do motor desta raiz; quem inicia o motor
@@ -1734,7 +1746,7 @@ export function createRuntimeManager({
     // precisa ler o mesmo arquivo que o desktop, apesar de ROCKET_APP_ROOT apontar
     // para a pasta de dev.
     if (devPaths && !String(env.OPENWORK_DESKTOP_BOOTSTRAP_PATH ?? "").trim()) {
-      env.OPENWORK_DESKTOP_BOOTSTRAP_PATH = desktopBootstrapPath({ env, appRoot: userDataDir });
+      env.OPENWORK_DESKTOP_BOOTSTRAP_PATH = desktopBootstrapPath({ env, appRoot: rocketBootstrapRoot(userDataDir, process.env) });
     }
     if (options.forEngine) {
       const buildEngineSpawnEnv = await loadBuildEngineSpawnEnv();

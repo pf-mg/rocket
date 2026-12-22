@@ -34,7 +34,9 @@ export function parseEngineConfigError(output) {
 }
 
 function rocketPathsFor({ userDataPath, platform = process.platform, env = process.env, homeDir = os.homedir() }) {
-  return resolveRocketPaths({ platform, env, homeDir, identity: "current", currentUserData: userDataPath });
+  // A raiz do Rocket é ROCKET_APP_ROOT (definida pelo desktop); sem ela vale a pasta informada.
+  const appRoot = String(env?.ROCKET_APP_ROOT ?? "").trim() || userDataPath;
+  return resolveRocketPaths({ platform, env, homeDir, identity: "rocket", appRoot });
 }
 
 /**

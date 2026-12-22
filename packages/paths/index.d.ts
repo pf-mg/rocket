@@ -11,8 +11,9 @@ export interface RocketPathInput {
   platform: RocketPlatform;
   env: Record<string, string | undefined>;
   homeDir: string;
-  identity: "current" | "rocket";
-  currentUserData?: string;
+  identity: "rocket";
+  /** Raiz explícita (perfil de dev, testes). Sem ela vale a raiz padrão da plataforma. */
+  appRoot?: string;
 }
 export interface RocketWorkspacePaths {
   dir: string;
@@ -41,7 +42,7 @@ export interface RocketPaths {
   isRocketOwned(path: string): boolean;
   externalRoots(): string[];
 }
-/** Etapas 1 e 2 só aceitam `identity: "current"` (exige `currentUserData`). */
+/** Resolve as raízes do Rocket (`identity: "rocket"`). */
 export declare function resolveRocketPaths(input: RocketPathInput): RocketPaths;
 export declare const ROCKET_APP_DATA_DIR_NAME: string;
 export declare const DESKTOP_BOOTSTRAP_FILENAME: "desktop-bootstrap.json";

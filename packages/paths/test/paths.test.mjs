@@ -81,25 +81,32 @@ describe("workspace root paths", () => {
 });
 
 describe("openwork server config paths", () => {
-  test("uses APPDATA on Windows", () => {
+  test("uses <appRoot>\\server on Windows (APPDATA\\Rocket by default)", () => {
     expect(openworkServerConfigPath({
       env: { APPDATA: "C:\\Users\\Ada\\AppData\\Roaming" },
       homeDir: "C:\\Users\\Ada",
       platform: "win32",
-    })).toBe("C:\\Users\\Ada\\AppData\\Roaming\\openwork\\server.json");
+    })).toBe("C:\\Users\\Ada\\AppData\\Roaming\\Rocket\\server\\server.json");
   });
 
-  test("uses XDG_CONFIG_HOME on Unix", () => {
+  test("uses XDG_DATA_HOME/rocket/server on Unix and never XDG_CONFIG_HOME/openwork", () => {
     expect(openworkServerConfigPath({
-      env: { XDG_CONFIG_HOME: "/tmp/xdg" },
+      env: { XDG_DATA_HOME: "/tmp/xdg", XDG_CONFIG_HOME: "/tmp/cfg" },
       homeDir: "/home/ada",
       platform: "linux",
-    })).toBe("/tmp/xdg/openwork/server.json");
+    })).toBe("/tmp/xdg/rocket/server/server.json");
   });
 
-  test("falls back to ~/.config", () => {
+  test("falls back to ~/.local/share/rocket", () => {
     expect(openworkServerConfigPath({ env: {}, homeDir: "/home/ada", platform: "linux" }))
-      .toBe("/home/ada/.config/openwork/server.json");
+      .toBe("/home/ada/.local/share/rocket/server/server.json");
+  });
+
+  test("ROCKET_APP_ROOT and appRoot move the server state", () => {
+    expect(openworkServerConfigPath({ env: { ROCKET_APP_ROOT: "/tmp/root" }, homeDir: "/home/ada", platform: "linux" }))
+      .toBe("/tmp/root/server/server.json");
+    expect(openworkServerConfigPath({ env: { ROCKET_APP_ROOT: "/tmp/root" }, homeDir: "/home/ada", platform: "linux", appRoot: "/tmp/other" }))
+      .toBe("/tmp/other/server/server.json");
   });
 
   test("honors OPENWORK_SERVER_CONFIG", () => {
@@ -120,14 +127,13 @@ describe("openwork env store and desktop bootstrap paths", () => {
     })).toBe("/tmp/openwork/env.json");
   });
 
-  test("uses the same openwork config layout for env.json", () => {
+  test("keeps env.json next to server.json in the Rocket server folder", () => {
     expect(openworkEnvStorePath({
-      env: { XDG_CONFIG_HOME: "/tmp/xdg" },
+      env: { XDG_DATA_HOME: "/tmp/xdg" },
       homeDir: "/home/ada",
       platform: "linux",
-    })).toBe("/tmp/xdg/openwork/env.json");
+    })).toBe("/tmp/xdg/rocket/server/env.json");
   });
-
   test("honors OPENWORK_DESKTOP_BOOTSTRAP_PATH", () => {
     expect(desktopBootstrapPath({
       env: { OPENWORK_DESKTOP_BOOTSTRAP_PATH: "/tmp/bootstrap.json" },
@@ -151,7 +157,7 @@ describe("openwork env store and desktop bootstrap paths", () => {
       platform: "linux",
     })).toBe("/tmp/from-env/config/desktop-bootstrap.json");
     const fallback = desktopBootstrapPath({ env: {}, homeDir: "/home/ada", platform: "linux" });
-    expect(fallback).toBe(`/home/ada/.config/${ROCKET_APP_DATA_DIR_NAME}/config/desktop-bootstrap.json`);
+    expect(fallback).toBe(`/home/ada/.local/share/${ROCKET_APP_DATA_DIR_NAME.toLowerCase()}/config/desktop-bootstrap.json`);
     expect(fallback).not.toContain("/openwork/");
   });
 });

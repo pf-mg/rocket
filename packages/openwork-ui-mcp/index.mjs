@@ -44,10 +44,20 @@ function userAppDataDir() {
   return process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
 }
 
+// Raiz do Rocket (mesma regra de @openwork/paths): ROCKET_APP_ROOT ou a raiz
+// padrão da plataforma. O userData do Electron fica em <raiz>/electron.
+function rocketAppRoot() {
+  const explicit = process.env.ROCKET_APP_ROOT?.trim();
+  if (explicit) return explicit;
+  if (platform() === "darwin") return join(homedir(), "Library", "Application Support", "Rocket");
+  if (platform() === "win32") return join(userAppDataDir(), "Rocket");
+  return join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "rocket");
+}
+
 function discoveryPaths() {
   return [
     process.env.OPENWORK_UI_CONTROL_DISCOVERY?.trim(),
-    join(userAppDataDir(), "com.differentai.openwork", DISCOVERY_FILE),
+    join(rocketAppRoot(), "electron", DISCOVERY_FILE),
     join(userAppDataDir(), "com.differentai.openwork.dev", DISCOVERY_FILE),
   ].filter(Boolean);
 }

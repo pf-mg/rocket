@@ -42,7 +42,7 @@ export function createProfile(prefix = "rocket-engine-") {
   const workspace = path.join(root, "workspace");
   for (const dir of [home, userData, workspace]) fs.mkdirSync(dir, { recursive: true });
   const platform = process.platform;
-  const paths = resolveRocketPaths({ platform, identity: "current", homeDir: home, currentUserData: userData, env: {} });
+  const paths = resolveRocketPaths({ platform, identity: "rocket", homeDir: home, appRoot: userData, env: {} });
   for (const dir of Object.values({ ...paths.engine, db: path.dirname(paths.engine.db) })) {
     fs.mkdirSync(dir, { recursive: true });
   }

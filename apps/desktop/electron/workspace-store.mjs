@@ -12,6 +12,7 @@ import {
   openworkServerConfigPath as resolveOpenworkServerConfigPath,
 } from "@openwork/paths";
 
+import { rocketAppRootFor, rocketBootstrapRoot } from "./runtime.mjs";
 import { openworkWorkspaceDisplayName, selectOpenworkWorkspaceForConnection } from "./remote-workspace.mjs";
 import { exportWorkspaceConfig, importWorkspaceConfig } from "./workspace-archive.mjs";
 
@@ -112,15 +113,15 @@ export function createWorkspaceStore({
   defaultRequireSignin,
   forceRequireSignin,
 }) {
-  // O bootstrap mora em <userData>/config/desktop-bootstrap.json (pasta do Rocket).
-  // Derivar de app.getPath("userData") mantém leituras antigas e novas no mesmo
-  // arquivo mesmo quando o modo de desenvolvimento troca process.env.HOME.
-  // OPENWORK_DESKTOP_BOOTSTRAP_PATH explícito define um perfil isolado.
+  // O bootstrap mora em <appRoot>/config/desktop-bootstrap.json (pasta do Rocket).
+  // A raiz vem de ROCKET_APP_ROOT (definida pelo main.mjs), o que mantém leituras
+  // antigas e novas no mesmo arquivo mesmo quando o modo de desenvolvimento troca
+  // process.env.HOME. OPENWORK_DESKTOP_BOOTSTRAP_PATH explícito define um perfil isolado.
   function desktopBootstrapPath() {
     return resolveDesktopBootstrapPath({
       env: process.env,
       homeDir: os.homedir(),
-      appRoot: app.getPath("userData"),
+      appRoot: rocketBootstrapRoot(app.getPath("userData"), process.env),
     });
   }
 
@@ -137,7 +138,11 @@ export function createWorkspaceStore({
   }
 
   function openworkServerConfigPath() {
-    return resolveOpenworkServerConfigPath({ env: process.env, homeDir: os.homedir() });
+    return resolveOpenworkServerConfigPath({
+      env: process.env,
+      homeDir: os.homedir(),
+      appRoot: rocketAppRootFor(app.getPath("userData"), process.env),
+    });
   }
 
   // Earlier Electron alpha builds copied Tauri's openwork-workspaces.json into

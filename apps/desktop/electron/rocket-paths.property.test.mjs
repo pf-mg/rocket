@@ -13,7 +13,7 @@ const scenario = gen.platform.chain((platform) =>
   fc.record({
     platform: fc.constant(platform),
     homeDir: gen.absolutePathFor(platform, { minDepth: 1, maxDepth: 3 }),
-    currentUserData: gen.absolutePathFor(platform, { minDepth: 1, maxDepth: 4 }),
+    appRoot: gen.absolutePathFor(platform, { minDepth: 1, maxDepth: 4 }),
     env: gen.env({ platform }),
   }),
 );
@@ -55,12 +55,12 @@ function writeTargets(paths) {
 test("Property 4: todo destino de escrita pertence ao Rocket e nenhum cai em Pasta_Externa", () => {
   fc.assert(
     fc.property(scenario, (input) => {
-      const paths = resolveRocketPaths({ ...input, identity: "current" });
+      const paths = resolveRocketPaths({ ...input, identity: "rocket" });
       const externals = paths.externalRoots();
 
       // userData dentro de uma pasta externa (ou a própria) foge do domínio do requisito.
       fc.pre(
-        !buildAllExternal(input).some((root) => inside(input.platform, input.currentUserData, root)),
+        !buildAllExternal(input).some((root) => inside(input.platform, input.appRoot, root)),
       );
 
       for (const target of writeTargets(paths)) {
@@ -87,7 +87,7 @@ function buildAllExternal(input) {
   const api = pathApi(input.platform);
   const neutral = input.platform === "win32" ? "Z:\\rocket-neutral" : "/rocket-neutral";
   assert.ok(api.isAbsolute(neutral));
-  return resolveRocketPaths({ ...input, currentUserData: neutral, identity: "current" }).externalRoots();
+  return resolveRocketPaths({ ...input, appRoot: neutral, identity: "rocket" }).externalRoots();
 }
 
 // Feature: rocket-independence, Property 4: Todo destino de escrita pertence ao Rocket
@@ -100,7 +100,7 @@ test("Property 4: isRocketOwned ignora separadores e caixa no Windows e rejeita 
       fc.boolean(),
       fc.boolean(),
       (input, child, swapSep, swapCase) => {
-        const paths = resolveRocketPaths({ ...input, identity: "current" });
+        const paths = resolveRocketPaths({ ...input, identity: "rocket" });
         const api = pathApi(input.platform);
 
         let inner = api.join(paths.engine.data, child);
@@ -125,7 +125,7 @@ test("Property 4: isRocketOwned ignora separadores e caixa no Windows e rejeita 
 test("Property 5: a pasta do sentinela é do Rocket mas fica fora do appRoot e do cacheRoot, e o bootstrap fica em rocketConfig", () => {
   fc.assert(
     fc.property(scenario, (input) => {
-      const paths = resolveRocketPaths({ ...input, identity: "current" });
+      const paths = resolveRocketPaths({ ...input, identity: "rocket" });
       assert.equal(paths.isRocketOwned(paths.resetSentinelDir), true);
       assert.equal(inside(input.platform, paths.resetSentinelDir, paths.appRoot), false);
       assert.equal(inside(input.platform, paths.resetSentinelDir, paths.cacheRoot), false);

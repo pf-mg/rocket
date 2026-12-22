@@ -216,12 +216,29 @@ if (
 ) {
   app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL_SCHEME);
 }
-const userDataPath = BLANK_SLATE_LAUNCH.userDataPath ?? resolveUserDataPath({
-  appDataPath: app.getPath("appData"),
-  appIdentifier: APP_IDENTIFIER,
-  userDataOverride: process.env.OPENWORK_ELECTRON_USERDATA,
+// Raízes do Rocket (RocketPaths, identity "rocket"). Produção usa a raiz padrão
+// da plataforma e `<appRoot>/electron` como userData. Perfis de desenvolvimento,
+// identificador explícito e OPENWORK_ELECTRON_USERDATA mantêm o userData próprio.
+const explicitUserDataPath = BLANK_SLATE_LAUNCH.userDataPath ?? (process.env.OPENWORK_ELECTRON_USERDATA?.trim() || null);
+const isolatedProfile = isDevMode || Boolean(process.env.OPENWORK_ELECTRON_APP_IDENTIFIER?.trim());
+const presetRocketRoot = process.env.ROCKET_APP_ROOT?.trim() || "";
+const defaultRocketPaths = resolveRocketPaths({
+  platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
+  env: process.env,
+  homeDir: os.homedir(),
+  identity: "rocket",
+  appRoot: presetRocketRoot || undefined,
 });
+const userDataPath = explicitUserDataPath ?? (isolatedProfile
+  ? resolveUserDataPath({ appDataPath: app.getPath("appData"), appIdentifier: APP_IDENTIFIER })
+  : defaultRocketPaths.electronUserData);
 app.setPath("userData", userDataPath);
+// Desktop e servidor leem a mesma raiz: o servidor a recebe em ROCKET_APP_ROOT.
+if (!presetRocketRoot) {
+  process.env.ROCKET_APP_ROOT = isolatedProfile || explicitUserDataPath
+    ? rocketAppRootFor(userDataPath, process.env)
+    : defaultRocketPaths.appRoot;
+}
 const linuxDesktopIntegration = createLinuxDesktopIntegration({
   app,
   dialog,
@@ -1202,8 +1219,8 @@ function currentRocketPaths() {
     platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
     env: process.env,
     homeDir: os.homedir(),
-    identity: "current",
-    currentUserData: rocketAppRootFor(app.getPath("userData"), process.env),
+    identity: "rocket",
+    appRoot: rocketAppRootFor(app.getPath("userData"), process.env),
   });
 }
 // Configuração global do motor do Rocket (`<engine.config>/opencode`). Nunca
