@@ -8,6 +8,28 @@ Registro das mudanças **deste repositório**. Nenhuma versão do Rocket foi pub
 
 ## Não lançado
 
+### Notas da versão: Rocket com identidade própria
+Esta versão separa o Rocket das outras ferramentas de IA instaladas no computador. Leia a seção **Ao atualizar** antes de instalar.
+#### Ao atualizar
+- **O Rocket começa do zero.** Esta versão não aproveita nada de versões anteriores nem de outras ferramentas. Ao abrir pela primeira vez, o perfil está vazio e você precisa configurar de novo os provedores de IA, o Pleiades e os workspaces. As sessões das versões anteriores não aparecem.
+- **Nada é apagado nem alterado.** O Rocket não mexe nas pastas antigas. Elas continuam no computador e o Rocket não as lê.
+- **Pastas que você pode apagar à mão.** Se você testou versões anteriores do Rocket e não precisa mais daqueles dados, pode apagar estas pastas no Windows:
+  - `%APPDATA%\com.differentai.openwork`
+  - `%APPDATA%\openwork`
+
+  Apague somente se você não usa o OpenWork, porque o OpenWork guarda os dados dele nessas mesmas pastas. Não apague `~\.config\opencode` nem outras pastas do OpenCode ou do Claude Code: elas não pertencem ao Rocket.
+- **Onde ficam os dados agora.** Na pasta `%APPDATA%\Rocket`. O identificador do aplicativo passou a ser `com.github.pf-mg.rocket` e os links do Rocket usam `rocket://`. O Rocket não responde mais a links `openwork://`.
+#### Novidades
+- **Motor isolado.** O Rocket não lê nem grava configuração, sessões e skills do OpenCode, do OpenWork, do Claude Code nem da pasta `agents` do usuário. Uma configuração do OpenCode que o Rocket não entende não impede mais que ele abra.
+- **Motor só do pacote.** O Rocket usa apenas o motor que vem no instalador. Ele não procura nem instala outro OpenCode no computador. Se o motor não estiver no pacote, o Rocket avisa que a instalação está incompleta e pede para reinstalar.
+- **Redefinir só afeta o Rocket.** A opção de redefinir apaga apenas os dados do próprio Rocket.
+- **Erro de configuração com explicação.** Quando uma configuração é inválida, o Rocket mostra o que está errado em vez de falhar sem aviso.
+- **Menos código e instalador menor.** Foram removidos a sandbox em microVM, as distribuições Cloud e Enterprise, a migração do formato Tauri e a telemetria Sentry. Nada disso era entregue aos usuários.
+#### Corrigido nesta versão
+- **Chave do Pleiades gravada como credencial.** A chave do Pleiades passa a ser guardada como credencial do provedor, e não mais como configuração comum.
+#### Ollama local
+- **Contexto padrão de 4K.** Em computadores com menos de 24 GB de VRAM, o Ollama usa por padrão um contexto de 4K. É pouco para tarefas com vários arquivos e o modelo pode esquecer partes da conversa.
+- **Recomendação.** No app do Ollama, aumente o contexto para 64K. Contextos maiores usam mais memória e deixam o modelo mais lento. Se o computador não aguentar, reduza o valor aos poucos.
 ### Avaliado
 
 - **Sandbox obrigatório por padrão no macOS Apple Silicon.** A prévia comprova o isolamento e a recuperação no pacote local. O provisionamento offline, a abertura com o workspace selecionado, os provedores locais, a consulta de sessões legadas e a transferência explícita de arquivos pequenos fazem parte da prévia. A ativação padrão ainda depende da validação do pacote de distribuição.
