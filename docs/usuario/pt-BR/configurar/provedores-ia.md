@@ -9,7 +9,7 @@ tags: provedores, modelos, nuvem externa, configuração, chave de API
 O Rocket usa os provedores que você configurar para conversar com modelos de IA. Em **Configurações → Provedores de IA** (também acessível pelo menu **Modelos e provedores** no rodapé da barra lateral), você vê os provedores disponíveis, conecta novos serviços e escolhe os modelos que aparecem no compositor.
 
 <figure class="doc-figure">
-  <img src="imagens/app/provedores-ia.webp" alt="Tela de Configurações do Rocket em Provedores de IA mostrando provedores disponíveis e um provedor conectado" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/provedores-ia.webp" alt="Tela de Configurações do Rocket em Provedores de IA mostrando provedores disponíveis e um provedor conectado" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Em <strong>Configurações → Provedores de IA</strong>, gerencie os provedores disponíveis para o Rocket.</figcaption>
 </figure>
 
@@ -22,7 +22,7 @@ O seletor de modelo agrupa os modelos pela origem da inferência:
 - **Nuvem externa** — provedores conectados por chave de API, quando permitidos pela política de inferência.
 
 <figure class="doc-figure">
-  <img src="imagens/app/seletor-modelo.webp" alt="Seletor de modelo do Rocket aberto, mostrando um modelo agrupado em Nuvem externa e o modo de execução Supervisionado" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/seletor-modelo.webp" alt="Seletor de modelo do Rocket aberto, mostrando um modelo agrupado em Nuvem externa e o modo de execução Supervisionado" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>O seletor de modelo mostra a origem de cada modelo; neste exemplo, um modelo de <strong>Nuvem externa</strong>.</figcaption>
 </figure>
 
@@ -35,17 +35,17 @@ O seletor de modelo agrupa os modelos pela origem da inferência:
 5. Volte à conversa e escolha um modelo no seletor do compositor.
 
 <figure class="doc-figure">
-  <img src="imagens/app/conectar-provedor-busca.webp" alt="Diálogo de conexão de provedor do Rocket com a busca de provedores preenchida" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/conectar-provedor-busca.webp" alt="Diálogo de conexão de provedor do Rocket com a busca de provedores preenchida" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Busque pelo provedor no diálogo de conexão.</figcaption>
 </figure>
 
 <figure class="doc-figure">
-  <img src="imagens/app/conectar-provedor-chave.webp" alt="Diálogo de conexão de provedor do Rocket com o campo de chave de API mascarado e o botão de salvar" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/conectar-provedor-chave.webp" alt="Diálogo de conexão de provedor do Rocket com o campo de chave de API mascarado e o botão de salvar" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Informe a chave de API do provedor; ela aparece mascarada na interface.</figcaption>
 </figure>
 
 <figure class="doc-figure">
-  <img src="imagens/app/provedor-conectado.webp" alt="Tela do Rocket com o aviso de confirmação de que o provedor foi conectado" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/provedor-conectado.webp" alt="Tela do Rocket com o aviso de confirmação de que o provedor foi conectado" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Depois de salvar, o Rocket confirma a conexão com o provedor.</figcaption>
 </figure>
 
@@ -57,7 +57,7 @@ O seletor de modelo agrupa os modelos pela origem da inferência:
 Ao usar um modelo de **Nuvem externa**, o texto do pedido, os anexos e o contexto do workspace saem do seu computador e seguem para o provedor conectado. Na primeira vez que isso acontece em uma sessão, o Rocket exibe um aviso com essas informações e indica onde trocar o modelo ou configurar outros provedores.
 
 <figure class="doc-figure">
-  <img src="imagens/app/aviso-nuvem-externa.webp" alt="Aviso do Rocket explicando que um modelo de nuvem externa envia texto, anexos e contexto do workspace para fora do computador" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/aviso-nuvem-externa.webp" alt="Aviso do Rocket explicando que um modelo de nuvem externa envia texto, anexos e contexto do workspace para fora do computador" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Aviso exibido na primeira vez que um modelo de nuvem externa é usado.</figcaption>
 </figure>
 

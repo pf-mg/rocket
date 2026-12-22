@@ -15,7 +15,7 @@ A workspace represents a folder on your computer. Everything the agent does in a
 - Archived workspaces leave the main list and remain available under **Archived**. Archiving does not delete files or conversations.
 
 <figure class="doc-figure">
-  <img src="imagens/app/menu-workspace.webp" alt="Rocket workspace menu with options Edit workspace, Rename workspace, Share, Show in Finder, New group, Archive workspace, and Remove workspace" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/menu-workspace.webp" alt="Rocket workspace menu with options Edit workspace, Rename workspace, Share, Show in Finder, New group, Archive workspace, and Remove workspace" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>The workspace <strong>...</strong> menu gathers editing, sharing, and archiving actions.</figcaption>
 </figure>
 

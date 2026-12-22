@@ -22,7 +22,7 @@ O macOS bloqueia aplicativos baixados da internet que não tenham sido assinados
 Dê duplo clique no arquivo DMG baixado. Na janela que abrir, arraste o ícone **Rocket** para a pasta **Aplicativos**. Aguarde a cópia terminar e ejete o DMG.
 
 <figure class="doc-figure">
-  <img src="imagens/instalacao/macos-01-dmg-arrastar.webp" alt="Janela do DMG do Rocket com uma seta indicando arrastar o ícone Rocket para a pasta Aplicativos" loading="lazy" decoding="async" width="652" height="411">
+  <img src="imagens/instalacao/macos-01-dmg-arrastar.webp" alt="Janela do DMG do Rocket com uma seta indicando arrastar o ícone Rocket para a pasta Aplicativos" loading="lazy" decoding="async" width="540" height="300">
   <figcaption>Arraste o Rocket para a pasta Aplicativos.</figcaption>
 </figure>
 
@@ -50,7 +50,7 @@ Procure a mensagem **“O app Rocket-mac-arm64-… foi bloqueado para proteger o
 > O botão **Abrir Mesmo Assim** fica disponível por cerca de uma hora após a tentativa de abertura. Se ele não aparecer, abra o Rocket em Aplicativos novamente e volte a esta tela.
 
 <figure class="doc-figure">
-  <img src="imagens/instalacao/macos-03-ajustes-privacidade-seguranca.webp" alt="Ajustes do Sistema do macOS em Privacidade e Segurança com o aviso de que o Rocket foi bloqueado para proteger o Mac e o botão Abrir Mesmo Assim" loading="lazy" decoding="async" width="1600" height="1420">
+  <img src="imagens/instalacao/macos-03-ajustes-privacidade-seguranca.webp" alt="Ajustes do Sistema do macOS em Privacidade e Segurança com o aviso de que o Rocket foi bloqueado para proteger o Mac e o botão Abrir Mesmo Assim" loading="lazy" decoding="async" width="1600" height="1395">
   <figcaption>Na seção <strong>Segurança</strong>, localize o aviso do Rocket e o botão <strong>Abrir Mesmo Assim</strong>.</figcaption>
 </figure>
 
@@ -73,12 +73,12 @@ Na primeira abertura, o Rocket mostra a tela **Boas-vindas ao Rocket**, que expl
 </figure>
 
 <figure class="doc-figure">
-  <img src="imagens/instalacao/macos-06-boas-vindas.webp" alt="Tela de boas-vindas do Rocket explicando o que é um workspace, com o botão Escolher uma pasta para começar e o link Ver tutoriais" loading="lazy" decoding="async" width="1290" height="931">
+  <img src="imagens/instalacao/macos-06-boas-vindas.webp" alt="Tela de boas-vindas do Rocket explicando o que é um workspace, com o botão Escolher uma pasta para começar e o link Ver tutoriais" loading="lazy" decoding="async" width="1180" height="820">
   <figcaption>Na primeira abertura, escolha uma pasta para começar ou veja os tutoriais.</figcaption>
 </figure>
 
 <figure class="doc-figure">
-  <img src="imagens/app/nova-sessao-workspace.webp" alt="Tela principal do Rocket com um workspace aberto, barra lateral de workspaces e sessões, caixa de mensagem e seletor de modo de execução" loading="lazy" decoding="async" width="1600" height="1154">
+  <img src="imagens/app/nova-sessao-workspace.webp" alt="Tela principal do Rocket com um workspace aberto, barra lateral de workspaces e sessões, caixa de mensagem e seletor de modo de execução" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Tela principal do Rocket com o workspace aberto e a caixa de mensagem pronta para o primeiro pedido.</figcaption>
 </figure>
 
