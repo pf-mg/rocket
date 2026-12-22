@@ -83,7 +83,7 @@ test("rejects mixed or non-mac Rocket manifests", () => {
   );
   assert.throws(
     () => validateManifest("cloud-mac.yml", rocketManifest),
-    /different desktop distribution/,
+    /cannot contain Rocket artifacts/,
   );
 });
 
