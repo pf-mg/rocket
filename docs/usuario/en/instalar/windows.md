@@ -32,7 +32,7 @@ Double-click the downloaded `.msi` file. Because the file came from the internet
 On the **“Windows protected your PC”** screen, click **More info**. Do not close the window or disable SmartScreen.
 
 <figure class="doc-figure doc-figure-compact">
-  <img src="../../imagens/instalacao/windows-02-smartscreen-detalhes.webp" alt="Expanded SmartScreen showing the Rocket-win-x64-1.0.0-beta.4.msi app, unknown publisher, and the Run anyway button" loading="lazy" decoding="async" width="542" height="506">
+  <img src="../../imagens/instalacao/windows-02-smartscreen-detalhes.webp" alt="Expanded SmartScreen showing the Rocket-win-x64 installer, unknown publisher, and the Run anyway button" loading="lazy" decoding="async" width="542" height="506">
   <figcaption>After clicking <strong>More info</strong>, click <strong>Run anyway</strong>.</figcaption>
 </figure>
 
