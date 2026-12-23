@@ -105,6 +105,18 @@ test("nenhum componente da interface cita OpenWork fora da atribuição de orige
   assert.deepEqual(offenders, []);
 });
 
+test("o código do servidor não lê variáveis OPENWORK_RAG_*", async () => {
+  const ragDir = path.resolve(desktopRoot, "..", "server", "src", "workspace-rag");
+  const offenders = [];
+  for (const name of (await readdir(ragDir)).filter((entry) => entry.endsWith(".ts"))) {
+    const lines = (await readFile(path.join(ragDir, name), "utf8")).split(/\r?\n/);
+    lines.forEach((line, index) => {
+      if (/OPENWORK_RAG_/.test(line)) offenders.push(`${name}:${index + 1}`);
+    });
+  }
+  assert.deepEqual(offenders, []);
+});
+
 test("nenhuma mensagem do processo principal cita OpenWork fora da atribuição de origem", async () => {
   const offenders = [];
   for (const name of (await readdir(dirname)).filter((entry) => entry.endsWith(".mjs") && !entry.includes(".test."))) {

@@ -103,7 +103,7 @@ export const DEFAULT_LOCAL_MODEL_INTEGRITY: Record<string, { file: string; size:
 };
 
 export function resolveLocalModelCacheDir(explicit?: string): string {
-  const trimmed = explicit?.trim() || process.env.OPENWORK_RAG_MODEL_CACHE?.trim();
+  const trimmed = explicit?.trim() || process.env.ROCKET_RAG_MODEL_CACHE?.trim();
   return trimmed || join(homedir(), ".cache", "rocket", "rag-models");
 }
 
@@ -171,7 +171,7 @@ type FeatureExtractionPipeline = (
 
 /**
  * Runs the ONNX model inside a dedicated worker thread. The desktop embeds
- * the OpenWork server in the Electron main process; running ONNX Runtime there
+ * the Rocket server in the Electron main process; running ONNX Runtime there
  * blocks the UI and lets a large tensor allocation crash the whole app. The
  * worker also runs one text at a time with the CPU memory arena disabled, so
  * native memory stays bounded during long index runs.
@@ -426,7 +426,7 @@ const localWorkerClients = new Map<string, LocalWorkerClient>();
 
 function localWorkerClient(provider: Extract<RagProviderConfig, { kind: "local" }>): LocalWorkerClient {
   const cacheDir = resolveLocalModelCacheDir(provider.cacheDir);
-  const allowRemote = !(process.env.OPENWORK_RAG_ALLOW_MODEL_DOWNLOAD === "0" || process.env.OPENWORK_RAG_ALLOW_MODEL_DOWNLOAD === "false");
+  const allowRemote = !(process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "0" || process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "false");
   const transformersUrl = resolveTransformersModuleUrl();
   const key = [provider.model, cacheDir, provider.maxInputTokens, allowRemote ? "remote" : "local", transformersUrl].join("\0");
   let client = localWorkerClients.get(key);
@@ -461,7 +461,7 @@ async function loadLocalPipeline(model: string, cacheDir?: string): Promise<Feat
       `Runtime local de embeddings indisponível (@huggingface/transformers não instalado): ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const allowRemote = !(process.env.OPENWORK_RAG_ALLOW_MODEL_DOWNLOAD === "0" || process.env.OPENWORK_RAG_ALLOW_MODEL_DOWNLOAD === "false");
+  const allowRemote = !(process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "0" || process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "false");
   if (transformers.env) {
     transformers.env.cacheDir = cacheRoot;
     if (!allowRemote) transformers.env.allowRemoteModels = false;
@@ -498,7 +498,7 @@ export class LocalEmbedder implements RagEmbedder {
         const row = await client.embedSingle(input, kind);
         vectors.push(normalizeVector(row));
       } catch (error) {
-        const allowRemote = !(process.env.OPENWORK_RAG_ALLOW_MODEL_DOWNLOAD === "0" || process.env.OPENWORK_RAG_ALLOW_MODEL_DOWNLOAD === "false");
+        const allowRemote = !(process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "0" || process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "false");
         if (!allowRemote || !isModelCacheLoadError(error)) throw formatLocalModelError(this.provider.model, error);
         // Corrupt cache that slipped past the initial check: purge and retry once.
         await rm(localModelCachePath(resolveLocalModelCacheDir(this.provider.cacheDir), this.provider.model), {
