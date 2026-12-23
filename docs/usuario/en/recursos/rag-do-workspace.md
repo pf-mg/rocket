@@ -25,12 +25,12 @@ The index lives in `.rocket/rag/` inside the workspace, in a local SQLite databa
 4. Wait for the initial indexing. After that, file changes are updated incrementally.
 
 <figure class="doc-figure">
-  <img src="imagens/app/rag-desabilitado.webp" alt="Rocket conversation header showing the tooltip RAG disabled in this workspace when hovering over the indicator" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/rag-desabilitado.webp" alt="Rocket conversation header showing the tooltip RAG disabled in this workspace when hovering over the indicator" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>The indicator in the conversation header shows when RAG is disabled in this workspace.</figcaption>
 </figure>
 
 <figure class="doc-figure">
-  <img src="imagens/app/rag-indexando.webp" alt="Rocket conversation header showing the Indexing 26% progress indicator during RAG indexing" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/rag-indexando.webp" alt="Rocket conversation header showing the Indexing 26% progress indicator during RAG indexing" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>During initial indexing, the header shows RAG progress.</figcaption>
 </figure>
 

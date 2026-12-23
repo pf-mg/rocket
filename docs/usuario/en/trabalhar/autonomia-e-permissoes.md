@@ -30,7 +30,7 @@ New workspaces start in **Supervised** by default. Increase autonomy in **Settin
 At the end of long tasks, Rocket may present a summary of what was done and ask for your approval before finishing. Use **Approve** to accept the result or **Request adjustments** to describe what should change.
 
 <figure class="doc-figure">
-  <img src="imagens/app/windows-sessao-aprovacao.webp" alt="Rocket session on Windows showing the result of a video editing task with the Approve and Request adjustments options" loading="lazy" decoding="async" width="1180" height="827">
+  <img src="../../imagens/app/windows-sessao-aprovacao.webp" alt="Rocket session on Windows showing the result of a video editing task with the Approve and Request adjustments options" loading="lazy" decoding="async" width="1180" height="827">
   <figcaption>On long tasks, you can approve the result or request adjustments before finishing.</figcaption>
 </figure>
 

@@ -12,7 +12,7 @@ tags: installation, Windows, SmartScreen, Defender, MSI, Run anyway
 Because Rocket's installers do not have a code signature yet, Windows may show the **“Windows protected your PC”** warning (SmartScreen) and list the publisher as **Unknown publisher**. The flow below authorizes Rocket only, without disabling SmartScreen or Defender.
 
 <figure class="doc-figure doc-figure-compact">
-  <img src="imagens/instalacao/windows-01-smartscreen.webp" alt="Blue Windows screen saying Windows protected your computer and Microsoft Defender SmartScreen prevented an unrecognized app, with the More info link" loading="lazy" decoding="async" width="538" height="509">
+  <img src="../../imagens/instalacao/windows-01-smartscreen.webp" alt="Blue Windows screen saying Windows protected your computer and Microsoft Defender SmartScreen prevented an unrecognized app, with the More info link" loading="lazy" decoding="async" width="538" height="509">
   <figcaption>On the SmartScreen screen, click <strong>More info</strong>.</figcaption>
 </figure>
 
@@ -32,7 +32,7 @@ Double-click the downloaded `.msi` file. Because the file came from the internet
 On the **“Windows protected your PC”** screen, click **More info**. Do not close the window or disable SmartScreen.
 
 <figure class="doc-figure doc-figure-compact">
-  <img src="imagens/instalacao/windows-02-smartscreen-detalhes.webp" alt="Expanded SmartScreen showing the Rocket-win-x64-1.0.0-beta.4.msi app, unknown publisher, and the Run anyway button" loading="lazy" decoding="async" width="542" height="506">
+  <img src="../../imagens/instalacao/windows-02-smartscreen-detalhes.webp" alt="Expanded SmartScreen showing the Rocket-win-x64-1.0.0-beta.4.msi app, unknown publisher, and the Run anyway button" loading="lazy" decoding="async" width="542" height="506">
   <figcaption>After clicking <strong>More info</strong>, click <strong>Run anyway</strong>.</figcaption>
 </figure>
 
@@ -48,17 +48,17 @@ After you click **More info**, Windows shows the application name and the **Unkn
 If **User Account Control** (UAC) appears asking whether the application can make changes to your device, confirm the name is Rocket and click **Yes**. Then follow the installer screens to completion.
 
 <figure class="doc-figure doc-figure-compact">
-  <img src="imagens/instalacao/windows-03-setup-wizard-passo1.webp" alt="First Rocket Setup Wizard screen on Windows, with the Next button" loading="lazy" decoding="async" width="505" height="389">
+  <img src="../../imagens/instalacao/windows-03-setup-wizard-passo1.webp" alt="First Rocket Setup Wizard screen on Windows, with the Next button" loading="lazy" decoding="async" width="505" height="389">
   <figcaption>Rocket Setup Wizard on Windows.</figcaption>
 </figure>
 
 <figure class="doc-figure doc-figure-compact">
-  <img src="imagens/instalacao/windows-04-setup-wizard-passo3.webp" alt="Rocket Setup Wizard screen ready to install, with the Install button" loading="lazy" decoding="async" width="501" height="388">
+  <img src="../../imagens/instalacao/windows-04-setup-wizard-passo3.webp" alt="Rocket Setup Wizard screen ready to install, with the Install button" loading="lazy" decoding="async" width="501" height="388">
   <figcaption>Review the options and click <strong>Install</strong> to start the installation.</figcaption>
 </figure>
 
 <figure class="doc-figure doc-figure-compact">
-  <img src="imagens/instalacao/windows-05-instalador-concluido.webp" alt="Final Rocket Setup Wizard screen on Windows, with the Finish button" loading="lazy" decoding="async" width="503" height="394">
+  <img src="../../imagens/instalacao/windows-05-instalador-concluido.webp" alt="Final Rocket Setup Wizard screen on Windows, with the Finish button" loading="lazy" decoding="async" width="503" height="394">
   <figcaption>Complete the wizard by clicking <strong>Finish</strong>.</figcaption>
 </figure>
 
@@ -67,12 +67,12 @@ If **User Account Control** (UAC) appears asking whether the application can mak
 Open Rocket from the Start menu. On first launch, Rocket shows the **Welcome to Rocket** screen, which explains what a workspace is and offers **Choose a folder to get started** (or **View tutorials**). After you choose the folder, the main window opens with the workspace and sessions sidebar, the conversation, and the Files panel.
 
 <figure class="doc-figure doc-figure-medium">
-  <img src="imagens/instalacao/windows-06-boas-vindas.webp" alt="Rocket welcome screen on Windows explaining what a workspace is, with the Choose a folder to get started button and the View tutorials link" loading="lazy" decoding="async" width="1176" height="819">
+  <img src="../../imagens/instalacao/windows-06-boas-vindas.webp" alt="Rocket welcome screen on Windows explaining what a workspace is, with the Choose a folder to get started button and the View tutorials link" loading="lazy" decoding="async" width="1176" height="819">
   <figcaption>On first launch, choose a folder to get started or browse the tutorials.</figcaption>
 </figure>
 
 <figure class="doc-figure">
-  <img src="imagens/instalacao/windows-07-app-workspace.webp" alt="Rocket main window on Windows with a workspace open, workspace and sessions sidebar, message box, and execution mode selector" loading="lazy" decoding="async" width="1181" height="824">
+  <img src="../../imagens/instalacao/windows-07-app-workspace.webp" alt="Rocket main window on Windows with a workspace open, workspace and sessions sidebar, message box, and execution mode selector" loading="lazy" decoding="async" width="1181" height="824">
   <figcaption>Rocket's main window on Windows with the workspace open.</figcaption>
 </figure>
 

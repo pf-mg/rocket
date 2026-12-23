@@ -71,6 +71,6 @@ Cuidados específicos do Windows:
 ## Depois de capturar
 
 1. Salvar os arquivos nesta pasta com os nomes exatos da tabela.
-2. Em cada artigo, substituir o comentário `<!-- captura pendente: <arquivo> ... -->` por um bloco `<figure class="doc-figure">` com `<img>` (usando `imagens/instalacao/<arquivo>`, `loading="lazy"`, `decoding="async"`, `alt` e dimensões) e `<figcaption>`.
+2. Em cada artigo, substituir o comentário `<!-- captura pendente: <arquivo> ... -->` por um bloco `<figure class="doc-figure">` com `<img>` (usando `../../imagens/instalacao/<arquivo>`, `loading="lazy"`, `decoding="async"`, `alt` e dimensões) e `<figcaption>`.
 3. Para as versões em inglês, apontar para o arquivo `-en.png`.
 4. Rodar `pnpm docs:build` e `pnpm docs:site`; o build do site copia automaticamente as imagens referenciadas para `assets/imagens/instalacao/`.

@@ -17,14 +17,14 @@ O painel de arquivos reúne os artefatos produzidos ou alterados na sessão: doc
 - O agente só lê e escreve onde houver permissão; ele informa quando precisa de acesso a uma pasta adicional.
 
 <figure class="doc-figure">
-  <img src="imagens/app/arquivos-workspace.webp" alt="Painel Arquivos do workspace no Rocket com a lista de pastas, arquivos Markdown, PDFs e capas de livros" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/arquivos-workspace.webp" alt="Painel Arquivos do workspace no Rocket com a lista de pastas, arquivos Markdown, PDFs e capas de livros" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>O painel de <strong>Arquivos do workspace</strong> reúne os arquivos da pasta atual do workspace.</figcaption>
 </figure>
 
 Ao gerar documentos em PDF, HTML ou Markdown, o artefato aparece no painel para revisão antes de salvar ou exportar.
 
 <figure class="doc-figure">
-  <img src="imagens/app/resposta-com-arquivos.webp" alt="Resposta concluída no Rocket ao lado do painel Arquivos do workspace aberto, mostrando notas Markdown, imagens e PDFs" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/resposta-com-arquivos.webp" alt="Resposta concluída no Rocket ao lado do painel Arquivos do workspace aberto, mostrando notas Markdown, imagens e PDFs" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Depois de uma tarefa, os arquivos gerados ou alterados aparecem no painel ao lado da conversa.</figcaption>
 </figure>
 

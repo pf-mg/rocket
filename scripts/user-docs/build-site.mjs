@@ -176,8 +176,8 @@ function rewriteDocLinks(html, locale) {
 }
 
 function rewriteDocImages(html) {
-  return html.replace(/(src=")(\/?imagens\/[^"]+)(")/g, (_match, prefix, src, suffix) => {
-    const relative = src.replace(/^\/?imagens\//, "");
+  return html.replace(/(src=")((?:\.\.\/)*\/?imagens\/[^"]+)(")/g, (_match, prefix, src, suffix) => {
+    const relative = src.replace(/^(?:\.\.\/)*\/?imagens\//, "");
     return `${prefix}${base}assets/imagens/${relative}${suffix}`;
   });
 }
@@ -187,7 +187,7 @@ function collectReferencedDocImages() {
   for (const bundle of Object.values(manifest.locales)) {
     if (!bundle) continue;
     for (const article of bundle.articles) {
-      for (const match of article.html.matchAll(/src="\/?imagens\/([^"]+)"/g)) {
+      for (const match of article.html.matchAll(/src="(?:\.\.\/)*\/?imagens\/([^"]+)"/g)) {
         images.add(match[1]);
       }
     }
