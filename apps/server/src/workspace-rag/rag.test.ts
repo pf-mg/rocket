@@ -248,6 +248,107 @@ describe("rag service lifecycle", () => {
     }
   });
 
+  test("does not enqueue an in-flight file again when a rescan runs", async () => {
+    const root = await tempRoot();
+    await writeFile(join(root, "contrato.md"), "# Contrato\n\nO prazo do contrato é de 30 dias.\n", "utf8");
+    let startedResolve = () => {};
+    const started = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+    let releaseResolve = () => {};
+    const release = new Promise<void>((resolve) => {
+      releaseResolve = resolve;
+    });
+    let embeddedTexts = 0;
+    let firstBatch = true;
+    const service = new WorkspaceRagService({
+      reconcileMs: 0,
+      embedderFactory: () => ({
+        provider: LOCAL_E5_SMALL,
+        async embed(texts) {
+          embeddedTexts += texts.length;
+          if (firstBatch) {
+            firstBatch = false;
+            startedResolve();
+            await release;
+          }
+          return texts.map(() => normalizeVector([1, 0, 0]));
+        },
+      }),
+    });
+    const workspace = { id: "ws_rag_dedupe", path: root, workspaceType: "local" as const };
+    try {
+      const config = await service.getConfig(workspace);
+      await service.updateConfig(workspace, { ...config, enabled: true });
+      await Promise.race([
+        started,
+        new Promise<never>((_resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("embedding did not start")), 2_000);
+          timer.unref?.();
+        }),
+      ]);
+      await service.syncNow(workspace);
+      releaseResolve();
+      await waitForRagIdle(service, workspace);
+      const status = await service.status(workspace);
+      expect(status.state).toBe("up_to_date");
+      expect(embeddedTexts).toBe(status.chunks);
+    } finally {
+      releaseResolve();
+      await service.dispose();
+    }
+  });
+
+  test("reports chunk progress while a large file is still being embedded", async () => {
+    const root = await tempRoot();
+    await writeFile(join(root, "grande.md"), "contrato prazo orçamento ".repeat(10_000), "utf8");
+    let secondBatchResolve = () => {};
+    const secondBatch = new Promise<void>((resolve) => {
+      secondBatchResolve = resolve;
+    });
+    let releaseResolve = () => {};
+    const release = new Promise<void>((resolve) => {
+      releaseResolve = resolve;
+    });
+    let batches = 0;
+    const service = new WorkspaceRagService({
+      reconcileMs: 0,
+      embedderFactory: () => ({
+        provider: LOCAL_E5_SMALL,
+        async embed(texts) {
+          batches += 1;
+          if (batches === 2) {
+            secondBatchResolve();
+            await release;
+          }
+          return texts.map(() => normalizeVector([1, 0, 0]));
+        },
+      }),
+    });
+    const workspace = { id: "ws_rag_progress", path: root, workspaceType: "local" as const };
+    try {
+      const config = await service.getConfig(workspace);
+      await service.updateConfig(workspace, { ...config, enabled: true });
+      await Promise.race([
+        secondBatch,
+        new Promise<never>((_resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("second embedding batch did not start")), 2_000);
+          timer.unref?.();
+        }),
+      ]);
+      const status = await service.status(workspace);
+      expect(status.state).toBe("syncing");
+      expect(status.percent).toBeGreaterThan(0);
+      expect(status.percent).toBeLessThan(100);
+      releaseResolve();
+      await waitForRagIdle(service, workspace);
+      expect(await service.status(workspace)).toMatchObject({ state: "up_to_date", percent: 100 });
+    } finally {
+      releaseResolve();
+      await service.dispose();
+    }
+  });
+
   test("provider failure leaves the query without hits and records the error", async () => {
     const root = await tempRoot();
     await writeFile(join(root, "a.md"), "Texto qualquer sobre contrato.", "utf8");

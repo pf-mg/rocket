@@ -170,6 +170,8 @@ class WorkspaceRagIndex {
   private readonly queue: string[] = [];
   private readonly queued = new Set<string>();
   private processing = false;
+  private processingPromise: Promise<void> | null = null;
+  private activeFileStage: { path: string; totalChunks: number; completedChunks: number } | null = null;
   private scanRunning = false;
   private rescanRequested = false;
   private disposed = false;
@@ -521,37 +523,62 @@ class WorkspaceRagIndex {
   private async processQueue(): Promise<void> {
     if (this.processing || this.paused || this.disposed) return;
     this.processing = true;
+    const run = (async () => {
+      try {
+        while (this.queue.length > 0 && !this.paused && !this.disposed) {
+          if (!(await this.acquireWriterLock())) {
+            // Another indexer owns the workspace database. Try again later.
+            break;
+          }
+          const path = this.queue.shift()!;
+          try {
+            await this.processFile(path);
+          } finally {
+            // Keep the path in `queued` while it is in flight so a watcher
+            // rescan/reconcile pass cannot enqueue the same `indexing` file
+            // again and loop forever re-embedding it.
+            this.queued.delete(path);
+          }
+          await this.refreshLock();
+        }
+        if (this.queue.length === 0 && !this.disposed) {
+          await this.releaseLock();
+          if (!this.paused) {
+            const store = await this.getStore();
+            if (store.counts().failed === 0) this.lastError = null;
+            store.setMeta("last_indexed_at", String(Date.now()));
+            this.lastIndexedAt = Date.now();
+            store.setMeta("last_error", this.lastError ?? "");
+          }
+        }
+      } catch (error) {
+        if (!this.disposed) {
+          this.lastError = errorMessage(error);
+          this.logger?.log("warn", "RAG queue failed", { workspaceId: this.workspaceId, error: this.lastError });
+        }
+      } finally {
+        this.processing = false;
+      }
+      if (this.paused && this.queue.length > 0) await this.releaseLock();
+    })();
+    this.processingPromise = run;
     try {
-      while (this.queue.length > 0 && !this.paused && !this.disposed) {
-        if (!(await this.acquireWriterLock())) {
-          // Another indexer owns the workspace database. Try again later.
-          break;
-        }
-        const path = this.queue.shift()!;
-        this.queued.delete(path);
-        await this.processFile(path);
-        await this.refreshLock();
-      }
-      if (this.queue.length === 0) {
-        await this.releaseLock();
-        if (!this.paused) {
-          const store = await this.getStore();
-          if (store.counts().failed === 0) this.lastError = null;
-          store.setMeta("last_indexed_at", String(Date.now()));
-          this.lastIndexedAt = Date.now();
-          store.setMeta("last_error", this.lastError ?? "");
-        }
-      }
-    } catch (error) {
-      this.lastError = errorMessage(error);
-      this.logger?.log("warn", "RAG queue failed", { workspaceId: this.workspaceId, error: this.lastError });
+      await run;
     } finally {
-      this.processing = false;
+      if (this.processingPromise === run) this.processingPromise = null;
     }
-    if (this.paused && this.queue.length > 0) await this.releaseLock();
   }
 
   private async processFile(relativePath: string): Promise<void> {
+    this.activeFileStage = { path: relativePath, totalChunks: 0, completedChunks: 0 };
+    try {
+      await this.processFileContent(relativePath);
+    } finally {
+      this.activeFileStage = null;
+    }
+  }
+
+  private async processFileContent(relativePath: string): Promise<void> {
     const absolutePath = join(this.root, relativePath);
     this.currentStage = `indexando ${relativePath}`;
     const store = await this.getStore();
@@ -563,6 +590,7 @@ class WorkspaceRagIndex {
       this.lastError = `Não foi possível ler ${relativePath}: ${errorMessage(error)}`;
       return;
     }
+    if (this.disposed) return;
     if (!info.isFile()) return;
     if (info.size > 100 * 1024 * 1024) {
       store.markFile({
@@ -586,11 +614,14 @@ class WorkspaceRagIndex {
     try {
       bytes = await readFile(absolutePath);
     } catch (error) {
+      if (this.disposed) return;
       store.markFile({ path: relativePath, size: info.size, mtimeMs: Math.round(info.mtimeMs), status: "error", error: errorMessage(error) });
       this.lastError = errorMessage(error);
       return;
     }
+    if (this.disposed) return;
     const extracted = await extractSource(relativePath, bytes);
+    if (this.disposed) return;
     if (extracted.parts.length === 0) {
       store.deleteSource(relativePath);
       store.markFile({
@@ -603,6 +634,13 @@ class WorkspaceRagIndex {
       if (extracted.error) this.lastError = extracted.error;
       return;
     }
+    const preparedParts = extracted.parts.map((part) => ({
+      part,
+      drafts: part.error || part.skippedReason ? [] : chunkSegments(part.segments, this.config.chunking),
+    }));
+    if (this.activeFileStage) {
+      this.activeFileStage.totalChunks = preparedParts.reduce((sum, entry) => sum + entry.drafts.length, 0);
+    }
     const isArchive = extname(relativePath).toLowerCase() === ".zip";
     const existingMembers = isArchive
       ? new Map(store.listFiles().filter((file) => file.parentPath === relativePath).map((file) => [file.path, file]))
@@ -613,7 +651,8 @@ class WorkspaceRagIndex {
         if (!currentPaths.has(memberPath)) store.deletePath(memberPath);
       }
     }
-    for (const part of extracted.parts) {
+    for (const { part, drafts } of preparedParts) {
+      if (this.disposed) return;
       const existingMember = isArchive ? existingMembers.get(part.path) : undefined;
       if (isArchive && existingMember && existingMember.sha256 === part.sha256 && existingMember.status === "indexed") {
         continue;
@@ -643,7 +682,6 @@ class WorkspaceRagIndex {
         });
         continue;
       }
-      const drafts = chunkSegments(part.segments, this.config.chunking);
       if (drafts.length === 0) {
         store.markFile({
           path: part.path,
@@ -660,10 +698,14 @@ class WorkspaceRagIndex {
         const embedder = this.getEmbedder();
         const embeddings: Float32Array[] = [];
         for (let offset = 0; offset < drafts.length; offset += EMBED_BATCH_SIZE) {
+          if (this.disposed) return;
           const batch = drafts.slice(offset, offset + EMBED_BATCH_SIZE);
           const vectors = await embedder.embed(batch.map((draft) => draft.text), "passage");
+          if (this.disposed) return;
           embeddings.push(...vectors);
+          if (this.activeFileStage) this.activeFileStage.completedChunks += batch.length;
         }
+        if (this.disposed) return;
         store.replacePart({
           path: part.path,
           parentPath: isArchive ? relativePath : null,
@@ -679,6 +721,7 @@ class WorkspaceRagIndex {
           })),
         });
       } catch (error) {
+        if (this.disposed) return;
         const message = errorMessage(error);
         store.markFile({
           path: part.path,
@@ -795,7 +838,12 @@ class WorkspaceRagIndex {
     const queuedFiles = this.queue.length + (this.processing ? 1 : 0);
     const completedFiles = counts.indexed + counts.skipped;
     const totalFiles = completedFiles + counts.failed + queuedFiles;
-    const done = completedFiles + counts.failed;
+    // While a large file is being embedded, count its chunk batches so the UI
+    // percent advances instead of sitting frozen at the previous file count.
+    const activeFileProgress = this.processing && this.activeFileStage && this.activeFileStage.totalChunks > 0
+      ? Math.min(1, this.activeFileStage.completedChunks / this.activeFileStage.totalChunks)
+      : 0;
+    const done = completedFiles + counts.failed + activeFileProgress;
     const state: RagStatusState = !this.config.enabled
       ? "disabled"
       : this.paused
