@@ -64,8 +64,6 @@ export declare function openworkServerConfigPath(opts?: PathOptions): string;
 export declare function openworkEnvStorePath(opts?: PathOptions): string;
 export declare function globalOpencodeConfigDir(opts?: PathOptions): string;
 export declare function resolveGlobalOpencodeConfigPath(opts?: PathOptions): string;
-export declare function workspaceOpencodeConfigCandidates(workspaceRoot: string): string[];
-export declare function resolveWorkspaceOpencodeConfigPath(workspaceRoot: string): string;
 export declare function desktopBootstrapPath(opts?: PathOptions): string;
 export declare function expandHomePath(value: string, opts?: PathOptions): string;
 export declare function openworkServerDataDir(opts?: PathOptions): string;

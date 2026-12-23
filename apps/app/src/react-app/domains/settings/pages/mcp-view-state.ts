@@ -2,16 +2,13 @@ import type { SetStateAction } from "react";
 
 import type { OpencodeConfigFile } from "../../../../app/lib/desktop";
 
-export type ConfigScope = "project" | "global";
-
+// A configuração do motor é só a global do Rocket: não há arquivo de configuração por workspace.
 export type McpViewLocalState = {
   logoutOpen: boolean;
   logoutTarget: string | null;
   logoutBusy: boolean;
   removeOpen: boolean;
   removeTarget: string | null;
-  configScope: ConfigScope;
-  projectConfig: OpencodeConfigFile | null;
   globalConfig: OpencodeConfigFile | null;
   configError: string | null;
   revealBusy: boolean;
@@ -23,7 +20,7 @@ export type McpViewLocalState = {
 type McpViewLocalAction<K extends keyof McpViewLocalState = keyof McpViewLocalState> =
   | { type: "set"; key: K; value: SetStateAction<any> }
   | { type: "configUnavailable" }
-  | { type: "configLoaded"; project: OpencodeConfigFile | null; global: OpencodeConfigFile | null }
+  | { type: "configLoaded"; global: OpencodeConfigFile | null }
   | { type: "configLoadError"; error: string };
 
 export const initialMcpViewLocalState: McpViewLocalState = {
@@ -32,8 +29,6 @@ export const initialMcpViewLocalState: McpViewLocalState = {
   logoutBusy: false,
   removeOpen: false,
   removeTarget: null,
-  configScope: "project",
-  projectConfig: null,
   globalConfig: null,
   configError: null,
   revealBusy: false,
@@ -57,10 +52,10 @@ export function mcpViewLocalReducer(
       return { ...state, [action.key]: next };
     }
     case "configUnavailable":
-      return { ...state, projectConfig: null, globalConfig: null, configError: null };
+      return { ...state, globalConfig: null, configError: null };
     case "configLoaded":
-      return { ...state, projectConfig: action.project, globalConfig: action.global };
+      return { ...state, globalConfig: action.global };
     case "configLoadError":
-      return { ...state, projectConfig: null, globalConfig: null, configError: action.error };
+      return { ...state, globalConfig: null, configError: action.error };
   }
 }

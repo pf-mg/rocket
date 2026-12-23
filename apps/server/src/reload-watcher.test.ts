@@ -81,7 +81,7 @@ describe("reload watcher fingerprints", () => {
     });
   });
 
-  test("emits when project config content changes while running", async () => {
+  test("ignores changes to the workspace opencode.jsonc and opencode.json (not observed by Rocket)", async () => {
     await withWorkspace(async (root) => {
       const { config, workspace } = buildConfig(root);
       const configPath = join(root, "opencode.jsonc");
@@ -93,9 +93,9 @@ describe("reload watcher fingerprints", () => {
         await watcher.refreshWorkspace(workspace.id);
         await writeFile(configPath, '{ "plugin": ["changed"] }\n', "utf8");
 
-        const event = await waitForEvent(events, workspace.id);
-        expect(event?.reason).toBe("config");
-        expect(event?.trigger?.name).toBe("opencode.jsonc");
+        await writeFile(join(root, "opencode.json"), '{ "mcp": { "x": {} } }\n', "utf8");
+        await sleep(300);
+        expect(events.list(workspace.id)).toEqual([]);
       } finally {
         watcher.close();
       }

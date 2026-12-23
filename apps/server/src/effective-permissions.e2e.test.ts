@@ -106,6 +106,7 @@ describe("effective permissions route", () => {
     expect(rows.outside_folders).toMatchObject({ action: "ask", source: "engine", exceptions: 1 });
     expect(rows.env_files).toMatchObject({ action: "ask", source: "engine" });
     expect(rows.doom_loop).toMatchObject({ action: "ask", source: "engine" });
-    expect(isRecord(body.files) ? body.files.workspace : null).toBe(join(root, "opencode.json"));
+    // O `opencode.json` do workspace não é uma camada do Rocket (Req 6.3): a rota não informa esse arquivo.
+    expect(isRecord(body.files) ? body.files.workspace : null).toBe("");
   });
 });

@@ -1,9 +1,6 @@
 import { join } from "node:path";
-import { openworkConfigDir, resolveWorkspaceOpencodeConfigPath, rocketWorkspacePaths } from "@openwork/paths";
+import { openworkConfigDir, rocketWorkspacePaths } from "@openwork/paths";
 
-export function opencodeConfigPath(workspaceRoot: string): string {
-  return resolveWorkspaceOpencodeConfigPath(workspaceRoot);
-}
 
 export function openworkConfigPath(workspaceRoot: string): string {
   return rocketWorkspacePaths(workspaceRoot).config;

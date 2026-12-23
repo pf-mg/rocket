@@ -16,7 +16,8 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveRocketPaths, rocketWorkspacePaths, workspaceOpencodeConfigCandidates } from "@openwork/paths";
+import { resolveRocketPaths, rocketWorkspacePaths } from "@openwork/paths";
+import { resolveOpencodeConfigCandidates } from "./opencode-config-scope.mjs";
 
 import { configureFakeMediaForTests, installMediaPermissionHandlers } from "./media-permissions.mjs";
 import { createSystemProxyRelay, shouldUseSystemProxy, systemProxyRelayEnv } from "./system-proxy-relay.mjs";
@@ -1545,18 +1546,8 @@ function ensureRuntimeBootstrap() {
   return runtimeBootstrapPromise;
 }
 
-function resolveOpencodeConfigPath(scope, projectDir) {
-  if (scope === "project") {
-    if (!String(projectDir ?? "").trim()) {
-      throw new Error("projectDir is required");
-    }
-    return workspaceOpencodeConfigCandidates(projectDir);
-  } else if (scope === "global") {
-    const root = globalOpencodeRoot();
-    return [path.join(root, "opencode.jsonc"), path.join(root, "opencode.json")];
-  } else {
-    throw new Error("scope must be 'project' or 'global'");
-  }
+function resolveOpencodeConfigPath(scope, _projectDir) {
+  return resolveOpencodeConfigCandidates(scope, globalOpencodeRoot());
 }
 
 async function selectOpencodeConfigPath(candidates) {

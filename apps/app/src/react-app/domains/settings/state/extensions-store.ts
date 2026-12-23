@@ -1448,7 +1448,7 @@ export function createExtensionsStore(options: {
 
     const mcpFiles = item.files.filter((file) => file.objectType === "mcp");
     if (mcpFiles.length > 0) {
-      const projectConfig = await client.readOpencodeConfigFile(workspaceId, "project");
+      const projectConfig = await client.readOpencodeConfigFile(workspaceId, "global");
       const entries = parseMcpServersFromContent(projectConfig.content ?? "");
       for (const file of mcpFiles) {
         const name = cloudPluginMcpNameFromPath(file.path);
@@ -1964,7 +1964,8 @@ export function createExtensionsStore(options: {
     try {
       mutateState((current) => ({ ...current, pluginStatus: null, sidebarPluginStatus: null }));
       if (refreshPluginsAborted) return;
-      const config = (await readOpencodeConfig(scope, targetDir)) as OpencodeConfigFile;
+      // Arquivo de configuração do motor: só o global (o `opencode.json` do workspace não vale para o Rocket).
+      const config = (await readOpencodeConfig("global", targetDir)) as OpencodeConfigFile;
       if (refreshPluginsAborted) return;
       mutateState((current) => ({ ...current, pluginConfig: (config as OpencodeConfigFile | null), pluginConfigPath: config.path ?? null }));
 
@@ -2085,12 +2086,12 @@ export function createExtensionsStore(options: {
 
     try {
       setStateField("pluginStatus", null);
-      const config = (await readOpencodeConfig(scope, targetDir)) as OpencodeConfigFile;
+      const config = (await readOpencodeConfig("global", targetDir)) as OpencodeConfigFile;
       const raw = config.content ?? "";
 
       if (!raw.trim()) {
         const payload = { $schema: "https://opencode.ai/config.json", plugin: [pluginName] };
-        await writeOpencodeConfig(scope, targetDir, `${JSON.stringify(payload, null, 2)}\n`);
+        await writeOpencodeConfig("global", targetDir, `${JSON.stringify(payload, null, 2)}\n`);
         options.markReloadRequired?.("plugins", { type: "plugin", name: triggerName, action: "added" });
         if (isManualInput) setStateField("pluginInput", "");
         await refreshPlugins(scope);
@@ -2107,7 +2108,7 @@ export function createExtensionsStore(options: {
       const next = [...plugins, pluginName];
       const edits = modify(raw, ["plugin"], next, { formattingOptions: { insertSpaces: true, tabSize: 2 } });
       const updated = applyEdits(raw, edits);
-      await writeOpencodeConfig(scope, targetDir, updated);
+      await writeOpencodeConfig("global", targetDir, updated);
       options.markReloadRequired?.("plugins", { type: "plugin", name: triggerName, action: "added" });
       if (isManualInput) setStateField("pluginInput", "");
       await refreshPlugins(scope);
@@ -2175,7 +2176,7 @@ export function createExtensionsStore(options: {
 
     try {
       setStateField("pluginStatus", null);
-      const config = (await readOpencodeConfig(scope, targetDir)) as OpencodeConfigFile;
+      const config = (await readOpencodeConfig("global", targetDir)) as OpencodeConfigFile;
       const raw = config.content ?? "";
       if (!raw.trim()) {
         setStateField("pluginStatus", "No plugins configured yet.");
@@ -2192,7 +2193,7 @@ export function createExtensionsStore(options: {
 
       const edits = modify(raw, ["plugin"], next, { formattingOptions: { insertSpaces: true, tabSize: 2 } });
       const updated = applyEdits(raw, edits);
-      await writeOpencodeConfig(scope, targetDir, updated);
+      await writeOpencodeConfig("global", targetDir, updated);
       options.markReloadRequired?.("plugins", { type: "plugin", name: triggerName, action: "removed" });
       await refreshPlugins(scope);
     } catch (error) {

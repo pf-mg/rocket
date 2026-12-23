@@ -694,7 +694,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
       await resolveOpenworkConfigTarget("read");
 
     if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
-      return await openworkClient.readOpencodeConfigFile(openworkWorkspaceId, "project");
+      return await openworkClient.readOpencodeConfigFile(openworkWorkspaceId, "global");
     }
 
     if (hasOpenworkTarget) {
@@ -702,7 +702,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     }
 
     if (isLocalWorkspace && isDesktopRuntime() && root) {
-      return await readOpencodeConfig("project", root);
+      return await readOpencodeConfig("global", root);
     }
 
     return null;
@@ -718,7 +718,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     if (canUseOpenworkServer && openworkClient && openworkWorkspaceId) {
       const result = await openworkClient.writeOpencodeConfigFile(
         openworkWorkspaceId,
-        "project",
+        "global",
         content,
       ) as { ok: boolean; stderr?: string; stdout?: string };
       if (!result.ok) {
@@ -732,7 +732,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     }
 
     if (isLocalWorkspace && isDesktopRuntime() && root) {
-      const result = await writeOpencodeConfig("project", root, content) as { ok: boolean; stderr?: string; stdout?: string };
+      const result = await writeOpencodeConfig("global", root, content) as { ok: boolean; stderr?: string; stdout?: string };
       if (!result.ok) {
         throw new Error(result.stderr || result.stdout || "Failed to write opencode.jsonc");
       }

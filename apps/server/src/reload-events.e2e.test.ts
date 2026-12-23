@@ -59,15 +59,6 @@ async function readEvents(base: string, token: string): Promise<ReloadEvent[]> {
   return body.items;
 }
 
-async function waitForEvents(base: string, token: string): Promise<ReloadEvent[]> {
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    const items = await readEvents(base, token);
-    if (items.length > 0) return items;
-    await sleep(100);
-  }
-  return readEvents(base, token);
-}
-
 describe("reload event API", () => {
   test("does not expose internal workspace bootstrap writes as reload events", async () => {
     const root = await createWorkspaceRoot();
@@ -96,7 +87,8 @@ describe("reload event API", () => {
     expect(await readEvents(base, token)).toEqual([]);
   });
 
-  test("exposes runtime config content changes as reload events", async () => {
+  // O `opencode.json(c)` do workspace pertence a outras ferramentas: o Rocket não o observa (Req 6.3).
+  test("does not expose changes to the workspace opencode.jsonc as reload events", async () => {
     const root = await createWorkspaceRoot();
     const configPath = join(root, "opencode.jsonc");
     await writeFile(configPath, '{ "plugin": ["demo"] }\n', "utf8");
@@ -106,8 +98,7 @@ describe("reload event API", () => {
     expect(configResponse.status).toBe(200);
     await writeFile(configPath, '{ "plugin": ["runtime-change"] }\n', "utf8");
 
-    const items = await waitForEvents(base, token);
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ reason: "config", trigger: { name: "opencode.jsonc" } });
+    await sleep(1200);
+    expect(await readEvents(base, token)).toEqual([]);
   });
 });

@@ -72,10 +72,8 @@ async function collectFiles(workspaceRoot: string, reason: ReloadReason): Promis
   const root = resolve(workspaceRoot);
   const files = new Set<string>();
 
-  if (reason === "config" || reason === "mcp") {
-    await addIfExists(files, join(root, "opencode.jsonc"));
-    await addIfExists(files, join(root, "opencode.json"));
-  }
+  // `config` e `mcp` não observam arquivos do workspace: o `opencode.json` do projeto não vale
+  // para o Rocket (motor com configuração de projeto desligada).
 
   if (reason === "agents") {
     await addIfExists(files, join(root, "AGENTS.md"));

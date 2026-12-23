@@ -12,8 +12,6 @@ import {
   openworkEnvStorePath,
   openworkServerConfigPath,
   resolveGlobalOpencodeConfigPath,
-  resolveWorkspaceOpencodeConfigPath,
-  workspaceOpencodeConfigCandidates,
 } from "../index.mjs";
 
 async function withTempDir(callback) {
@@ -224,21 +222,4 @@ describe("global OpenCode config paths", () => {
   });
 });
 
-describe("workspace OpenCode config paths", () => {
-  test("returns only the root-level candidates, never .opencode/", () => {
-    expect(workspaceOpencodeConfigCandidates("/repo/workspace")).toEqual([
-      path.join("/repo/workspace", "opencode.jsonc"),
-      path.join("/repo/workspace", "opencode.json"),
-    ]);
-  });
-  test("resolves the first existing workspace candidate and ignores .opencode/", async () => {
-    await withTempDir(async (root) => {
-      await mkdir(path.join(root, ".opencode"), { recursive: true });
-      await writeFile(path.join(root, ".opencode", "opencode.json"), "{}", "utf8");
-      expect(resolveWorkspaceOpencodeConfigPath(root)).toBe(path.join(root, "opencode.jsonc"));
-      const rootJson = path.join(root, "opencode.json");
-      await writeFile(rootJson, "{}", "utf8");
-      expect(resolveWorkspaceOpencodeConfigPath(root)).toBe(rootJson);
-    });
-  });
-});
+

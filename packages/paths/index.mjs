@@ -176,18 +176,6 @@ export function resolveGlobalOpencodeConfigPath(opts) {
   return jsonc;
 }
 
-export function workspaceOpencodeConfigCandidates(workspaceRoot) {
-  return [
-    path.join(workspaceRoot, "opencode.jsonc"),
-    path.join(workspaceRoot, "opencode.json"),
-  ];
-}
-
-export function resolveWorkspaceOpencodeConfigPath(workspaceRoot) {
-  const candidates = workspaceOpencodeConfigCandidates(workspaceRoot);
-  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
-}
-
 /**
  * Arquivo de bootstrap do desktop. Mora na pasta de configuração do Rocket
  * (`<appRoot>/config`). Ordem: `OPENWORK_DESKTOP_BOOTSTRAP_PATH` explícito,

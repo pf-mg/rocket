@@ -355,7 +355,7 @@ describe("template scopes", () => {
     await writeFile(join(globalDirectory, "instructions.md"), "# Instruções\n", "utf8");
     await writeFile(join(globalDirectory, "examples", "sample.json"), '{"title":"Global","sections":[{"heading":"Um"}]}\n', "utf8");
 
-    expect(projectTemplatesDir(workspace)).toContain(".rocket/templates");
+    expect(projectTemplatesDir(workspace).replaceAll("\\", "/")).toContain(".rocket/templates");
     const items = await listTemplates(workspace, "all");
     expect(items.map((item) => item.scope).sort()).toEqual(["global", "workspace"]);
 

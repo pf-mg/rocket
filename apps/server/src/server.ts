@@ -71,7 +71,7 @@ import {
   type ServerLogFileSink,
 } from "./server-log-file.js";
 import { rocketWorkspacePaths } from "@openwork/paths";
-import { opencodeConfigPath, openworkConfigPath, projectCommandsDir, projectSkillsDir } from "./workspace-files.js";
+import { openworkConfigPath, projectCommandsDir, projectSkillsDir } from "./workspace-files.js";
 import { ensureDir, exists, hashToken, shortId } from "./utils.js";
 import { defaultWorkspaceOpenworkConfig, ensureWorkspaceFiles, readRawOpencodeConfig } from "./workspace-init.js";
 import { sanitizeCommandName, validateMcpName, validateUserMcpName } from "./validators.js";
@@ -2668,7 +2668,7 @@ function createRoutes(
         openwork: injected.permission,
         workspace: workspaceConfig.permission,
       }),
-      files: { workspace: opencodeConfigPath(workspace.path), global: globalPath },
+      files: { workspace: "", global: globalPath },
     });
   });
 
@@ -2931,7 +2931,8 @@ function createRoutes(
   addRoute(routes, "GET", "/workspace/:id/runtime-config", "client", async (ctx) => {
     const workspace = await resolveWorkspace(config, ctx.params.id);
     const runtime = await readRuntimeOpencodeConfig(config, workspace.id);
-    const rawOpencode = await readRawOpencodeConfig(opencodeConfigPath(workspace.path));
+    // O `opencode.json` do workspace não é lido: o motor roda sem configuração de projeto.
+    const rawOpencode = { exists: false, content: null };
     const persistedOpencode = await readOpencodeConfig(workspace.path);
     const globalOpencodePath = resolveOpencodeConfigFilePath("global", workspace.path);
     const rawGlobalOpencode = await readRawOpencodeConfig(globalOpencodePath);
@@ -2949,7 +2950,7 @@ function createRoutes(
       ...managedFile,
       sources: {
         projectOpencode: {
-          path: opencodeConfigPath(workspace.path),
+          path: "",
           exists: rawOpencode.exists,
           keys: userOpencodeConfigKeys(persistedOpencode),
           config: persistedOpencode,
@@ -2970,7 +2971,7 @@ function createRoutes(
         },
       },
       userOpencode: {
-        path: opencodeConfigPath(workspace.path),
+        path: "",
         exists: rawOpencode.exists,
         keys: userOpencodeConfigKeys(persistedOpencode),
       },
@@ -3021,10 +3022,6 @@ function createRoutes(
       summary: `Updated ${scope} OpenCode config`,
       timestamp: Date.now(),
     });
-
-    if (scope === "project" && changed) {
-      emitReloadEvent(ctx.reloadEvents, workspace, "config", buildConfigTrigger(configPath));
-    }
 
     return jsonResponse({
       ok: true,
@@ -4393,13 +4390,14 @@ function ensurePlainObject(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function normalizeOpencodeScope(value: string | null | undefined): "project" | "global" {
-  return value?.trim().toLowerCase() === "global" ? "global" : "project";
+// O Rocket nunca grava `opencode.json` no workspace (Req 6.3/6.4): o escopo `project` pedido por
+// clientes antigos resolve para a configuração global do Rocket (engine.config).
+function normalizeOpencodeScope(_value: string | null | undefined): "global" {
+  return "global";
 }
 
-export function resolveOpencodeConfigFilePath(scope: "project" | "global", workspaceRoot: string): string {
-  if (scope === "global") return resolveGlobalOpenCodeConfigPath(serverRocketPaths());
-  return opencodeConfigPath(workspaceRoot);
+export function resolveOpencodeConfigFilePath(_scope: "project" | "global", _workspaceRoot: string): string {
+  return resolveGlobalOpenCodeConfigPath(serverRocketPaths());
 }
 
 function getRuntimeControlConfig(): { baseUrl: string; token: string } | null {

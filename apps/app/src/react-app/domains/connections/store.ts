@@ -583,24 +583,15 @@ export function createConnectionsStore(options: {
       recordPerfLog(options.developerMode(), "mcp.refresh", "desktop-project-fallback", {
         projectDir,
       });
-      const [globalConfig, projectConfig] = await Promise.all([
-        readOpencodeConfig("global", projectDir) as Promise<OpencodeConfigFile>,
-        readOpencodeConfig("project", projectDir) as Promise<OpencodeConfigFile>,
-      ]);
+      // `opencode.json` do workspace não é lido: a configuração do motor é a global do Rocket.
+      const globalConfig = await (readOpencodeConfig("global", projectDir) as Promise<OpencodeConfigFile>);
       const globalServers = globalConfig.exists && globalConfig.content
         ? parseMcpServersFromContent(globalConfig.content).map((entry) => ({
           ...entry,
           source: "config.global" as const,
         }))
         : [];
-      const projectServers = projectConfig.exists && projectConfig.content
-        ? parseMcpServersFromContent(projectConfig.content)
-        : [];
-      const projectNames = new Set(projectServers.map((entry) => entry.name));
-      const fileServers = [
-        ...globalServers.filter((entry) => !projectNames.has(entry.name)),
-        ...projectServers,
-      ];
+      const fileServers = globalServers;
       // Runtime-DB MCPs (source "config.remote") only exist on the OpenWork
       // server. Keep the last-known entries instead of silently dropping them
       // while the server is briefly unreachable (startup race) — otherwise
@@ -613,13 +604,12 @@ export function createConnectionsStore(options: {
 
       recordPerfLog(options.developerMode(), "mcp.refresh", "desktop-project-fallback-result", {
         globalConfigPath: globalConfig.path,
-        projectConfigPath: projectConfig.path,
         count: next.length,
         names: next.map((entry) => entry.name),
         sources: next.map((entry) => entry.source ?? "unknown"),
       });
 
-      if (!globalConfig.exists && !projectConfig.exists && runtimeServers.length === 0) {
+      if (!globalConfig.exists && runtimeServers.length === 0) {
         if (!isCurrentRefresh()) return;
         mutateState((current) => ({
           ...current,
@@ -945,7 +935,8 @@ export function createConnectionsStore(options: {
         if (!activeClient || !resolvedProjectDir) {
           throw new Error(t("mcp.connect_server_first"));
         }
-        await upsertMcpInConfig("project", resolvedProjectDir, slug, mcpEntryConfig);
+        // Sem servidor do Rocket, o destino é a configuração global (nunca o `opencode.json` do workspace).
+        await upsertMcpInConfig("global", "", slug, mcpEntryConfig);
       }
 
       if (scope === "global" || (canUseOpenworkServer && openworkClient && openworkWorkspaceId)) {
@@ -1252,7 +1243,7 @@ export function createConnectionsStore(options: {
             setStateField("mcpStatus", t("mcp.pick_workspace_first"));
             return;
           }
-          await removeMcpFromConfig(projectDir, name);
+          await removeMcpFromConfig(projectDir, name, "global");
         }
       }
 

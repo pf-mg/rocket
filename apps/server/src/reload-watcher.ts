@@ -122,19 +122,12 @@ function startWorkspaceReloadWatcher(input: {
     if (trigger) return trigger;
     const recent = lastNamedTrigger.get(reason);
     if (recent && Date.now() - recent.at <= NAMED_TRIGGER_TTL_MS) return recent.trigger;
-    // Last line of defense: macOS fs.watch can coalesce a config-file write
-    // into a single directory-level event (e.g. ".rocket") and never
-    // deliver a file-named event at all. If a config/agents fingerprint
-    // change is about to be recorded with no trigger, infer it from the
-    // files that can produce it — same inference the watch callbacks use.
-    if (reason === "config") {
-      const candidates = [
-        join(root, "opencode.jsonc"),
-        join(root, "opencode.json"),
-      ];
-      const found = candidates.find((candidate) => existsSync(candidate));
-      if (found) return { type: "config", name: basename(found), action: "updated", path: found };
-    }
+    // Last line of defense: macOS fs.watch can coalesce a write into a single
+    // directory-level event (e.g. ".rocket") and never deliver a file-named
+    // event at all. If an agents fingerprint change is about to be recorded
+    // with no trigger, infer it from the file that can produce it — same
+    // inference the watch callbacks use. O `opencode.json` do workspace não é
+    // observado: o motor roda sem configuração de projeto.
     if (reason === "agents") {
       const agentsPath = join(root, "AGENTS.md");
       if (existsSync(agentsPath)) return { type: "agent", action: "updated", path: agentsPath };
@@ -216,7 +209,7 @@ function startWorkspaceReloadWatcher(input: {
     }
   };
 
-  // Watch the workspace root for top-level config files.
+  // Watch the workspace root for AGENTS.md and the .rocket folder.
   if (existsSync(root)) {
     try {
       rootWatcher = watch(
@@ -227,31 +220,11 @@ function startWorkspaceReloadWatcher(input: {
           const name = raw.trim();
           if (!name) {
             // macOS fs.watch may omit the filename for directory events.
-            // Infer the trigger like ensureRocketRootWatcher does so config
-            // reload events keep their trigger {name, path} on macOS.
-            const inferredConfigPath = existsSync(join(root, "opencode.jsonc"))
-              ? join(root, "opencode.jsonc")
-              : existsSync(join(root, "opencode.json"))
-                ? join(root, "opencode.json")
-                : null;
-            scheduleReasonCheck("config", inferredConfigPath
-              ? { type: "config", name: basename(inferredConfigPath), action: "updated", path: inferredConfigPath }
-              : undefined);
             const agentsPath = join(root, "AGENTS.md");
             scheduleReasonCheck("agents", existsSync(agentsPath)
               ? { type: "agent", action: "updated", path: agentsPath }
               : undefined);
             for (const tree of trees) tree.scheduleRescan();
-            return;
-          }
-
-          if (name === "opencode.json" || name === "opencode.jsonc") {
-            scheduleReasonCheck("config", {
-              type: "config",
-              name,
-              action: "updated",
-              path: join(root, name),
-            });
             return;
           }
 
