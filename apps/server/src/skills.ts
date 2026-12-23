@@ -1,13 +1,12 @@
 import { readdir, readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
 import type { SkillItem } from "./types.js";
 import { parseFrontmatter, buildFrontmatter } from "./frontmatter.js";
 import { exists } from "./utils.js";
 import { validateDescription, validateSkillName } from "./validators.js";
 import { ApiError } from "./errors.js";
-import { projectSkillsDir } from "./workspace-files.js";
+import { globalSkillsDir, projectSkillsDir } from "./workspace-files.js";
 
 const INVALID_SKILL_DESCRIPTION = "ERROR: Invalid skill frontmatter";
 const DISCOVERED_SKILL_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
@@ -193,34 +192,16 @@ export async function listSkills(workspaceRoot: string, includeGlobal: boolean):
   const roots = await findWorkspaceRoots(workspaceRoot);
   const dirs: { dir: string; scope: "project" | "global" }[] = [];
   for (const root of roots) {
-    const opencodeDir = join(root, ".opencode", "skills");
-    const claudeDir = join(root, ".claude", "skills");
-    dirs.push({ dir: opencodeDir, scope: "project" });
-    dirs.push({ dir: claudeDir, scope: "project" });
+    // Engine project skills live under `.opencode/skills`. `.rocket/skills` is
+    // accepted as a Rocket-native location for the same workspace.
+    dirs.push({ dir: join(root, ".opencode", "skills"), scope: "project" });
+    dirs.push({ dir: join(root, ".rocket", "skills"), scope: "project" });
   }
 
   if (includeGlobal) {
-    const globalOpenWork = join(homedir(), ".config", "opencode", "skills");
-    const globalClaude = join(homedir(), ".claude", "skills");
-    const globalAgents = join(homedir(), ".agents", "skills");
-    const globalAgentLegacy = join(homedir(), ".agent", "skills");
-    dirs.push({ dir: globalOpenWork, scope: "global" });
-    dirs.push({ dir: globalClaude, scope: "global" });
-    dirs.push({ dir: globalAgents, scope: "global" });
-    dirs.push({ dir: globalAgentLegacy, scope: "global" });
-    // Dev and portable profiles redirect the OpenCode config root through
-    // XDG_CONFIG_HOME/OPENCODE_CONFIG_DIR. The engine honours those variables,
-    // so the server must scan the same locations to keep Library, skill
-    // memory and the native skill tool on the same set of skills.
-    const xdgConfigHome = process.env.XDG_CONFIG_HOME?.trim();
-    if (xdgConfigHome) {
-      dirs.push({ dir: join(xdgConfigHome, "opencode", "skills"), scope: "global" });
-    }
-    const opencodeConfigDir = process.env.OPENCODE_CONFIG_DIR?.trim();
-    if (opencodeConfigDir) {
-      dirs.push({ dir: join(opencodeConfigDir, "skills"), scope: "global" });
-      dirs.push({ dir: join(opencodeConfigDir, "opencode", "skills"), scope: "global" });
-    }
+    // Only the Rocket engine's own global config root. Legacy OpenCode,
+    // OpenWork, Claude Code and user `agents` folders are never read.
+    dirs.push({ dir: globalSkillsDir(), scope: "global" });
   }
 
   const groups = await Promise.all(dirs.map(({ dir, scope }) => listSkillsInDir(dir, scope)));

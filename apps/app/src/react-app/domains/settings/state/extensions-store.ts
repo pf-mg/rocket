@@ -2404,9 +2404,9 @@ export function createExtensionsStore(options: {
     }
 
     try {
-      const [opencodeSkills, claudeSkills, legacySkills] = await Promise.all([
+      const [opencodeSkills, rocketSkills, legacySkills] = await Promise.all([
         joinDesktopPath(root, ".opencode", "skills"),
-        joinDesktopPath(root, ".claude", "skills"),
+        joinDesktopPath(root, ".rocket", "skills"),
         joinDesktopPath(root, ".opencode", "skill"),
       ]);
       const tryOpen = async (target: string) => {
@@ -2418,7 +2418,7 @@ export function createExtensionsStore(options: {
         }
       };
       if (await tryOpen(opencodeSkills)) return;
-      if (await tryOpen(claudeSkills)) return;
+      if (await tryOpen(rocketSkills)) return;
       if (await tryOpen(legacySkills)) return;
       await revealDesktopItemInDir(opencodeSkills);
     } catch (error) {

@@ -2338,7 +2338,10 @@ export function SessionSurface(props: SessionSurfaceProps) {
   }), [chatStreaming, handleAbort]);
   useControlAction(props.isControlTarget ? composerStopControlAction : null);
 
+  const toolSkillsLoadedRef = useRef(false);
+
   const listSkills = useCallback(async (): Promise<SkillCard[]> => {
+    toolSkillsLoadedRef.current = true;
     const pushId = ++skillsConnectPushRef.current;
     // Paint cached Connect inventory instantly; the fresh fan-out lands live.
     const scope = readCloudInventoryScope();
@@ -2361,6 +2364,23 @@ export function SessionSurface(props: SessionSurfaceProps) {
     setToolSkills(next);
     return next;
   }, [props.client, props.workspaceId]);
+
+  // A skill installed from Library (global or workspace) lands on disk while
+  // this session stays mounted, and the engine reload alone does not clear
+  // the composer's cached skill list. Refresh it after a reload/change so the
+  // active session sees the new skill without switching sessions.
+  useEffect(() => {
+    const refreshSkillsIfLoaded = () => {
+      if (!toolSkillsLoadedRef.current) return;
+      void listSkills().catch(() => undefined);
+    };
+    window.addEventListener("openwork-server-settings-changed", refreshSkillsIfLoaded);
+    window.addEventListener("openwork-reload-required", refreshSkillsIfLoaded);
+    return () => {
+      window.removeEventListener("openwork-server-settings-changed", refreshSkillsIfLoaded);
+      window.removeEventListener("openwork-reload-required", refreshSkillsIfLoaded);
+    };
+  }, [listSkills]);
 
   const listDocumentTemplates = useCallback(async () => {
     const response = await props.client.getTemplateCatalog(props.workspaceId, { scope: "all" });

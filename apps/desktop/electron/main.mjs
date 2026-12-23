@@ -1639,12 +1639,10 @@ async function collectProjectSkillRoots(projectDir) {
 
   while (true) {
     const opencodeSkills = path.join(current, ".opencode", "skills");
-    const legacySkills = path.join(current, ".opencode", "skill");
-    const claudeSkills = path.join(current, ".claude", "skills");
+    const rocketSkills = path.join(current, ".rocket", "skills");
 
     if (await isDirectory(opencodeSkills)) roots.push(opencodeSkills);
-    if (await isDirectory(legacySkills)) roots.push(legacySkills);
-    if (await isDirectory(claudeSkills)) roots.push(claudeSkills);
+    if (await isDirectory(rocketSkills)) roots.push(rocketSkills);
 
     if (await pathExists(path.join(current, ".git"))) {
       break;
@@ -2278,7 +2276,7 @@ const desktopCommandHandlers = {
       const projectDir = String(args[0] ?? "").trim();
       const skillPath = await findSkillFile(projectDir, args[1], args[2] ?? {});
       if (!skillPath) {
-        return execResult(false, "", "Skill not found in .opencode/skills or .claude/skills");
+        return execResult(false, "", "Skill not found in the Rocket skill folders");
       }
       await rm(path.dirname(skillPath), { recursive: true, force: true });
       return execResult(true, `Removed skill ${args[1]}`);

@@ -81,7 +81,7 @@ import {
 } from "../../../shell/session-actions-bus";
 
 import { isElectronRuntime } from "../../../../app/utils";
-import { isCollectibleArtifactTarget, isLocalhostBrowserTarget, isOpenableFileTarget, type OpenTarget } from "../artifacts/open-target";
+import { isCollectibleArtifactTarget, isLocalhostBrowserTarget, isOpenableFileTarget, resolveLocalTargetPath, type OpenTarget } from "../artifacts/open-target";
 import { resolveCollectibleOpenTarget } from "../artifacts/resolve-open-target";
 import type { OpenTargetOptions } from "@/lib/target-provider";
 import { VoicePanel } from "../voice/voice-panel";
@@ -720,12 +720,15 @@ export function SessionPage(props: SessionPageProps) {
     }
 
     const openFileTarget = (fileTarget: OpenTarget) => {
-      if (options?.external && runtime.workspaceType !== "remote") {
-        const path = absoluteWorkspacePath(runtime.workspaceRoot, fileTarget.value);
+      const localTarget = resolveLocalTargetPath(runtime.workspaceRoot, fileTarget.value);
+      const openOutsideWorkspace = runtime.workspaceType !== "remote"
+        && Boolean(options?.external || localTarget.outsideWorkspace);
+      if (openOutsideWorkspace) {
+        const path = localTarget.path || absoluteWorkspacePath(runtime.workspaceRoot, fileTarget.value);
         if (path && isElectronRuntime()) {
           void (async () => {
             try {
-              if (options.reveal) {
+              if (options?.reveal) {
                 await revealDesktopItemInDir(path);
               } else {
                 await openDesktopPath(path);

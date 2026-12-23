@@ -1,10 +1,12 @@
 import { existsSync, watch, type FSWatcher } from "node:fs";
-import { readdir } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { readdir, stat } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 
 import type { ReloadEventStore } from "./events.js";
 import { computeReloadFingerprint, fingerprintedReloadReasons } from "./reload-fingerprint.js";
+import { serverRocketPaths } from "./rocket-paths.js";
 import type { ReloadReason, ReloadTrigger, ServerConfig, WorkspaceInfo } from "./types.js";
+import { globalSkillsDir } from "./workspace-files.js";
 
 type LogLevel = "info" | "warn" | "error";
 
@@ -47,6 +49,13 @@ export function startReloadWatchers(input: {
     }
   }
 
+  const globalWatcher = startGlobalSkillsWatcher({
+    workspaceIds: config.workspaces.map((workspace) => workspace.id),
+    reloadEvents,
+    logger,
+    debounceMs,
+  });
+
   if (config.workspaces.length) {
     logger?.log("info", `Reload watcher enabled (${config.workspaces.length})`, {
       workspaceCount: config.workspaces.length,
@@ -55,6 +64,7 @@ export function startReloadWatchers(input: {
 
   return {
     close: () => {
+      globalWatcher.close();
       for (const watcher of workspaceWatchers.values()) {
         try {
           watcher.close();
@@ -66,6 +76,197 @@ export function startReloadWatchers(input: {
     },
     refreshWorkspace: async (workspaceId: string, reasons?: ReloadReason[]) => {
       await workspaceWatchers.get(workspaceId)?.refreshBaseline(reasons);
+    },
+  };
+}
+
+/**
+ * Watches the Rocket engine global skills directory (`<engine.config>/opencode/skills`).
+ * Installs and edits there are outside every workspace tree, so without this
+ * watcher open sessions never receive a reload event for them.
+ */
+function startGlobalSkillsWatcher(input: {
+  workspaceIds: string[];
+  reloadEvents: ReloadEventStore;
+  logger: Logger | null;
+  debounceMs: number;
+}): { close: () => void } {
+  const { workspaceIds, reloadEvents, logger, debounceMs } = input;
+  if (workspaceIds.length === 0) return { close: () => {} };
+
+  const skillsDir = resolve(globalSkillsDir(serverRocketPaths()));
+  const watchers = new Map<string, FSWatcher>();
+  const known = new Map<string, string>();
+  let closed = false;
+  let ready = false;
+  let scanTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const closeWatchers = () => {
+    for (const watcher of watchers.values()) {
+      try {
+        watcher.close();
+      } catch {
+        // ignore
+      }
+    }
+    watchers.clear();
+  };
+
+  const nearestExistingAncestor = (target: string): string | null => {
+    let current = target;
+    while (true) {
+      if (existsSync(current)) return current;
+      const parent = dirname(current);
+      if (parent === current) return null;
+      current = parent;
+    }
+  };
+
+  const listSkillFiles = async (): Promise<Map<string, string>> => {
+    const out = new Map<string, string>();
+    const walk = async (dir: string): Promise<void> => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          await walk(full);
+        } else if (/^SKILL\.md$/i.test(entry.name)) {
+          try {
+            const info = await stat(full);
+            out.set(full, `${info.mtimeMs}:${info.size}`);
+          } catch {
+            // the file vanished while scanning
+          }
+        }
+      }
+    };
+    await walk(skillsDir);
+    return out;
+  };
+
+  const listWatchedDirs = async (): Promise<string[]> => {
+    const dirs = [skillsDir];
+    const walk = async (dir: string): Promise<void> => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const full = join(dir, entry.name);
+        dirs.push(full);
+        await walk(full);
+      }
+    };
+    if (existsSync(skillsDir)) await walk(skillsDir);
+    return dirs;
+  };
+
+  const emitChanged = (trigger: ReloadTrigger) => {
+    for (const workspaceId of workspaceIds) {
+      reloadEvents.recordDebounced(workspaceId, "skills", trigger, debounceMs);
+    }
+  };
+
+  const ensureWatchers = async () => {
+    if (closed) return;
+    const desired = new Set(
+      existsSync(skillsDir)
+        ? await listWatchedDirs()
+        : [nearestExistingAncestor(skillsDir)].filter((dir): dir is string => Boolean(dir)),
+    );
+    for (const [dir, watcher] of Array.from(watchers.entries())) {
+      if (desired.has(dir)) continue;
+      try {
+        watcher.close();
+      } catch {
+        // ignore
+      }
+      watchers.delete(dir);
+    }
+    for (const dir of desired) {
+      if (watchers.has(dir)) continue;
+      try {
+        const watcher = watch(dir, { persistent: false }, () => scheduleScan());
+        watcher.on("error", (error) => {
+          logger?.log("warn", "Reload watcher global skills error", {
+            dir,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+        watchers.set(dir, watcher);
+      } catch (error) {
+        logger?.log("warn", "Reload watcher global skills failed", {
+          dir,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  };
+
+  const scan = async () => {
+    if (closed) return;
+    const next = await listSkillFiles();
+    if (!ready) {
+      for (const [path, signature] of next) known.set(path, signature);
+      ready = true;
+      await ensureWatchers();
+      return;
+    }
+
+    let changed: { path: string; action: "added" | "updated" | "removed" } | null = null;
+    for (const [path, signature] of next) {
+      if (known.get(path) === signature) continue;
+      changed = { path, action: known.has(path) ? "updated" : "added" };
+      break;
+    }
+    if (!changed) {
+      for (const path of known.keys()) {
+        if (!next.has(path)) {
+          changed = { path, action: "removed" };
+          break;
+        }
+      }
+    }
+
+    known.clear();
+    for (const [path, signature] of next) known.set(path, signature);
+
+    if (changed) {
+      emitChanged({
+        type: "skill",
+        name: basename(dirname(changed.path)),
+        action: changed.action,
+        path: changed.path,
+      });
+    }
+    await ensureWatchers();
+  };
+
+  const scheduleScan = () => {
+    if (closed) return;
+    if (scanTimer) clearTimeout(scanTimer);
+    scanTimer = setTimeout(() => {
+      scanTimer = null;
+      void scan();
+    }, Math.min(Math.max(debounceMs, 50), 250));
+  };
+
+  void scan();
+
+  return {
+    close: () => {
+      closed = true;
+      if (scanTimer) clearTimeout(scanTimer);
+      scanTimer = null;
+      closeWatchers();
     },
   };
 }

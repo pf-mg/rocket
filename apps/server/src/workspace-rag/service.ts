@@ -726,6 +726,7 @@ class WorkspaceRagIndex {
       }
       try {
         const embedder = this.getEmbedder();
+        const signal = this.abortController.signal;
         const embeddings: Float32Array[] = [];
         for (let offset = 0; offset < drafts.length; offset += EMBED_BATCH_SIZE) {
           if (this.disposed) return;
