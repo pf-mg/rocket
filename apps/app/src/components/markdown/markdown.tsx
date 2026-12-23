@@ -14,7 +14,7 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useOpenTargets } from "@/lib/target-provider";
 import { useOpenArtifactPath } from "@/lib/artifacts";
-import type { OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
+import { openTargetFromLocalFilePath, type OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
 
 import { codeExportFileName, extensionForLanguage } from "./code-block-save";
 import { applyTextHighlights } from "./text-highlights";
@@ -513,7 +513,8 @@ function MarkdownBlockInner({
         event.preventDefault();
         event.stopPropagation();
         const href = chevron.dataset.openworkLinkChevron ?? "";
-        const target = openTargetForHref(href, openTargets);
+        const target = openTargetForHref(href, openTargets)
+          ?? openTargetFromLocalFilePath(localFilePathFromHref(href), "file link in message");
         if (target) {
           setLinkMenu({ target, rect: chevron.getBoundingClientRect() });
         }
