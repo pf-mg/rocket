@@ -71,6 +71,7 @@ import type { SessionCloudMcpMaintenanceState } from "../../connections/use-sess
 import { OwDotTicker } from "../../../shell/dot-ticker";
 import { useReactRenderWatchdog } from "../../../shell/react-render-watchdog";
 import { useShellConfig } from "../../../shell/shell-config";
+import { ThemeModeToggle } from "../../../shell/theme-mode-toggle";
 import { type SidePanelItem, useUiStateStore } from "../../../shell/ui-state-store";
 import type { SessionNumberShortcutsState } from "../../../shell/session-number-shortcuts";
 import { useBootOverlayVisible } from "../../../shell/boot-state";
@@ -1640,6 +1641,8 @@ export function SessionPage(props: SessionPageProps) {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 text-gray-10 mac:titlebar-no-drag">
+              <ThemeModeToggle className="mr-0.5 hidden sm:inline-flex" />
+              <span aria-hidden="true" className="mx-0.5 hidden h-4 w-px bg-border sm:block" />
               <DesktopUpdateButton />
               {!props.primarySlot && findButtonSessionId && !hasMainContentTakeover ? (
                 <Tooltip>

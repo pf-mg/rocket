@@ -125,15 +125,45 @@
   }
 }
 
+/* Rocket composer: a quiet warm lift plus an amber focus halo, replacing the
+   flat OpenWork box without losing the macOS sheet feel. */
+.rocket-composer-surface {
+  box-shadow:
+    0 1px 2px rgba(68, 48, 16, 0.04),
+    0 12px 32px -22px rgba(68, 48, 16, 0.28);
+}
+
+.rocket-composer-surface:focus-within {
+  border-color: color-mix(in oklab, var(--amber-9) 48%, var(--dls-border));
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--amber-9) 12%, transparent),
+    0 12px 32px -22px rgba(68, 48, 16, 0.34);
+}
+
+:is(.dark, [data-theme="dark"]) .rocket-composer-surface {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 16px 36px -24px rgba(0, 0, 0, 0.8);
+}
+
+:is(.dark, [data-theme="dark"]) .rocket-composer-surface:focus-within {
+  border-color: color-mix(in oklab, var(--amber-9) 42%, var(--dls-border));
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--amber-9) 10%, transparent),
+    0 16px 36px -24px rgba(0, 0, 0, 0.85);
+}
+
 :root {
   color-scheme: light;
-  --dls-surface: var(--slate-1);
-  --dls-sidebar: var(--slate-2);
-  --dls-app-bg: var(--slate-1);
-  --dls-background: var(--slate-1);
-  --dls-canvas: var(--slate-2);
-  --dls-surface-muted: var(--slate-3);
-  --dls-border: #f3f4f6;
+  /* Rocket uses a warm paper-neutral surface instead of OpenWork's cool white,
+     keeping macOS vibrancy quiet while giving the main canvas its own tone. */
+  --dls-surface: #fbfaf7;
+  --dls-sidebar: #f3f1ec;
+  --dls-app-bg: #f7f5f0;
+  --dls-background: #fbfaf7;
+  --dls-canvas: #f3f1ec;
+  --dls-surface-muted: #f3f0ea;
+  --dls-border: #ebe7df;
   --dls-accent: #011627;
   --dls-accent-hover: #000000;
   --dls-accent-fg: #ffffff;
@@ -145,27 +175,27 @@
   --dls-active: var(--slate-5);
   --dls-radius: 16px;
   --dls-radius-lg: 24px;
-  --dls-shell-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
-  --dls-card-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
-  --background: var(--slate-1);
+  --dls-shell-shadow: 0 10px 30px rgba(60, 44, 22, 0.07);
+  --dls-card-shadow: 0 8px 24px rgba(60, 44, 22, 0.06);
+  --background: #fbfaf7;
   --foreground: var(--slate-12);
-  --card: var(--slate-1);
+  --card: #fbfaf7;
   --card-foreground: var(--slate-12);
-  --popover: var(--slate-1);
+  --popover: #fbfaf7;
   --popover-foreground: var(--slate-12);
-  --popover-border: var(--slate-5);
+  --popover-border: #e5e0d6;
   --primary: var(--blue-9);
   --primary-foreground: white;
-  --secondary: var(--slate-3);
+  --secondary: #f3f0ea;
   --secondary-foreground: var(--slate-12);
-  --muted: var(--slate-3);
+  --muted: #f3f0ea;
   --muted-foreground: var(--slate-11);
-  --accent: var(--slate-3);
+  --accent: #f3f0ea;
   --accent-foreground: var(--slate-12);
   --destructive: var(--red-9);
   --warning: var(--amber-11);
-  --border: var(--slate-5);
-  --input: var(--slate-6);
+  --border: #e8e4dc;
+  --input: #dcd6ca;
   --ring: var(--slate-8);
   --chart-1: var(--sky-9);
   --chart-2: var(--blue-9);
@@ -173,25 +203,25 @@
   --chart-4: var(--violet-9);
   --chart-5: var(--purple-9);
   --radius: 0.45rem;
-  --sidebar: var(--slate-2);
+  --sidebar: #f3f1ec;
   --sidebar-foreground: var(--slate-12);
   --sidebar-primary: var(--blue-9);
   --sidebar-primary-foreground: white;
-  --sidebar-accent: var(--slate-3);
+  --sidebar-accent: #eae7e0;
   --sidebar-accent-foreground: var(--slate-12);
-  --sidebar-border: var(--slate-6);
+  --sidebar-border: #dedad1;
   --sidebar-ring: var(--slate-8);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --dls-surface: var(--slate-1);
-  --dls-sidebar: var(--slate-2);
-  --dls-app-bg: var(--slate-1);
-  --dls-background: var(--slate-1);
-  --dls-canvas: var(--slate-2);
-  --dls-surface-muted: var(--slate-3);
-  --dls-border: #262626;
+  --dls-surface: #1b1916;
+  --dls-sidebar: #161512;
+  --dls-app-bg: #141311;
+  --dls-background: #1b1916;
+  --dls-canvas: #161512;
+  --dls-surface-muted: #24211d;
+  --dls-border: #302c26;
   --dls-accent: #011627;
   --dls-accent-hover: #0a2540;
   --dls-accent-fg: #ffffff;
@@ -769,38 +799,38 @@ select:disabled {
 
 .dark,
 [data-theme="dark"] {
-  --background: var(--slate-1);
+  --background: #1b1916;
   --foreground: var(--slate-12);
-  --card: var(--slate-2);
+  --card: #201e1a;
   --card-foreground: var(--slate-12);
-  --popover: var(--slate-2);
+  --popover: #201e1a;
   --popover-foreground: var(--slate-12);
-  --popover-border: var(--slate-5);
+  --popover-border: #3b352d;
   --primary: var(--blue-10);
   --primary-foreground: var(--slate-12);
-  --secondary: var(--slate-3);
+  --secondary: #26231e;
   --secondary-foreground: var(--slate-12);
-  --muted: var(--slate-3);
+  --muted: #26231e;
   --muted-foreground: var(--slate-10);
-  --accent: var(--slate-3);
+  --accent: #2a2620;
   --accent-foreground: var(--slate-12);
   --destructive: var(--red-9);
   --warning: var(--amber-11);
-  --border: var(--slate-3);
-  --input: var(--slate-6);
+  --border: #302c26;
+  --input: #3a352d;
   --ring: var(--slate-8);
   --chart-1: var(--sky-9);
   --chart-2: var(--blue-9);
   --chart-3: var(--indigo-9);
   --chart-4: var(--violet-9);
   --chart-5: var(--purple-9);
-  --sidebar: var(--slate-2);
+  --sidebar: #161512;
   --sidebar-foreground: var(--slate-12);
   --sidebar-primary: var(--blue-9);
   --sidebar-primary-foreground: var(--slate-12);
-  --sidebar-accent: var(--slate-3);
+  --sidebar-accent: #25221d;
   --sidebar-accent-foreground: var(--slate-12);
-  --sidebar-border: var(--slate-6);
+  --sidebar-border: #353029;
   --sidebar-ring: var(--slate-8);
 }
 

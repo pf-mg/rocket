@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useState } from "react";
-import { ArrowRight, X, Zap } from "lucide-react";
+import { ArrowRight, CalendarDays, FileText, Globe, Table2, X, Zap } from "lucide-react";
 
 import { DEFAULT_MODEL } from "@/app/constants";
 import type { ComposerAttachment } from "@/app/types";
@@ -24,6 +24,8 @@ type HeroSuggestion = {
   description: string;
   prompt: string;
 };
+
+const SUGGESTION_ICONS = [CalendarDays, Table2, FileText, Globe] as const;
 
 function buildDefaultSuggestions(): HeroSuggestion[] {
   return [
@@ -177,20 +179,31 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
         </button>
       ) : null}
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        {suggestions.map((suggestion) => (
-          <button
-            key={suggestion.title}
-            type="button"
-            className="rounded-xl border border-border bg-background p-3.5 text-left transition-colors hover:bg-accent"
-            onClick={() => fillPrompt(suggestion.prompt)}
-          >
-            <div className="truncate text-[13px] font-medium text-foreground">{suggestion.title}</div>
-            <div className="mt-0.5 line-clamp-2 text-[12px] leading-[17px] text-muted-foreground">
-              {suggestion.description}
-            </div>
-          </button>
-        ))}
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        {suggestions.map((suggestion, index) => {
+          const SuggestionIcon = SUGGESTION_ICONS[index % SUGGESTION_ICONS.length] ?? FileText;
+          return (
+            <button
+              key={suggestion.title}
+              type="button"
+              className="group flex items-start gap-3 rounded-2xl border border-[color:color-mix(in_oklab,var(--amber-9)_16%,var(--border))] bg-[color:color-mix(in_oklab,var(--dls-surface)_94%,var(--amber-3))] p-3.5 text-left transition-[background-color,border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-px hover:border-[color:color-mix(in_oklab,var(--amber-9)_34%,var(--border))] hover:bg-[color:color-mix(in_oklab,var(--dls-surface)_88%,var(--amber-3))] hover:shadow-[0_10px_24px_-18px_rgba(120,80,10,0.55)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-8/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--dls-surface)] active:translate-y-0 motion-reduce:transform-none motion-reduce:transition-none dark:hover:shadow-[0_12px_26px_-18px_rgba(0,0,0,0.8)]"
+              onClick={() => fillPrompt(suggestion.prompt)}
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-amber-a4 bg-amber-3/60 text-amber-11 transition-colors group-hover:border-amber-a6 group-hover:bg-amber-3 dark:border-amber-a3 dark:bg-amber-4/15 dark:text-amber-9 dark:group-hover:border-amber-a5 dark:group-hover:bg-amber-4/25"
+              >
+                <SuggestionIcon className="size-4" strokeWidth={1.8} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium text-foreground">{suggestion.title}</span>
+                <span className="mt-0.5 line-clamp-2 block text-[12px] leading-[17px] text-muted-foreground">
+                  {suggestion.description}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
