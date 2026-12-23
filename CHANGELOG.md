@@ -200,6 +200,8 @@ Esta versão separa o Rocket das outras ferramentas de IA instaladas no computad
 
 ### Corrigido
 
+- **Rótulo de origem OpenWork restaurado no topo da barra lateral.** O pequeno link ao lado do nome do aplicativo voltou a exibir **OpenWork** e abre o popover com a origem do projeto; o título **Rocket** passou de 15 px para 17 px para dar mais ênfase.
+
 - **Banco do OpenCode isolado de instalações externas.** O Rocket passa a usar `OPENCODE_DB` próprio em `userData/opencode/opencode.db`, migrando na primeira abertura um banco legado compatível e ignorando bancos com schema de outra versão do OpenCode. Bancos isolados incompatíveis ou corrompidos são colocados em quarentena antes de iniciar um novo, evitando o erro `Database is not empty and has no session table` ao reabrir o aplicativo.
 
 - **Modelos Ollama instalados pela Biblioteca global aparecem no seletor.** O app empacotado injeta `OPENCODE_CONFIG` apontando para o `runtime-opencode-config.json` do servidor, e o OpenCode só relê o `opencode.jsonc` global em um reinício completo do processo. A instalação global do provedor local gravava apenas no arquivo global e o reload em andamento não o carregava. Agora o bloco também é espelhado na config runtime global do engine, mesclando os modelos já presentes nos dois arquivos, e a instalação do escopo workspace passou a ler corretamente `provider.<id>` da config efetiva para não perder modelos já instalados.

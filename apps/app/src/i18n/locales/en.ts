@@ -3367,6 +3367,7 @@ export default {
   "autonomy.status_failed": "Failed",
   "autonomy.status_blocked": "Blocked",
   "autonomy.status_cancelled": "Cancelled",
+  "brand_origin.label": "OpenWork",
   "brand_origin.title": "About Rocket",
   "brand_origin.description": "Rocket is built on OpenWork, an open-source project. Rocket has its own identity and improvements, but much of its foundation comes from OpenWork.",
   "brand_origin.rocket_link": "Rocket on GitHub",
