@@ -78,14 +78,14 @@ export function originalEnv(profile) {
 }
 
 /** Ambiente do motor (`buildEngineEnv`) para o perfil, com o arquivo de runtime gravado. */
-export function buildProfileEngineEnv(profile, { runtimeConfig = {} } = {}) {
+export function buildProfileEngineEnv(profile, { runtimeConfig = {}, disableProjectConfig = false } = {}) {
   const runtimeConfigPath = path.join(profile.paths.engine.managed, "..", "rocket-runtime.json");
   fs.writeFileSync(runtimeConfigPath, JSON.stringify(runtimeConfig));
   return buildEngineEnv({
     original: originalEnv(profile),
     paths: profile.paths,
     platform: process.platform,
-    disableProjectConfig: false,
+    disableProjectConfig,
     runtimeConfigPath,
   });
 }
@@ -96,8 +96,8 @@ export function engineGlobalConfigFile(profile) {
 }
 
 /** Inicia o motor e espera `/global/health`. */
-export async function startEngine(profile, { runtimeConfig = {} } = {}) {
-  const env = buildProfileEngineEnv(profile, { runtimeConfig });
+export async function startEngine(profile, { runtimeConfig = {}, disableProjectConfig = false } = {}) {
+  const env = buildProfileEngineEnv(profile, { runtimeConfig, disableProjectConfig });
   const port = await freePort();
   const child = spawn(
     EMBEDDED_ENGINE,
@@ -110,11 +110,11 @@ export async function startEngine(profile, { runtimeConfig = {} } = {}) {
   let exited = false;
   child.once("exit", () => (exited = true));
   const base = `http://127.0.0.1:${port}`;
-  const api = async (route, init) => {
+  const api = async (route, init, directory = profile.workspace) => {
     // loopback-fetch: motor de teste em 127.0.0.1
     const response = await fetch(`${base}${route}`, {
       ...init,
-      headers: { "x-opencode-directory": encodeURIComponent(profile.workspace), ...(init?.headers ?? {}) },
+      headers: { "x-opencode-directory": encodeURIComponent(directory), ...(init?.headers ?? {}) },
     });
     const text = await response.text();
     let body = text;
@@ -139,7 +139,7 @@ export async function startEngine(profile, { runtimeConfig = {} } = {}) {
   for (;;) {
     if (exited) throw new Error(`motor terminou antes de ficar pronto:\n${output}`);
     try {
-      const health = await api("/global/health");
+      const health = await api("/global/health", { signal: AbortSignal.timeout(10_000) });
       if (health.status === 200) break;
     } catch {}
     if (Date.now() > deadline) {
