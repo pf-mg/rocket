@@ -140,13 +140,13 @@
     0 12px 32px -22px rgba(68, 48, 16, 0.34);
 }
 
-:is(.dark, [data-theme="dark"]) .rocket-composer-surface {
+[data-theme="dark"] .rocket-composer-surface {
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.35),
     0 16px 36px -24px rgba(0, 0, 0, 0.8);
 }
 
-:is(.dark, [data-theme="dark"]) .rocket-composer-surface:focus-within {
+[data-theme="dark"] .rocket-composer-surface:focus-within {
   border-color: color-mix(in oklab, var(--amber-9) 42%, var(--dls-border));
   box-shadow:
     0 0 0 3px color-mix(in oklab, var(--amber-9) 10%, transparent),
@@ -797,7 +797,9 @@ select:disabled {
   }
 }
 
-.dark,
+/* Only the document-level data-theme decides the palette. A local `.dark`
+   class is used by some popups to scope dark:* utilities, but it must not
+   switch the semantic tokens or light-mode menus become dark with dark text. */
 [data-theme="dark"] {
   --background: #1b1916;
   --foreground: var(--slate-12);
