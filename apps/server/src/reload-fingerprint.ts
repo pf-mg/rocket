@@ -83,26 +83,32 @@ async function collectFiles(workspaceRoot: string, reason: ReloadReason): Promis
     const isAgentFile = (absPath: string) => /\.(md|json|jsonc)$/i.test(basename(absPath));
     await collectTreeFiles(files, join(root, ".opencode", "agents"), isAgentFile);
     await collectTreeFiles(files, join(root, ".opencode", "agent"), isAgentFile);
+    await collectTreeFiles(files, join(root, ".rocket", "agents"), isAgentFile);
   }
 
   if (reason === "skills") {
-    await collectTreeFiles(
-      files,
-      join(root, ".opencode", "skills"),
-      (absPath) => /^SKILL\.md$/i.test(basename(absPath)),
-    );
+    for (const skillsDir of [join(root, ".opencode", "skills"), join(root, ".rocket", "skills")]) {
+      await collectTreeFiles(
+        files,
+        skillsDir,
+        (absPath) => /^SKILL\.md$/i.test(basename(absPath)),
+      );
+    }
   }
 
   if (reason === "commands") {
-    await collectTreeFiles(
-      files,
-      join(root, ".opencode", "commands"),
-      (absPath) => /\.md$/i.test(basename(absPath)),
-    );
+    for (const commandsDir of [join(root, ".opencode", "commands"), join(root, ".rocket", "commands")]) {
+      await collectTreeFiles(
+        files,
+        commandsDir,
+        (absPath) => /\.md$/i.test(basename(absPath)),
+      );
+    }
   }
 
   if (reason === "plugins") {
     await collectTreeFiles(files, join(root, ".opencode", "plugins"), () => true);
+    await collectTreeFiles(files, join(root, ".rocket", "plugins"), () => true);
   }
 
   return Array.from(files).sort((a, b) => a.localeCompare(b));

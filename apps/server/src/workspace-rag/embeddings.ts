@@ -14,6 +14,7 @@ export type RagEmbedKind = "query" | "passage";
 export interface RagEmbedder {
   readonly provider: RagProviderConfig;
   embed(texts: string[], kind: RagEmbedKind, signal?: AbortSignal): Promise<Float32Array[]>;
+  dispose?(): void | Promise<void>;
 }
 
 export interface RagProviderSecrets {
@@ -290,10 +291,13 @@ function resolveTransformersModuleUrl(): string {
 }
 
 type WorkerTask = {
+  id: number;
   texts: string[];
   kind: RagEmbedKind;
+  cancelled: boolean;
   resolve: (vectors: number[][]) => void;
   reject: (error: Error) => void;
+  cleanup: () => void;
 };
 
 type WorkerPending = {
@@ -307,6 +311,7 @@ class LocalWorkerClient {
   private readonly queue: WorkerTask[] = [];
   private processing = false;
   private nextId = 1;
+  private closed = false;
   private readonly pending = new Map<number, WorkerPending>();
   private readonly ready: Promise<void>;
 
@@ -323,6 +328,7 @@ class LocalWorkerClient {
   }
 
   private ensureWorker(): Worker {
+    if (this.closed) throw new Error("Worker de embeddings locais encerrado");
     if (this.worker) return this.worker;
     const worker = new Worker(LOCAL_EMBED_WORKER_SCRIPT, {
       eval: true,
@@ -366,15 +372,44 @@ class LocalWorkerClient {
     return worker;
   }
 
-  async embedSingle(text: string, kind: RagEmbedKind): Promise<number[]> {
+  async embedSingle(text: string, kind: RagEmbedKind, signal?: AbortSignal): Promise<number[]> {
     await this.ready;
+    if (signal?.aborted) throw new Error("Embedding request aborted");
+    if (this.closed) throw new Error("Worker de embeddings locais encerrado");
     const vectors = await new Promise<number[][]>((resolveTask, rejectTask) => {
+      const id = this.nextId;
+      this.nextId += 1;
+      const abortError = () => new Error("Embedding request aborted");
       const task: WorkerTask = {
+        id,
         texts: [text],
         kind,
+        cancelled: false,
         resolve: resolveTask,
         reject: rejectTask,
+        cleanup: () => {
+          signal?.removeEventListener("abort", onAbort);
+        },
       };
+      const onAbort = () => {
+        task.cancelled = true;
+        const queuedIndex = this.queue.indexOf(task);
+        if (queuedIndex >= 0) this.queue.splice(queuedIndex, 1);
+        const pending = this.pending.get(id);
+        if (pending) {
+          this.pending.delete(id);
+          pending.reject(abortError());
+        }
+        rejectTask(abortError());
+      };
+      if (signal) {
+        if (signal.aborted) {
+          task.cleanup();
+          rejectTask(abortError());
+          return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
       if (kind === "query") this.queue.unshift(task);
       else this.queue.push(task);
       void this.processQueue();
@@ -386,13 +421,24 @@ class LocalWorkerClient {
     if (this.processing) return;
     this.processing = true;
     try {
-      while (this.queue.length > 0) {
+      while (this.queue.length > 0 && !this.closed) {
         const task = this.queue.shift()!;
+        if (task.cancelled) continue;
         try {
           const vectors = await this.send(task);
-          task.resolve(vectors);
+          task.cleanup();
+          if (!task.cancelled) task.resolve(vectors);
         } catch (error) {
-          task.reject(error instanceof Error ? error : new Error(String(error)));
+          task.cleanup();
+          if (!task.cancelled) task.reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      }
+      if (this.closed) {
+        const error = new Error("Worker de embeddings locais encerrado");
+        for (const task of this.queue.splice(0)) {
+          task.cancelled = true;
+          task.cleanup();
+          task.reject(error);
         }
       }
     } finally {
@@ -409,38 +455,86 @@ class LocalWorkerClient {
         rejectTask(error instanceof Error ? error : new Error(String(error)));
         return;
       }
-      const id = this.nextId;
-      this.nextId += 1;
-      this.pending.set(id, { task, resolve: resolveTask, reject: rejectTask });
+      this.pending.set(task.id, { task, resolve: resolveTask, reject: rejectTask });
       try {
-        worker.postMessage({ id, type: "embed", texts: task.texts });
+        worker.postMessage({ id: task.id, type: "embed", texts: task.texts });
       } catch (error) {
-        this.pending.delete(id);
+        this.pending.delete(task.id);
         rejectTask(error instanceof Error ? error : new Error(String(error)));
       }
     });
   }
+
+  async dispose(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    const error = new Error("Worker de embeddings locais encerrado");
+    for (const task of this.queue.splice(0)) {
+      task.cancelled = true;
+      task.cleanup();
+      task.reject(error);
+    }
+    for (const pending of this.pending.values()) pending.reject(error);
+    this.pending.clear();
+    const worker = this.worker;
+    this.worker = null;
+    if (worker) {
+      try {
+        await worker.terminate();
+      } catch {
+        // Worker already stopped.
+      }
+    }
+  }
 }
 
-const localWorkerClients = new Map<string, LocalWorkerClient>();
+type LocalWorkerEntry = {
+  client: LocalWorkerClient;
+  refs: number;
+};
 
-function localWorkerClient(provider: Extract<RagProviderConfig, { kind: "local" }>): LocalWorkerClient {
+const localWorkerClients = new Map<string, LocalWorkerEntry>();
+
+function localWorkerKey(provider: Extract<RagProviderConfig, { kind: "local" }>): {
+  key: string;
+  cacheDir: string;
+  allowRemote: boolean;
+  transformersUrl: string;
+} {
   const cacheDir = resolveLocalModelCacheDir(provider.cacheDir);
   const allowRemote = !(process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "0" || process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "false");
   const transformersUrl = resolveTransformersModuleUrl();
   const key = [provider.model, cacheDir, provider.maxInputTokens, allowRemote ? "remote" : "local", transformersUrl].join("\0");
-  let client = localWorkerClients.get(key);
-  if (!client) {
-    client = new LocalWorkerClient({
-      model: provider.model,
-      cacheDir,
-      maxInputTokens: provider.maxInputTokens,
-      allowRemote,
-      transformersUrl,
-    });
-    localWorkerClients.set(key, client);
+  return { key, cacheDir, allowRemote, transformersUrl };
+}
+
+function acquireLocalWorkerClient(provider: Extract<RagProviderConfig, { kind: "local" }>): { key: string; client: LocalWorkerClient } {
+  const { key, cacheDir, allowRemote, transformersUrl } = localWorkerKey(provider);
+  let entry = localWorkerClients.get(key);
+  if (!entry) {
+    entry = {
+      client: new LocalWorkerClient({
+        model: provider.model,
+        cacheDir,
+        maxInputTokens: provider.maxInputTokens,
+        allowRemote,
+        transformersUrl,
+      }),
+      refs: 0,
+    };
+    localWorkerClients.set(key, entry);
   }
-  return client;
+  entry.refs += 1;
+  return { key, client: entry.client };
+}
+
+async function releaseLocalWorkerClient(key: string, client: LocalWorkerClient): Promise<void> {
+  const entry = localWorkerClients.get(key);
+  if (!entry || entry.client !== client) return;
+  entry.refs -= 1;
+  if (entry.refs > 0) return;
+  localWorkerClients.delete(key);
+  await client.dispose();
 }
 
 /**
@@ -484,20 +578,40 @@ async function loadLocalPipeline(model: string, cacheDir?: string): Promise<Feat
 }
 
 export class LocalEmbedder implements RagEmbedder {
+  private clientKey: string | null = null;
+  private client: LocalWorkerClient | null = null;
+
   constructor(readonly provider: Extract<RagProviderConfig, { kind: "local" }>) {}
+
+  private getClient(): LocalWorkerClient {
+    if (!this.client || !this.clientKey) {
+      const acquired = acquireLocalWorkerClient(this.provider);
+      this.clientKey = acquired.key;
+      this.client = acquired.client;
+    }
+    return this.client;
+  }
+
+  async dispose(): Promise<void> {
+    const key = this.clientKey;
+    const client = this.client;
+    this.clientKey = null;
+    this.client = null;
+    if (key && client) await releaseLocalWorkerClient(key, client);
+  }
 
   async embed(texts: string[], kind: RagEmbedKind, signal?: AbortSignal): Promise<Float32Array[]> {
     const prefix = isLocalModelRequiringPrefix(this.provider.model) ? `${kind}: ` : "";
     const maxChars = Math.max(64, this.provider.maxInputTokens * 4);
     const inputs = texts.map((text) => `${prefix}${text.length > maxChars ? text.slice(0, maxChars) : text}`);
-    const client = localWorkerClient(this.provider);
     const vectors: Float32Array[] = [];
     for (const input of inputs) {
       if (signal?.aborted) throw new Error("Embedding request aborted");
       try {
-        const row = await client.embedSingle(input, kind);
+        const row = await this.getClient().embedSingle(input, kind, signal);
         vectors.push(normalizeVector(row));
       } catch (error) {
+        if (signal?.aborted) throw new Error("Embedding request aborted");
         const allowRemote = !(process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "0" || process.env.ROCKET_RAG_ALLOW_MODEL_DOWNLOAD === "false");
         if (!allowRemote || !isModelCacheLoadError(error)) throw formatLocalModelError(this.provider.model, error);
         // Corrupt cache that slipped past the initial check: purge and retry once.
@@ -506,9 +620,10 @@ export class LocalEmbedder implements RagEmbedder {
           force: true,
         }).catch(() => undefined);
         try {
-          const row = await client.embedSingle(input, kind);
+          const row = await this.getClient().embedSingle(input, kind, signal);
           vectors.push(normalizeVector(row));
         } catch (retryError) {
+          if (signal?.aborted) throw new Error("Embedding request aborted");
           throw formatLocalModelError(this.provider.model, retryError);
         }
       }
@@ -522,6 +637,13 @@ export function createEmbedder(provider: RagProviderConfig, secrets: RagProvider
   return new LocalEmbedder(provider);
 }
 
+export async function shutdownLocalEmbedders(): Promise<void> {
+  const entries = [...localWorkerClients.values()];
+  localWorkerClients.clear();
+  await Promise.all(entries.map((entry) => entry.client.dispose().catch(() => undefined)));
+}
+
 export function clearLocalEmbedderCacheForTests(): void {
+  for (const entry of localWorkerClients.values()) void entry.client.dispose().catch(() => undefined);
   localWorkerClients.clear();
 }

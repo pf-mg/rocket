@@ -47,26 +47,71 @@ describe("deleteSkill", () => {
 });
 
 describe("listSkills", () => {
-  test("discovers global skills from XDG_CONFIG_HOME and preserves frontmatter case", async () => {
-    const xdg = await mkdtemp(join(tmpdir(), "openwork-xdg-"));
-    const skillDir = join(xdg, "opencode", "skills", "xdg-upper-skill");
+  test("discovers global skills from the Rocket engine config root and preserves frontmatter case", async () => {
+    const rocketRoot = await mkdtemp(join(tmpdir(), "rocket-app-root-"));
+    const skillDir = join(rocketRoot, "engine", "config", "opencode", "skills", "rocket-upper-skill");
     await mkdir(skillDir, { recursive: true });
     await writeFile(
       join(skillDir, "SKILL.md"),
-      "---\nname: xdg-upper-SKILL\ndescription: XDG global skill\n---\n\nBody\n",
+      "---\nname: xdg-upper-SKILL\ndescription: Rocket global skill\n---\n\nBody\n",
       "utf8",
     );
-    const previous = process.env.XDG_CONFIG_HOME;
-    process.env.XDG_CONFIG_HOME = xdg;
+    const previousAppRoot = process.env.ROCKET_APP_ROOT;
+    process.env.ROCKET_APP_ROOT = rocketRoot;
     try {
       const listed = await listSkills(workspace, true);
       const item = listed.find((skill) => skill.name === "xdg-upper-SKILL");
       expect(item?.path).toBe(join(skillDir, "SKILL.md"));
       expect(item?.scope).toBe("global");
     } finally {
-      if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
-      else process.env.XDG_CONFIG_HOME = previous;
-      await rm(xdg, { recursive: true, force: true });
+      if (previousAppRoot === undefined) delete process.env.ROCKET_APP_ROOT;
+      else process.env.ROCKET_APP_ROOT = previousAppRoot;
+      await rm(rocketRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("ignores legacy OpenCode, Claude Code and user agents folders", async () => {
+    const home = await mkdtemp(join(tmpdir(), "rocket-legacy-home-"));
+    const rocketRoot = join(home, "Rocket");
+    const previous = {
+      appRoot: process.env.ROCKET_APP_ROOT,
+      home: process.env.HOME,
+      xdg: process.env.XDG_CONFIG_HOME,
+      opencodeDir: process.env.OPENCODE_CONFIG_DIR,
+    };
+    process.env.ROCKET_APP_ROOT = rocketRoot;
+    process.env.HOME = home;
+    process.env.XDG_CONFIG_HOME = join(home, "xdg");
+    delete process.env.OPENCODE_CONFIG_DIR;
+    try {
+      const dirs = [
+        join(home, ".config", "opencode", "skills", "legacy-opencode"),
+        join(home, ".claude", "skills", "legacy-claude"),
+        join(home, ".agents", "skills", "legacy-agents"),
+        join(home, ".agent", "skills", "legacy-agent"),
+        join(home, "xdg", "opencode", "skills", "legacy-xdg"),
+        join(workspace, ".claude", "skills", "legacy-project-claude"),
+      ];
+      for (const dir of dirs) {
+        await mkdir(dir, { recursive: true });
+        const name = dir.split("/").at(-1) ?? "skill";
+        await writeFile(
+          join(dir, "SKILL.md"),
+          `---\nname: ${name}\ndescription: Legacy skill\n---\n\nBody\n`,
+          "utf8",
+        );
+      }
+      const listed = await listSkills(workspace, true);
+      expect(listed.map((skill) => skill.name)).toEqual([]);
+    } finally {
+      if (previous.appRoot === undefined) delete process.env.ROCKET_APP_ROOT;
+      else process.env.ROCKET_APP_ROOT = previous.appRoot;
+      if (previous.home === undefined) delete process.env.HOME;
+      else process.env.HOME = previous.home;
+      if (previous.xdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = previous.xdg;
+      if (previous.opencodeDir !== undefined) process.env.OPENCODE_CONFIG_DIR = previous.opencodeDir;
+      await rm(home, { recursive: true, force: true });
     }
   });
   test("returns skills with malformed YAML frontmatter as visible errors", async () => {
