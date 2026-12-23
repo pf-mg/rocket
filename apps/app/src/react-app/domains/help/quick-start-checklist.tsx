@@ -89,6 +89,8 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
 
   if (progress.checklistDismissed) return null;
 
+  const doneCount = QUICK_START_ITEMS.filter((item) => progress.checklistDone[item.id] === true).length;
+
   const startTour = (tourId: ProductTourId) => {
     const state = location.state as { sessionId?: string | null } | null;
     const route = tourEntryRoute({
@@ -113,19 +115,30 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
       data-testid="quick-start-checklist"
       className="group-data-[collapsible=icon]:hidden mx-2 mt-3 rounded-xl border border-sidebar-border/70 bg-sidebar-accent/30 p-2.5"
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           {t("quick_start.title")}
         </span>
-        <button
-          type="button"
-          className="flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
-          aria-label={t("quick_start.dismiss")}
-          title={t("quick_start.dismiss")}
-          onClick={() => setHelpProgress((current) => ({ ...current, checklistDismissed: true }))}
-        >
-          <X className="size-3" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <span className="rounded-full bg-amber-3/70 px-1.5 py-0.5 text-[9.5px] font-semibold leading-none tabular-nums text-amber-12 dark:bg-amber-4/15 dark:text-amber-9">
+            {doneCount}/{QUICK_START_ITEMS.length}
+          </span>
+          <button
+            type="button"
+            className="flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+            aria-label={t("quick_start.dismiss")}
+            title={t("quick_start.dismiss")}
+            onClick={() => setHelpProgress((current) => ({ ...current, checklistDismissed: true }))}
+          >
+            <X className="size-3" />
+          </button>
+        </div>
+      </div>
+      <div className="mb-2 h-1 overflow-hidden rounded-full bg-sidebar-border/50" aria-hidden="true">
+        <div
+          className="h-full rounded-full bg-amber-9/90 transition-[width] duration-300 ease-out motion-reduce:transition-none"
+          style={{ width: `${(doneCount / QUICK_START_ITEMS.length) * 100}%` }}
+        />
       </div>
       <ul className="space-y-0.5">
         {QUICK_START_ITEMS.map((item) => {
@@ -134,12 +147,12 @@ export function QuickStartChecklist({ workspaceId, connectedProviderIds }: Quick
             <li key={item.id} className="flex items-start gap-1.5">
               <button
                 type="button"
-                className="mt-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground"
+                className="mt-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-sidebar-foreground/45 transition-colors hover:text-foreground"
                 aria-label={item.labelKey}
                 aria-pressed={done}
                 onClick={() => toggleDone(item.id)}
               >
-                {done ? <CheckCircle2 className="size-3.5 text-primary" /> : <Circle className="size-3.5" />}
+                {done ? <CheckCircle2 className="size-3.5 text-amber-10 dark:text-amber-9" /> : <Circle className="size-3.5" />}
               </button>
               <button
                 type="button"

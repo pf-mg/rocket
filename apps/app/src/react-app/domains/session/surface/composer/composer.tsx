@@ -1604,7 +1604,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
         {/* Main composer panel */}
         <div
           data-provider-origin={providerOrigin ?? undefined}
-          className={`@container/composer relative overflow-visible rounded-[18px] border border-dls-border bg-dls-surface transition-all ${panelRoundedClass}`}
+          className={`@container/composer rocket-composer-surface relative overflow-visible rounded-[18px] border border-dls-border bg-dls-surface transition-all ${panelRoundedClass}`}
         >
           {providerOrigin === "external" ? (
             <div
@@ -2282,12 +2282,14 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                         ? "Preparing connected service tools…"
                         : t("composer.run_task")
                   }
-                  className={`inline-flex h-9 max-h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
+                  className={`inline-flex h-9 max-h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-7/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--dls-surface)] ${
                     props.busy
                       ? "bg-[var(--dls-accent)] text-[var(--dls-accent-fg)] hover:bg-[var(--dls-accent-hover)]"
                       : !canSend || props.disabled || props.submissionPreparing
                         ? "bg-gray-4 text-gray-10"
-                        : "bg-[var(--dls-accent)] text-[var(--dls-accent-fg)] hover:bg-[var(--dls-accent-hover)]"
+                        : props.flush
+                          ? "bg-amber-9 text-[#3a2206] hover:bg-amber-10"
+                          : "bg-[var(--dls-accent)] text-[var(--dls-accent-fg)] hover:bg-[var(--dls-accent-hover)]"
                   }`}
                   title={
                     props.busy
