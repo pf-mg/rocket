@@ -330,7 +330,7 @@ class WorkspaceRagIndex {
       this.lastError = errorMessage(error);
     });
     try {
-      if (process.env.OPENWORK_RAG_DISABLE_WATCH === "1") throw new Error("watch disabled");
+      if (process.env.ROCKET_RAG_DISABLE_WATCH === "1") throw new Error("watch disabled");
       this.watcher = watch(this.root, { recursive: true }, (_event, filename) => {
         const name = typeof filename === "string" ? filename.replace(/\\/g, "/") : "";
         if (name.startsWith(".rocket") || name.startsWith(".opencode") || name.startsWith(".git")) return;
