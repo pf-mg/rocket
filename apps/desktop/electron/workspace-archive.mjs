@@ -44,35 +44,48 @@ async function isDirectoryEmpty(targetPath) {
   }
 }
 
-async function collectFiles(root, current = root) {
-  const out = [];
+const ROCKET_DIR_NAME = ".rocket";
+const SKIPPED_DIRS = new Set(["node_modules", ".git"]);
+const EXTERNAL_CONFIG_DIRS = new Set([".opencode", ".claude", ".agents"]);
+const EXTERNAL_CONFIG_FILES = new Set(["opencode.json", "opencode.jsonc", "claude.md"]);
+
+// Configuração de projeto de outras ferramentas, em qualquer nível fora de `.rocket/`.
+export function isExternalConfigPath(relPath) {
+  const parts = normalizeZipPath(String(relPath ?? "")).split("/").filter(Boolean);
+  if (parts.length === 0) return false;
+  if (parts[0].toLowerCase() === ROCKET_DIR_NAME) return false;
+  if (parts.slice(0, -1).some((part) => EXTERNAL_CONFIG_DIRS.has(part.toLowerCase()))) return true;
+  const last = parts[parts.length - 1].toLowerCase();
+  return EXTERNAL_CONFIG_DIRS.has(last) || EXTERNAL_CONFIG_FILES.has(last);
+}
+
+async function collectFiles(root, current, out, excluded, skipAbsolute) {
   const entries = await readdir(current, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
     const absolute = path.join(current, entry.name);
+    const rel = normalizeZipPath(path.relative(root, absolute));
     if (entry.isDirectory()) {
-      out.push(...(await collectFiles(root, absolute)));
+      if (SKIPPED_DIRS.has(entry.name)) continue;
+      if (isExternalConfigPath(rel)) continue;
+      await collectFiles(root, absolute, out, excluded, skipAbsolute);
     } else if (entry.isFile()) {
-      const rel = normalizeZipPath(path.relative(root, absolute));
+      if (skipAbsolute && path.resolve(absolute) === skipAbsolute) continue;
+      if (isExternalConfigPath(rel)) continue;
+      if (isSecretName(entry.name)) {
+        if (!excluded.includes(rel)) excluded.push(rel);
+        continue;
+      }
       out.push({ absolute, rel });
     }
   }
-  return out;
 }
 
-async function collectWorkspaceEntries(workspaceRoot) {
+async function collectWorkspaceEntries(workspaceRoot, outputPath) {
   const entries = [];
   const excluded = [];
-
-  const rocketDir = rocketWorkspacePaths(path.resolve(workspaceRoot)).dir;
-  if (await pathExists(rocketDir)) {
-    for (const file of await collectFiles(workspaceRoot, rocketDir)) {
-      if (isSecretName(path.basename(file.absolute))) {
-        if (!excluded.includes(file.rel)) excluded.push(file.rel);
-        continue;
-      }
-      entries.push(file);
-    }
-  }
+  const root = path.resolve(workspaceRoot);
+  await collectFiles(root, root, entries, excluded, outputPath ? path.resolve(outputPath) : null);
+  entries.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
   return { entries, excluded };
 }
 
@@ -253,8 +266,9 @@ export async function exportWorkspaceConfig({ workspace, outputPath }) {
     throw new Error(`Workspace path not found: ${workspaceRoot}`);
   }
 
-  const { entries, excluded } = await collectWorkspaceEntries(workspaceRoot);
+  const { entries, excluded } = await collectWorkspaceEntries(workspaceRoot, outputPath);
   if (entries.length === 0) throw new Error("No workspace config files found to export");
+  if (entries.length + 1 > MAX_ARCHIVE_ENTRIES) throw new Error("Workspace archive contains too many entries.");
 
   const files = [];
   const included = [];
@@ -288,7 +302,8 @@ export async function importWorkspaceConfig({ archivePath, targetDir, name }) {
   for (const entry of listZipEntries(buffer)) {
     if (entry.name === "manifest.json" || entry.name.endsWith("/")) continue;
     if (!isSafeArchivePath(entry.name)) throw new Error("Archive contains an unsafe path");
-    if (!entry.name.startsWith(".rocket/")) continue;
+    if (isExternalConfigPath(entry.name)) continue;
+    if (normalizeZipPath(entry.name).split("/").some((part) => SKIPPED_DIRS.has(part))) continue;
     if (isSecretName(path.basename(entry.name))) continue;
     const outPath = path.join(targetDir, ...entry.name.split("/"));
     await mkdir(path.dirname(outPath), { recursive: true });
