@@ -187,6 +187,27 @@ const LOCAL_EMBED_WORKER_SCRIPT = String.raw`
   }
   let session = null;
   let sessionPromise = null;
+  let shuttingDown = false;
+  let activeMessages = 0;
+
+  async function cleanupSession() {
+    if (!session) return;
+    const current = session;
+    session = null;
+    sessionPromise = null;
+    for (const value of Object.values(current)) {
+      if (value && typeof value.dispose === "function") {
+        try { await value.dispose(); } catch {}
+      }
+    }
+  }
+
+  function maybeExit() {
+    if (!shuttingDown || activeMessages > 0) return;
+    void cleanupSession().finally(() => {
+      try { parentPort.close(); } catch {}
+    });
+  }
 
   async function getSession() {
     if (session) return session;
@@ -224,11 +245,13 @@ const LOCAL_EMBED_WORKER_SCRIPT = String.raw`
 
   async function embedOne(rawText) {
     const { tokenizer, model } = await getSession();
+    if (shuttingDown) throw new Error("Worker de embeddings locais encerrado");
     const inputs = await tokenizer([rawText], {
       padding: true,
       truncation: true,
       max_length: workerData.maxInputTokens,
     });
+    if (shuttingDown) throw new Error("Worker de embeddings locais encerrado");
     let outputs;
     try {
       outputs = await model(inputs);
@@ -262,17 +285,30 @@ const LOCAL_EMBED_WORKER_SCRIPT = String.raw`
   }
 
   parentPort.on("message", async (message) => {
-    if (!message || message.type !== "embed") return;
+    if (message && message.type === "shutdown") {
+      shuttingDown = true;
+      maybeExit();
+      return;
+    }
+    if (!message || message.type !== "embed" || shuttingDown) return;
+    activeMessages += 1;
     try {
       const vectors = [];
-      for (const text of message.texts) vectors.push(await embedOne(text));
-      parentPort.postMessage({ id: message.id, ok: true, vectors });
+      for (const text of message.texts) {
+        if (shuttingDown) break;
+        vectors.push(await embedOne(text));
+      }
+      if (!shuttingDown) parentPort.postMessage({ id: message.id, ok: true, vectors });
     } catch (error) {
+      if (shuttingDown) return;
       parentPort.postMessage({
         id: message.id,
         ok: false,
         error: error instanceof Error ? error.message : String(error),
       });
+    } finally {
+      activeMessages -= 1;
+      maybeExit();
     }
   });
 })();
@@ -478,12 +514,37 @@ class LocalWorkerClient {
     this.pending.clear();
     const worker = this.worker;
     this.worker = null;
-    if (worker) {
+    if (!worker) return;
+    if (worker.threadId === -1) return;
+    // Ask the worker to finish its current embedding call and unload ONNX
+    // before the Electron/Node environment is torn down. Leaving a native
+    // ONNX callback running while the worker environment exits aborts the
+    // whole process on macOS (SIGABRT in onnxruntime_binding.node).
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const exited = new Promise<boolean>((resolveExit) => {
+        worker.once("exit", () => resolveExit(true));
+      });
       try {
-        await worker.terminate();
+        worker.postMessage({ type: "shutdown" });
       } catch {
-        // Worker already stopped.
+        // Worker never started; fall through to terminate below.
       }
+      const graceful = await Promise.race([
+        exited,
+        new Promise<boolean>((resolveTimeout) => {
+          timer = setTimeout(() => resolveTimeout(false), 15_000);
+        }),
+      ]);
+      if (!graceful) {
+        try {
+          await worker.terminate();
+        } catch {
+          // Worker already stopped.
+        }
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 }

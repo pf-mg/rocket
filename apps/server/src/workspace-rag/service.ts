@@ -171,6 +171,7 @@ class WorkspaceRagIndex {
   private readonly queued = new Set<string>();
   private processing = false;
   private processingPromise: Promise<void> | null = null;
+  private activeFileStage: { path: string; totalChunks: number; completedChunks: number } | null = null;
   private scanRunning = false;
   private rescanRequested = false;
   private disposed = false;
@@ -379,8 +380,7 @@ class WorkspaceRagIndex {
     await this.ready().catch(() => undefined);
     await this.stopBackground();
     // Let an in-flight index pass observe the abort and reject its embedding
-    // task before the SQLite handle is closed. The bound prevents a stuck
-    // provider from holding the app open during shutdown.
+    // task before the SQLite handle and the embedding worker are torn down.
     const active = this.processingPromise;
     if (active) {
       let timer: ReturnType<typeof setTimeout> | null = null;
@@ -561,8 +561,14 @@ class WorkspaceRagIndex {
             break;
           }
           const path = this.queue.shift()!;
-          this.queued.delete(path);
-          await this.processFile(path);
+          try {
+            await this.processFile(path);
+          } finally {
+            // Keep the path in `queued` while it is in flight so a watcher
+            // rescan/reconcile pass cannot enqueue the same `indexing` file
+            // again and loop forever re-embedding it.
+            this.queued.delete(path);
+          }
           await this.refreshLock();
         }
         if (this.queue.length === 0 && !this.disposed) {
@@ -594,7 +600,15 @@ class WorkspaceRagIndex {
   }
 
   private async processFile(relativePath: string): Promise<void> {
-    if (this.disposed) return;
+    this.activeFileStage = { path: relativePath, totalChunks: 0, completedChunks: 0 };
+    try {
+      await this.processFileContent(relativePath);
+    } finally {
+      this.activeFileStage = null;
+    }
+  }
+
+  private async processFileContent(relativePath: string): Promise<void> {
     const absolutePath = join(this.root, relativePath);
     this.currentStage = `indexando ${relativePath}`;
     const store = await this.getStore();
@@ -650,6 +664,13 @@ class WorkspaceRagIndex {
       if (extracted.error) this.lastError = extracted.error;
       return;
     }
+    const preparedParts = extracted.parts.map((part) => ({
+      part,
+      drafts: part.error || part.skippedReason ? [] : chunkSegments(part.segments, this.config.chunking),
+    }));
+    if (this.activeFileStage) {
+      this.activeFileStage.totalChunks = preparedParts.reduce((sum, entry) => sum + entry.drafts.length, 0);
+    }
     const isArchive = extname(relativePath).toLowerCase() === ".zip";
     const existingMembers = isArchive
       ? new Map(store.listFiles().filter((file) => file.parentPath === relativePath).map((file) => [file.path, file]))
@@ -660,7 +681,7 @@ class WorkspaceRagIndex {
         if (!currentPaths.has(memberPath)) store.deletePath(memberPath);
       }
     }
-    for (const part of extracted.parts) {
+    for (const { part, drafts } of preparedParts) {
       if (this.disposed) return;
       const existingMember = isArchive ? existingMembers.get(part.path) : undefined;
       if (isArchive && existingMember && existingMember.sha256 === part.sha256 && existingMember.status === "indexed") {
@@ -691,7 +712,6 @@ class WorkspaceRagIndex {
         });
         continue;
       }
-      const drafts = chunkSegments(part.segments, this.config.chunking);
       if (drafts.length === 0) {
         store.markFile({
           path: part.path,
@@ -714,6 +734,7 @@ class WorkspaceRagIndex {
           const vectors = await embedder.embed(batch.map((draft) => draft.text), "passage", signal);
           if (this.disposed || signal.aborted) return;
           embeddings.push(...vectors);
+          if (this.activeFileStage) this.activeFileStage.completedChunks += batch.length;
         }
         if (this.disposed || signal.aborted) return;
         store.replacePart({
@@ -855,7 +876,12 @@ class WorkspaceRagIndex {
     const queuedFiles = this.queue.length + (this.processing ? 1 : 0);
     const completedFiles = counts.indexed + counts.skipped;
     const totalFiles = completedFiles + counts.failed + queuedFiles;
-    const done = completedFiles + counts.failed;
+    // While a large file is being embedded, count its chunk batches so the UI
+    // percent advances instead of sitting frozen at the previous file count.
+    const activeFileProgress = this.processing && this.activeFileStage && this.activeFileStage.totalChunks > 0
+      ? Math.min(1, this.activeFileStage.completedChunks / this.activeFileStage.totalChunks)
+      : 0;
+    const done = completedFiles + counts.failed + activeFileProgress;
     const state: RagStatusState = !this.config.enabled
       ? "disabled"
       : this.paused
