@@ -102,7 +102,7 @@ function validateDocLinks(html, slug, knownSlugs, file) {
   const imageRefs = [...html.matchAll(/<img[^>]+src="([^"]+)"/g)].map((match) => match[1]);
   for (const src of imageRefs) {
     if (/^https?:/.test(src)) continue;
-    const imagePath = resolve(docsRoot, "imagens", src.replace(/^\/?imagens\//, ""));
+    const imagePath = resolve(repoRoot, dirname(file), src);
     if (!existsSync(imagePath)) {
       throw new Error(`${file}: imagem não encontrada em docs/usuario/imagens: ${src}`);
     }
@@ -150,8 +150,8 @@ function rewriteDocLinks(html, resolveDocUrl) {
 }
 
 function rewriteAppImages(html) {
-  return html.replace(/(src=")(\/?imagens\/[^"]+)(")/g, (_match, prefix, src, suffix) => {
-    return `${prefix}help-imagens/${src.replace(/^\/?imagens\//, "")}${suffix}`;
+  return html.replace(/(src=")((?:\.\.\/)*\/?imagens\/[^"]+)(")/g, (_match, prefix, src, suffix) => {
+    return `${prefix}help-imagens/${src.replace(/^(?:\.\.\/)*\/?imagens\//, "")}${suffix}`;
   });
 }
 

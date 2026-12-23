@@ -30,7 +30,7 @@ Novos workspaces começam em **Supervisionado** por padrão. Aumente a autonomia
 Ao final de tarefas longas, o Rocket pode apresentar um resumo do que foi feito e pedir sua aprovação antes de concluir. Use **Aprovar** para aceitar o resultado ou **Pedir ajustes** para descrever o que deve mudar.
 
 <figure class="doc-figure">
-  <img src="imagens/app/windows-sessao-aprovacao.webp" alt="Sessão do Rocket no Windows exibindo o resultado de uma tarefa de edição de vídeo e as opções Aprovar e Pedir ajustes" loading="lazy" decoding="async" width="1180" height="827">
+  <img src="../../imagens/app/windows-sessao-aprovacao.webp" alt="Sessão do Rocket no Windows exibindo o resultado de uma tarefa de edição de vídeo e as opções Aprovar e Pedir ajustes" loading="lazy" decoding="async" width="1180" height="827">
   <figcaption>Em tarefas longas, você pode aprovar o resultado ou pedir ajustes antes de concluir.</figcaption>
 </figure>
 

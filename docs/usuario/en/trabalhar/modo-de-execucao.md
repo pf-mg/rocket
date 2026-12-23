@@ -37,7 +37,7 @@ The change applies only to the current session. No mode expands permissions bloc
 The default is per workspace. If you switch workspaces, check **Settings → Permissions** again to use a different default mode.
 
 <figure class="doc-figure">
-  <img src="imagens/app/menu-status.webp" alt="Status menu at the bottom of the Rocket sidebar with the Settings item among the options" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/menu-status.webp" alt="Status menu at the bottom of the Rocket sidebar with the Settings item among the options" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>The status menu at the bottom of the sidebar gives access to <strong>Settings</strong>.</figcaption>
 </figure>
 

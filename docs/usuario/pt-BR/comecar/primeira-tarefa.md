@@ -15,7 +15,7 @@ Um **workspace** é uma pasta do seu computador. O agente pode ler e escrever ap
 Para editar documentos que estão em outra pasta, veja [pastas autorizadas e permissões](doc:trabalhar/autonomia-e-permissoes).
 
 <figure class="doc-figure">
-  <img src="imagens/app/tour-boas-vindas.webp" alt="Tour guiado de boas-vindas do Rocket com um cartão explicando a área de workspaces na barra lateral" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/tour-boas-vindas.webp" alt="Tour guiado de boas-vindas do Rocket com um cartão explicando a área de workspaces na barra lateral" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Durante o tour guiado, o Rocket apresenta o workspace e os principais pontos da interface.</figcaption>
 </figure>
 
@@ -29,7 +29,7 @@ Use o seletor de modelo na caixa de mensagem. Se a lista estiver vazia ou o mode
 Na primeira vez que você envia um prompt com um modelo em nuvem externa, o Rocket mostra um aviso explicando que o texto, os anexos e o contexto do workspace saem deste computador. O diálogo também lembra onde trocar o modelo, onde configurar outros provedores em **Configurações → Provedores de IA** e como abrir o tutorial do Ollama na Biblioteca. Modelos locais e do Pleiades não mostram esse aviso.
 
 <figure class="doc-figure">
-  <img src="imagens/app/aviso-nuvem-externa.webp" alt="Diálogo de aviso do Rocket informando que um modelo de nuvem externa envia o texto, anexos e contexto do workspace para fora do computador" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/aviso-nuvem-externa.webp" alt="Diálogo de aviso do Rocket informando que um modelo de nuvem externa envia o texto, anexos e contexto do workspace para fora do computador" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Aviso exibido na primeira vez que um modelo de nuvem externa é usado.</figcaption>
 </figure>
 
@@ -44,7 +44,7 @@ Ao lado do modelo, o seletor de autonomia define o que o agente pode fazer sem p
 Novos workspaces começam em **Supervisionado** por padrão. Veja os detalhes em [autonomia e permissões](doc:trabalhar/autonomia-e-permissoes) e o passo a passo em [como mudar o modo padrão de execução](doc:trabalhar/modo-de-execucao).
 
 <figure class="doc-figure">
-  <img src="imagens/app/nova-sessao-workspace.webp" alt="Caixa de mensagem do Rocket com o seletor de modelo e o seletor de modo de execução Supervisionado ao lado" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/nova-sessao-workspace.webp" alt="Caixa de mensagem do Rocket com o seletor de modelo e o seletor de modo de execução Supervisionado ao lado" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>No compositor, escolha o modelo e o modo de execução antes de enviar o pedido.</figcaption>
 </figure>
 
@@ -61,7 +61,7 @@ Escreva o que precisa e pressione Enter. Exemplos:
 O agente pode pedir permissão para ler arquivos, executar comandos ou abrir páginas. Responda na própria conversa.
 
 <figure class="doc-figure">
-  <img src="imagens/app/sessao-executando.webp" alt="Sessão do Rocket em execução, mostrando os comandos executados e o andamento da tarefa" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/sessao-executando.webp" alt="Sessão do Rocket em execução, mostrando os comandos executados e o andamento da tarefa" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Sessão em execução: o Rocket mostra os comandos executados e o andamento da tarefa.</figcaption>
 </figure>
 
@@ -70,14 +70,14 @@ O agente pode pedir permissão para ler arquivos, executar comandos ou abrir pá
 Arquivos criados ou alterados aparecem no painel de **Arquivos** à direita. Você pode abrir, comparar e exportar o resultado antes de continuar.
 
 <figure class="doc-figure">
-  <img src="imagens/app/resposta-concluida.webp" alt="Resposta concluída no Rocket listando os arquivos Markdown e as capas ajustados no workspace" loading="lazy" decoding="async" width="1600" height="1112">
+  <img src="../../imagens/app/resposta-concluida.webp" alt="Resposta concluída no Rocket listando os arquivos Markdown e as capas ajustados no workspace" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>Resposta concluída com a lista do que foi alterado no workspace.</figcaption>
 </figure>
 
 Em tarefas longas, como este exemplo de edição de vídeo no Windows, a resposta final pode trazer um resumo do que foi feito, o arquivo gerado e um diagrama com o resultado.
 
 <figure class="doc-figure">
-  <img src="imagens/app/windows-resultado-video.webp" alt="Resposta final do Rocket no Windows para uma tarefa de edição de vídeo, com o resumo das etapas e um diagrama de linha do tempo do arquivo final" loading="lazy" decoding="async" width="1182" height="827">
+  <img src="../../imagens/app/windows-resultado-video.webp" alt="Resposta final do Rocket no Windows para uma tarefa de edição de vídeo, com o resumo das etapas e um diagrama de linha do tempo do arquivo final" loading="lazy" decoding="async" width="1182" height="827">
   <figcaption>Exemplo de resultado de uma tarefa longa: resumo, arquivo gerado e diagrama.</figcaption>
 </figure>
 
