@@ -729,14 +729,14 @@ class WorkspaceRagIndex {
         const signal = this.abortController.signal;
         const embeddings: Float32Array[] = [];
         for (let offset = 0; offset < drafts.length; offset += EMBED_BATCH_SIZE) {
-          if (this.disposed) return;
+          if (this.disposed || signal.aborted) return;
           const batch = drafts.slice(offset, offset + EMBED_BATCH_SIZE);
-          const vectors = await embedder.embed(batch.map((draft) => draft.text), "passage", this.abortController.signal);
-          if (this.disposed) return;
+          const vectors = await embedder.embed(batch.map((draft) => draft.text), "passage", signal);
+          if (this.disposed || signal.aborted) return;
           embeddings.push(...vectors);
           if (this.activeFileStage) this.activeFileStage.completedChunks += batch.length;
         }
-        if (this.disposed) return;
+        if (this.disposed || signal.aborted) return;
         store.replacePart({
           path: part.path,
           parentPath: isArchive ? relativePath : null,
@@ -752,7 +752,7 @@ class WorkspaceRagIndex {
           })),
         });
       } catch (error) {
-        if (this.disposed) return;
+        if (this.disposed || this.abortController.signal.aborted) return;
         const message = errorMessage(error);
         store.markFile({
           path: part.path,
