@@ -127,8 +127,8 @@ try {
   const template = await readFile(templateUrl, "utf8");
 
   await step("workspace.setup", async () => {
-    await mkdir(path.join(tmpdir, ".opencode", "commands"), { recursive: true });
-    await writeFile(path.join(tmpdir, ".opencode", "commands", "browser-setup.md"), template, "utf8");
+    await mkdir(path.join(tmpdir, ".rocket", "commands"), { recursive: true });
+    await writeFile(path.join(tmpdir, ".rocket", "commands", "browser-setup.md"), template, "utf8");
     return { tmpdir };
   });
 

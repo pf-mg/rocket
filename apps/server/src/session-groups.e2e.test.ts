@@ -144,7 +144,7 @@ describe("session group API", () => {
   test("read-only session group endpoints do not repair legacy command files", async () => {
     const root = await createWorkspaceRoot();
     const { base, token } = await startOpenworkServer(root);
-    const commandsDir = join(root, ".opencode", "commands");
+    const commandsDir = join(root, ".rocket", "commands");
     const commandPath = join(commandsDir, "legacy.md");
     const legacyCommand = "---\nname: legacy\ndescription: Legacy\nmodel: null\n---\nRun legacy command\n";
 

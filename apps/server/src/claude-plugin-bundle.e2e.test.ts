@@ -242,7 +242,7 @@ describe("claude plugin bundles", () => {
     // Files over the per-file size limit are skipped before download, with a warning.
     expect(body.preview.warnings.some((warning) => warning.includes("large-model.bin") && warning.includes("exceeds"))).toBe(true);
     // Nothing installed on dryRun.
-    expect(existsSync(join(openwork.workspaceRoot, ".opencode/skills/slack-plugin"))).toBe(false);
+    expect(existsSync(join(openwork.workspaceRoot, ".rocket/skills/slack-plugin"))).toBe(false);
   });
 
   test("workspace-independent preview resolves without a workspace id", async () => {
@@ -258,7 +258,7 @@ describe("claude plugin bundles", () => {
     expect(body.preview.name).toBe("Slack");
     expect(body.preview.version).toBe("1.0.0");
     // Preview writes nothing, even without a workspace target.
-    expect(existsSync(join(openwork.workspaceRoot, ".opencode/skills/slack-plugin"))).toBe(false);
+    expect(existsSync(join(openwork.workspaceRoot, ".rocket/skills/slack-plugin"))).toBe(false);
   });
 
   test("resolves branch names containing slashes in /tree/ URLs", async () => {
@@ -292,23 +292,23 @@ describe("claude plugin bundles", () => {
     const installBody = await installResponse.json() as { item: { pluginId: string; files: Array<{ objectType: string; path: string }> } };
     expect(installBody.item.pluginId).toBe("github:slackapi/slack-mcp-plugin");
     expect(installBody.item.files.map((file) => file.path).sort()).toEqual([
-      ".opencode/commands/slack-plugin/standup.md",
-      ".opencode/skills/slack-plugin/slack-search/SKILL.md",
-      ".opencode/skills/slack-plugin/slack-search/references/tips.md",
+      ".rocket/commands/slack-plugin/standup.md",
+      ".rocket/skills/slack-plugin/slack-search/SKILL.md",
+      ".rocket/skills/slack-plugin/slack-search/references/tips.md",
       "opencode.jsonc#mcp.slack",
     ]);
 
-    // Skill and command land namespaced under .opencode/.
-    const skillPath = join(openwork.workspaceRoot, ".opencode/skills/slack-plugin/slack-search/SKILL.md");
-    const skillExtraPath = join(openwork.workspaceRoot, ".opencode/skills/slack-plugin/slack-search/references/tips.md");
-    const commandPath = join(openwork.workspaceRoot, ".opencode/commands/slack-plugin/standup.md");
+    // Skill and command land namespaced under .rocket/.
+    const skillPath = join(openwork.workspaceRoot, ".rocket/skills/slack-plugin/slack-search/SKILL.md");
+    const skillExtraPath = join(openwork.workspaceRoot, ".rocket/skills/slack-plugin/slack-search/references/tips.md");
+    const commandPath = join(openwork.workspaceRoot, ".rocket/commands/slack-plugin/standup.md");
     expect(existsSync(skillPath)).toBe(true);
     expect(existsSync(commandPath)).toBe(true);
     expect(await readFile(skillPath, "utf8")).toContain("Search Slack messages effectively");
     // Companion files install into the same skill directory.
     expect(await readFile(skillExtraPath, "utf8")).toContain("Extra reference file.");
     // The oversized companion file is neither tracked nor written.
-    expect(existsSync(join(openwork.workspaceRoot, ".opencode/skills/slack-plugin/slack-search/data/large-model.bin"))).toBe(false);
+    expect(existsSync(join(openwork.workspaceRoot, ".rocket/skills/slack-plugin/slack-search/data/large-model.bin"))).toBe(false);
 
     // MCP registered in the runtime DB and pushed to the engine.
     const listResponse = await fetch(`${openwork.base}/workspace/ws_1/mcp`, { headers: openwork.headers });

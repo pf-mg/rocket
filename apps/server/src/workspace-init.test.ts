@@ -27,7 +27,7 @@ describe("ensureWorkspaceFiles", () => {
       // openwork config no longer lands on disk; it is seeded into the runtime
       // DB by the workspace-creation route.
       await expect(
-        readFile(join(root, ".opencode", "openwork.json"), "utf8"),
+        readFile(join(root, ".rocket", "config.json"), "utf8"),
       ).rejects.toThrow();
       await expect(readFile(join(root, "opencode.jsonc"), "utf8")).rejects.toThrow();
       expect(result.reloadReasons).toEqual([]);
@@ -103,16 +103,16 @@ describe("ensureWorkspaceFiles", () => {
   test("does not create workspace extension preview plugin", async () => {
     await withWorkspace(async (root) => {
       await ensureWorkspaceFiles(root, "starter");
-      await expect(stat(join(root, ".opencode", "plugins", "openwork-extensions-preview.ts"))).rejects.toThrow();
+      await expect(stat(join(root, ".rocket", "plugins", "openwork-extensions-preview.ts"))).rejects.toThrow();
     });
   });
 
   test("does not rewrite existing OpenWork agents", async () => {
     await withWorkspace(async (root) => {
-      await mkdir(join(root, ".opencode", "agents"), { recursive: true });
-      await writeFile(join(root, ".opencode", "agents", "openwork.md"), "---\ndescription: Old\n---\n\nOld instructions\n", "utf8");
+      await mkdir(join(root, ".rocket", "agents"), { recursive: true });
+      await writeFile(join(root, ".rocket", "agents", "openwork.md"), "---\ndescription: Old\n---\n\nOld instructions\n", "utf8");
       const result = await ensureWorkspaceFiles(root, "starter");
-      const agent = await readFile(join(root, ".opencode", "agents", "openwork.md"), "utf8");
+      const agent = await readFile(join(root, ".rocket", "agents", "openwork.md"), "utf8");
       expect(agent).toContain("Old instructions");
       expect(agent).not.toContain("OpenWork Artifacts");
       expect(result.reloadReasons).toEqual([]);
@@ -165,8 +165,8 @@ describe("ensureWorkspaceFiles", () => {
 
   test("does not repair or inject into desktop-created schema-only opencode config", async () => {
     await withWorkspace(async (root) => {
-      await mkdir(join(root, ".opencode"), { recursive: true });
-      await writeFile(join(root, ".opencode", "openwork.json"), "{}\n", "utf8");
+      await mkdir(join(root, ".rocket"), { recursive: true });
+      await writeFile(join(root, ".rocket", "config.json"), "{}\n", "utf8");
       const configPath = join(root, "opencode.jsonc");
       await writeFile(configPath, `{
   "$schema": "https://opencode.ai/config.json"
@@ -210,7 +210,7 @@ describe("ensureLocalWorkspaceFiles", () => {
       // No openwork.json file is written; provisioning does not crash on the
       // remote (empty-path) entry.
       await expect(
-        readFile(join(root, ".opencode", "openwork.json"), "utf8"),
+        readFile(join(root, ".rocket", "config.json"), "utf8"),
       ).rejects.toThrow();
     });
   });

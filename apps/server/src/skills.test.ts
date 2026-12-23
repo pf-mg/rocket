@@ -23,7 +23,7 @@ afterEach(async () => {
 
 describe("deleteSkill", () => {
   test("deletes a flat skill", async () => {
-    const dir = join(workspace, ".opencode", "skills", "flat-skill");
+    const dir = join(workspace, ".rocket", "skills", "flat-skill");
     await writeSkill(dir, "flat-skill");
     await deleteSkill(workspace, "flat-skill");
     expect(await exists(dir)).toBe(false);
@@ -31,7 +31,7 @@ describe("deleteSkill", () => {
 
   test("deletes a plugin-namespaced (nested) skill", async () => {
     // Marketplace plugin bundles install skills under skills/<plugin>/<name>/
-    const dir = join(workspace, ".opencode", "skills", "bio-research-plugin", "instrument-data-to-allotrope");
+    const dir = join(workspace, ".rocket", "skills", "bio-research-plugin", "instrument-data-to-allotrope");
     await writeSkill(dir, "instrument-data-to-allotrope");
 
     const listed = await listSkills(workspace, false);
@@ -70,10 +70,10 @@ describe("listSkills", () => {
     }
   });
   test("returns skills with malformed YAML frontmatter as visible errors", async () => {
-    const validDir = join(workspace, ".opencode", "skills", "valid-skill");
+    const validDir = join(workspace, ".rocket", "skills", "valid-skill");
     await writeSkill(validDir, "valid-skill");
 
-    const invalidDir = join(workspace, ".opencode", "skills", "invalid-skill");
+    const invalidDir = join(workspace, ".rocket", "skills", "invalid-skill");
     await mkdir(invalidDir, { recursive: true });
     const invalidContent = `---\nname: invalid-skill\ndescription: Use when searching the web, looking up facts, researching technology: trends\n---\n\nBody\n`;
     await writeFile(

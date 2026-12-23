@@ -2323,11 +2323,11 @@ function McpQuickConnectSection(props: {
     const hidden = props.isPluginHidden(plugin);
     const fileCount = plugin.files.length;
     // GitHub ("github:owner/repo") e installs do workspace gravam em
-    // `.opencode/`; capacidades do Connect usam `openwork-connect://`.
+    // `.rocket/`; capacidades do Connect usam `openwork-connect://`.
     // Ambos chegam em `installedPlugins`, mas só o segundo é "OpenWork Cloud".
     const isWorkspacePlugin = plugin.pluginId.startsWith("github:")
       || !plugin.marketplaceId
-      || plugin.files.some((file) => file.path.startsWith(".opencode/") || file.path.startsWith("opencode.jsonc#"));
+      || plugin.files.some((file) => file.path.startsWith(".rocket/") || file.path.startsWith("opencode.jsonc#"));
     cards.push({
       key: `plugin:${plugin.pluginId}`,
       group: "ready",

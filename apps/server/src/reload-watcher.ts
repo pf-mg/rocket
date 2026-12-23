@@ -1,4 +1,5 @@
 import { existsSync, watch, type FSWatcher } from "node:fs";
+import { rocketWorkspacePaths } from "@openwork/paths";
 import { readdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
@@ -78,7 +79,7 @@ function startWorkspaceReloadWatcher(input: {
 }): WorkspaceReloadWatcher {
   const { workspace, reloadEvents, logger, debounceMs } = input;
   const root = resolve(workspace.path);
-  const opencodeRoot = join(root, ".opencode");
+  const rocketRoot = rocketWorkspacePaths(root).dir;
 
   const trees: DirectoryTreeWatcher[] = [];
   const baselines = new Map<ReloadReason, string>();
@@ -86,7 +87,7 @@ function startWorkspaceReloadWatcher(input: {
 
   let closed = false;
   let rootWatcher: FSWatcher | null = null;
-  let opencodeRootWatcher: FSWatcher | null = null;
+  let rocketRootWatcher: FSWatcher | null = null;
 
   const closeAll = () => {
     closed = true;
@@ -98,7 +99,7 @@ function startWorkspaceReloadWatcher(input: {
       tree.close();
     }
     rootWatcher?.close();
-    opencodeRootWatcher?.close();
+    rocketRootWatcher?.close();
   };
 
   const refreshBaseline = async (reasons: ReloadReason[] = fingerprintedReloadReasons) => {
@@ -122,7 +123,7 @@ function startWorkspaceReloadWatcher(input: {
     const recent = lastNamedTrigger.get(reason);
     if (recent && Date.now() - recent.at <= NAMED_TRIGGER_TTL_MS) return recent.trigger;
     // Last line of defense: macOS fs.watch can coalesce a config-file write
-    // into a single directory-level event (e.g. ".opencode") and never
+    // into a single directory-level event (e.g. ".rocket") and never
     // deliver a file-named event at all. If a config/agents fingerprint
     // change is about to be recorded with no trigger, infer it from the
     // files that can produce it — same inference the watch callbacks use.
@@ -130,8 +131,6 @@ function startWorkspaceReloadWatcher(input: {
       const candidates = [
         join(root, "opencode.jsonc"),
         join(root, "opencode.json"),
-        join(opencodeRoot, "opencode.jsonc"),
-        join(opencodeRoot, "opencode.json"),
       ];
       const found = candidates.find((candidate) => existsSync(candidate));
       if (found) return { type: "config", name: basename(found), action: "updated", path: found };
@@ -177,58 +176,39 @@ function startWorkspaceReloadWatcher(input: {
     pendingChecks.set(reason, { timer, trigger: trigger ?? existing?.trigger });
   };
 
-  const ensureOpencodeRootWatcher = () => {
-    if (!existsSync(opencodeRoot)) {
-      opencodeRootWatcher?.close();
-      opencodeRootWatcher = null;
+  const ensureRocketRootWatcher = () => {
+    if (!existsSync(rocketRoot)) {
+      rocketRootWatcher?.close();
+      rocketRootWatcher = null;
       return;
     }
-    if (opencodeRootWatcher) return;
+    if (rocketRootWatcher) return;
 
     try {
-      opencodeRootWatcher = watch(
-        opencodeRoot,
+      rocketRootWatcher = watch(
+        rocketRoot,
         { persistent: false },
         (_eventType, filename) => {
           const raw = filename ? filename.toString() : "";
           const name = raw.trim();
           if (!name) {
-            const inferredConfigPath = existsSync(join(opencodeRoot, "opencode.jsonc"))
-              ? join(opencodeRoot, "opencode.jsonc")
-              : existsSync(join(opencodeRoot, "opencode.json"))
-                ? join(opencodeRoot, "opencode.json")
-                : null;
-            scheduleReasonCheck("config", inferredConfigPath
-              ? { type: "config", name: basename(inferredConfigPath), action: "updated", path: inferredConfigPath }
-              : undefined);
             for (const tree of trees) tree.scheduleRescan();
             return;
           }
-
-          if (name === "opencode.json" || name === "opencode.jsonc") {
-            scheduleReasonCheck("config", {
-              type: "config",
-              name,
-              action: "updated",
-              path: join(opencodeRoot, name),
-            });
-            return;
-          }
-
-          if (name === "skills" || name === "commands" || name === "plugins" || name === "agents" || name === "agent") {
+          if (name === "skills" || name === "commands" || name === "plugins" || name === "agents") {
             for (const tree of trees) tree.scheduleRescan();
           }
         },
       );
-      opencodeRootWatcher.on("error", (error) => {
-        logger?.log("warn", "Reload watcher .opencode error", {
+      rocketRootWatcher.on("error", (error) => {
+        logger?.log("warn", "Reload watcher .rocket error", {
           workspaceId: workspace.id,
           workspacePath: root,
           error: error instanceof Error ? error.message : String(error),
         });
       });
     } catch (error) {
-      logger?.log("warn", "Reload watcher .opencode failed", {
+      logger?.log("warn", "Reload watcher .rocket failed", {
         workspaceId: workspace.id,
         workspacePath: root,
         error: error instanceof Error ? error.message : String(error),
@@ -247,7 +227,7 @@ function startWorkspaceReloadWatcher(input: {
           const name = raw.trim();
           if (!name) {
             // macOS fs.watch may omit the filename for directory events.
-            // Infer the trigger like ensureOpencodeRootWatcher does so config
+            // Infer the trigger like ensureRocketRootWatcher does so config
             // reload events keep their trigger {name, path} on macOS.
             const inferredConfigPath = existsSync(join(root, "opencode.jsonc"))
               ? join(root, "opencode.jsonc")
@@ -284,9 +264,9 @@ function startWorkspaceReloadWatcher(input: {
             return;
           }
 
-          // If .opencode is created/removed, rescan the relevant trees.
-          if (name === ".opencode") {
-            ensureOpencodeRootWatcher();
+          // If .rocket is created/removed, rescan the relevant trees.
+          if (name === ".rocket") {
+            ensureRocketRootWatcher();
             scheduleReasonCheck("config");
             for (const tree of trees) tree.scheduleRescan();
           }
@@ -308,11 +288,11 @@ function startWorkspaceReloadWatcher(input: {
     }
   }
 
-  ensureOpencodeRootWatcher();
+  ensureRocketRootWatcher();
 
   trees.push(
     createDirectoryTreeWatcher({
-      rootDir: join(opencodeRoot, "skills"),
+      rootDir: join(rocketRoot, "skills"),
       workspace,
       reason: "skills",
       triggerType: "skill",
@@ -322,7 +302,7 @@ function startWorkspaceReloadWatcher(input: {
   );
   trees.push(
     createDirectoryTreeWatcher({
-      rootDir: join(opencodeRoot, "commands"),
+      rootDir: join(rocketRoot, "commands"),
       workspace,
       reason: "commands",
       triggerType: "command",
@@ -332,7 +312,7 @@ function startWorkspaceReloadWatcher(input: {
   );
   trees.push(
     createDirectoryTreeWatcher({
-      rootDir: join(opencodeRoot, "plugins"),
+      rootDir: join(rocketRoot, "plugins"),
       workspace,
       reason: "plugins",
       triggerType: "plugin",
@@ -342,17 +322,7 @@ function startWorkspaceReloadWatcher(input: {
   );
   trees.push(
     createDirectoryTreeWatcher({
-      rootDir: join(opencodeRoot, "agents"),
-      workspace,
-      reason: "agents",
-      triggerType: "agent",
-      logger,
-      onChange: (trigger) => scheduleReasonCheck("agents", trigger),
-    }),
-  );
-  trees.push(
-    createDirectoryTreeWatcher({
-      rootDir: join(opencodeRoot, "agent"),
+      rootDir: join(rocketRoot, "agents"),
       workspace,
       reason: "agents",
       triggerType: "agent",

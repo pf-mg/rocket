@@ -47,7 +47,7 @@ function manifest(slug: string) {
 }
 
 async function writeTemplate(workspaceRoot: string, slug = "relatorio-mensal") {
-  const directory = join(workspaceRoot, ".opencode", "templates", slug);
+  const directory = join(workspaceRoot, ".rocket", "templates", slug);
   await mkdir(join(directory, "styles"), { recursive: true });
   await mkdir(join(directory, "examples"), { recursive: true });
   await writeFile(join(directory, "template.json"), `${JSON.stringify(manifest(slug), null, 2)}\n`, "utf8");

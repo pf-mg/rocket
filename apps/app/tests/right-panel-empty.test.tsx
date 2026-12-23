@@ -289,7 +289,7 @@ describe("right panel empty state", () => {
 
   test("hides dotfiles and dot-directories from the workspace tree", () => {
     expect(isHiddenWorkspacePath(".DS_Store")).toBe(true);
-    expect(isHiddenWorkspacePath(".opencode/config.json")).toBe(true);
+    expect(isHiddenWorkspacePath(".rocket/config.json")).toBe(true);
     expect(isHiddenWorkspacePath("src/.hidden/file.ts")).toBe(true);
     expect(isHiddenWorkspacePath("DESIGN.md")).toBe(false);
     expect(isHiddenWorkspacePath("seminario/seminario.md")).toBe(false);

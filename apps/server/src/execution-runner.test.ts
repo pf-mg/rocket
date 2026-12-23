@@ -101,8 +101,8 @@ function execution(root: string, overrides: Partial<ExecutionRecord> = {}): Exec
 describe("OpenCode execution runner", () => {
   test("plans tasks and includes workspace skills in the planning prompt", async () => {
     const root = await workspace();
-    await mkdir(join(root, ".opencode", "skills", "portal"), { recursive: true });
-    await writeFile(join(root, ".opencode", "skills", "portal", "SKILL.md"), "---\nname: portal\ndescription: Relatórios do portal\n---\n");
+    await mkdir(join(root, ".rocket", "skills", "portal"), { recursive: true });
+    await writeFile(join(root, ".rocket", "skills", "portal", "SKILL.md"), "---\nname: portal\ndescription: Relatórios do portal\n---\n");
     const engine = new FakeEngine(async () => JSON.stringify({
       tasks: [{
         id: "task-1",

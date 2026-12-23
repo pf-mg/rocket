@@ -109,7 +109,7 @@ describe("cloud plugin installs", () => {
       expect(installed.plugins.plugin_1?.name).toBe("Creative Brief Plugin");
       expect(installed.marketplaces.marketplace_1?.pluginIds).toEqual(["plugin_1"]);
 
-      const skillPath = join(root, ".opencode", "skills", "creative-brief-plugin", "brief-builder", "SKILL.md");
+      const skillPath = join(root, ".rocket", "skills", "creative-brief-plugin", "brief-builder", "SKILL.md");
       expect(await readFile(skillPath, "utf8")).toContain("OWP_BRIEF_TEST_TOKEN");
       expect((await readRuntimeOpencodeConfig(config, WORKSPACE_ID)).mcp?.brief).toMatchObject({
         type: "remote",
@@ -202,13 +202,13 @@ describe("cloud plugin installs", () => {
       });
       const imported = result.item;
 
-      const agentPath = join(root, ".opencode", "agents", "review-plugin", "fancy-code-reviewer.md");
-      const commandPath = join(root, ".opencode", "commands", "review-plugin", "release-notes.md");
-      const contextPath = join(root, ".opencode", "context", "review-plugin", "style-guide.md");
+      const agentPath = join(root, ".rocket", "agents", "review-plugin", "fancy-code-reviewer.md");
+      const commandPath = join(root, ".rocket", "commands", "review-plugin", "release-notes.md");
+      const contextPath = join(root, ".rocket", "context", "review-plugin", "style-guide.md");
       expect(imported.files.map((file) => file.path).sort()).toEqual([
-        ".opencode/agents/review-plugin/fancy-code-reviewer.md",
-        ".opencode/commands/review-plugin/release-notes.md",
-        ".opencode/context/review-plugin/style-guide.md",
+        ".rocket/agents/review-plugin/fancy-code-reviewer.md",
+        ".rocket/commands/review-plugin/release-notes.md",
+        ".rocket/context/review-plugin/style-guide.md",
       ]);
       expect(result.warnings).toEqual([]);
 
@@ -277,7 +277,7 @@ describe("cloud plugin installs", () => {
       });
       expect(result.warnings).toEqual([]);
 
-      const agentPath = join(root, ".opencode", "agents", "triage-plugin", "triage.md");
+      const agentPath = join(root, ".rocket", "agents", "triage-plugin", "triage.md");
       const agentContent = await readFile(agentPath, "utf8");
       expect(agentContent).toContain("model: opencode/claude-haiku-4-5");
       expect(agentContent).toContain("read: true");
@@ -322,18 +322,18 @@ describe("cloud plugin installs", () => {
           { path: "../escape.md", content: "must be ignored" },
         ]),
       });
-      const skillPath = join(root, ".opencode", "skills", "design-plugin", "design-skill", "SKILL.md");
-      const guidePath = join(root, ".opencode", "skills", "design-plugin", "design-skill", "references", "guide.md");
-      const scriptPath = join(root, ".opencode", "skills", "design-plugin", "design-skill", "scripts", "polish.py");
+      const skillPath = join(root, ".rocket", "skills", "design-plugin", "design-skill", "SKILL.md");
+      const guidePath = join(root, ".rocket", "skills", "design-plugin", "design-skill", "references", "guide.md");
+      const scriptPath = join(root, ".rocket", "skills", "design-plugin", "design-skill", "scripts", "polish.py");
       expect(await readFile(skillPath, "utf8")).toContain("Follow references/guide.md.");
       expect(await readFile(guidePath, "utf8")).toContain("# Guide");
       expect(await readFile(scriptPath, "utf8")).toContain("polish");
       expect(first.item.files.map((file) => file.path).sort()).toEqual([
-        ".opencode/skills/design-plugin/design-skill/SKILL.md",
-        ".opencode/skills/design-plugin/design-skill/references/guide.md",
-        ".opencode/skills/design-plugin/design-skill/scripts/polish.py",
+        ".rocket/skills/design-plugin/design-skill/SKILL.md",
+        ".rocket/skills/design-plugin/design-skill/references/guide.md",
+        ".rocket/skills/design-plugin/design-skill/scripts/polish.py",
       ]);
-      await expectMissing(join(root, ".opencode", "skills", "design-plugin", "design-skill", "escape.md"));
+      await expectMissing(join(root, ".rocket", "skills", "design-plugin", "design-skill", "escape.md"));
 
       // Reinstall with fewer companions: the dropped script must not linger.
       await installCloudPlugin({

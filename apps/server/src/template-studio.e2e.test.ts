@@ -46,7 +46,7 @@ async function startMockEngine(options: { assistantError?: Record<string, unknow
             tool: "read",
             state: {
               status: "completed",
-              input: { filePath: ".opencode/openwork/template-drafts/tpl_1/template.json" },
+              input: { filePath: ".rocket/openwork/template-drafts/tpl_1/template.json" },
             },
           },
         ],
@@ -64,7 +64,7 @@ async function startMockEngine(options: { assistantError?: Record<string, unknow
         type: "tool",
         callID: "call_read",
         tool: "read",
-        state: { status: "completed", input: { filePath: ".opencode/openwork/template-drafts/tpl_1/template.json" } },
+        state: { status: "completed", input: { filePath: ".rocket/openwork/template-drafts/tpl_1/template.json" } },
       },
       { type: "step-finish", reason: "tool-calls" },
     ],

@@ -121,21 +121,20 @@ describe("reload watcher fingerprints", () => {
     });
   });
 
-  test("watches hidden project opencode config files", async () => {
+  test("watches skills inside the .rocket workspace folder", async () => {
     await withWorkspace(async (root) => {
       const { config, workspace } = buildConfig(root);
-      await mkdir(join(root, ".opencode"), { recursive: true });
+      await mkdir(join(root, ".rocket", "skills", "demo"), { recursive: true });
 
       const events = new ReloadEventStore();
       const watcher = startReloadWatchers({ config, reloadEvents: events, debounceMs: 30 });
       try {
         await watcher.refreshWorkspace(workspace.id);
-        await sleep(75);
-        await writeFile(join(root, ".opencode", "opencode.jsonc"), '{ "mcp": {} }\n', "utf8");
+        await sleep(400);
+        await writeFile(join(root, ".rocket", "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: demo\n---\nbody\n", "utf8");
 
         const event = await waitForEvent(events, workspace.id);
-        expect(event?.reason).toBe("config");
-        expect(event?.trigger?.name).toBe("opencode.jsonc");
+        expect(event?.reason).toBe("skills");
       } finally {
         watcher.close();
       }

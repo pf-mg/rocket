@@ -4,10 +4,10 @@
  * The user-facing experience (open app, create workspace, read config) must be
  * unchanged; these server-level checks only witness the expected side effects:
  *   - workspace creation writes the openwork config to the runtime DB, NOT to
- *     `.opencode/openwork.json`.
+ *     `.rocket/config.json`.
  *   - GET /config still returns the same openwork payload shape (version,
  *     workspace, authorizedRoots).
- *   - a legacy on-disk `.opencode/openwork.json` (pre-migration install) is
+ *   - a legacy on-disk `.rocket/config.json` (pre-migration install) is
  *     migrated into the DB on read and remains effective (back-compat).
  */
 import { describe, expect, test } from "bun:test";
@@ -85,7 +85,7 @@ describe("openwork config DB migration", () => {
         const workspaceId = workspace!.id;
 
         // Side effect 1: NO legacy file on disk.
-        expect(await fileExists(join(workspacePath, ".opencode", "openwork.json"))).toBe(false);
+        expect(await fileExists(join(workspacePath, ".rocket", "config.json"))).toBe(false);
 
         // Side effect 2: the config landed in the runtime DB with the expected
         // metadata (authorizedRoots is security-relevant; must survive).
@@ -112,10 +112,10 @@ describe("openwork config DB migration", () => {
     await withSandbox(async ({ root, config }) => {
       const workspacePath = join(root, "ws-legacy");
       const workspaceId = "ws_legacy_fixture";
-      await mkdir(join(workspacePath, ".opencode"), { recursive: true });
+      await mkdir(join(workspacePath, ".rocket"), { recursive: true });
       // Pre-migration install: a real file, empty DB.
       await writeFile(
-        join(workspacePath, ".opencode", "openwork.json"),
+        join(workspacePath, ".rocket", "config.json"),
         JSON.stringify({
           version: 1,
           workspace: { name: "Legacy", preset: "starter" },
@@ -175,7 +175,7 @@ describe("openwork config DB migration", () => {
 
       const server = (await startServer(existingConfig)) as Served;
       try {
-        expect(await fileExists(join(workspacePath, ".opencode", "openwork.json"))).toBe(false);
+        expect(await fileExists(join(workspacePath, ".rocket", "config.json"))).toBe(false);
         expect(Object.keys(await readOpenworkWorkspaceConfig(existingConfig, workspaceId)).length).toBe(0);
 
         const configRes = await fetch(`http://127.0.0.1:${server.port}/workspace/${workspaceId}/config`, {

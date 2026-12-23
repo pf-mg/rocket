@@ -25,7 +25,7 @@ async function pathExists(path: string): Promise<boolean> {
 }
 
 async function writeSkill(name: string, body = "Original skill instructions") {
-  const dir = join(workspace, ".opencode", "skills", name);
+  const dir = join(workspace, ".rocket", "skills", name);
   await mkdir(dir, { recursive: true });
   await writeFile(
     join(dir, "SKILL.md"),
@@ -36,7 +36,7 @@ async function writeSkill(name: string, body = "Original skill instructions") {
 }
 
 async function writeWorkspaceConfig(config: Record<string, unknown>) {
-  const dir = join(workspace, ".opencode", "skill-memory");
+  const dir = join(workspace, ".rocket", "skill-memory");
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "config.json"), `${JSON.stringify(config, null, 2)}\n`, "utf8");
 }
@@ -61,7 +61,7 @@ describe("first execution without memory", () => {
     expect(result.summary.procedureCount).toBe(0);
     expect(result.document).toBeNull();
     expect(result.markdown).toBeNull();
-    expect(await pathExists(join(workspace, ".opencode", "skill-memory"))).toBe(false);
+    expect(await pathExists(join(workspace, ".rocket", "skill-memory"))).toBe(false);
   });
 });
 
@@ -349,7 +349,7 @@ describe("compatibility and listing", () => {
     const loaded = await readSkillMemory(workspace, "legacy-skill");
     expect(loaded.document).toBeNull();
     expect(await readFile(skillPath, "utf8")).toBe(before);
-    expect(await pathExists(join(workspace, ".opencode", "skill-memory", "legacy-skill"))).toBe(false);
+    expect(await pathExists(join(workspace, ".rocket", "skill-memory", "legacy-skill"))).toBe(false);
   });
 
   test("lists only skills with stored memory", async () => {
@@ -382,7 +382,7 @@ describe("compatibility and listing", () => {
   });
 
   test("accepts the frontmatter spelling and keys memory by the folder name", async () => {
-    const skillDir = join(workspace, ".opencode", "skills", "bi-pf-relatorio-mensal-ideal");
+    const skillDir = join(workspace, ".rocket", "skills", "bi-pf-relatorio-mensal-ideal");
     await mkdir(skillDir, { recursive: true });
     await writeFile(
       join(skillDir, "SKILL.md"),

@@ -27,7 +27,7 @@ const MAX_XLSX_PREVIEW_CELLS = 1_200;
 const MAX_XLSX_PREVIEW_ROWS_PER_SHEET = 25;
 const MAX_XLSX_PREVIEW_COLUMNS = 16;
 const MAX_XLSX_PREVIEW_CELL_CHARS = 60;
-const MATERIALIZED_DIR = join(".opencode", "openwork", "inbox", "chat-attachments");
+const MATERIALIZED_DIR = join(".rocket", "inbox", "chat-attachments");
 
 type RuntimeContext = {
   directory?: string;

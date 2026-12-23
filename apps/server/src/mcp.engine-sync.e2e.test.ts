@@ -917,7 +917,7 @@ describe("runtime MCP engine sync", () => {
         'MCP component "Broken MCP" could not be installed: no server config with a "url" or "command" was found.',
       ]);
 
-      const skillPath = join(workspaceRoot, ".opencode", "skills", "broken-plugin", "helpful-skill", "SKILL.md");
+      const skillPath = join(workspaceRoot, ".rocket", "skills", "broken-plugin", "helpful-skill", "SKILL.md");
       expect(await readFile(skillPath, "utf8")).toContain("Installed skill body.");
       expect((await readRuntimeOpencodeConfig(openwork.config, "ws_1")).mcp?.broken).toBeUndefined();
       expect(mock.requests.some((entry) => entry.method === "POST" && entry.pathname === "/mcp")).toBe(false);

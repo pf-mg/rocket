@@ -26,7 +26,7 @@ afterEach(async () => {
 
 async function startOpenworkServer() {
   const workspaceRoot = await mkdtemp(join(tmpdir(), "openwork-removed-session-routes-"));
-  await mkdir(join(workspaceRoot, ".opencode"), { recursive: true });
+  await mkdir(join(workspaceRoot, ".rocket"), { recursive: true });
   roots.push(workspaceRoot);
   const workspaces: WorkspaceInfo[] = [{
     id: "ws_1",

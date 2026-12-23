@@ -52,7 +52,7 @@ const SECRET_BASENAME_PATTERNS = [
 
 export function isSecretOrInternalPath(relativePath: string): boolean {
   const segments = relativePath.replace(/\\/g, "/").split("/");
-  if (segments.some((segment) => segment === ".rocket" || segment === ".opencode" || segment === ".git" || segment === "node_modules")) return true;
+  if (segments.some((segment) => segment === ".rocket" || segment === ".git" || segment === "node_modules")) return true;
   const base = segments[segments.length - 1] ?? "";
   if (IGNORED_BASENAMES.has(base)) return true;
   return SECRET_BASENAME_PATTERNS.some((pattern) => pattern.test(base));

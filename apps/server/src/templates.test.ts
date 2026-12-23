@@ -56,7 +56,7 @@ function manifestFor(slug: string, overrides: Record<string, unknown> = {}) {
 }
 
 async function writeTemplate(root: string, slug: string, overrides: Record<string, unknown> = {}) {
-  const directory = join(root, ".opencode", "templates", slug);
+  const directory = join(root, ".rocket", "templates", slug);
   await mkdir(join(directory, "styles"), { recursive: true });
   await mkdir(join(directory, "assets"), { recursive: true });
   await mkdir(join(directory, "examples"), { recursive: true });
@@ -107,8 +107,8 @@ describe("template inventory", () => {
   test("finds namespaced templates installed by plugins", async () => {
     await writeTemplate(workspace, "relatorio-mensal");
     const namespaced = await writeTemplate(workspace, "relatorio-mensal");
-    await rm(join(workspace, ".opencode", "templates", "relatorio-mensal"), { recursive: true, force: true });
-    const target = join(workspace, ".opencode", "templates", "acme-plugin", "relatorio-mensal");
+    await rm(join(workspace, ".rocket", "templates", "relatorio-mensal"), { recursive: true, force: true });
+    const target = join(workspace, ".rocket", "templates", "acme-plugin", "relatorio-mensal");
     await mkdir(dirname(target), { recursive: true });
     await rm(target, { recursive: true, force: true });
     await writeTemplate(workspace, join("acme-plugin", "relatorio-mensal"));
@@ -120,7 +120,7 @@ describe("template inventory", () => {
   });
 
   test("returns invalid templates as inventory errors instead of hiding them", async () => {
-    const directory = join(workspace, ".opencode", "templates", "broken");
+    const directory = join(workspace, ".rocket", "templates", "broken");
     await mkdir(directory, { recursive: true });
     await writeFile(join(directory, "template.json"), '{"slug":"broken"}\n', "utf8");
     const items = await listTemplates(workspace, "workspace");
@@ -355,7 +355,7 @@ describe("template scopes", () => {
     await writeFile(join(globalDirectory, "instructions.md"), "# Instruções\n", "utf8");
     await writeFile(join(globalDirectory, "examples", "sample.json"), '{"title":"Global","sections":[{"heading":"Um"}]}\n', "utf8");
 
-    expect(projectTemplatesDir(workspace)).toContain(".opencode/templates");
+    expect(projectTemplatesDir(workspace)).toContain(".rocket/templates");
     const items = await listTemplates(workspace, "all");
     expect(items.map((item) => item.scope).sort()).toEqual(["global", "workspace"]);
 

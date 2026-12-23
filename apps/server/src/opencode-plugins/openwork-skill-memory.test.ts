@@ -17,7 +17,7 @@ async function pathExists(path: string): Promise<boolean> {
 }
 
 async function writeSkill(name: string, body = "Follow these original instructions.") {
-  const dir = join(workspace, ".opencode", "skills", name);
+  const dir = join(workspace, ".rocket", "skills", name);
   await mkdir(dir, { recursive: true });
   const path = join(dir, "SKILL.md");
   await writeFile(path, `---\nname: ${name}\ndescription: Test skill ${name}\n---\n\n${body}\n`, "utf8");
@@ -25,7 +25,7 @@ async function writeSkill(name: string, body = "Follow these original instructio
 }
 
 async function writeWorkspaceConfig(config: Record<string, unknown>) {
-  const dir = join(workspace, ".opencode", "skill-memory");
+  const dir = join(workspace, ".rocket", "skill-memory");
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "config.json"), `${JSON.stringify(config, null, 2)}\n`, "utf8");
 }
@@ -102,7 +102,7 @@ describe("skill tool integration", () => {
 
     expect(String(output.output)).toContain("No operational memory exists yet");
     expect(String(output.output)).toContain("skill_memory_update");
-    expect(await pathExists(join(workspace, ".opencode", "skill-memory", "new-skill"))).toBe(false);
+    expect(await pathExists(join(workspace, ".rocket", "skill-memory", "new-skill"))).toBe(false);
     expect((output.metadata as Record<string, any>).skillMemory.hasMemory).toBe(false);
   });
 
@@ -204,12 +204,12 @@ describe("memory tools", () => {
 
     expect(result.ok).toBe(false);
     expect(result.code).toBe("skill_memory_disabled");
-    expect(await pathExists(join(workspace, ".opencode", "skill-memory", "portal-skill"))).toBe(false);
+    expect(await pathExists(join(workspace, ".rocket", "skill-memory", "portal-skill"))).toBe(false);
   });
 
   test("update returns a structured error when automatic updates are disabled", async () => {
     await writeSkill("portal-skill");
-    const configDir = join(workspace, ".opencode", "skill-memory", "portal-skill");
+    const configDir = join(workspace, ".rocket", "skill-memory", "portal-skill");
     await mkdir(configDir, { recursive: true });
     await writeFile(join(configDir, "config.json"), JSON.stringify({ automaticUpdates: false }), "utf8");
     const plugin = await OpenWorkSkillMemory({ directory: workspace });

@@ -61,6 +61,7 @@ import {
 } from "./runtime-opencode-config-store.js";
 import type { McpItem, ServerConfig, WorkspaceInfo } from "./types.js";
 import { exists } from "./utils.js";
+import { rocketWorkspacePaths } from "@openwork/paths";
 import { opencodeConfigPath } from "./workspace-files.js";
 
 const OPENWORK_CLOUD_MCP_NAME = "openwork-cloud";
@@ -376,10 +377,7 @@ async function inspectProjectAgent(workspace: WorkspaceInfo, signal?: AbortSigna
       available: true,
       defaultAgentOverride: typeof data.default_agent === "string",
       agentConfigOverride: Object.hasOwn(agents, "openwork"),
-      agentFileOverride: await Promise.all([
-        exists(join(workspace.path, ".opencode", "agent", "openwork.md")),
-        exists(join(workspace.path, ".opencode", "agents", "openwork.md")),
-      ]).then((values) => values.some(Boolean)),
+      agentFileOverride: await exists(join(rocketWorkspacePaths(workspace.path).agents, "openwork.md")),
     };
   } catch {
     signal?.throwIfAborted();

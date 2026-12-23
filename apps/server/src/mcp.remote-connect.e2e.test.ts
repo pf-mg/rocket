@@ -55,7 +55,7 @@ describe("mcp remote connect flow", () => {
       expect(item?.source).toBe("config.remote");
 
       await expect(readFile(join(workspaceRoot, "opencode.jsonc"), "utf8")).rejects.toThrow();
-      await expect(stat(join(workspaceRoot, ".opencode", "openwork.json"))).rejects.toThrow();
+      await expect(stat(join(workspaceRoot, ".rocket", "config.json"))).rejects.toThrow();
       expect((await readRuntimeOpencodeConfig(config, WORKSPACE_ID)).mcp?.["simple-remote"]?.url).toBe("https://example.com/mcp");
 
       const removed = await removeMcp(config, WORKSPACE_ID, "simple-remote");

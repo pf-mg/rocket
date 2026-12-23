@@ -143,3 +143,39 @@ test("main.mjs não lê ~/.claude nem ~/.agents", () => {
   const body = source.slice(start, source.indexOf("\nasync function collectSkillRoots", start));
   assert.doesNotMatch(body, /\.claude|\.agents|homedir/);
 });
+
+// Tarefa 4.2 (requisitos 6.1, 6.4, 6.5): o Rocket guarda a configuração do workspace em
+// `.rocket/` e nunca cria nem lê `.opencode/` ou `.claude/` dentro do workspace.
+// Exceções: `externalRoots` em packages/paths/rocket-paths.mjs (lista o que o Rocket NÃO
+// pode tocar) e linhas que partem da pasta pessoal do usuário (skills globais).
+test("o código não cria nem lê .opencode/ ou .claude/ no workspace", () => {
+  const workspaceRoots = [
+    ...files,
+    ...listSources(path.join(repo, "apps", "app", "src")),
+    ...listSources(path.join(repo, "apps", "app", "scripts")),
+  ];
+  const EXTERNAL_DIR = /(?:^|["'`\s(\/\\,])\.(?:opencode|claude)(?![\w-])/;
+  const HOME_ROOTED = /homedir\(|globalClaude|\bhome\(/;
+  const offenders = workspaceRoots
+    .filter((file) => rel(file) !== "packages/paths/rocket-paths.mjs")
+    .flatMap((file) =>
+      fs
+        .readFileSync(file, "utf8")
+        .split(/\r?\n/)
+        .map((line, index) => ({ line, n: index + 1 }))
+        .filter(({ line }) => EXTERNAL_DIR.test(line) && !HOME_ROOTED.test(line))
+        .map(({ n }) => `${rel(file)}:${n}`),
+    );
+  assert.deepEqual(offenders, []);
+});
+test("a pasta do Rocket no workspace é .rocket/ e criar workspace não cria .opencode/", () => {
+  const store = fs.readFileSync(path.join(desktop, "electron", "workspace-store.mjs"), "utf8");
+  assert.doesNotMatch(store, /\.opencode|\.claude/);
+  assert.match(store, /rocketWorkspacePaths/);
+  const main = fs.readFileSync(path.join(desktop, "electron", "main.mjs"), "utf8");
+  const start = main.indexOf("async function collectProjectSkillRoots");
+  assert.ok(start >= 0, "collectProjectSkillRoots deve existir");
+  const body = main.slice(start, main.indexOf("\nasync function collectGlobalSkillRoots", start));
+  assert.match(body, /rocketWorkspacePaths/);
+  assert.doesNotMatch(body, /\.opencode|\.claude|"skill"/);
+});

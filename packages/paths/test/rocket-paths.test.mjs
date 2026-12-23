@@ -69,6 +69,8 @@ describe("resolveRocketPaths (identity rocket)", () => {
     const w = linux().workspace("/work/proj");
     expect(w.dir).toBe("/work/proj/.rocket");
     expect(w.config).toBe("/work/proj/.rocket/config.json");
+    expect(w.skills).toBe("/work/proj/.rocket/skills");
+    for (const value of Object.values(w)) expect(value.startsWith("/work/proj/.rocket")).toBe(true);
   });
 
   test("rejeita identity diferente de rocket, homeDir relativo e appRoot relativo", () => {

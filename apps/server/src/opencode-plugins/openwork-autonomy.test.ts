@@ -122,7 +122,7 @@ describe("autonomy plugin", () => {
     }));
     const hooks = await OpenWorkAutonomy({ directory: root });
     await hooks["tool.execute.before"]({ tool: "write", sessionID: "ses_1" });
-    const raw = await readFile(join(root, ".opencode", "autonomous-executions", "exe_tool", "journal.jsonl"), "utf8");
+    const raw = await readFile(join(root, ".rocket", "autonomous-executions", "exe_tool", "journal.jsonl"), "utf8");
     expect(raw).toContain("\"tool\":\"write\"");
     expect(raw).toContain("\"taskId\":\"task-9\"");
   });
@@ -138,7 +138,7 @@ describe("autonomy plugin", () => {
       { tool: "skill", sessionID: "ses_1" },
       { args: { name: "portal-institucional", prompt: "conteúdo sensível" } },
     );
-    const raw = await readFile(join(root, ".opencode", "autonomous-executions", "exe_skill", "journal.jsonl"), "utf8");
+    const raw = await readFile(join(root, ".rocket", "autonomous-executions", "exe_skill", "journal.jsonl"), "utf8");
     expect(raw).toContain("\"skill\":\"portal-institucional\"");
     expect(raw).not.toContain("conteúdo sensível");
   });

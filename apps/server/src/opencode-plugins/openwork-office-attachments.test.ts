@@ -345,7 +345,7 @@ describe("OpenWorkOfficeAttachments", () => {
     await withWorkspace(async (root) => {
       const outside = await mkdtemp(join(tmpdir(), "openwork-office-inbox-outside-"));
       try {
-        await symlink(outside, join(root, ".opencode"), "dir");
+        await symlink(outside, join(root, ".rocket"), "dir");
         const docx = docxFixture();
         const messages = await transform(root, [{ role: "user", parts: [{ type: "file", filename: "QuarterlyBrief.docx", mediaType: DOCX_MIME, url: dataUrl(DOCX_MIME, docx) }] }]);
         const text = textOf(messageParts(messages[0])[0]);
@@ -366,8 +366,8 @@ describe("OpenWorkOfficeAttachments", () => {
       const first = pathFromText(textOf(messageParts((await transform(root, [{ role: "user", parts: [part] }]))[0])[0]));
       const second = pathFromText(textOf(messageParts((await transform(root, [{ role: "user", parts: [part] }]))[0])[0]));
       expect(second).toBe(first);
-      expect(first).toBe(`.opencode/openwork/inbox/chat-attachments/${sha256(docx).slice(0, 16)}-QuarterlyBrief.docx`);
-      await expect(readdir(join(root, ".opencode", "openwork", "inbox", "chat-attachments"))).resolves.toEqual([`${sha256(docx).slice(0, 16)}-QuarterlyBrief.docx`]);
+      expect(first).toBe(`.rocket/inbox/chat-attachments/${sha256(docx).slice(0, 16)}-QuarterlyBrief.docx`);
+      await expect(readdir(join(root, ".rocket", "inbox", "chat-attachments"))).resolves.toEqual([`${sha256(docx).slice(0, 16)}-QuarterlyBrief.docx`]);
       await expect(readFile(join(root, first))).resolves.toEqual(docx);
     });
   });
@@ -419,7 +419,7 @@ describe("OpenWorkOfficeAttachments", () => {
       const text = textOf(messageParts(output.messages[0])[0]);
       const materialized = pathFromText(text);
       expect(text).toContain(DOCX_SENTINEL);
-      expect(materialized).toContain(".opencode/openwork/inbox/chat-attachments/");
+      expect(materialized).toContain(".rocket/inbox/chat-attachments/");
       await expect(readFile(join(root, materialized))).resolves.toEqual(docx);
     });
   });
@@ -460,7 +460,7 @@ describe("OpenWorkOfficeAttachments", () => {
       const docx = docxFixture();
       const messages = await transform(root, [{ role: "user", parts: [{ type: "file", filename: "../evil/QuarterlyBrief.docx", mediaType: DOCX_MIME, url: dataUrl(DOCX_MIME, docx) }] }]);
       const materialized = pathFromText(textOf(messageParts(messages[0])[0]));
-      expect(materialized).toContain(".opencode/openwork/inbox/chat-attachments/");
+      expect(materialized).toContain(".rocket/inbox/chat-attachments/");
       expect(materialized).toContain("QuarterlyBrief.docx");
       expect(materialized).not.toContain("evil");
       expect(materialized).not.toContain("..");

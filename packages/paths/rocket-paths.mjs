@@ -13,6 +13,34 @@ export const ROCKET_APP_DATA_DIR_NAME = "Rocket";
 /** Nome do arquivo de bootstrap do desktop, dentro de `rocketConfig`. */
 export const DESKTOP_BOOTSTRAP_FILENAME = "desktop-bootstrap.json";
 
+/** Nome da pasta do Rocket dentro de cada workspace. */
+export const ROCKET_WORKSPACE_DIR_NAME = ".rocket";
+function workspaceLayout(api, base) {
+  const dir = api.join(base, ROCKET_WORKSPACE_DIR_NAME);
+  return {
+    dir,
+    skills: api.join(dir, "skills"),
+    commands: api.join(dir, "commands"),
+    agents: api.join(dir, "agents"),
+    plugins: api.join(dir, "plugins"),
+    tools: api.join(dir, "tools"),
+    templates: api.join(dir, "templates"),
+    templateDrafts: api.join(dir, "template-drafts"),
+    skillMemory: api.join(dir, "skill-memory"),
+    inbox: api.join(dir, "inbox"),
+    outbox: api.join(dir, "outbox"),
+    audit: api.join(dir, "audit"),
+    autonomy: api.join(dir, "autonomous-executions"),
+    config: api.join(dir, "config.json"),
+  };
+}
+/** Layout de `<workspace>/.rocket/` para o sistema de arquivos do processo atual. */
+export function rocketWorkspacePaths(root) {
+  if (typeof root !== "string" || !root.trim() || !path.isAbsolute(root.trim())) {
+    throw new TypeError("rocketWorkspacePaths: root deve ser um caminho absoluto");
+  }
+  return workspaceLayout(path, path.resolve(root.trim()));
+}
 function pathApi(platform) {
   return platform === "win32" ? path.win32 : path.posix;
 }
@@ -201,17 +229,7 @@ export function resolveRocketPaths(input) {
   }
 
   function workspace(root) {
-    const base = requireAbsolute(api, root, "workspace root");
-    const dir = api.join(base, ".rocket");
-    return {
-      dir,
-      skills: api.join(dir, "skills"),
-      commands: api.join(dir, "commands"),
-      agents: api.join(dir, "agents"),
-      audit: api.join(dir, "audit"),
-      autonomy: api.join(dir, "autonomous-executions"),
-      config: api.join(dir, "config.json"),
-    };
+    return workspaceLayout(api, requireAbsolute(api, root, "workspace root"));
   }
 
   return {

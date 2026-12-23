@@ -27,7 +27,7 @@ afterEach(async () => {
 
 async function createWorkspaceRoot() {
   const root = await mkdtemp(join(tmpdir(), "openwork-activate-"));
-  await mkdir(join(root, ".opencode"), { recursive: true });
+  await mkdir(join(root, ".rocket"), { recursive: true });
   roots.push(root);
   return root;
 }

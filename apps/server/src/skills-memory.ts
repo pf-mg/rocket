@@ -5,7 +5,7 @@
  * its original `SKILL.md` untouched; validated operational knowledge learned
  * during executions lives in a separate, versioned store:
  *
- *   .opencode/skill-memory/
+ *   .rocket/skill-memory/
  *     config.json                  workspace defaults
  *     <skill-name>/
  *       config.json                per-skill overrides
@@ -34,6 +34,7 @@ import {
   unlink,
 } from "node:fs/promises";
 import { homedir } from "node:os";
+import { rocketWorkspacePaths } from "@openwork/paths";
 import { basename, dirname, join, resolve } from "node:path";
 
 export const SKILL_MEMORY_SCHEMA_VERSION = 1;
@@ -375,14 +376,14 @@ export function canonicalSkillMemoryKey(name: string, skillDir?: string): string
 }
 
 /**
- * Memory follows the project root that owns `.opencode`, not the process cwd.
+ * Memory follows the project root that owns `.rocket`, not the process cwd.
  * When no marker is found we keep the caller's directory.
  */
 export async function findSkillMemoryWorkspaceRoot(start: string): Promise<string> {
   const initial = resolve(start);
   let current = initial;
   while (true) {
-    if (await pathExists(join(current, ".opencode"))) return current;
+    if (await pathExists(rocketWorkspacePaths(current).dir)) return current;
     if (await pathExists(join(current, ".git"))) return current;
     const parent = dirname(current);
     if (parent === current) return initial;
@@ -391,7 +392,7 @@ export async function findSkillMemoryWorkspaceRoot(start: string): Promise<strin
 }
 
 export function skillMemoryRoot(workspaceRoot: string): string {
-  return join(workspaceRoot, ".opencode", SKILL_MEMORY_DIRNAME);
+  return rocketWorkspacePaths(workspaceRoot).skillMemory;
 }
 
 export function skillMemoryDirectory(workspaceRoot: string, skillName: string, skillDir?: string): string {
@@ -685,8 +686,7 @@ async function readSkillFrontmatterName(skillPath: string): Promise<string | nul
 /** Global and project roots in the same order the Library uses. */
 export function skillSearchRoots(workspaceRoot: string): string[] {
   const roots: string[] = [
-    join(workspaceRoot, ".opencode", "skills"),
-    join(workspaceRoot, ".claude", "skills"),
+    rocketWorkspacePaths(workspaceRoot).skills,
   ];
   const xdgConfigHome = process.env.XDG_CONFIG_HOME?.trim();
   if (xdgConfigHome) {
@@ -1273,7 +1273,7 @@ export function renderSkillMemoryForAgent(
   const lines: string[] = [
     `## Operational memory for skill "${document.skill}"`,
     "",
-    `Source: \`.opencode/${SKILL_MEMORY_DIRNAME}/${document.skill}/memory.json\``,
+    `Source: \`.rocket/${SKILL_MEMORY_DIRNAME}/${document.skill}/memory.json\``,
     `Last updated: ${formatDate(document.updatedAt)}`,
   ];
   if (document.system) lines.push(`System / site: ${document.system}`);

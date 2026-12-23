@@ -105,7 +105,7 @@ async function startPooledOpenworkServer(input: { root: string; engineUrl: strin
     identity: "test-event-heartbeat",
     isAlive: () => true,
   });
-  const runtimeConfigPath = join(input.root, ".opencode", "runtime-config.json");
+  const runtimeConfigPath = join(input.root, ".rocket", "runtime-config.json");
   await writeFile(runtimeConfigPath, "{}\n", "utf8");
   const template: EngineSpawnTemplate = {
     cwd: input.root,
@@ -135,7 +135,7 @@ describe("engine event stream heartbeat", () => {
     setEnv("OPENWORK_ENGINE_EVENT_HEARTBEAT_MS", "50");
     const root = await mkdtemp(join(tmpdir(), "openwork-event-heartbeat-"));
     roots.push(root);
-    await mkdir(join(root, ".opencode"), { recursive: true });
+    await mkdir(join(root, ".rocket"), { recursive: true });
     const engine = startMockEngine();
     const openwork = await startPooledOpenworkServer({ root, engineUrl: engine.url });
 

@@ -20,6 +20,13 @@ export interface RocketWorkspacePaths {
   skills: string;
   commands: string;
   agents: string;
+  plugins: string;
+  tools: string;
+  templates: string;
+  templateDrafts: string;
+  skillMemory: string;
+  inbox: string;
+  outbox: string;
   audit: string;
   autonomy: string;
   config: string;
@@ -42,6 +49,8 @@ export interface RocketPaths {
   isRocketOwned(path: string): boolean;
   externalRoots(): string[];
 }
+export declare const ROCKET_WORKSPACE_DIR_NAME: ".rocket";
+export declare function rocketWorkspacePaths(root: string): RocketWorkspacePaths;
 /** Resolve as raízes do Rocket (`identity: "rocket"`). */
 export declare function resolveRocketPaths(input: RocketPathInput): RocketPaths;
 export declare const ROCKET_APP_DATA_DIR_NAME: string;

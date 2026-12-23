@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { resolveRocketPaths } from "./rocket-paths.mjs";
 
-export { resolveRocketPaths, rocketDefaultAppRoot, ROCKET_APP_DATA_DIR_NAME, DESKTOP_BOOTSTRAP_FILENAME } from "./rocket-paths.mjs";
+export { resolveRocketPaths, rocketWorkspacePaths, ROCKET_WORKSPACE_DIR_NAME, rocketDefaultAppRoot, ROCKET_APP_DATA_DIR_NAME, DESKTOP_BOOTSTRAP_FILENAME } from "./rocket-paths.mjs";
 
 export const MAX_CONFIG_ROOT_LENGTH = 4_096;
 const FORBIDDEN_CONFIG_ROOT_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
@@ -180,8 +180,6 @@ export function workspaceOpencodeConfigCandidates(workspaceRoot) {
   return [
     path.join(workspaceRoot, "opencode.jsonc"),
     path.join(workspaceRoot, "opencode.json"),
-    path.join(workspaceRoot, ".opencode", "opencode.jsonc"),
-    path.join(workspaceRoot, ".opencode", "opencode.json"),
   ];
 }
 

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { rocketWorkspacePaths } from "@openwork/paths";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 
@@ -74,21 +75,18 @@ async function collectFiles(workspaceRoot: string, reason: ReloadReason): Promis
   if (reason === "config" || reason === "mcp") {
     await addIfExists(files, join(root, "opencode.jsonc"));
     await addIfExists(files, join(root, "opencode.json"));
-    await addIfExists(files, join(root, ".opencode", "opencode.jsonc"));
-    await addIfExists(files, join(root, ".opencode", "opencode.json"));
   }
 
   if (reason === "agents") {
     await addIfExists(files, join(root, "AGENTS.md"));
     const isAgentFile = (absPath: string) => /\.(md|json|jsonc)$/i.test(basename(absPath));
-    await collectTreeFiles(files, join(root, ".opencode", "agents"), isAgentFile);
-    await collectTreeFiles(files, join(root, ".opencode", "agent"), isAgentFile);
+    await collectTreeFiles(files, rocketWorkspacePaths(root).agents, isAgentFile);
   }
 
   if (reason === "skills") {
     await collectTreeFiles(
       files,
-      join(root, ".opencode", "skills"),
+      rocketWorkspacePaths(root).skills,
       (absPath) => /^SKILL\.md$/i.test(basename(absPath)),
     );
   }
@@ -96,13 +94,13 @@ async function collectFiles(workspaceRoot: string, reason: ReloadReason): Promis
   if (reason === "commands") {
     await collectTreeFiles(
       files,
-      join(root, ".opencode", "commands"),
+      rocketWorkspacePaths(root).commands,
       (absPath) => /\.md$/i.test(basename(absPath)),
     );
   }
 
   if (reason === "plugins") {
-    await collectTreeFiles(files, join(root, ".opencode", "plugins"), () => true);
+    await collectTreeFiles(files, rocketWorkspacePaths(root).plugins, () => true);
   }
 
   return Array.from(files).sort((a, b) => a.localeCompare(b));

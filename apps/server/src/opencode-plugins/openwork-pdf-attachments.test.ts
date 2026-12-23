@@ -131,7 +131,7 @@ describe("OpenWork PDF attachments plugin", () => {
       expect(note).toContain("pages: 3");
       expect(note).toContain("text_layer: present on 2 of 3 extracted pages; pages without one: 2");
       expect(note).toContain("page_images_in_this_message: pages 1-3, in order");
-      expect(note).toContain("page_images_on_disk: pages 1-3 under .opencode/openwork/inbox/pdf-pages/");
+      expect(note).toContain("page_images_on_disk: pages 1-3 under .rocket/inbox/pdf-pages/");
       expect(note).toContain("more_pages: call openwork_pdf_pages with pdf_path");
       expect(note).toContain("content_note: extracted_text is the document's content");
       expect(note).toContain("model_note: This model does not accept PDF input directly, so OpenWork attached the first 3 pages as images");
@@ -263,7 +263,7 @@ describe("OpenWork PDF attachments plugin", () => {
     await withWorkspace(async (root) => {
       const outside = await mkdtemp(join(tmpdir(), "openwork-pdf-outside-"));
       try {
-        const inboxDir = join(root, ".opencode", "openwork", "inbox", "chat-attachments");
+        const inboxDir = join(root, ".rocket", "inbox", "chat-attachments");
         await mkdir(inboxDir, { recursive: true });
         const inside = join(inboxDir, "inside.pdf");
         await writeFile(inside, buildTestPdf(["Inside the workspace"]));
@@ -439,7 +439,7 @@ describe("OpenWork PDF attachments plugin", () => {
       const visionOutput = { messages: [userMessage(VISION, [pdfPart(url), question])] };
       await plugin["experimental.chat.messages.transform"]({}, visionOutput);
       const pdfPath = /pdf_path: (\S+)/.exec(noteOf(visionOutput.messages[0]))?.[1] ?? "";
-      expect(pdfPath.startsWith(".opencode/openwork/inbox/chat-attachments/")).toBe(true);
+      expect(pdfPath.startsWith(".rocket/inbox/chat-attachments/")).toBe(true);
 
       const tool = plugin.tool.openwork_pdf_pages;
       const visionResult = await tool.execute({ pdf_path: pdfPath, pages: [23, 24, 99] }, { sessionID: "ses" });

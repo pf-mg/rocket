@@ -1,5 +1,6 @@
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { rocketWorkspacePaths } from "@openwork/paths";
 import zlib from "node:zlib";
 
 const ZIP_LOCAL_FILE_HEADER = 0x04034b50;
@@ -62,21 +63,9 @@ async function collectWorkspaceEntries(workspaceRoot) {
   const entries = [];
   const excluded = [];
 
-  const configPath = path.join(workspaceRoot, "opencode.json");
-  if (await pathExists(configPath)) {
-    if (isSecretName(path.basename(configPath))) {
-      excluded.push("opencode.json");
-    } else {
-      entries.push({ absolute: configPath, rel: "opencode.json" });
-    }
-  }
-
-  const rocketDir = path.join(workspaceRoot, ".rocket");
-  if (await pathExists(rocketDir)) excluded.push(".rocket/");
-
-  const opencodeDir = path.join(workspaceRoot, ".opencode");
-  if (await pathExists(opencodeDir)) {
-    for (const file of await collectFiles(workspaceRoot, opencodeDir)) {
+  const rocketDir = rocketWorkspacePaths(path.resolve(workspaceRoot)).dir;
+  if (await pathExists(rocketDir)) {
+    for (const file of await collectFiles(workspaceRoot, rocketDir)) {
       if (isSecretName(path.basename(file.absolute))) {
         if (!excluded.includes(file.rel)) excluded.push(file.rel);
         continue;
@@ -84,7 +73,6 @@ async function collectWorkspaceEntries(workspaceRoot) {
       entries.push(file);
     }
   }
-
   return { entries, excluded };
 }
 
@@ -300,17 +288,16 @@ export async function importWorkspaceConfig({ archivePath, targetDir, name }) {
   for (const entry of listZipEntries(buffer)) {
     if (entry.name === "manifest.json" || entry.name.endsWith("/")) continue;
     if (!isSafeArchivePath(entry.name)) throw new Error("Archive contains an unsafe path");
-    if (!(entry.name === "opencode.json" || entry.name.startsWith(".opencode/"))) continue;
+    if (!entry.name.startsWith(".rocket/")) continue;
     if (isSecretName(path.basename(entry.name))) continue;
     const outPath = path.join(targetDir, ...entry.name.split("/"));
     await mkdir(path.dirname(outPath), { recursive: true });
     await writeFile(outPath, readZipEntryData(buffer, entry));
   }
 
-  const opencodeDir = path.join(targetDir, ".opencode");
-  if (!(await pathExists(opencodeDir))) throw new Error("Archive is missing .opencode config");
-
-  const openworkPath = path.join(opencodeDir, "openwork.json");
+  const rocketPaths = rocketWorkspacePaths(path.resolve(targetDir));
+  if (!(await pathExists(rocketPaths.dir))) throw new Error("Archive is missing .rocket config");
+  const openworkPath = rocketPaths.config;
   let preset = "starter";
   let workspaceName = typeof name === "string" && name.trim() ? name.trim() : null;
 
