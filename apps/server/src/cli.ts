@@ -210,7 +210,13 @@ const shutdown = async () => {
   if (managedEngineRecordId && !enginePool) {
     await removeEngineInstance(config, managedEngineRecordId).catch(() => undefined);
   }
-  (server as { stop?: (closeActiveConnections?: boolean) => void }).stop?.(true);
+  // Stop the HTTP server and await RAG disposal (aborts indexing and
+  // terminates the local embedding worker before the process exits).
+  try {
+    await server.stop();
+  } catch {
+    // Server already closed.
+  }
 };
 
 process.once("SIGINT", () => {

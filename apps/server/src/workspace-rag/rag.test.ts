@@ -248,6 +248,49 @@ describe("rag service lifecycle", () => {
     }
   });
 
+  test("dispose aborts in-flight indexing before closing the RAG store", async () => {
+    const root = await tempRoot();
+    await writeFile(join(root, "contrato.md"), "# Contrato\n\nO prazo do contrato é de 30 dias.", "utf8");
+    let startedResolve: (() => void) | null = null;
+    const started = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+    let aborted = false;
+    const service = new WorkspaceRagService({
+      reconcileMs: 0,
+      embedderFactory: () => ({
+        provider: LOCAL_E5_SMALL,
+        async embed(_texts, _kind, signal) {
+          startedResolve?.();
+          if (signal?.aborted) {
+            aborted = true;
+            throw new Error("aborted");
+          }
+          return await new Promise<Float32Array[]>((_resolve, reject) => {
+            signal?.addEventListener("abort", () => {
+              aborted = true;
+              reject(new Error("aborted"));
+            }, { once: true });
+          });
+        },
+      }),
+    });
+    const workspace = { id: "ws_rag_dispose", path: root, workspaceType: "local" as const };
+    const config = await service.getConfig(workspace);
+    await service.updateConfig(workspace, { ...config, enabled: true });
+    await Promise.race([
+      started,
+      new Promise<never>((_resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("embedding did not start")), 2_000);
+        timer.unref?.();
+      }),
+    ]);
+    const disposeStartedAt = Date.now();
+    await service.dispose();
+    expect(aborted).toBe(true);
+    expect(Date.now() - disposeStartedAt).toBeLessThan(1_500);
+  });
+
   test("provider failure leaves the query without hits and records the error", async () => {
     const root = await tempRoot();
     await writeFile(join(root, "a.md"), "Texto qualquer sobre contrato.", "utf8");

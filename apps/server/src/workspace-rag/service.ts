@@ -170,9 +170,11 @@ class WorkspaceRagIndex {
   private readonly queue: string[] = [];
   private readonly queued = new Set<string>();
   private processing = false;
+  private processingPromise: Promise<void> | null = null;
   private scanRunning = false;
   private rescanRequested = false;
   private disposed = false;
+  private readonly abortController = new AbortController();
   private paused = false;
   private watcher: FSWatcher | null = null;
   private reconcileTimer: ReturnType<typeof setInterval> | null = null;
@@ -266,8 +268,10 @@ class WorkspaceRagIndex {
         && this.modelCacheDir
         ? { ...this.config.provider, cacheDir: this.modelCacheDir }
         : this.config.provider;
+      const previous = this.embedder;
       this.embedder = this.embedderFactory(provider, this.secrets);
       this.embedderSignature = signature;
+      if (previous) void previous.dispose?.();
     }
     return this.embedder;
   }
@@ -300,10 +304,13 @@ class WorkspaceRagIndex {
     this.config = await writeRagConfig(this.root, next);
     if (this.signature() !== previousSignature) {
       await this.stopBackground();
+      await this.processingPromise?.catch(() => undefined);
       await this.closeStore();
       this.queue.length = 0;
       this.queued.clear();
+      const previousEmbedder = this.embedder;
       this.embedder = null;
+      await previousEmbedder?.dispose?.();
       this.lastIndexedAt = null;
       this.lastError = null;
       this.paused = false;
@@ -368,10 +375,32 @@ class WorkspaceRagIndex {
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.abortController.abort();
     await this.ready().catch(() => undefined);
     await this.stopBackground();
+    // Let an in-flight index pass observe the abort and reject its embedding
+    // task before the SQLite handle is closed. The bound prevents a stuck
+    // provider from holding the app open during shutdown.
+    const active = this.processingPromise;
+    if (active) {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      try {
+        await Promise.race([
+          active.catch(() => undefined),
+          new Promise<void>((resolveTimer) => {
+            timer = setTimeout(resolveTimer, 2_000);
+            timer.unref?.();
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
     await this.releaseLock();
     await this.closeStore();
+    const embedder = this.embedder;
+    this.embedder = null;
+    await embedder?.dispose?.();
   }
 
   async pause(): Promise<RagIndexStatus> {
@@ -412,6 +441,7 @@ class WorkspaceRagIndex {
     try {
       const store = await this.getStore();
       const discovered = await walkWorkspaceFiles(this.root);
+      if (this.disposed) return;
       const onDisk = new Map(discovered.map((entry) => [entry.relativePath, entry]));
       // Remove entries whose source file vanished.
       for (const file of store.listFiles()) {
@@ -421,6 +451,7 @@ class WorkspaceRagIndex {
         }
       }
       for (const entry of discovered) {
+        if (this.disposed) return;
         const existing = store.getFile(entry.relativePath);
         if (existing && existing.status === "indexed" && existing.size === entry.size && existing.mtimeMs === entry.mtimeMs) {
           continue;
@@ -440,6 +471,7 @@ class WorkspaceRagIndex {
         if (existing && this.queued.has(entry.relativePath)) continue;
         try {
           const bytes = await readFile(entry.absolutePath);
+          if (this.disposed) return;
           const { createHash } = await import("node:crypto");
           const digest = createHash("sha256").update(bytes).digest("hex");
           if (existing && existing.sha256 === digest && existing.status === "indexed") {
@@ -521,37 +553,48 @@ class WorkspaceRagIndex {
   private async processQueue(): Promise<void> {
     if (this.processing || this.paused || this.disposed) return;
     this.processing = true;
+    const run = (async () => {
+      try {
+        while (this.queue.length > 0 && !this.paused && !this.disposed) {
+          if (!(await this.acquireWriterLock())) {
+            // Another indexer owns the workspace database. Try again later.
+            break;
+          }
+          const path = this.queue.shift()!;
+          this.queued.delete(path);
+          await this.processFile(path);
+          await this.refreshLock();
+        }
+        if (this.queue.length === 0 && !this.disposed) {
+          await this.releaseLock();
+          if (!this.paused) {
+            const store = await this.getStore();
+            if (store.counts().failed === 0) this.lastError = null;
+            store.setMeta("last_indexed_at", String(Date.now()));
+            this.lastIndexedAt = Date.now();
+            store.setMeta("last_error", this.lastError ?? "");
+          }
+        }
+      } catch (error) {
+        if (!this.disposed) {
+          this.lastError = errorMessage(error);
+          this.logger?.log("warn", "RAG queue failed", { workspaceId: this.workspaceId, error: this.lastError });
+        }
+      } finally {
+        this.processing = false;
+      }
+      if (this.paused && this.queue.length > 0) await this.releaseLock();
+    })();
+    this.processingPromise = run;
     try {
-      while (this.queue.length > 0 && !this.paused && !this.disposed) {
-        if (!(await this.acquireWriterLock())) {
-          // Another indexer owns the workspace database. Try again later.
-          break;
-        }
-        const path = this.queue.shift()!;
-        this.queued.delete(path);
-        await this.processFile(path);
-        await this.refreshLock();
-      }
-      if (this.queue.length === 0) {
-        await this.releaseLock();
-        if (!this.paused) {
-          const store = await this.getStore();
-          if (store.counts().failed === 0) this.lastError = null;
-          store.setMeta("last_indexed_at", String(Date.now()));
-          this.lastIndexedAt = Date.now();
-          store.setMeta("last_error", this.lastError ?? "");
-        }
-      }
-    } catch (error) {
-      this.lastError = errorMessage(error);
-      this.logger?.log("warn", "RAG queue failed", { workspaceId: this.workspaceId, error: this.lastError });
+      await run;
     } finally {
-      this.processing = false;
+      if (this.processingPromise === run) this.processingPromise = null;
     }
-    if (this.paused && this.queue.length > 0) await this.releaseLock();
   }
 
   private async processFile(relativePath: string): Promise<void> {
+    if (this.disposed) return;
     const absolutePath = join(this.root, relativePath);
     this.currentStage = `indexando ${relativePath}`;
     const store = await this.getStore();
@@ -563,6 +606,7 @@ class WorkspaceRagIndex {
       this.lastError = `Não foi possível ler ${relativePath}: ${errorMessage(error)}`;
       return;
     }
+    if (this.disposed) return;
     if (!info.isFile()) return;
     if (info.size > 100 * 1024 * 1024) {
       store.markFile({
@@ -586,11 +630,14 @@ class WorkspaceRagIndex {
     try {
       bytes = await readFile(absolutePath);
     } catch (error) {
+      if (this.disposed) return;
       store.markFile({ path: relativePath, size: info.size, mtimeMs: Math.round(info.mtimeMs), status: "error", error: errorMessage(error) });
       this.lastError = errorMessage(error);
       return;
     }
+    if (this.disposed) return;
     const extracted = await extractSource(relativePath, bytes);
+    if (this.disposed) return;
     if (extracted.parts.length === 0) {
       store.deleteSource(relativePath);
       store.markFile({
@@ -614,6 +661,7 @@ class WorkspaceRagIndex {
       }
     }
     for (const part of extracted.parts) {
+      if (this.disposed) return;
       const existingMember = isArchive ? existingMembers.get(part.path) : undefined;
       if (isArchive && existingMember && existingMember.sha256 === part.sha256 && existingMember.status === "indexed") {
         continue;
@@ -658,12 +706,16 @@ class WorkspaceRagIndex {
       }
       try {
         const embedder = this.getEmbedder();
+        const signal = this.abortController.signal;
         const embeddings: Float32Array[] = [];
         for (let offset = 0; offset < drafts.length; offset += EMBED_BATCH_SIZE) {
+          if (this.disposed || signal.aborted) return;
           const batch = drafts.slice(offset, offset + EMBED_BATCH_SIZE);
-          const vectors = await embedder.embed(batch.map((draft) => draft.text), "passage");
+          const vectors = await embedder.embed(batch.map((draft) => draft.text), "passage", signal);
+          if (this.disposed || signal.aborted) return;
           embeddings.push(...vectors);
         }
+        if (this.disposed || signal.aborted) return;
         store.replacePart({
           path: part.path,
           parentPath: isArchive ? relativePath : null,
@@ -679,6 +731,7 @@ class WorkspaceRagIndex {
           })),
         });
       } catch (error) {
+        if (this.disposed || this.abortController.signal.aborted) return;
         const message = errorMessage(error);
         store.markFile({
           path: part.path,
@@ -726,10 +779,17 @@ class WorkspaceRagIndex {
     const query = text.trim();
     if (!query) return { result: base };
     const timeoutMs = this.config.retrieval.timeoutMs;
+    if (this.disposed) {
+      return { result: { ...base, error: "RAG indisponível durante o encerramento" } };
+    }
     try {
       const embedder = this.getEmbedder();
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
+      const signal = typeof AbortSignal.any === "function"
+        ? AbortSignal.any([timeoutSignal, this.abortController.signal])
+        : timeoutSignal;
       const vectors = await Promise.race([
-        embedder.embed([query], "query", AbortSignal.timeout(timeoutMs)),
+        embedder.embed([query], "query", signal),
         new Promise<never>((_resolve, reject) => {
           const timer = setTimeout(() => reject(new Error("Tempo limite da consulta RAG excedido")), timeoutMs);
           timer.unref?.();

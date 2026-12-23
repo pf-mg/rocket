@@ -1056,7 +1056,7 @@ export default {
   "skills.no_description": "Encara no hi ha descripció.",
   "skills.no_opencode_found": "Encara no s'ha trobat cap opencode.json. Afegeix un Plugin per crear-ne un.",
   "skills.no_opencode_workspace": "Encara no hi ha opencode.json en aquest workspace.",
-  "skills.no_skills": "No s'ha detectat cap Skill a `.opencode/skills`, `.claude/skills` o `~/.agents/skills`.",
+  "skills.no_skills": "No s'ha detectat cap Skill a la Biblioteca ni al workspace.",
   "skills.no_skills_found": "Encara no s'han trobat Skills.",
   "skills.pick_project_first": "Tria primer una carpeta de projecte.",
   "skills.pick_project_for_active": "Tria una carpeta de projecte per carregar Plugins actius.",
