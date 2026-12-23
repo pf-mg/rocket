@@ -98,7 +98,6 @@ import {
 import {
   initialMcpViewLocalState,
   mcpViewLocalReducer,
-  type ConfigScope,
   type McpViewLocalState,
 } from "./mcp-view-state";
 import { useCloudSession } from "../cloud/cloud-session-provider";
@@ -617,12 +616,9 @@ export function McpView(props: McpViewProps) {
   const [connectorPresets, setConnectorPresets] = useState<DenExternalMcpPreset[]>([]);
   const [, setExtensionStateVersion] = useState(0);
 
-  // Library config is global-only for now; keep the project scope as a safe
-  // fallback where the host config directory is unavailable.
-  const initialLocalState: McpViewLocalState =
-    props.canUseGlobalScope === false
-      ? initialMcpViewLocalState
-      : { ...initialMcpViewLocalState, configScope: "global" };
+  // O arquivo de configuração do motor é só o global do Rocket: o Rocket não lê nem grava
+  // `opencode.json` dentro do workspace.
+  const initialLocalState: McpViewLocalState = initialMcpViewLocalState;
   const [localState, dispatchLocal] = useReducer(
     mcpViewLocalReducer,
     initialLocalState,
@@ -633,8 +629,6 @@ export function McpView(props: McpViewProps) {
     logoutBusy,
     removeOpen,
     removeTarget,
-    configScope,
-    projectConfig,
     globalConfig,
     configError,
     revealBusy,
@@ -651,7 +645,6 @@ export function McpView(props: McpViewProps) {
   const setLogoutBusy = (value: SetStateAction<boolean>) => setLocal("logoutBusy", value);
   const setRemoveOpen = (value: SetStateAction<boolean>) => setLocal("removeOpen", value);
   const setRemoveTarget = (value: SetStateAction<string | null>) => setLocal("removeTarget", value);
-  const setConfigScope = (value: SetStateAction<ConfigScope>) => setLocal("configScope", value);
   const setConfigError = (value: SetStateAction<string | null>) => setLocal("configError", value);
   const setRevealBusy = (value: SetStateAction<boolean>) => setLocal("revealBusy", value);
   const setShowAdvanced = (value: SetStateAction<boolean>) => setLocal("showAdvanced", value);
@@ -1032,24 +1025,14 @@ export function McpView(props: McpViewProps) {
     void (async () => {
       try {
         setConfigError(null);
-        const [project, global] = await Promise.all([
-          root
-            ? readConfig
-              ? readConfig("project")
-              : canReadDesktopConfig
-              ? readOpencodeConfig("project", root)
-              : Promise.resolve(null)
-            : Promise.resolve(null),
-          readConfig
-            ? readConfig("global")
-            : canReadDesktopConfig
-            ? readOpencodeConfig("global", root)
-            : Promise.resolve(null),
-        ]);
+        const global = await (readConfig
+          ? readConfig("global")
+          : canReadDesktopConfig
+          ? readOpencodeConfig("global", root)
+          : Promise.resolve(null));
         if (nextId !== configRequestId.current) return;
         dispatchLocal({
           type: "configLoaded",
-          project: project as OpencodeConfigFile | null,
           global: global as OpencodeConfigFile | null,
         });
       } catch (error) {
@@ -1062,7 +1045,7 @@ export function McpView(props: McpViewProps) {
     })();
   }, [props.isRemoteWorkspace, props.readConfigFile, props.selectedWorkspaceRoot]);
 
-  const activeConfig = configScope === "project" ? projectConfig : globalConfig;
+  const activeConfig = globalConfig;
 
   const revealLabel = isWindowsPlatform()
     ? t("mcp.open_file")
@@ -1072,7 +1055,6 @@ export function McpView(props: McpViewProps) {
     isDesktopRuntime() &&
     !props.isRemoteWorkspace &&
     !revealBusy &&
-    !(configScope === "project" && !props.selectedWorkspaceRoot.trim()) &&
     Boolean(activeConfig?.exists);
 
   const resolveQuickConnectMatch = (name: string) =>
@@ -1187,18 +1169,13 @@ export function McpView(props: McpViewProps) {
     if (!isDesktopRuntime() || revealBusy) return;
     const root = props.selectedWorkspaceRoot.trim();
 
-    if (configScope === "project" && !root) {
-      setConfigError(t("mcp.pick_workspace_error"));
-      return;
-    }
-
     setRevealBusy(true);
     setConfigError(null);
     try {
       const resolved = props.readConfigFile
-        ? await props.readConfigFile(configScope)
+        ? await props.readConfigFile("global")
         : !props.isRemoteWorkspace
-        ? await readOpencodeConfig(configScope, root)
+        ? await readOpencodeConfig("global", root)
         : null;
       const configFile = resolved as OpencodeConfigFile | null;
       if (!configFile) {
@@ -1912,14 +1889,12 @@ export function McpView(props: McpViewProps) {
       {filter === "all" || filter === "app" || filter === "mcp" || filter === "plugin" ? (
         <McpAdvancedConfigSection
           open={showAdvanced}
-          configScope={configScope}
           activeConfig={activeConfig}
           canRevealConfig={canRevealConfig}
           revealBusy={revealBusy}
           revealLabel={revealLabel}
           configError={configError}
           onToggle={() => setShowAdvanced((current) => !current)}
-          onScopeChange={setConfigScope}
           onReveal={revealConfig}
           onAddMcp={props.allowManageExtensions ? () => setAddMcpModalOpen(true) : undefined}
           onImportFromGithub={
@@ -2323,11 +2298,11 @@ function McpQuickConnectSection(props: {
     const hidden = props.isPluginHidden(plugin);
     const fileCount = plugin.files.length;
     // GitHub ("github:owner/repo") e installs do workspace gravam em
-    // `.opencode/`; capacidades do Connect usam `openwork-connect://`.
+    // `.rocket/`; capacidades do Connect usam `openwork-connect://`.
     // Ambos chegam em `installedPlugins`, mas só o segundo é "OpenWork Cloud".
     const isWorkspacePlugin = plugin.pluginId.startsWith("github:")
       || !plugin.marketplaceId
-      || plugin.files.some((file) => file.path.startsWith(".opencode/") || file.path.startsWith("opencode.jsonc#"));
+      || plugin.files.some((file) => file.path.startsWith(".rocket/") || file.path.startsWith("opencode.jsonc#"));
     cards.push({
       key: `plugin:${plugin.pluginId}`,
       group: "ready",
@@ -2699,14 +2674,12 @@ function McpConfiguredServerAuthActions(props: Parameters<typeof McpConfiguredSe
 
 function McpAdvancedConfigSection(props: {
   open: boolean;
-  configScope: ConfigScope;
   activeConfig: OpencodeConfigFile | null;
   canRevealConfig: boolean;
   revealBusy: boolean;
   revealLabel: string;
   configError: string | null;
   onToggle: () => void;
-  onScopeChange: (scope: ConfigScope) => void;
   onReveal: () => Promise<void>;
   onAddMcp?: () => void;
   onImportFromGithub?: () => void;

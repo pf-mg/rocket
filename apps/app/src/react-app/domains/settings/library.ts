@@ -9,7 +9,7 @@ export const LIBRARY_ROUTE_PATH = "";
 /**
  * Scope applied to Library installs and edits.
  *
- * - `workspace` writes into the selected workspace (`.opencode/...`), the
+ * - `workspace` writes into the selected workspace (`.rocket/...`), the
  *   historical behavior.
  * - `global` writes into the host OpenCode config (`~/.config/opencode`) so
  *   the item is available to every workspace.

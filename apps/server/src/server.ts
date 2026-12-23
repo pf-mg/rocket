@@ -70,7 +70,8 @@ import {
   resolveServerLogFileSink,
   type ServerLogFileSink,
 } from "./server-log-file.js";
-import { opencodeConfigPath, openworkConfigPath, projectCommandsDir, projectSkillsDir } from "./workspace-files.js";
+import { rocketWorkspacePaths } from "@openwork/paths";
+import { openworkConfigPath, projectCommandsDir, projectSkillsDir } from "./workspace-files.js";
 import { ensureDir, exists, hashToken, shortId } from "./utils.js";
 import { defaultWorkspaceOpenworkConfig, ensureWorkspaceFiles, readRawOpencodeConfig } from "./workspace-init.js";
 import { sanitizeCommandName, validateMcpName, validateUserMcpName } from "./validators.js";
@@ -1987,8 +1988,8 @@ function buildCapabilities(config: ServerConfig): Capabilities {
       files: {
         injection: writeEnabled && inboxEnabled,
         outbox: outboxEnabled,
-        inboxPath: ".opencode/openwork/inbox/",
-        outboxPath: ".opencode/openwork/outbox/",
+        inboxPath: ".rocket/inbox/",
+        outboxPath: ".rocket/outbox/",
         maxBytes,
       },
     },
@@ -2470,7 +2471,7 @@ function createRoutes(
       workspaceId: workspace.id,
       action: "cloud_plugins.install",
       summary: `Install cloud plugin ${resolved.plugin.name}`,
-      paths: [openworkConfigPath(workspace.path), join(workspace.path, ".opencode")],
+      paths: [openworkConfigPath(workspace.path), rocketWorkspacePaths(workspace.path).dir],
     });
 
     const result = await installCloudPlugin({
@@ -2553,7 +2554,7 @@ function createRoutes(
       workspaceId: workspace.id,
       action: "cloud_plugins.install",
       summary: `Install Claude plugin ${bundle.resolved.plugin.name} from ${bundle.preview.source.owner}/${bundle.preview.source.repo}`,
-      paths: [openworkConfigPath(workspace.path), join(workspace.path, ".opencode")],
+      paths: [openworkConfigPath(workspace.path), rocketWorkspacePaths(workspace.path).dir],
     });
 
     const result = await installCloudPlugin({
@@ -2605,7 +2606,7 @@ function createRoutes(
       workspaceId: workspace.id,
       action: "cloud_plugins.remove",
       summary: `Remove cloud plugin ${pluginId}`,
-      paths: [openworkConfigPath(workspace.path), join(workspace.path, ".opencode")],
+      paths: [openworkConfigPath(workspace.path), rocketWorkspacePaths(workspace.path).dir],
     });
 
     const removed = await removeCloudPlugin({
@@ -2667,7 +2668,7 @@ function createRoutes(
         openwork: injected.permission,
         workspace: workspaceConfig.permission,
       }),
-      files: { workspace: opencodeConfigPath(workspace.path), global: globalPath },
+      files: { workspace: "", global: globalPath },
     });
   });
 
@@ -2930,7 +2931,8 @@ function createRoutes(
   addRoute(routes, "GET", "/workspace/:id/runtime-config", "client", async (ctx) => {
     const workspace = await resolveWorkspace(config, ctx.params.id);
     const runtime = await readRuntimeOpencodeConfig(config, workspace.id);
-    const rawOpencode = await readRawOpencodeConfig(opencodeConfigPath(workspace.path));
+    // O `opencode.json` do workspace não é lido: o motor roda sem configuração de projeto.
+    const rawOpencode = { exists: false, content: null };
     const persistedOpencode = await readOpencodeConfig(workspace.path);
     const globalOpencodePath = resolveOpencodeConfigFilePath("global", workspace.path);
     const rawGlobalOpencode = await readRawOpencodeConfig(globalOpencodePath);
@@ -2948,7 +2950,7 @@ function createRoutes(
       ...managedFile,
       sources: {
         projectOpencode: {
-          path: opencodeConfigPath(workspace.path),
+          path: "",
           exists: rawOpencode.exists,
           keys: userOpencodeConfigKeys(persistedOpencode),
           config: persistedOpencode,
@@ -2969,7 +2971,7 @@ function createRoutes(
         },
       },
       userOpencode: {
-        path: opencodeConfigPath(workspace.path),
+        path: "",
         exists: rawOpencode.exists,
         keys: userOpencodeConfigKeys(persistedOpencode),
       },
@@ -3020,10 +3022,6 @@ function createRoutes(
       summary: `Updated ${scope} OpenCode config`,
       timestamp: Date.now(),
     });
-
-    if (scope === "project" && changed) {
-      emitReloadEvent(ctx.reloadEvents, workspace, "config", buildConfigTrigger(configPath));
-    }
 
     return jsonResponse({
       ok: true,
@@ -3452,7 +3450,7 @@ function createRoutes(
       workspaceId: workspace.id,
       action: "skills.upsert",
       summary: `Upsert skill ${name}`,
-      paths: [join(workspace.path, ".opencode", "skills", name, "SKILL.md")],
+      paths: [join(projectSkillsDir(workspace.path), name, "SKILL.md")],
     });
     const result = await upsertSkill(workspace.path, { name, content, description });
     await recordAudit(workspace.path, {
@@ -3485,7 +3483,7 @@ function createRoutes(
       workspaceId: workspace.id,
       action: "skills.delete",
       summary: `Delete skill ${name}`,
-      paths: [join(workspace.path, ".opencode", "skills", name)],
+      paths: [join(projectSkillsDir(workspace.path), name)],
     });
     const result = await deleteSkill(workspace.path, name);
     await recordAudit(workspace.path, {
@@ -4068,7 +4066,7 @@ function createRoutes(
       workspaceId: workspace.id,
       action: "commands.upsert",
       summary: `Upsert command ${name}`,
-      paths: [join(workspace.path, ".opencode", "commands", `${sanitizeCommandName(name)}.md`)],
+      paths: [join(projectCommandsDir(workspace.path), `${sanitizeCommandName(name)}.md`)],
     });
     const path = await upsertCommand(workspace.path, {
       name,
@@ -4107,7 +4105,7 @@ function createRoutes(
       workspaceId: workspace.id,
       action: "commands.delete",
       summary: `Delete command ${name}`,
-      paths: [join(workspace.path, ".opencode", "commands", `${sanitizeCommandName(name)}.md`)],
+      paths: [join(projectCommandsDir(workspace.path), `${sanitizeCommandName(name)}.md`)],
     });
     await deleteCommand(workspace.path, name);
     await recordAudit(workspace.path, {
@@ -4115,7 +4113,7 @@ function createRoutes(
       workspaceId: workspace.id,
       actor: ctx.actor ?? { type: "remote" },
       action: "commands.delete",
-      target: join(workspace.path, ".opencode", "commands"),
+      target: join(projectCommandsDir(workspace.path)),
       summary: `Deleted command ${name}`,
       timestamp: Date.now(),
     });
@@ -4124,7 +4122,7 @@ function createRoutes(
       type: "command",
       name: sanitizeCommandName(name),
       action: "removed",
-      path: join(workspace.path, ".opencode", "commands", `${sanitizeCommandName(name)}.md`),
+      path: join(projectCommandsDir(workspace.path), `${sanitizeCommandName(name)}.md`),
     });
     return jsonResponse({ ok: true });
   });
@@ -4392,13 +4390,14 @@ function ensurePlainObject(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function normalizeOpencodeScope(value: string | null | undefined): "project" | "global" {
-  return value?.trim().toLowerCase() === "global" ? "global" : "project";
+// O Rocket nunca grava `opencode.json` no workspace (Req 6.3/6.4): o escopo `project` pedido por
+// clientes antigos resolve para a configuração global do Rocket (engine.config).
+function normalizeOpencodeScope(_value: string | null | undefined): "global" {
+  return "global";
 }
 
-export function resolveOpencodeConfigFilePath(scope: "project" | "global", workspaceRoot: string): string {
-  if (scope === "global") return resolveGlobalOpenCodeConfigPath(serverRocketPaths());
-  return opencodeConfigPath(workspaceRoot);
+export function resolveOpencodeConfigFilePath(_scope: "project" | "global", _workspaceRoot: string): string {
+  return resolveGlobalOpenCodeConfigPath(serverRocketPaths());
 }
 
 function getRuntimeControlConfig(): { baseUrl: string; token: string } | null {
@@ -4429,9 +4428,11 @@ async function fetchRuntimeControl(path: string, init?: { method?: string; body?
   return json;
 }
 
-async function readOpencodeConfig(workspaceRoot: string): Promise<Record<string, unknown>> {
-  const { data } = await readJsoncFile(opencodeConfigPath(workspaceRoot), {} as Record<string, unknown>, { allowInvalid: true });
-  return data;
+// O motor roda com a configuração de projeto desligada (OPENCODE_DISABLE_PROJECT_CONFIG=1): o
+// `opencode.json` do workspace não vale para o Rocket e não entra em permissões, pastas nem MCP.
+// A configuração por workspace vem de `.rocket/` e do banco de runtime.
+async function readOpencodeConfig(_workspaceRoot: string): Promise<Record<string, unknown>> {
+  return {};
 }
 
 async function readOpenworkConfig(workspaceRoot: string): Promise<Record<string, unknown>> {
@@ -4461,7 +4462,7 @@ async function readOpenworkConfigForStatus(workspaceRoot: string): Promise<{
 
 /**
  * Resolve the effective per-workspace openwork config from the runtime DB,
- * migrating a legacy `.opencode/openwork.json` file into the DB on first read.
+ * migrating a legacy `.rocket/config.json` file into the DB on first read.
  *
  * The DB is the source of truth. The file is only consulted to seed the DB
  * once (back-compat for workspaces created before the file->DB migration), and

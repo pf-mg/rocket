@@ -231,7 +231,7 @@ describe("derivePdf", () => {
     await withWorkspace(async (root) => {
       const outside = await mkdtemp(join(tmpdir(), "openwork-pdf-redirect-"));
       try {
-        await mkdir(join(root, ".opencode", "openwork", "inbox"), { recursive: true });
+        await mkdir(join(root, ".rocket", "inbox"), { recursive: true });
         await symlink(outside, join(root, MATERIALIZED_DIR));
         await expect(derivePdf(root, "victim.pdf", buildTestPdf(["Confidential"]), { renderPages: false })).rejects.toThrow("resolves through a symlink");
         expect(await readdir(outside)).toEqual([]);
@@ -245,9 +245,9 @@ describe("derivePdf", () => {
     await withWorkspace(async (root) => {
       const outside = await mkdtemp(join(tmpdir(), "openwork-pdf-parent-"));
       try {
-        // `.opencode/openwork` itself points elsewhere: nothing below it may be created.
-        await mkdir(join(root, ".opencode"), { recursive: true });
-        await symlink(outside, join(root, ".opencode", "openwork"));
+        // `.rocket/openwork` itself points elsewhere: nothing below it may be created.
+        await mkdir(join(root, ".rocket"), { recursive: true });
+        await symlink(outside, join(root, ".rocket", "openwork"));
         await expect(derivePdf(root, "victim.pdf", buildTestPdf(["Confidential"]), { renderPages: true })).rejects.toThrow("resolves through a symlink");
         expect(await readdir(outside)).toEqual([]);
       } finally {

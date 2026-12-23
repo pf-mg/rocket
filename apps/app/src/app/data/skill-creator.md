@@ -9,14 +9,14 @@ This skill is a template + checklist for creating skills in a workspace.
 
 ## What is a skill?
 
-A local skill is a folder under `.opencode/skills/<skill-name>/` anchored by `SKILL.md`. A remote skill is stored in OpenWork Cloud as a plugin skill component.
+A local skill is a folder under `.rocket/skills/<skill-name>/` anchored by `SKILL.md`. A remote skill is stored in OpenWork Cloud as a plugin skill component.
 
 ## OpenWork authoring contract
 
 Follow the runtime `Skill creation:` instruction for this workspace/model:
 
 - `Cloud`: create or update the skill in OpenWork Cloud first when it is available, then follow the remote flow below.
-- `Local`: inspect `.opencode/skills/`, then write or update exactly one `.opencode/skills/<skill-name>/SKILL.md` and re-read it.
+- `Local`: inspect `.rocket/skills/`, then write or update exactly one `.rocket/skills/<skill-name>/SKILL.md` and re-read it.
 - Use the local flow only when the user explicitly requests a workspace-local skill. Do not create both copies. Move an existing local skill to Cloud only when the user explicitly requests migration.
 
 ## Remote Cloud flow
@@ -41,7 +41,7 @@ Use this flow only when the runtime instruction says `Cloud`:
 ## Recommended structure
 
 ```
-.opencode/
+.rocket/
   skills/
     my-skill/
       SKILL.md

@@ -61,7 +61,7 @@ import {
 } from "./runtime-opencode-config-store.js";
 import type { McpItem, ServerConfig, WorkspaceInfo } from "./types.js";
 import { exists } from "./utils.js";
-import { opencodeConfigPath } from "./workspace-files.js";
+import { rocketWorkspacePaths } from "@openwork/paths";
 
 const OPENWORK_CLOUD_MCP_NAME = "openwork-cloud";
 const CLOUD_MCP_TERMINAL_PATH = "/mcp/agent";
@@ -353,33 +353,12 @@ async function inspectProjectAgent(workspace: WorkspaceInfo, signal?: AbortSigna
     };
   }
   try {
-    const { data, invalid } = await readJsoncFile(
-      opencodeConfigPath(workspace.path),
-      {} as Record<string, unknown>,
-      {
-        allowInvalid: true,
-        maxBytes: 1024 * 1024,
-        regularFileOnly: true,
-        signal,
-      },
-    );
-    if (invalid) {
-      return {
-        available: false,
-        defaultAgentOverride: false,
-        agentConfigOverride: false,
-        agentFileOverride: false,
-      };
-    }
-    const agents = isRecord(data.agent) ? data.agent : {};
+    // `opencode.json` do workspace não vale para o Rocket (motor com configuração de projeto desligada).
     return {
       available: true,
-      defaultAgentOverride: typeof data.default_agent === "string",
-      agentConfigOverride: Object.hasOwn(agents, "openwork"),
-      agentFileOverride: await Promise.all([
-        exists(join(workspace.path, ".opencode", "agent", "openwork.md")),
-        exists(join(workspace.path, ".opencode", "agents", "openwork.md")),
-      ]).then((values) => values.some(Boolean)),
+      defaultAgentOverride: false,
+      agentConfigOverride: false,
+      agentFileOverride: await exists(join(rocketWorkspacePaths(workspace.path).agents, "openwork.md")),
     };
   } catch {
     signal?.throwIfAborted();

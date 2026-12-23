@@ -26,7 +26,7 @@ afterEach(async () => {
 async function createWorkspaceRoot(folderName?: string) {
   const root = await mkdtemp(join(tmpdir(), "openwork-opencode-proxy-"));
   const workspaceRoot = folderName ? join(root, folderName) : root;
-  await mkdir(join(workspaceRoot, ".opencode"), { recursive: true });
+  await mkdir(join(workspaceRoot, ".rocket"), { recursive: true });
   roots.push(root);
   return workspaceRoot;
 }
@@ -391,7 +391,7 @@ describe("workspace OpenCode proxy", () => {
       opencodeBaseUrl: `http://127.0.0.1:${mock.server.port}`,
       readOnly: false,
     });
-    const commandsDir = join(workspaceRoot, ".opencode", "commands");
+    const commandsDir = join(workspaceRoot, ".rocket", "commands");
     const commandPath = join(commandsDir, "legacy.md");
     const legacyCommand = "---\nname: legacy\ndescription: Legacy\nmodel: null\n---\nRun legacy command\n";
     await mkdir(commandsDir, { recursive: true });

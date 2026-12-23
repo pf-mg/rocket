@@ -32,7 +32,7 @@ Dê duplo clique no arquivo `.msi` baixado. Como o arquivo veio da internet, o W
 Na tela **“O Windows protegeu seu PC”**, clique em **Mais informações**. Não feche a janela nem desative o SmartScreen.
 
 <figure class="doc-figure doc-figure-compact">
-  <img src="../../imagens/instalacao/windows-02-smartscreen-detalhes.webp" alt="SmartScreen expandido mostrando o aplicativo Rocket-win-x64-1.0.0-beta.4.msi, fornecedor desconhecido e o botão Executar assim mesmo" loading="lazy" decoding="async" width="542" height="506">
+  <img src="../../imagens/instalacao/windows-02-smartscreen-detalhes.webp" alt="SmartScreen expandido mostrando o instalador Rocket-win-x64, fornecedor desconhecido e o botão Executar assim mesmo" loading="lazy" decoding="async" width="542" height="506">
   <figcaption>Depois de clicar em <strong>Mais informações</strong>, clique em <strong>Executar assim mesmo</strong>.</figcaption>
 </figure>
 

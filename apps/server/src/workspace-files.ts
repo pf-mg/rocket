@@ -1,17 +1,14 @@
 import { join } from "node:path";
 import { serverRocketPaths, type RocketPaths } from "./rocket-paths.js";
-import { openworkConfigDir, resolveWorkspaceOpencodeConfigPath } from "@openwork/paths";
+import { openworkConfigDir, rocketWorkspacePaths } from "@openwork/paths";
 
-export function opencodeConfigPath(workspaceRoot: string): string {
-  return resolveWorkspaceOpencodeConfigPath(workspaceRoot);
-}
 
 export function openworkConfigPath(workspaceRoot: string): string {
-  return join(workspaceRoot, ".opencode", "openwork.json");
+  return rocketWorkspacePaths(workspaceRoot).config;
 }
 
 export function projectSkillsDir(workspaceRoot: string): string {
-  return join(workspaceRoot, ".opencode", "skills");
+  return rocketWorkspacePaths(workspaceRoot).skills;
 }
 
 /** Global skills directory owned by the Rocket engine, never OpenCode/Claude folders. */
@@ -28,19 +25,19 @@ export function globalPluginsDir(paths: RocketPaths = serverRocketPaths()): stri
 }
 
 export function projectCommandsDir(workspaceRoot: string): string {
-  return join(workspaceRoot, ".opencode", "commands");
+  return rocketWorkspacePaths(workspaceRoot).commands;
 }
 
 export function projectPluginsDir(workspaceRoot: string): string {
-  return join(workspaceRoot, ".opencode", "plugins");
+  return rocketWorkspacePaths(workspaceRoot).plugins;
 }
 
 export function projectTemplatesDir(workspaceRoot: string): string {
-  return join(workspaceRoot, ".opencode", "templates");
+  return rocketWorkspacePaths(workspaceRoot).templates;
 }
 
 export function projectTemplateDraftsDir(workspaceRoot: string): string {
-  return join(workspaceRoot, ".opencode", "openwork", "template-drafts");
+  return rocketWorkspacePaths(workspaceRoot).templateDrafts;
 }
 
 /** Host-wide document templates, shared across local workspaces. */

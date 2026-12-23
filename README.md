@@ -240,7 +240,7 @@ Roda no Windows x64 e gera em `apps/desktop/dist-rocket-win` o instalador MSI `R
 
 ## 📍 Status e acompanhamento
 
-O Rocket está em desenvolvimento institucional pela UGE/SR/PF/MG. A primeira versão pública (`1.0.0-beta.1`) é um pré-lançamento, e a versão `1.0.0` estável virá depois; acompanhe o [Roadmap](ROADMAP.md), o [Changelog](CHANGELOG.md) e a página de [Releases](https://github.com/pf-mg/rocket/releases).
+O Rocket está em desenvolvimento institucional pela UGE/SR/PF/MG. A versão estável `1.0.0` é a primeira para uso geral; acompanhe o [Roadmap](ROADMAP.md), o [Changelog](CHANGELOG.md) e a página de [Releases](https://github.com/pf-mg/rocket/releases).
 
 ## 📄 Licença
 

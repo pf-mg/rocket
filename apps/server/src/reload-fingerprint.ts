@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { rocketWorkspacePaths } from "@openwork/paths";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 
@@ -71,44 +72,33 @@ async function collectFiles(workspaceRoot: string, reason: ReloadReason): Promis
   const root = resolve(workspaceRoot);
   const files = new Set<string>();
 
-  if (reason === "config" || reason === "mcp") {
-    await addIfExists(files, join(root, "opencode.jsonc"));
-    await addIfExists(files, join(root, "opencode.json"));
-    await addIfExists(files, join(root, ".opencode", "opencode.jsonc"));
-    await addIfExists(files, join(root, ".opencode", "opencode.json"));
-  }
+  // `config` e `mcp` não observam arquivos do workspace: o `opencode.json` do projeto não vale
+  // para o Rocket (motor com configuração de projeto desligada).
 
   if (reason === "agents") {
     await addIfExists(files, join(root, "AGENTS.md"));
     const isAgentFile = (absPath: string) => /\.(md|json|jsonc)$/i.test(basename(absPath));
-    await collectTreeFiles(files, join(root, ".opencode", "agents"), isAgentFile);
-    await collectTreeFiles(files, join(root, ".opencode", "agent"), isAgentFile);
-    await collectTreeFiles(files, join(root, ".rocket", "agents"), isAgentFile);
+    await collectTreeFiles(files, rocketWorkspacePaths(root).agents, isAgentFile);
   }
 
   if (reason === "skills") {
-    for (const skillsDir of [join(root, ".opencode", "skills"), join(root, ".rocket", "skills")]) {
-      await collectTreeFiles(
-        files,
-        skillsDir,
-        (absPath) => /^SKILL\.md$/i.test(basename(absPath)),
-      );
-    }
+    await collectTreeFiles(
+      files,
+      rocketWorkspacePaths(root).skills,
+      (absPath) => /^SKILL\.md$/i.test(basename(absPath)),
+    );
   }
 
   if (reason === "commands") {
-    for (const commandsDir of [join(root, ".opencode", "commands"), join(root, ".rocket", "commands")]) {
-      await collectTreeFiles(
-        files,
-        commandsDir,
-        (absPath) => /\.md$/i.test(basename(absPath)),
-      );
-    }
+    await collectTreeFiles(
+      files,
+      rocketWorkspacePaths(root).commands,
+      (absPath) => /\.md$/i.test(basename(absPath)),
+    );
   }
 
   if (reason === "plugins") {
-    await collectTreeFiles(files, join(root, ".opencode", "plugins"), () => true);
-    await collectTreeFiles(files, join(root, ".rocket", "plugins"), () => true);
+    await collectTreeFiles(files, rocketWorkspacePaths(root).plugins, () => true);
   }
 
   return Array.from(files).sort((a, b) => a.localeCompare(b));

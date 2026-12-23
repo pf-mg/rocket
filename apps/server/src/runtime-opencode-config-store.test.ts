@@ -119,7 +119,7 @@ describe("runtime OpenCode config store", () => {
       await setMcpEnabled(config, WORKSPACE_ID, "runtime", false);
 
       expect(await readFile(opencodePath, "utf8")).toBe(opencode);
-      await expectMissing(join(root, ".opencode", "openwork.json"));
+      await expectMissing(join(root, ".rocket", "config.json"));
       expect((await readRuntimeOpencodeConfig(config, WORKSPACE_ID)).mcp?.runtime?.enabled).toBe(false);
 
       const items = await listMcp(config, WORKSPACE_ID, root);
@@ -139,7 +139,7 @@ describe("runtime OpenCode config store", () => {
       expect(await addPlugin(config, "runtime-plugin")).toBe(true);
 
       expect(await readFile(opencodePath, "utf8")).toBe(opencode);
-      await expectMissing(join(root, ".opencode", "openwork.json"));
+      await expectMissing(join(root, ".rocket", "config.json"));
       // Runtime plugins are engine-global so the injected file carries them.
       expect((await readGlobalRuntimeOpencodeConfig(config)).plugin).toEqual(["runtime-plugin"]);
 
@@ -190,7 +190,7 @@ describe("runtime OpenCode config store", () => {
         });
         expect(response.status).toBe(200);
 
-        const legacyOpenworkPath = join(root, ".opencode", "openwork.json");
+        const legacyOpenworkPath = join(root, ".rocket", "config.json");
         const legacyOpenwork = await readFile(legacyOpenworkPath, "utf8").catch(() => "");
         expect(legacyOpenwork).not.toContain("productivity");
         expect(legacyOpenwork).not.toContain("cloudImports");
@@ -291,8 +291,8 @@ describe("runtime OpenCode config store", () => {
 
   test("runtime config status tolerates malformed legacy OpenWork metadata", async () => {
     await withWorkspace(async ({ root, config }) => {
-      await mkdir(join(root, ".opencode"), { recursive: true });
-      await writeFile(join(root, ".opencode", "openwork.json"), "{ invalid\n", "utf8");
+      await mkdir(join(root, ".rocket"), { recursive: true });
+      await writeFile(join(root, ".rocket", "config.json"), "{ invalid\n", "utf8");
       await addMcp(config, WORKSPACE_ID, "runtime", { type: "remote", url: "https://runtime.example/mcp" });
 
       const server = await startServer(config) as Served;

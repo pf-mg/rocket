@@ -2275,7 +2275,7 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         body: payload,
         timeoutMs: timeouts.config,
       }),
-    readOpencodeConfigFile: (workspaceId: string, scope: "project" | "global" = "project") => {
+    readOpencodeConfigFile: (workspaceId: string, scope: "project" | "global" = "global") => {
       const query = `?scope=${scope}`;
       return requestJson<OpencodeConfigFile>(baseUrl, `/workspace/${encodeURIComponent(workspaceId)}/opencode-config${query}`, {
         token,

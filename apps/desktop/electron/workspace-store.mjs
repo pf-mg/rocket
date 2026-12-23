@@ -1,11 +1,12 @@
 // Desktop workspace persistence and bootstrap configuration. This module owns
-// on-disk workspace state, per-workspace openwork.json files, remote workspace
+// on-disk workspace state, per-workspace .rocket/config.json files, remote workspace
 // normalization/discovery, and the workspace-facing command operations.
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { rocketWorkspacePaths } from "@openwork/paths";
 import {
   desktopBootstrapPath as resolveDesktopBootstrapPath,
   normalizeWorkspaceRootPath,
@@ -659,7 +660,7 @@ export function createWorkspaceStore({
   }
 
   async function readWorkspaceOpenworkConfig(workspacePath) {
-    const openworkPath = path.join(workspacePath, ".opencode", "openwork.json");
+    const openworkPath = rocketWorkspacePaths(path.resolve(workspacePath)).config;
     if (!(await pathExists(openworkPath))) {
       return defaultWorkspaceOpenworkConfig(workspacePath);
     }
@@ -668,7 +669,7 @@ export function createWorkspaceStore({
   }
 
   async function writeWorkspaceOpenworkConfig(workspacePath, config) {
-    const openworkPath = path.join(workspacePath, ".opencode", "openwork.json");
+    const openworkPath = rocketWorkspacePaths(path.resolve(workspacePath)).config;
     await mkdir(path.dirname(openworkPath), { recursive: true });
     await writeFile(openworkPath, `${JSON.stringify(config, null, 2)}\n`, "utf8");
     return execResult(true, `Wrote ${openworkPath}`);
@@ -856,7 +857,6 @@ export function createWorkspaceStore({
       preset,
       workspaceType: "local",
     });
-    await mkdir(path.join(folderPath, ".opencode"), { recursive: true });
     await writeWorkspaceOpenworkConfig(folderPath, defaultWorkspaceOpenworkConfig(folderPath, preset));
 
     return mutateWorkspaceState((state) => {

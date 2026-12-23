@@ -99,12 +99,12 @@ describe("isSupportedWorkspaceTextFilePath", () => {
   });
 
   test("keeps accepting OpenCode config/plugin text file extensions", () => {
-    expect(isSupportedWorkspaceTextFilePath(".opencode/tools/cloud.ts")).toBe(true);
-    expect(isSupportedWorkspaceTextFilePath(".opencode/mcps/cloud.json")).toBe(true);
-    expect(isSupportedWorkspaceTextFilePath(".opencode/plugins/cloud.txt")).toBe(true);
+    expect(isSupportedWorkspaceTextFilePath(".rocket/tools/cloud.ts")).toBe(true);
+    expect(isSupportedWorkspaceTextFilePath(".rocket/mcps/cloud.json")).toBe(true);
+    expect(isSupportedWorkspaceTextFilePath(".rocket/plugins/cloud.txt")).toBe(true);
   });
 
   test("rejects unsupported binary-like extensions", () => {
-    expect(isSupportedWorkspaceTextFilePath(".opencode/plugins/cloud.bin")).toBe(false);
+    expect(isSupportedWorkspaceTextFilePath(".rocket/plugins/cloud.bin")).toBe(false);
   });
 });

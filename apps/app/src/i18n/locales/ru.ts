@@ -1186,7 +1186,7 @@ export default {
   "settings.window_appearance_desc": "Настройте внешний вид окна.",
   "settings.worker_id_label": "Воркер {id}",
   "settings.worker_unresolved": "Воркер {runtimeWorkspaceId}",
-  "settings.workspace_config_desc": ".opencode/openwork.json",
+  "settings.workspace_config_desc": ".rocket/config.json",
   "settings.workspace_config_title": "Конфигурация workspace",
   "settings.workspace_debug_events_label": "События отладки workspace",
   "action.remove": "Удалить",

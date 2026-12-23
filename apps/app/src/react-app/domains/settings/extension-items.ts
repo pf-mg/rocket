@@ -108,7 +108,7 @@ const OPENWORK_PROVIDED_SKILL_NAMES = new Set([
 export function isOpenworkProvidedSkill(skill: Pick<SkillCard, "name" | "path">) {
   const normalizedName = skill.name.trim().toLowerCase();
   const normalizedPath = skill.path.replace(/\\/g, "/").toLowerCase();
-  return normalizedPath.includes("/.opencode/skills/") &&
+  return normalizedPath.includes("/.rocket/skills/") &&
     OPENWORK_PROVIDED_SKILL_NAMES.has(normalizedName);
 }
 

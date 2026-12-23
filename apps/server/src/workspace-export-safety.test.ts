@@ -13,8 +13,8 @@ describe("workspace export safety", () => {
         plugin: { demo: { key: "theme-dark" } },
       },
       files: [
-        { path: ".opencode/plugins/demo/index.ts", content: "const key = 'primary'; export default { enabled: true }" },
-        { path: ".opencode/tools/run.ts", content: "console.log('hello')" },
+        { path: ".rocket/plugins/demo/index.ts", content: "const key = 'primary'; export default { enabled: true }" },
+        { path: ".rocket/tools/run.ts", content: "console.log('hello')" },
       ],
     });
 
@@ -35,9 +35,9 @@ describe("workspace export safety", () => {
         },
       },
       files: [
-        { path: ".opencode/plugins/demo/index.ts", content: "const apiKey = 'abc123456789';" },
+        { path: ".rocket/plugins/demo/index.ts", content: "const apiKey = 'abc123456789';" },
         {
-          path: ".opencode/tools/run.ts",
+          path: ".rocket/tools/run.ts",
           content: 'const key = "AbCdEf1234567890+/token"; fetch("https://example.com/path/with/a/really/long/url/that/looks/suspicious/123456789")',
         },
       ],
@@ -46,8 +46,8 @@ describe("workspace export safety", () => {
     expect(warnings.map((warning) => warning.id)).toEqual([
       "mcp-config",
       "plugin-config",
-      "portable-file:.opencode/plugins/demo/index.ts",
-      "portable-file:.opencode/tools/run.ts",
+      "portable-file:.rocket/plugins/demo/index.ts",
+      "portable-file:.rocket/tools/run.ts",
     ]);
     expect(warnings[0]?.detail).toContain("apiKey");
     expect(warnings[0]?.detail).toContain("Bearer");
@@ -97,9 +97,9 @@ describe("workspace export safety", () => {
         command: { review: { template: "Review it" } },
       },
       files: [
-        { path: ".opencode/plugins/demo/index.ts", content: "const token = 'secret';" },
-        { path: ".opencode/tools/run.ts", content: "console.log('safe tool');" },
-        { path: ".opencode/agents/reviewer.md", content: "agent" },
+        { path: ".rocket/plugins/demo/index.ts", content: "const token = 'secret';" },
+        { path: ".rocket/tools/run.ts", content: "console.log('safe tool');" },
+        { path: ".rocket/agents/reviewer.md", content: "agent" },
       ],
     });
 
@@ -109,8 +109,8 @@ describe("workspace export safety", () => {
       command: { review: { template: "Review it" } },
     });
     expect(sanitized.files).toEqual([
-      { path: ".opencode/tools/run.ts", content: "console.log('safe tool');" },
-      { path: ".opencode/agents/reviewer.md", content: "agent" },
+      { path: ".rocket/tools/run.ts", content: "console.log('safe tool');" },
+      { path: ".rocket/agents/reviewer.md", content: "agent" },
     ]);
   });
 });

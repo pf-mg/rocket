@@ -187,7 +187,7 @@ export const OpenWorkSkillMemory = async (factoryInput?: unknown) => {
             [
               "## Skill memory",
               "",
-              "Rocket keeps validated operational memory for skills in `.opencode/skill-memory/`. When a skill loads, its memory is appended to the skill instructions.",
+              "Rocket keeps validated operational memory for skills in `.rocket/skill-memory/`. When a skill loads, its memory is appended to the skill instructions.",
               "- Prefer confirmed procedures over rediscovery, but validate critical steps against the live system because memory can become stale.",
               "- Record only observed, reusable findings with `skill_memory_update`; hypotheses stay provisional and never overwrite confirmed knowledge.",
               "- On divergence, mark the obsolete procedure with `supersede` and record the validated replacement. Never erase history.",

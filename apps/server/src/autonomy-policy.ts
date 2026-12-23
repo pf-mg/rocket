@@ -9,6 +9,7 @@
  * The policy can therefore never broaden a `deny`: the plugin leaves any
  * engine decision other than `ask` untouched.
  */
+import { ROCKET_WORKSPACE_DIR_NAME } from "@openwork/paths";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -594,7 +595,7 @@ export function evaluateAutonomyPermission(
 // Per-session policy files
 // ---------------------------------------------------------------------------
 
-export const AUTONOMY_STORAGE_DIR = join(".opencode", "autonomous-executions");
+export const AUTONOMY_STORAGE_DIR = join(ROCKET_WORKSPACE_DIR_NAME, "autonomous-executions");
 export const AUTONOMY_POLICIES_DIR = join(AUTONOMY_STORAGE_DIR, "policies");
 
 function envValue(key: string): string {

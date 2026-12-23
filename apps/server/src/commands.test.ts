@@ -23,7 +23,7 @@ describe("commands", () => {
 
   test("listCommands repairs legacy null model frontmatter", async () => {
     const workspace = await mkdtemp(join(tmpdir(), "openwork-commands-"));
-    const commandsDir = join(workspace, ".opencode", "commands");
+    const commandsDir = join(workspace, ".rocket", "commands");
     const commandPath = join(commandsDir, "learn-files.md");
 
     await mkdir(commandsDir, { recursive: true });

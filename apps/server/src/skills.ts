@@ -1,6 +1,7 @@
 import { readdir, readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { rocketWorkspacePaths } from "@openwork/paths";
 import type { SkillItem } from "./types.js";
 import { parseFrontmatter, buildFrontmatter } from "./frontmatter.js";
 import { exists } from "./utils.js";
@@ -192,10 +193,7 @@ export async function listSkills(workspaceRoot: string, includeGlobal: boolean):
   const roots = await findWorkspaceRoots(workspaceRoot);
   const dirs: { dir: string; scope: "project" | "global" }[] = [];
   for (const root of roots) {
-    // Engine project skills live under `.opencode/skills`. `.rocket/skills` is
-    // accepted as a Rocket-native location for the same workspace.
-    dirs.push({ dir: join(root, ".opencode", "skills"), scope: "project" });
-    dirs.push({ dir: join(root, ".rocket", "skills"), scope: "project" });
+    dirs.push({ dir: rocketWorkspacePaths(root).skills, scope: "project" });
   }
 
   if (includeGlobal) {

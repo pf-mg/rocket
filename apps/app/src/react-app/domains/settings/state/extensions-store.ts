@@ -584,7 +584,7 @@ export function createExtensionsStore(options: {
         config: config as never,
       })) as { ok: boolean; stderr?: string; stdout?: string };
       if (!result.ok) {
-        throw new Error(result.stderr || result.stdout || "Failed to write .opencode/openwork.json");
+        throw new Error(result.stderr || result.stdout || "Failed to write .rocket/config.json");
       }
       return true;
     }
@@ -817,13 +817,13 @@ export function createExtensionsStore(options: {
     };
     const folder = folderByType[objectType];
     if (!folder) return "";
-    const opencodeIndex = parts.findIndex((part) => part === ".opencode");
+    const opencodeIndex = parts.findIndex((part) => part === ".rocket");
     const searchParts = opencodeIndex >= 0 ? parts.slice(opencodeIndex + 1) : parts;
     const folderIndex = searchParts.findIndex((part) => part === folder);
     if (folderIndex < 0 || folderIndex === searchParts.length - 1) return "";
     const rest = searchParts.slice(folderIndex + 1);
-    if (rest[0] === namespace) return [".opencode", folder, ...rest].join("/");
-    return [".opencode", folder, namespace, ...rest].join("/");
+    if (rest[0] === namespace) return [".rocket", folder, ...rest].join("/");
+    return [".rocket", folder, namespace, ...rest].join("/");
   };
 
   const getPluginObjectInstallPath = (
@@ -838,28 +838,28 @@ export function createExtensionsStore(options: {
         const skillName = /^SKILL\.md$/i.test(lastPart)
           ? parts.at(-2) ?? slugifyConfigObjectName(object.title, object.id)
           : lastPart || slugifyConfigObjectName(object.title, object.id);
-        return `.opencode/skills/${namespace}/${skillName}/SKILL.md`;
+        return `.rocket/skills/${namespace}/${skillName}/SKILL.md`;
       }
       return existing;
     }
     const name = slugifyConfigObjectName(object.title, object.id);
     switch (object.objectType) {
       case "skill":
-        return `.opencode/skills/${namespace}/${name}/SKILL.md`;
+        return `.rocket/skills/${namespace}/${name}/SKILL.md`;
       case "agent":
-        return `.opencode/agents/${namespace}/${name}.md`;
+        return `.rocket/agents/${namespace}/${name}.md`;
       case "command":
-        return `.opencode/commands/${namespace}/${name}.md`;
+        return `.rocket/commands/${namespace}/${name}.md`;
       case "mcp":
-        return `.opencode/mcps/${namespace}/${name}.json`;
+        return `.rocket/mcps/${namespace}/${name}.json`;
       case "hook":
-        return `.opencode/hooks/${namespace}/${name}.json`;
+        return `.rocket/hooks/${namespace}/${name}.json`;
       case "tool":
-        return `.opencode/tools/${namespace}/${name}.ts`;
+        return `.rocket/tools/${namespace}/${name}.ts`;
       case "context":
-        return `.opencode/context/${namespace}/${name}.md`;
+        return `.rocket/context/${namespace}/${name}.md`;
       default:
-        return `.opencode/plugins/${namespace}/${name}.txt`;
+        return `.rocket/plugins/${namespace}/${name}.txt`;
     }
   };
 
@@ -1039,10 +1039,10 @@ export function createExtensionsStore(options: {
 
   const globalConfigRelativePath = (path: string) => {
     const normalized = path.trim().replace(/^\/+/, "");
-    if (!normalized.startsWith(".opencode/")) {
-      throw new Error(`Cannot install ${path} outside .opencode/.`);
+    if (!normalized.startsWith(".rocket/")) {
+      throw new Error(`Cannot install ${path} outside .rocket/.`);
     }
-    return normalized.slice(".opencode/".length);
+    return normalized.slice(".rocket/".length);
   };
 
   const writePluginWorkspaceFile = async (path: string, content: string) => {
@@ -1162,7 +1162,7 @@ export function createExtensionsStore(options: {
       const rawDesc = (object.description?.trim() || object.title).trim();
       const description = rawDesc.slice(0, 1024) || object.title.slice(0, 1024);
       if (object.objectType === "skill") {
-        const installName = path.match(/^\.opencode\/skills\/[^/]+\/([^/]+)\/SKILL\.md$/)?.[1] ?? slugifyConfigObjectName(object.title, object.id);
+        const installName = path.match(/^\.rocket\/skills\/[^/]+\/([^/]+)\/SKILL\.md$/)?.[1] ?? slugifyConfigObjectName(object.title, object.id);
         content = buildCloudSkillContent(installName, description || "Skill", extractSkillBodyMarkdown(content));
       } else if (object.objectType === "agent") {
         content = buildCloudAgentContent(description, content);
@@ -1438,17 +1438,17 @@ export function createExtensionsStore(options: {
     const { client, workspaceId, item } = input;
 
     for (const file of item.files) {
-      if (file.objectType === "mcp" || !file.path.startsWith(".opencode/")) continue;
+      if (file.objectType === "mcp" || !file.path.startsWith(".rocket/")) continue;
       const downloaded = await client.downloadWorkspaceFile(workspaceId, file.path);
       await writeGlobalConfigFileBase64(
-        file.path.slice(".opencode/".length),
+        file.path.slice(".rocket/".length),
         arrayBufferToBase64(downloaded.data),
       );
     }
 
     const mcpFiles = item.files.filter((file) => file.objectType === "mcp");
     if (mcpFiles.length > 0) {
-      const projectConfig = await client.readOpencodeConfigFile(workspaceId, "project");
+      const projectConfig = await client.readOpencodeConfigFile(workspaceId, "global");
       const entries = parseMcpServersFromContent(projectConfig.content ?? "");
       for (const file of mcpFiles) {
         const name = cloudPluginMcpNameFromPath(file.path);
@@ -1559,8 +1559,8 @@ export function createExtensionsStore(options: {
           removedMcpNames.push(mcpName);
           continue;
         }
-        if (!file.path.startsWith(".opencode/")) continue;
-        const skillDir = file.path.match(/^(\.opencode\/skills\/[^/]+\/[^/]+)\/SKILL\.md$/)?.[1];
+        if (!file.path.startsWith(".rocket/")) continue;
+        const skillDir = file.path.match(/^(\.rocket\/skills\/[^/]+\/[^/]+)\/SKILL\.md$/)?.[1];
         fileDeletes.push(skillDir ? { path: skillDir, recursive: true } : { path: file.path });
       }
       await Promise.all(removedMcpNames.map((name) => deletePluginMcpConfig(name)));
@@ -1964,7 +1964,8 @@ export function createExtensionsStore(options: {
     try {
       mutateState((current) => ({ ...current, pluginStatus: null, sidebarPluginStatus: null }));
       if (refreshPluginsAborted) return;
-      const config = (await readOpencodeConfig(scope, targetDir)) as OpencodeConfigFile;
+      // Arquivo de configuração do motor: só o global (o `opencode.json` do workspace não vale para o Rocket).
+      const config = (await readOpencodeConfig("global", targetDir)) as OpencodeConfigFile;
       if (refreshPluginsAborted) return;
       mutateState((current) => ({ ...current, pluginConfig: (config as OpencodeConfigFile | null), pluginConfigPath: config.path ?? null }));
 
@@ -2085,12 +2086,12 @@ export function createExtensionsStore(options: {
 
     try {
       setStateField("pluginStatus", null);
-      const config = (await readOpencodeConfig(scope, targetDir)) as OpencodeConfigFile;
+      const config = (await readOpencodeConfig("global", targetDir)) as OpencodeConfigFile;
       const raw = config.content ?? "";
 
       if (!raw.trim()) {
         const payload = { $schema: "https://opencode.ai/config.json", plugin: [pluginName] };
-        await writeOpencodeConfig(scope, targetDir, `${JSON.stringify(payload, null, 2)}\n`);
+        await writeOpencodeConfig("global", targetDir, `${JSON.stringify(payload, null, 2)}\n`);
         options.markReloadRequired?.("plugins", { type: "plugin", name: triggerName, action: "added" });
         if (isManualInput) setStateField("pluginInput", "");
         await refreshPlugins(scope);
@@ -2107,7 +2108,7 @@ export function createExtensionsStore(options: {
       const next = [...plugins, pluginName];
       const edits = modify(raw, ["plugin"], next, { formattingOptions: { insertSpaces: true, tabSize: 2 } });
       const updated = applyEdits(raw, edits);
-      await writeOpencodeConfig(scope, targetDir, updated);
+      await writeOpencodeConfig("global", targetDir, updated);
       options.markReloadRequired?.("plugins", { type: "plugin", name: triggerName, action: "added" });
       if (isManualInput) setStateField("pluginInput", "");
       await refreshPlugins(scope);
@@ -2175,7 +2176,7 @@ export function createExtensionsStore(options: {
 
     try {
       setStateField("pluginStatus", null);
-      const config = (await readOpencodeConfig(scope, targetDir)) as OpencodeConfigFile;
+      const config = (await readOpencodeConfig("global", targetDir)) as OpencodeConfigFile;
       const raw = config.content ?? "";
       if (!raw.trim()) {
         setStateField("pluginStatus", "No plugins configured yet.");
@@ -2192,7 +2193,7 @@ export function createExtensionsStore(options: {
 
       const edits = modify(raw, ["plugin"], next, { formattingOptions: { insertSpaces: true, tabSize: 2 } });
       const updated = applyEdits(raw, edits);
-      await writeOpencodeConfig(scope, targetDir, updated);
+      await writeOpencodeConfig("global", targetDir, updated);
       options.markReloadRequired?.("plugins", { type: "plugin", name: triggerName, action: "removed" });
       await refreshPlugins(scope);
     } catch (error) {
@@ -2404,11 +2405,7 @@ export function createExtensionsStore(options: {
     }
 
     try {
-      const [opencodeSkills, rocketSkills, legacySkills] = await Promise.all([
-        joinDesktopPath(root, ".opencode", "skills"),
-        joinDesktopPath(root, ".rocket", "skills"),
-        joinDesktopPath(root, ".opencode", "skill"),
-      ]);
+      const rocketSkills = await joinDesktopPath(root, ".rocket", "skills");
       const tryOpen = async (target: string) => {
         try {
           await openDesktopPath(target);
@@ -2417,10 +2414,8 @@ export function createExtensionsStore(options: {
           return false;
         }
       };
-      if (await tryOpen(opencodeSkills)) return;
       if (await tryOpen(rocketSkills)) return;
-      if (await tryOpen(legacySkills)) return;
-      await revealDesktopItemInDir(opencodeSkills);
+      await revealDesktopItemInDir(rocketSkills);
     } catch (error) {
       setStateField("skillsStatus", error instanceof Error ? error.message : t("skills.reveal_failed"));
     }

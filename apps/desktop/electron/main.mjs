@@ -16,7 +16,8 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveRocketPaths, workspaceOpencodeConfigCandidates } from "@openwork/paths";
+import { resolveRocketPaths, rocketWorkspacePaths } from "@openwork/paths";
+import { resolveOpencodeConfigCandidates } from "./opencode-config-scope.mjs";
 
 import { configureFakeMediaForTests, installMediaPermissionHandlers } from "./media-permissions.mjs";
 import { createSystemProxyRelay, shouldUseSystemProxy, systemProxyRelayEnv } from "./system-proxy-relay.mjs";
@@ -1545,18 +1546,8 @@ function ensureRuntimeBootstrap() {
   return runtimeBootstrapPromise;
 }
 
-function resolveOpencodeConfigPath(scope, projectDir) {
-  if (scope === "project") {
-    if (!String(projectDir ?? "").trim()) {
-      throw new Error("projectDir is required");
-    }
-    return workspaceOpencodeConfigCandidates(projectDir);
-  } else if (scope === "global") {
-    const root = globalOpencodeRoot();
-    return [path.join(root, "opencode.jsonc"), path.join(root, "opencode.json")];
-  } else {
-    throw new Error("scope must be 'project' or 'global'");
-  }
+function resolveOpencodeConfigPath(scope, _projectDir) {
+  return resolveOpencodeConfigCandidates(scope, globalOpencodeRoot());
 }
 
 async function selectOpencodeConfigPath(candidates) {
@@ -1588,7 +1579,7 @@ function resolveCommandsDir(scope, projectDir) {
     if (!String(projectDir ?? "").trim()) {
       throw new Error("projectDir is required");
     }
-    return path.join(projectDir, ".opencode", "commands");
+    return rocketWorkspacePaths(path.resolve(projectDir)).commands;
   }
   if (scope === "global") {
     return path.join(globalOpencodeRoot(), "commands");
@@ -1638,10 +1629,7 @@ async function collectProjectSkillRoots(projectDir) {
   let current = path.resolve(projectDir);
 
   while (true) {
-    const opencodeSkills = path.join(current, ".opencode", "skills");
-    const rocketSkills = path.join(current, ".rocket", "skills");
-
-    if (await isDirectory(opencodeSkills)) roots.push(opencodeSkills);
+    const rocketSkills = rocketWorkspacePaths(current).skills;
     if (await isDirectory(rocketSkills)) roots.push(rocketSkills);
 
     if (await pathExists(path.join(current, ".git"))) {
@@ -1795,14 +1783,9 @@ async function ensureProjectSkillRoot(projectDir) {
   if (!String(projectDir ?? "").trim()) {
     throw new Error("projectDir is required");
   }
-  const opencodeRoot = path.join(projectDir, ".opencode");
-  const legacy = path.join(opencodeRoot, "skill");
-  const modern = path.join(opencodeRoot, "skills");
-  if ((await isDirectory(legacy)) && !(await pathExists(modern))) {
-    await rename(legacy, modern);
-  }
-  await mkdir(modern, { recursive: true });
-  return modern;
+  const rocketSkills = rocketWorkspacePaths(path.resolve(projectDir)).skills;
+  await mkdir(rocketSkills, { recursive: true });
+  return rocketSkills;
 }
 
 async function ensureGlobalSkillRoot() {
@@ -2276,7 +2259,7 @@ const desktopCommandHandlers = {
       const projectDir = String(args[0] ?? "").trim();
       const skillPath = await findSkillFile(projectDir, args[1], args[2] ?? {});
       if (!skillPath) {
-        return execResult(false, "", "Skill not found in the Rocket skill folders");
+        return execResult(false, "", "Skill not found in .rocket/skills");
       }
       await rm(path.dirname(skillPath), { recursive: true, force: true });
       return execResult(true, `Removed skill ${args[1]}`);

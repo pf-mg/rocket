@@ -143,3 +143,69 @@ test("main.mjs não lê ~/.claude nem ~/.agents", () => {
   const body = source.slice(start, source.indexOf("\nasync function collectSkillRoots", start));
   assert.doesNotMatch(body, /\.claude|\.agents|homedir/);
 });
+
+// Tarefa 4.2 (requisitos 6.1, 6.4, 6.5): o Rocket guarda a configuração do workspace em
+// `.rocket/` e nunca cria nem lê `.opencode/` ou `.claude/` dentro do workspace.
+// Exceções: `externalRoots` em packages/paths/rocket-paths.mjs (lista o que o Rocket NÃO
+// pode tocar) e linhas que partem da pasta pessoal do usuário (skills globais).
+test("o código não cria nem lê .opencode/ ou .claude/ no workspace", () => {
+  const workspaceRoots = [
+    ...files,
+    ...listSources(path.join(repo, "apps", "app", "src")),
+    ...listSources(path.join(repo, "apps", "app", "scripts")),
+  ];
+  const EXTERNAL_DIR = /(?:^|["'`\s(\/\\,])\.(?:opencode|claude)(?![\w-])/;
+  const HOME_ROOTED = /homedir\(|globalClaude|\bhome\(/;
+  // Uso declarativo permitido (tarefa 4.5): a lista de exclusão da exportação cita essas
+  // pastas para NÃO exportá-las. Só vale neste arquivo e só na declaração do Set de nomes;
+  // qualquer outra linha que cite as pastas (criar, ler, juntar caminhos) continua falhando.
+  const DECLARATIVE_EXCLUSIONS = {
+    "apps/desktop/electron/workspace-archive.mjs": /^\s*const EXTERNAL_CONFIG_DIRS = new Set\(\[(\s*"\.[a-z]+"\s*,?)+\]\);\s*$/,
+  };
+  const isDeclarative = (file, line) => DECLARATIVE_EXCLUSIONS[rel(file)]?.test(line) ?? false;
+  const offenders = workspaceRoots
+    .filter((file) => rel(file) !== "packages/paths/rocket-paths.mjs")
+    .flatMap((file) =>
+      fs
+        .readFileSync(file, "utf8")
+        .split(/\r?\n/)
+        .map((line, index) => ({ line, n: index + 1 }))
+        .filter(({ line }) => EXTERNAL_DIR.test(line) && !HOME_ROOTED.test(line) && !isDeclarative(file, line))
+        .map(({ n }) => `${rel(file)}:${n}`),
+    );
+  assert.deepEqual(offenders, []);
+});
+test("a pasta do Rocket no workspace é .rocket/ e criar workspace não cria .opencode/", () => {
+  const store = fs.readFileSync(path.join(desktop, "electron", "workspace-store.mjs"), "utf8");
+  assert.doesNotMatch(store, /\.opencode|\.claude/);
+  assert.match(store, /rocketWorkspacePaths/);
+  const main = fs.readFileSync(path.join(desktop, "electron", "main.mjs"), "utf8");
+  const start = main.indexOf("async function collectProjectSkillRoots");
+  assert.ok(start >= 0, "collectProjectSkillRoots deve existir");
+  const body = main.slice(start, main.indexOf("\nasync function collectGlobalSkillRoots", start));
+  assert.match(body, /rocketWorkspacePaths/);
+  assert.doesNotMatch(body, /\.opencode|\.claude|"skill"/);
+});
+
+// Tarefa 4.7 (requisitos 6.3, 6.4): nenhuma tela grava nem lê o `opencode.json` do workspace. O escopo
+// "project" ainda existe na assinatura por compatibilidade, mas o app só pede "global".
+test("o app não lê nem grava a configuração do motor com escopo project", () => {
+  const offenders = listSources(path.join(repo, "apps", "app", "src"))
+    .filter((f) => !f.includes(`${path.sep}i18n${path.sep}`))
+    .flatMap((file) =>
+      fs
+        .readFileSync(file, "utf8")
+        .split(/\r?\n/)
+        .map((line, index) => ({ line, n: index + 1 }))
+        .filter(({ line }) => /(read|write)OpencodeConfig(File)?\(\s*(\w+,\s*)?"project"/.test(line) || /(upsertMcpInConfig|setMcpEnabledInConfig)\(\s*"project"/.test(line))
+        .map(({ n }) => `${rel(file)}:${n}`),
+    );
+  assert.deepEqual(offenders, []);
+});
+
+test("servidor e pacote de caminhos não resolvem opencode.json dentro do workspace", () => {
+  const offenders = [...files]
+    .filter((f) => /workspaceOpencodeConfigCandidates|resolveWorkspaceOpencodeConfigPath|opencodeConfigPath\(/.test(fs.readFileSync(f, "utf8")))
+    .map(rel);
+  assert.deepEqual(offenders, []);
+});

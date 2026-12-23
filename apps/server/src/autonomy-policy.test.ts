@@ -276,7 +276,7 @@ describe("autonomy session policy files", () => {
   test("sensitive values are not written into the policy file", async () => {
     const root = await workspace();
     await writeAutonomySessionPolicy(root, "ses_2", defaultAutonomyPolicy("semi", root));
-    const raw = await readFile(join(root, ".opencode", "autonomous-executions", "policies", "ses_2.json"), "utf8");
+    const raw = await readFile(join(root, ".rocket", "autonomous-executions", "policies", "ses_2.json"), "utf8");
     expect(raw).not.toContain("token");
     expect(raw).toContain("\"mode\": \"semi\"");
   });

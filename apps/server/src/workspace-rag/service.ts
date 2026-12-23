@@ -138,7 +138,7 @@ async function walkWorkspaceFiles(root: string): Promise<Array<{ relativePath: s
       return;
     }
     for (const entry of entries) {
-      if (entry.name === ".rocket" || entry.name === ".opencode" || entry.name === ".git" || entry.name === "node_modules") continue;
+      if (entry.name === ".rocket" || entry.name === ".git" || entry.name === "node_modules") continue;
       const absolutePath = join(directory, entry.name);
       const relativePath = relative(root, absolutePath).replace(/\\/g, "/");
       if (isSecretOrInternalPath(relativePath)) continue;
@@ -341,7 +341,7 @@ class WorkspaceRagIndex {
       if (process.env.ROCKET_RAG_DISABLE_WATCH === "1") throw new Error("watch disabled");
       this.watcher = watch(this.root, { recursive: true }, (_event, filename) => {
         const name = typeof filename === "string" ? filename.replace(/\\/g, "/") : "";
-        if (name.startsWith(".rocket") || name.startsWith(".opencode") || name.startsWith(".git")) return;
+        if (name.startsWith(".rocket") || name.startsWith(".git")) return;
         if (this.debounceTimer) clearTimeout(this.debounceTimer);
         this.debounceTimer = setTimeout(() => {
           this.debounceTimer = null;

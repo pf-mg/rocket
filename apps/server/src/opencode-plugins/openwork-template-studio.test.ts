@@ -18,7 +18,7 @@ describe("template studio tool fence", () => {
     if (!before) throw new Error("missing hook");
     await expect(before(
       { tool: "write", sessionID: "ses_studio", callID: "call_1" },
-      { args: { filePath: "/workspace/.opencode/openwork/template-drafts/tpl_1/styles/template.css", content: "x" } },
+      { args: { filePath: "/workspace/.rocket/openwork/template-drafts/tpl_1/styles/template.css", content: "x" } },
     )).resolves.toBeUndefined();
     await expect(before(
       { tool: "read", sessionID: "ses_studio", callID: "call_2" },
@@ -26,7 +26,7 @@ describe("template studio tool fence", () => {
     )).resolves.toBeUndefined();
     await expect(before(
       { tool: "openwork_pdf_pages", sessionID: "ses_studio", callID: "call_pdf" },
-      { args: { pdf_path: "/workspace/.opencode/openwork/template-drafts/tpl_1/examples/source.pdf", pages: [1] } },
+      { args: { pdf_path: "/workspace/.rocket/openwork/template-drafts/tpl_1/examples/source.pdf", pages: [1] } },
     )).resolves.toBeUndefined();
   });
 
@@ -40,7 +40,7 @@ describe("template studio tool fence", () => {
     )).rejects.toThrow("template-drafts");
     await expect(before(
       { tool: "read", sessionID: "ses_studio", callID: "call_4" },
-      { args: { path: "/workspace/.opencode/openwork/template-drafts/../secret.txt" } },
+      { args: { path: "/workspace/.rocket/openwork/template-drafts/../secret.txt" } },
     )).rejects.toThrow("template-drafts");
   });
 
@@ -89,7 +89,7 @@ describe("template studio tool fence", () => {
     if (!before) throw new Error("missing hook");
     await expect(before(
       { tool: "read", sessionID: "ses_studio", callID: "call_pdf_read" },
-      { args: { filePath: "/workspace/.opencode/openwork/template-drafts/tpl_1/examples/source.pdf" } },
+      { args: { filePath: "/workspace/.rocket/openwork/template-drafts/tpl_1/examples/source.pdf" } },
     )).rejects.toThrow("openwork_pdf_pages");
   });
 

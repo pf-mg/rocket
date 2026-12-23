@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveRocketPaths } from "@openwork/paths";
 import { buildEngineEnv } from "../../server/src/engine-env.ts";
+import { ensureEngineDependencyMarkers } from "../../server/src/engine-dependency-markers.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const EMBEDDED_ENGINE = path.resolve(
@@ -78,14 +79,16 @@ export function originalEnv(profile) {
 }
 
 /** Ambiente do motor (`buildEngineEnv`) para o perfil, com o arquivo de runtime gravado. */
-export function buildProfileEngineEnv(profile, { runtimeConfig = {} } = {}) {
+export function buildProfileEngineEnv(profile, { runtimeConfig = {}, disableProjectConfig = false } = {}) {
   const runtimeConfigPath = path.join(profile.paths.engine.managed, "..", "rocket-runtime.json");
   fs.writeFileSync(runtimeConfigPath, JSON.stringify(runtimeConfig));
+  // Mesmos passos de buildEngineSpawnEnv (que o Node não carrega por causa dos imports .js).
+  ensureEngineDependencyMarkers(profile.paths);
   return buildEngineEnv({
     original: originalEnv(profile),
     paths: profile.paths,
     platform: process.platform,
-    disableProjectConfig: false,
+    disableProjectConfig,
     runtimeConfigPath,
   });
 }
@@ -96,8 +99,11 @@ export function engineGlobalConfigFile(profile) {
 }
 
 /** Inicia o motor e espera `/global/health`. */
-export async function startEngine(profile, { runtimeConfig = {} } = {}) {
-  const env = buildProfileEngineEnv(profile, { runtimeConfig });
+export async function startEngine(
+  profile,
+  { runtimeConfig = {}, disableProjectConfig = false, extraEnv = {}, healthTimeoutMs = 60_000 } = {},
+) {
+  const env = { ...buildProfileEngineEnv(profile, { runtimeConfig, disableProjectConfig }), ...extraEnv };
   const port = await freePort();
   const child = spawn(
     EMBEDDED_ENGINE,
@@ -110,11 +116,11 @@ export async function startEngine(profile, { runtimeConfig = {} } = {}) {
   let exited = false;
   child.once("exit", () => (exited = true));
   const base = `http://127.0.0.1:${port}`;
-  const api = async (route, init) => {
+  const api = async (route, init, directory = profile.workspace) => {
     // loopback-fetch: motor de teste em 127.0.0.1
     const response = await fetch(`${base}${route}`, {
       ...init,
-      headers: { "x-opencode-directory": encodeURIComponent(profile.workspace), ...(init?.headers ?? {}) },
+      headers: { "x-opencode-directory": encodeURIComponent(directory), ...(init?.headers ?? {}) },
     });
     const text = await response.text();
     let body = text;
@@ -135,11 +141,11 @@ export async function startEngine(profile, { runtimeConfig = {} } = {}) {
       });
     }
   };
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + healthTimeoutMs;
   for (;;) {
     if (exited) throw new Error(`motor terminou antes de ficar pronto:\n${output}`);
     try {
-      const health = await api("/global/health");
+      const health = await api("/global/health", { signal: AbortSignal.timeout(10_000) });
       if (health.status === 200) break;
     } catch {}
     if (Date.now() > deadline) {

@@ -136,7 +136,7 @@ export async function setMcpEnabledInConfig(
 export async function removeMcpFromConfig(
   projectDir: string,
   name: string,
-  scope: McpConfigScope = "project",
+  scope: McpConfigScope = "global",
 ): Promise<void> {
   const configFile = await readOpencodeConfig(scope, projectDir) as { path: string; exists: boolean; content: string | null };
   const raw = configFile.exists && configFile.content?.trim()

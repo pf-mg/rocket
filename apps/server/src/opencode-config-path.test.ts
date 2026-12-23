@@ -30,6 +30,10 @@ describe("OpenCode config path resolution", () => {
       const resolved = resolveOpencodeConfigFilePath("global", join(root, "workspace"));
       expect(resolved).toBe(resolveGlobalOpenCodeConfigPath(serverRocketPaths()));
       expect(resolved.startsWith(join(root, "rocket"))).toBe(true);
+      // Req 6.3/6.4: o escopo `project` nunca resolve para o workspace; cai na configuração global do Rocket.
+      const workspaceRoot = join(root, "workspace");
+      expect(resolveOpencodeConfigFilePath("project", workspaceRoot)).toBe(resolved);
+      expect(resolveOpencodeConfigFilePath("project", workspaceRoot).startsWith(workspaceRoot)).toBe(false);
     } finally {
       restoreEnv("ROCKET_APP_ROOT", previous.appRoot);
       restoreEnv("OPENCODE_CONFIG_DIR", previous.opencodeConfigDir);

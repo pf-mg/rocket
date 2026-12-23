@@ -164,7 +164,7 @@ describe("composeOpenWorkExtensionDiscoveryInstruction", () => {
     }
     expect(OPENWORK_LOCAL_SKILL_AUTHORING_INSTRUCTION).toContain("Skill creation: Local");
     expect(OPENWORK_LOCAL_SKILL_AUTHORING_INSTRUCTION).toContain("only when the user requests one");
-    expect(OPENWORK_LOCAL_SKILL_AUTHORING_INSTRUCTION).toContain(".opencode/skills/<skill-name>/SKILL.md");
+    expect(OPENWORK_LOCAL_SKILL_AUTHORING_INSTRUCTION).toContain(".rocket/skills/<skill-name>/SKILL.md");
     expect(OPENWORK_LOCAL_SKILL_AUTHORING_INSTRUCTION).not.toContain("Skill creation: Cloud");
   });
 

@@ -5,7 +5,6 @@ import type { McpItem, ServerConfig } from "./types.js";
 import { serverRocketPaths, type RocketPaths } from "./rocket-paths.js";
 import { sanitizeDiagnosticString } from "./diagnostic-sanitizer.js";
 import { readJsoncFile } from "./jsonc.js";
-import { opencodeConfigPath } from "./workspace-files.js";
 import { validateMcpConfig, validateMcpName, validateUserMcpName } from "./validators.js";
 import {
   readRuntimeOpencodeConfig,
@@ -313,7 +312,7 @@ export async function diagnoseMcpToolDenies(
   toolIds?: string[],
   paths: RocketPaths = serverRocketPaths(),
 ): Promise<McpToolDeny[]> {
-  const { data: config } = await readJsoncFile(opencodeConfigPath(workspaceRoot), {} as Record<string, unknown>, { allowInvalid: true });
+  const config: Record<string, unknown> = {};
   const { data: globalConfig } = await readJsoncFile(resolveGlobalOpenCodeConfigPath(paths), {} as Record<string, unknown>, { allowInvalid: true });
   return diagnoseMcpToolDeniesFromConfigs({ projectConfig: config, globalConfig, name, toolIds });
 }
@@ -534,7 +533,7 @@ export async function listMcpFromRuntimeSnapshot(
   runtimeConfig: RuntimeOpencodeConfig,
   paths: RocketPaths = serverRocketPaths(),
 ): Promise<McpItem[]> {
-  const { data: config } = await readJsoncFile(opencodeConfigPath(workspaceRoot), {} as Record<string, unknown>, { allowInvalid: true });
+  const config: Record<string, unknown> = {};
   const { data: globalConfig } = await readJsoncFile(resolveGlobalOpenCodeConfigPath(paths), {} as Record<string, unknown>, { allowInvalid: true });
 
   const projectMcpMap = getMcpConfig(config);
@@ -605,8 +604,9 @@ export async function inspectMcpLayersFromRuntimeSnapshot(
     maxBytes: options?.maxConfigBytes ?? DIAGNOSTIC_STATIC_CONFIG_MAX_BYTES,
     signal: options?.signal,
   };
+  // O motor roda sem configuração de projeto: o `opencode.json` do workspace nunca é uma camada.
   const [projectLayer, globalLayer] = await Promise.all([
-    inspectMcpConfigLayer(opencodeConfigPath(workspaceRoot), layerReadOptions),
+    Promise.resolve({ data: {} as Record<string, unknown>, status: "missing" as "available" | "missing" | "invalid" | "unreadable" }),
     inspectMcpConfigLayer(
       options?.globalConfigPath ?? resolveGlobalOpenCodeConfigPath(options?.paths ?? serverRocketPaths()),
       layerReadOptions,

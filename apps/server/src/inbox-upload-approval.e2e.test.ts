@@ -107,7 +107,7 @@ describe("inbox uploads under manual approval mode", () => {
     expect(new TextEncoder().encode(basename).byteLength).toBe(255);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, path: inboxPath, bytes: bytes.length });
-    const dest = join(root, ".opencode", "openwork", "inbox", inboxPath);
+    const dest = join(root, ".rocket", "inbox", inboxPath);
     expect(Array.from(new Uint8Array(await readFile(dest)))).toEqual(Array.from(bytes));
   });
 
@@ -131,7 +131,7 @@ describe("inbox uploads under manual approval mode", () => {
 
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ code: "invalid_path" });
-      await expect(stat(join(root, ".opencode", "openwork", "inbox", inboxPath))).rejects.toThrow();
+      await expect(stat(join(root, ".rocket", "inbox", inboxPath))).rejects.toThrow();
     }
   });
 
@@ -159,7 +159,7 @@ describe("inbox uploads under manual approval mode", () => {
     expect(elapsedMs).toBeLessThan(APPROVAL_TIMEOUT_MS);
 
     // The bytes are intact and confined to the inbox drop area.
-    const dest = join(root, ".opencode", "openwork", "inbox", inboxPath);
+    const dest = join(root, ".rocket", "inbox", inboxPath);
     expect(Array.from(new Uint8Array(await readFile(dest)))).toEqual(Array.from(bytes));
   });
 

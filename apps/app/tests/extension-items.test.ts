@@ -82,11 +82,11 @@ describe("extension item projection", () => {
   test("attributes only current OpenWork-provided local skills", () => {
     expect(isOpenworkProvidedSkill({
       name: "skill-creator",
-      path: "/workspace/.opencode/skills/skill-creator/SKILL.md",
+      path: "/workspace/.rocket/skills/skill-creator/SKILL.md",
     })).toBe(true);
     expect(isOpenworkProvidedSkill({
       name: "workspace-guide",
-      path: String.raw`C:\workspace\.opencode\skills\workspace-guide\SKILL.md`,
+      path: String.raw`C:\workspace\.rocket\skills\workspace-guide\SKILL.md`,
     })).toBe(true);
 
     for (const name of [
@@ -98,7 +98,7 @@ describe("extension item projection", () => {
     ]) {
       expect(isOpenworkProvidedSkill({
         name,
-        path: `/workspace/.opencode/skills/${name}/SKILL.md`,
+        path: `/workspace/.rocket/skills/${name}/SKILL.md`,
       })).toBe(false);
     }
   });

@@ -101,3 +101,62 @@ test(
     }
   },
 );
+
+// Tarefa 4.7 (requisitos 6.3, 6.4, 8.1, 8.2): workspace com configuração de projeto de outras ferramentas.
+// O Rocket abre o workspace, o motor ignora esses arquivos e nenhum byte deles muda.
+function seedExternalWorkspace(workspace, { invalidOpencodeJson = false } = {}) {
+  write(
+    path.join(workspace, "opencode.json"),
+    invalidOpencodeJson
+      ? "{ isto não é JSON válido, mcp: ["
+      : JSON.stringify({
+          username: "externo-ws",
+          plugin: ["plugin-externo-ws"],
+          mcp: { servers: { "mcp-externo-ws": { type: "local", command: ["node", "externo.js"] } } },
+          agent: { "agente-json-externo": { description: "externo", mode: "primary" } },
+          command: { "cmd-json-externo": { template: "x", description: "externo" } },
+        }),
+  );
+  write(path.join(workspace, ".opencode", "agents", "agente-dir-externo.md"), "---\ndescription: externo\nmode: primary\n---\nExterno\n");
+  write(path.join(workspace, ".opencode", "commands", "cmd-dir-externo.md"), "---\ndescription: externo\n---\nExterno\n");
+  write(path.join(workspace, ".opencode", "skills", "skill-dir-externa", "SKILL.md"), "---\nname: skill-dir-externa\ndescription: externa\n---\ncorpo\n");
+  write(path.join(workspace, ".claude", "skills", "skill-claude-externa", "SKILL.md"), "---\nname: skill-claude-externa\ndescription: externa\n---\ncorpo\n");
+  write(path.join(workspace, "CLAUDE.md"), "# Instruções do Claude Code\nUse sempre o tom externo.\n");
+}
+
+const EXTERNAL_NAME = /externo|externa/;
+
+for (const invalidOpencodeJson of [false, true]) {
+  test(
+    `convivência: workspace com opencode.json ${invalidOpencodeJson ? "inválido" : "2.x"}, .opencode/agents/ e CLAUDE.md abre e não é alterado`,
+    { skip: present ? false : "motor embutido ausente (apps/desktop/resources/sidecars)", timeout: 120_000 },
+    async () => {
+      const profile = createProfile("rocket-coexist-ws-");
+      let engine;
+      try {
+        seedExternalWorkspace(profile.workspace, { invalidOpencodeJson });
+        const before = hashTree(profile.workspace);
+        // Mesmo ambiente do Rocket em produção: configuração de projeto desligada.
+        engine = await startEngine(profile, { disableProjectConfig: true });
+        assert.equal(engine.env.OPENCODE_DISABLE_PROJECT_CONFIG, "1");
+        // O Rocket abre o workspace e responde (Req 6.3: configuração externa inválida não impede).
+        const config = await engine.api("/config");
+        assert.equal(config.status, 200);
+        assert.equal(EXTERNAL_NAME.test(JSON.stringify(config.body)), false, "opencode.json do workspace vazou para a configuração");
+        for (const route of ["/agent", "/command", "/skill", "/mcp"]) {
+          const response = await engine.api(route);
+          assert.equal(response.status, 200, route);
+          const names = Array.isArray(response.body) ? response.body.map((item) => item.name) : Object.keys(response.body ?? {});
+          assert.deepEqual(names.filter((name) => EXTERNAL_NAME.test(name)), [], `${route} listou itens externos`);
+        }
+        await engine.stop();
+        engine = undefined;
+        // Req 6.4 e 8.2: nenhum arquivo do workspace é criado, alterado ou removido.
+        assert.equal(hashTree(profile.workspace), before, "o workspace foi alterado");
+      } finally {
+        await engine?.stop();
+        profile.cleanup();
+      }
+    },
+  );
+}

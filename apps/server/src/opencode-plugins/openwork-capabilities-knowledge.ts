@@ -68,7 +68,7 @@ ${automationRuntimeKnowledge()}
 - For connection, provider, or Pleiades failures, diagnostics under Settings > Debug can help.
 
 ## Creating plugins
-- Plugins extend the engine with custom tools. Create a file in \`.opencode/plugins/my-plugin.ts\` and add it to the \`plugin\` array in \`opencode.json\`.
+- Plugins extend the engine with custom tools. Create a file in \`.rocket/plugins/my-plugin.ts\` and add it to the \`plugin\` array in \`opencode.json\`.
 - Plugins are async factory functions returning a hooks object with \`tool\` definitions.
 
 When users ask "what can I do?" or "what can Rocket do?", summarize these capabilities; for a specific how-to, read the relevant docs first with rocket_docs_search/rocket_docs_read, then give direct steps.`;

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 import { normalizeAuthorizedFolderPath, startServer } from "./server.js";
 import type { ServerConfig } from "./types.js";
-import { readGlobalRuntimeOpencodeConfig, readRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
+import { readGlobalRuntimeOpencodeConfig, readRuntimeOpencodeConfig, writeGlobalRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
 
 type Served = {
   port: number;
@@ -75,11 +75,6 @@ async function startOpenworkServer(workspaceRoot: string, options?: { readOnly?:
   return { base: `http://127.0.0.1:${server.port}`, config };
 }
 
-function readExternalDirectory(raw: string): Record<string, unknown> {
-  const config = asRecord(JSON.parse(raw));
-  const permission = asRecord(config.permission);
-  return asRecord(permission.external_directory);
-}
 
 beforeEach(async () => {
   const envRoot = await createTempRoot("openwork-authorized-folders-env-");
@@ -113,7 +108,13 @@ describe("authorized folders routes", () => {
 
   test("lists visible folders and counts preserved hidden entries", async () => {
     const root = resolve(await createWorkspaceRoot());
+    // O motor roda sem configuração de projeto: o opencode.json do workspace não conta.
     await writeFile(join(root, "opencode.jsonc"), JSON.stringify({
+      permission: { external_directory: { "/ignored/*": "allow" } },
+    }), "utf8");
+    const { base, config } = await startOpenworkServer(root);
+    await writeGlobalRuntimeOpencodeConfig(config, (current) => ({
+      ...current,
       permission: {
         external_directory: {
           [`${root}/*`]: "allow",
@@ -122,8 +123,7 @@ describe("authorized folders routes", () => {
           "/denied/*": "deny",
         },
       },
-    }, null, 2) + "\n", "utf8");
-    const { base, config } = await startOpenworkServer(root);
+    }));
 
     const response = await fetch(`${base}/workspace/ws_1/authorized-folders`, { headers: clientAuth() });
     expect(response.status).toBe(200);
@@ -135,11 +135,14 @@ describe("authorized folders routes", () => {
       workspaceRoot: root,
     });
   });
-
   test("dedupes, filters workspace root, and preserves hidden entries on write", async () => {
     const root = resolve(await createWorkspaceRoot());
     const configPath = join(root, "opencode.jsonc");
-    await writeFile(configPath, JSON.stringify({
+    const workspaceFile = JSON.stringify({ permission: { external_directory: { "/ignored/*": "allow" } } }, null, 2) + "\n";
+    await writeFile(configPath, workspaceFile, "utf8");
+    const { base, config } = await startOpenworkServer(root);
+    await writeGlobalRuntimeOpencodeConfig(config, (current) => ({
+      ...current,
       permission: {
         external_directory: {
           [`${root}/*`]: "allow",
@@ -148,9 +151,7 @@ describe("authorized folders routes", () => {
           "/denied/*": "deny",
         },
       },
-    }, null, 2) + "\n", "utf8");
-    const { base, config } = await startOpenworkServer(root);
-
+    }));
     const response = await fetch(`${base}/workspace/ws_1/authorized-folders`, {
       method: "PUT",
       headers: clientAuth(),
@@ -162,7 +163,8 @@ describe("authorized folders routes", () => {
     expect(body.hiddenCount).toBe(2);
     expect(typeof body.updatedAt).toBe("number");
 
-    expect(readExternalDirectory(await readFile(configPath, "utf8"))["/shared/*"]).toBeUndefined();
+    // O arquivo do workspace não é lido nem alterado.
+    expect(await readFile(configPath, "utf8")).toBe(workspaceFile);
     // Authorized folders are engine-global: the write lands in the ENGINE_GLOBAL
     // row (the injected engine config file's only runtime source) and the legacy
     // workspace row is cleaned so removals cannot be shadowed.

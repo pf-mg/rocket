@@ -43,7 +43,7 @@ function setEnv(name: string, value: string): void {
 
 async function createWorkspaceRoot(label: string) {
   const root = await mkdtemp(join(tmpdir(), `openwork-instance-eviction-${label}-`));
-  await mkdir(join(root, ".opencode"), { recursive: true });
+  await mkdir(join(root, ".rocket"), { recursive: true });
   roots.push(root);
   return root;
 }
@@ -146,7 +146,7 @@ async function startPooledOpenworkServer(input: { activeRoot: string; idleRoot: 
     identity: "test-managed-instance-eviction",
     isAlive: () => true,
   });
-  const runtimeConfigPath = join(input.activeRoot, ".opencode", "runtime-config.json");
+  const runtimeConfigPath = join(input.activeRoot, ".rocket", "runtime-config.json");
   await writeFile(runtimeConfigPath, "{}\n", "utf8");
   const template: EngineSpawnTemplate = {
     cwd: input.activeRoot,

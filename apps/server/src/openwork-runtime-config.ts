@@ -29,6 +29,8 @@ import {
   openworkSkillMemoryPluginPath,
   openworkAutonomyPluginPath,
   openworkWorkspaceRagPluginPath,
+  rocketShellEnvPluginPath,
+  rocketWorkspaceConfigPluginPath,
 } from "./openwork-extensions-plugin-path.js";
 import type { ServerConfig } from "./types.js";
 import { runtimeStorageDir } from "./runtime-db.js";
@@ -130,6 +132,11 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
       },
     },
     plugin: [
+      // Restores the user's original environment for agent shell commands.
+      rocketShellEnvPluginPath(),
+      // Loads agents, commands and skills from <workspace>/.rocket/ per
+      // engine instance (the engine runs with project config disabled).
+      rocketWorkspaceConfigPluginPath(),
       openworkPathNormalizerPluginPath(),
       openworkChromeDevtoolsPluginPath(),
       // Registration order is prompt order: the knowledge plugin appends the
