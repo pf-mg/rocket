@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { serverRocketPaths, type RocketPaths } from "./rocket-paths.js";
 import { openworkConfigDir, rocketWorkspacePaths } from "@openwork/paths";
 
 
@@ -8,6 +9,19 @@ export function openworkConfigPath(workspaceRoot: string): string {
 
 export function projectSkillsDir(workspaceRoot: string): string {
   return rocketWorkspacePaths(workspaceRoot).skills;
+}
+
+/** Global skills directory owned by the Rocket engine, never OpenCode/Claude folders. */
+export function globalSkillsDir(paths: RocketPaths = serverRocketPaths()): string {
+  return join(paths.engine.config, "opencode", "skills");
+}
+
+export function globalCommandsDir(paths: RocketPaths = serverRocketPaths()): string {
+  return join(paths.engine.config, "opencode", "commands");
+}
+
+export function globalPluginsDir(paths: RocketPaths = serverRocketPaths()): string {
+  return join(paths.engine.config, "opencode", "plugins");
 }
 
 export function projectCommandsDir(workspaceRoot: string): string {

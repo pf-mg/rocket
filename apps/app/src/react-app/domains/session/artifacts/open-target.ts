@@ -125,6 +125,60 @@ export function openTargetFromWorkspaceFile(
   return target ? { ...target, exists: true, ...metadata } : null;
 }
 
+/** Build an unverified file target from a local link/path in a message. */
+export function openTargetFromLocalFilePath(
+  path: string,
+  reason = "file link",
+): OpenTarget | null {
+  const decoded = filePathFromFileUrl(path) ?? path;
+  return targetFromFile(decoded, 85, reason);
+}
+
+function normalizeLocalPath(value: string): string {
+  const raw = value.trim().replace(/\\+/g, "/");
+  if (!raw) return "";
+  const unsupportedPrefix = raw.startsWith("//");
+  const drive = /^([A-Za-z]):\//.exec(raw);
+  const prefix = drive ? `${drive[1]!.toLowerCase()}:/` : unsupportedPrefix ? "//" : raw.startsWith("/") ? "/" : "";
+  const rest = drive ? raw.slice(3) : raw.startsWith("/") ? raw.replace(/^\/+/, "") : raw;
+  const segments: string[] = [];
+  for (const segment of rest.split("/")) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") {
+      if (segments.length > 0 && segments[segments.length - 1] !== "..") segments.pop();
+      else if (!prefix) segments.push("..");
+      continue;
+    }
+    segments.push(segment);
+  }
+  return `${prefix}${segments.join("/")}`;
+}
+
+export function resolveLocalTargetPath(
+  workspaceRoot: string,
+  targetPath: string,
+): { path: string; outsideWorkspace: boolean } {
+  const trimmed = targetPath.trim();
+  if (!trimmed) return { path: "", outsideWorkspace: false };
+  const decoded = filePathFromFileUrl(trimmed) ?? trimmed;
+  const windowsAbsolute = /^[A-Za-z]:[\\/]/.test(decoded);
+  const unixAbsolute = decoded.startsWith("/") || decoded.startsWith("\\") || decoded.startsWith("//");
+  const root = workspaceRoot.trim();
+  const combined = windowsAbsolute || unixAbsolute || !root
+    ? decoded
+    : `${root.replace(/[\\/]+$/, "")}/${decoded.replace(/^[\\/]+/, "")}`;
+  const path = normalizeLocalPath(combined);
+  const normalizedRoot = normalizeLocalPath(root);
+  if (!normalizedRoot) return { path, outsideWorkspace: false };
+  const caseInsensitive = /^[A-Za-z]:\//.test(normalizedRoot) || /^[A-Za-z]:\//.test(path);
+  const comparePath = caseInsensitive ? path.toLowerCase() : path;
+  const compareRoot = (caseInsensitive ? normalizedRoot.toLowerCase() : normalizedRoot).replace(/\/+$/, "");
+  const inside = compareRoot === "/"
+    ? comparePath.startsWith("/")
+    : comparePath === compareRoot || comparePath.startsWith(`${compareRoot}/`);
+  return { path, outsideWorkspace: !inside };
+}
+
 function shouldScanAssistantFileMentions(text: string) {
   return ASSISTANT_ARTIFACT_MENTION_PATTERN.test(text);
 }

@@ -1048,7 +1048,7 @@ export default {
   "skills.no_description": "説明はまだありません。",
   "skills.no_opencode_found": "opencode.jsonがまだ見つかりません。プラグインを追加して作成してください。",
   "skills.no_opencode_workspace": "このワークスペースにはまだopencode.jsonがありません。",
-  "skills.no_skills": "`.rocket/skills`、`~/.agents/skills`にスキルが検出されませんでした。",
+  "skills.no_skills": "ライブラリまたはワークスペースにスキルが検出されませんでした。",
   "skills.no_skills_found": "まだスキルが見つかりません。",
   "skills.pick_project_first": "最初にプロジェクトフォルダを選択してください。",
   "skills.pick_project_for_active": "アクティブなプラグインを読み込むにはプロジェクトフォルダを選択してください。",

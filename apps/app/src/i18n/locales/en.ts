@@ -2145,7 +2145,7 @@ export default {
   "skills.no_description": "No description yet.",
   "skills.no_opencode_found": "No opencode.json found yet. Add a plugin to create one.",
   "skills.no_opencode_workspace": "No opencode.json in this workspace yet.",
-  "skills.no_skills": "No skills detected in `.rocket/skills`, or `~/.agents/skills`.",
+  "skills.no_skills": "No skills detected in the Library or workspace.",
   "skills.no_skills_found": "No skills found yet.",
   "skills.pick_project_first": "Pick a project folder first.",
   "skills.pick_project_for_active": "Pick a project folder to load active plugins.",

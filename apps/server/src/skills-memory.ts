@@ -33,9 +33,9 @@ import {
   stat,
   unlink,
 } from "node:fs/promises";
-import { homedir } from "node:os";
 import { rocketWorkspacePaths } from "@openwork/paths";
 import { basename, dirname, join, resolve } from "node:path";
+import { globalSkillsDir } from "./workspace-files.js";
 
 export const SKILL_MEMORY_SCHEMA_VERSION = 1;
 export const SKILL_MEMORY_DIRNAME = "skill-memory";
@@ -683,26 +683,12 @@ async function readSkillFrontmatterName(skillPath: string): Promise<string | nul
   }
 }
 
-/** Global and project roots in the same order the Library uses. */
+/** Global and project roots in the same order the Library uses (Rocket only). */
 export function skillSearchRoots(workspaceRoot: string): string[] {
   const roots: string[] = [
     rocketWorkspacePaths(workspaceRoot).skills,
+    globalSkillsDir(),
   ];
-  const xdgConfigHome = process.env.XDG_CONFIG_HOME?.trim();
-  if (xdgConfigHome) {
-    roots.push(join(xdgConfigHome, "opencode", "skills"));
-  }
-  const opencodeConfigDir = process.env.OPENCODE_CONFIG_DIR?.trim();
-  if (opencodeConfigDir) {
-    roots.push(join(opencodeConfigDir, "skills"));
-    roots.push(join(opencodeConfigDir, "opencode", "skills"));
-  }
-  roots.push(
-    join(homedir(), ".config", "opencode", "skills"),
-    join(homedir(), ".claude", "skills"),
-    join(homedir(), ".agents", "skills"),
-    join(homedir(), ".agent", "skills"),
-  );
   return [...new Set(roots.map((root) => resolve(root)))];
 }
 

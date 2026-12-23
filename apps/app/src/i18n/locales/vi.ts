@@ -1049,7 +1049,7 @@ export default {
   "skills.no_description": "Chưa có mô tả.",
   "skills.no_opencode_found": "Chưa tìm thấy opencode.json. Thêm plugin để tạo một file.",
   "skills.no_opencode_workspace": "Chưa có opencode.json trong workspace này.",
-  "skills.no_skills": "Không phát hiện skills trong `.rocket/skills`, hoặc `~/.agents/skills`.",
+  "skills.no_skills": "Không phát hiện skills trong Library hoặc workspace.",
   "skills.no_skills_found": "Chưa tìm thấy skills nào.",
   "skills.pick_project_first": "Vui lòng chọn thư mục dự án trước.",
   "skills.pick_project_for_active": "Chọn thư mục dự án để tải plugins đang hoạt động.",

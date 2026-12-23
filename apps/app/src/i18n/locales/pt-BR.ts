@@ -1256,7 +1256,7 @@ export default {
   "skills.no_description": "Sem descrição ainda.",
   "skills.no_opencode_found": "Nenhum opencode.json encontrado ainda. Adicione um plugin para criar um.",
   "skills.no_opencode_workspace": "Nenhum opencode.json neste workspace ainda.",
-  "skills.no_skills": "Nenhuma skill detectada em `.rocket/skills` ou `~/.agents/skills`.",
+  "skills.no_skills": "Nenhuma skill detectada na Biblioteca ou no workspace.",
   "skills.no_skills_found": "Nenhuma skill encontrada ainda.",
   "skills.pick_project_first": "Escolha primeiro uma pasta de projeto.",
   "skills.pick_project_for_active": "Escolha uma pasta de projeto para carregar os plugins ativos.",

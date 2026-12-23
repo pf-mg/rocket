@@ -1052,7 +1052,7 @@ export default {
   "skills.no_description": "暂无描述。",
   "skills.no_opencode_found": "尚未找到opencode.json。添加插件以创建一个。",
   "skills.no_opencode_workspace": "此工作区中还没有opencode.json。",
-  "skills.no_skills": "在`.rocket/skills`或`~/.agents/skills`中未检测到skills。",
+  "skills.no_skills": "在 Library 或工作区中未检测到 skills。",
   "skills.no_skills_found": "还没有找到skills。",
   "skills.pick_project_first": "先选择一个项目文件夹。",
   "skills.pick_project_for_active": "选择项目文件夹以加载活动插件。",

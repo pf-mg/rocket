@@ -656,7 +656,7 @@ export default {
   "skills.no_description": "Описание пока отсутствует.",
   "skills.no_opencode_found": "opencode.json пока не найден. Добавьте плагин, чтобы создать его.",
   "skills.no_opencode_workspace": "В этом рабочем пространстве пока нет opencode.json.",
-  "skills.no_skills": "Навыки не обнаружены в `.rocket/skills` или `~/.agents/skills`.",
+  "skills.no_skills": "Навыки не обнаружены в библиотеке или рабочей области.",
   "skills.no_skills_found": "Пока навыки не найдены.",
   "skills.pick_project_first": "Сначала выберите папку проекта.",
   "skills.pick_project_for_active": "Выберите папку проекта, чтобы загрузить активные плагины.",

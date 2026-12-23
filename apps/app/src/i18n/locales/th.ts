@@ -1049,7 +1049,7 @@ export default {
   "skills.no_description": "ยังไม่มีคำอธิบาย",
   "skills.no_opencode_found": "ยังไม่พบ opencode.json เพิ่ม plugin เพื่อสร้าง",
   "skills.no_opencode_workspace": "ยังไม่มี opencode.json ในพื้นที่ทำงานนี้",
-  "skills.no_skills": "ไม่พบ skills ใน `.rocket/skills` หรือ `~/.agents/skills`",
+  "skills.no_skills": "ไม่พบ skills ใน Library หรือ workspace",
   "skills.no_skills_found": "ยังไม่พบ skills",
   "skills.pick_project_first": "เลือกโฟลเดอร์โปรเจกต์ก่อน",
   "skills.pick_project_for_active": "เลือกโฟลเดอร์โปรเจกต์เพื่อโหลด plugins ที่ใช้งาน",
