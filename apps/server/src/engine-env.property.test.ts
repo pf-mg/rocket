@@ -122,4 +122,41 @@ describe("buildEngineEnv", () => {
       { numRuns: 100 },
     );
   });
+  // Feature: rocket-independence, Property 1: O ambiente do motor é isolado e preserva o usuário
+  // **Validates: Requirements 6.2**
+  test("Property 1: OPENCODE_DISABLE_PROJECT_CONFIG vale 1 exatamente quando disableProjectConfig é verdadeiro", () => {
+    const inherited = fc.option(fc.constantFrom("1", "0", "true", "", "false"), { nil: undefined });
+    fc.assert(
+      fc.property(scenario, inherited, (s, inheritedFlag) => {
+        const original: Record<string, string | undefined> = { ...s.original };
+        if (inheritedFlag !== undefined) original.OPENCODE_DISABLE_PROJECT_CONFIG = inheritedFlag;
+        const paths = pathsFor(s.root, s.platform);
+        const build = (disableProjectConfig: boolean) =>
+          buildEngineEnv({
+            original,
+            paths,
+            platform: s.platform,
+            disableProjectConfig,
+            runtimeConfigPath: s.runtimeConfigPath,
+          });
+        const enabled = build(true);
+        const disabled = build(false);
+        // Valor herdado nunca decide: só o parâmetro.
+        expect(enabled.OPENCODE_DISABLE_PROJECT_CONFIG).toBe("1");
+        expect("OPENCODE_DISABLE_PROJECT_CONFIG" in disabled).toBe(false);
+        // Nos dois casos o restante do ambiente é idêntico e o valor original é guardado para o shell.
+        const { OPENCODE_DISABLE_PROJECT_CONFIG: _on, ...enabledRest } = enabled;
+        const withoutOriginal = (env: Record<string, string>) => {
+          const { [ROCKET_ORIGINAL_ENV_KEY]: _recorded, ...rest } = env;
+          return rest;
+        };
+        expect(withoutOriginal(enabledRest)).toEqual(withoutOriginal(disabled));
+        for (const env of [enabled, disabled]) {
+          const recorded = JSON.parse(env[ROCKET_ORIGINAL_ENV_KEY] ?? "");
+          expect(recorded.vars.OPENCODE_DISABLE_PROJECT_CONFIG).toBe(inheritedFlag ?? null);
+        }
+      }),
+      { numRuns: 100 },
+    );
+  });
 });

@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveRocketPaths } from "@openwork/paths";
 import { buildEngineEnv } from "../../server/src/engine-env.ts";
+import { ensureEngineDependencyMarkers } from "../../server/src/engine-dependency-markers.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const EMBEDDED_ENGINE = path.resolve(
@@ -81,6 +82,8 @@ export function originalEnv(profile) {
 export function buildProfileEngineEnv(profile, { runtimeConfig = {}, disableProjectConfig = false } = {}) {
   const runtimeConfigPath = path.join(profile.paths.engine.managed, "..", "rocket-runtime.json");
   fs.writeFileSync(runtimeConfigPath, JSON.stringify(runtimeConfig));
+  // Mesmos passos de buildEngineSpawnEnv (que o Node não carrega por causa dos imports .js).
+  ensureEngineDependencyMarkers(profile.paths);
   return buildEngineEnv({
     original: originalEnv(profile),
     paths: profile.paths,
@@ -96,8 +99,11 @@ export function engineGlobalConfigFile(profile) {
 }
 
 /** Inicia o motor e espera `/global/health`. */
-export async function startEngine(profile, { runtimeConfig = {}, disableProjectConfig = false } = {}) {
-  const env = buildProfileEngineEnv(profile, { runtimeConfig, disableProjectConfig });
+export async function startEngine(
+  profile,
+  { runtimeConfig = {}, disableProjectConfig = false, extraEnv = {}, healthTimeoutMs = 60_000 } = {},
+) {
+  const env = { ...buildProfileEngineEnv(profile, { runtimeConfig, disableProjectConfig }), ...extraEnv };
   const port = await freePort();
   const child = spawn(
     EMBEDDED_ENGINE,
@@ -135,7 +141,7 @@ export async function startEngine(profile, { runtimeConfig = {}, disableProjectC
       });
     }
   };
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + healthTimeoutMs;
   for (;;) {
     if (exited) throw new Error(`motor terminou antes de ficar pronto:\n${output}`);
     try {

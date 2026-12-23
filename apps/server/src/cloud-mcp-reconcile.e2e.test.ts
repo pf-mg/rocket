@@ -754,15 +754,16 @@ describe("openwork-cloud MCP strict reconcile", () => {
     expect(firstFailure(body).recommendedAction).toBe("Update OpenWork");
   });
 
-  test("health detects project tool denies while generic MCP add remains best-effort", async () => {
+  test("ignores project tool denies from a workspace opencode.jsonc while generic MCP add keeps working", async () => {
     const root = await createRoot();
     await writeFile(join(root, "opencode.jsonc"), JSON.stringify({ tools: { deny: ["openwork-cloud_*"] } }), "utf8");
     const mock = startMockOpencode();
     const openwork = await startOpenwork([workspace("ws_1", root, `http://127.0.0.1:${mock.server.port}`)]);
 
     const strictBody = await responseRecord(await reconcile(openwork.base));
-    expect(firstFailure(strictBody).code).toBe("cloud_tools_denied");
-    expect(requireArray(strictBody.toolDenies, "toolDenies").length).toBeGreaterThan(0);
+    // O motor roda sem configuração de projeto: o opencode.jsonc do workspace não vale.
+    expect(isRecord(strictBody.firstFailure) ? strictBody.firstFailure.code : null).not.toBe("cloud_tools_denied");
+    expect(Array.isArray(strictBody.toolDenies) ? strictBody.toolDenies : []).toEqual([]);
 
     const generic = await fetch(`${openwork.base}/workspace/ws_1/mcp`, {
       method: "POST",

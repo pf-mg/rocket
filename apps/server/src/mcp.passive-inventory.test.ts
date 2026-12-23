@@ -64,33 +64,29 @@ describe("passive MCP layer inspection", () => {
         },
       }, { globalConfigPath });
 
+      // O motor roda sem configuração de projeto: o opencode.jsonc do workspace não é uma camada.
+      expect(inspection.layerStatus.project).toBe("missing");
       expect(inspection.items.map((item) => `${item.name}:${item.source}`)).toEqual([
         "shared:config.global",
         "global-only:config.global",
         "shared:config.remote",
         "runtime-only:config.remote",
         "runtime-denied:config.remote",
-        "shared:config.project",
-        "project-only:config.project",
       ]);
-      expect(inspection.items.filter((item) => item.name === "shared")).toHaveLength(3);
+      expect(inspection.items.filter((item) => item.name === "shared")).toHaveLength(2);
       expect(inspection.collisions).toEqual([{
         name: "shared",
-        sources: ["config.global", "config.remote", "config.project"],
+        sources: ["config.global", "config.remote"],
       }]);
       expect(inspection.collisions[0]).not.toHaveProperty("effectiveSource");
-
       const byNameAndSource = new Map(
         inspection.items.map((item) => [`${item.name}:${item.source}`, item]),
       );
-      expect(byNameAndSource.get("shared:config.global")?.disabledByTools).toBe(true);
-      expect(byNameAndSource.get("shared:config.remote")?.disabledByTools).toBe(true);
-      expect(byNameAndSource.get("shared:config.project")?.disabledByTools).toBe(true);
       expect(byNameAndSource.get("global-only:config.global")?.disabledByTools).toBe(true);
-      expect(byNameAndSource.get("runtime-denied:config.remote")?.disabledByTools).toBe(true);
-      expect(byNameAndSource.get("runtime-only:config.remote")?.disabledByTools).toBeUndefined();
-      expect(byNameAndSource.get("project-only:config.project")?.disabledByTools).toBeUndefined();
-    } finally {
+      expect(byNameAndSource.get("shared:config.global")?.disabledByTools).toBeUndefined();
+      expect(byNameAndSource.get("shared:config.remote")?.disabledByTools).toBeUndefined();
+      expect(byNameAndSource.get("runtime-denied:config.remote")?.disabledByTools).toBeUndefined();
+      expect(byNameAndSource.get("runtime-only:config.remote")?.disabledByTools).toBeUndefined();    } finally {
       await rm(root, { recursive: true, force: true });
     }
   });
@@ -201,9 +197,9 @@ describe("passive MCP layer inspection", () => {
 
   test("marks malformed static MCP layers invalid and omits unsafe entries", async () => {
     const root = await mkdtemp(join(tmpdir(), "openwork-passive-mcp-invalid-"));
-    const globalConfigPath = join(root, "missing-global-opencode.jsonc");
+    const globalConfigPath = join(root, "global-opencode.jsonc");
     try {
-      await writeFile(join(root, "opencode.jsonc"), JSON.stringify({
+      await writeFile(globalConfigPath, JSON.stringify({
         mcp: {
           valid: { type: "remote", url: "https://valid.example/mcp" },
           invalid: null,
@@ -216,7 +212,7 @@ describe("passive MCP layer inspection", () => {
         { globalConfigPath },
       );
 
-      expect(inspection.layerStatus).toEqual({ project: "invalid", global: "missing" });
+      expect(inspection.layerStatus).toEqual({ project: "missing", global: "invalid" });
       expect(inspection.items.map((item) => item.name)).toEqual(["valid"]);
       expect(inspection.collisions).toEqual([]);
     } finally {
@@ -249,7 +245,7 @@ describe("passive MCP layer inspection", () => {
         },
       });
 
-      expect(inspection.layerStatus).toEqual({ project: "unreadable", global: "unreadable" });
+      expect(inspection.layerStatus).toEqual({ project: "missing", global: "unreadable" });
       expect(inspection.items.map((item) => `${item.name}:${item.source}`)).toEqual([
         "runtime:config.remote",
       ]);

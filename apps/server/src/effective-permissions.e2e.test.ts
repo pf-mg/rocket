@@ -48,7 +48,7 @@ describe("effective permissions route", () => {
     roots.push(root);
     process.env.OPENWORK_DATA_DIR = join(root, "data");
     process.env.OPENWORK_TOKEN_STORE = join(root, "tokens.json");
-    // The workspace file denies edits; the stand-in engine's ruleset reflects that merge.
+    // The engine runs without project config, so a workspace file is never a layer.
     await writeFile(join(root, "opencode.json"), JSON.stringify({ permission: { edit: "deny" } }), "utf8");
     const engineUrl = fakeEngine([
       { name: "build", mode: "primary", hidden: false, permission: [{ permission: "*", pattern: "*", action: "allow" }] },
@@ -101,7 +101,8 @@ describe("effective permissions route", () => {
     expect(body.agent).toBe("openwork");
     const rows = Object.fromEntries(body.rows.map((row) => [isRecord(row) ? String(row.key) : "", row]));
     expect(rows.shell).toMatchObject({ action: "allow", source: "engine", exceptions: 0 });
-    expect(rows.edit).toMatchObject({ action: "deny", source: "workspace" });
+    expect(rows.edit).toMatchObject({ action: "deny" });
+    expect(rows.edit).not.toMatchObject({ source: "workspace" });
     expect(rows.outside_folders).toMatchObject({ action: "ask", source: "engine", exceptions: 1 });
     expect(rows.env_files).toMatchObject({ action: "ask", source: "engine" });
     expect(rows.doom_loop).toMatchObject({ action: "ask", source: "engine" });

@@ -46,6 +46,8 @@ const DISABLE_FLAGS = [
   "OPENCODE_DISABLE_AUTOUPDATE",
 ] as const;
 
+const PROJECT_CONFIG_FLAG = "OPENCODE_DISABLE_PROJECT_CONFIG";
+
 export function buildEngineEnv(input: EngineEnvInput): Record<string, string> {
   const { original, paths, disableProjectConfig, runtimeConfigPath } = input;
 
@@ -63,7 +65,7 @@ export function buildEngineEnv(input: EngineEnvInput): Record<string, string> {
 
   // Variáveis sobrescritas ou removidas: o plugin shell.env as restaura.
   const recorded: Record<string, string | null> = {};
-  for (const key of [...Object.keys(overrides), ...REMOVED_INHERITED]) {
+  for (const key of [...Object.keys(overrides), ...REMOVED_INHERITED, PROJECT_CONFIG_FLAG]) {
     recorded[key] = original[key] ?? null;
   }
 
@@ -72,6 +74,8 @@ export function buildEngineEnv(input: EngineEnvInput): Record<string, string> {
     if (typeof value === "string") env[key] = value;
   }
   for (const key of REMOVED_INHERITED) delete env[key];
+  // A flag vale 1 exatamente quando `disableProjectConfig` é verdadeiro: um valor herdado não vaza.
+  delete env[PROJECT_CONFIG_FLAG];
   Object.assign(env, overrides);
 
   env[ROCKET_ORIGINAL_ENV_KEY] = JSON.stringify({

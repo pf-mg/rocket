@@ -14,7 +14,6 @@ import {
   openworkEnvStorePath,
   openworkServerConfigPath,
   resolveRocketPaths,
-  resolveWorkspaceOpencodeConfigPath,
 } from "@openwork/paths";
 import { exposeMacLoginKeychain } from "./dev-profile-keychain.mjs";
 import { prepareRocketDatabase } from "./opencode-db.mjs";
@@ -1977,17 +1976,6 @@ export function createRuntimeManager({
     }
   }
 
-  async function ensureOpencodeConfig(projectDir) {
-    const configPath = resolveWorkspaceOpencodeConfigPath(projectDir);
-    if (await fileExists(configPath)) return;
-    await mkdir(path.dirname(configPath), { recursive: true });
-    await writeFile(
-      configPath,
-      `${JSON.stringify({ $schema: "https://opencode.ai/config.json" }, null, 2)}\n`,
-      "utf8",
-    );
-  }
-
   async function issueOwnerToken(baseUrl, hostToken) {
     const payload = await fetchJson(
       `${baseUrl.replace(/\/+$/, "")}/tokens`,
@@ -2255,7 +2243,6 @@ export function createRuntimeManager({
             safeProjectDir = await prepareRuntimeWorkspaceRoot(safeProjectDir, {
               platform: workspacePlatform,
               mkdirImpl: workspaceMkdir,
-              ensureConfig: ensureOpencodeConfig,
             });
           } catch (error) {
             settleAfterWorkspacePreparationFailure();
@@ -2273,7 +2260,6 @@ export function createRuntimeManager({
       safeProjectDir = await prepareRuntimeWorkspaceRoot(safeProjectDir, {
         platform: workspacePlatform,
         mkdirImpl: workspaceMkdir,
-        ensureConfig: ensureOpencodeConfig,
       });
     } catch (error) {
       settleAfterWorkspacePreparationFailure();

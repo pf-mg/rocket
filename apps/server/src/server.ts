@@ -4430,9 +4430,11 @@ async function fetchRuntimeControl(path: string, init?: { method?: string; body?
   return json;
 }
 
-async function readOpencodeConfig(workspaceRoot: string): Promise<Record<string, unknown>> {
-  const { data } = await readJsoncFile(opencodeConfigPath(workspaceRoot), {} as Record<string, unknown>, { allowInvalid: true });
-  return data;
+// O motor roda com a configuração de projeto desligada (OPENCODE_DISABLE_PROJECT_CONFIG=1): o
+// `opencode.json` do workspace não vale para o Rocket e não entra em permissões, pastas nem MCP.
+// A configuração por workspace vem de `.rocket/` e do banco de runtime.
+async function readOpencodeConfig(_workspaceRoot: string): Promise<Record<string, unknown>> {
+  return {};
 }
 
 async function readOpenworkConfig(workspaceRoot: string): Promise<Record<string, unknown>> {

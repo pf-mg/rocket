@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { afterAll, describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildEngineSpawnEnv } from "./engine-spawn-env.js";
@@ -17,6 +17,18 @@ describe("buildEngineSpawnEnv", () => {
     OPENCODE_DB: "/user/opencode.db",
     XDG_CONFIG_HOME: "/user/xdg",
   };
+
+  afterAll(() => rmSync(processEnv.ROCKET_APP_ROOT, { recursive: true, force: true }));
+
+  test("desliga a configuração de projeto por padrão e prepara os marcadores de dependências", () => {
+    const paths = serverRocketPaths(processEnv);
+    const env = buildEngineSpawnEnv({ processEnv, runtimeConfigPath: "/rocket/runtime.json" });
+    expect(env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe("1");
+    const dir = join(paths.engine.config, "opencode");
+    expect(existsSync(join(dir, "node_modules"))).toBe(true);
+    expect(JSON.parse(readFileSync(join(dir, "package-lock.json"), "utf8")).packages[""].dependencies).toHaveProperty("@opencode-ai/plugin");
+    expect(buildEngineSpawnEnv({ processEnv, runtimeConfigPath: "/x", disableProjectConfig: false }).OPENCODE_DISABLE_PROJECT_CONFIG).toBeUndefined();
+  });
 
   test("isola o motor e zera as variáveis herdadas removidas", () => {
     const env = buildEngineSpawnEnv({

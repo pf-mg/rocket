@@ -1715,11 +1715,11 @@ describe("agent context diagnostics analyzer", () => {
     expect(fetchCalls).toEqual([]);
   });
 
-  test("honors current OpenCode permission rules for flat MCP tool IDs before egress", async () => {
+  test("ignores a workspace opencode.jsonc because the engine runs without project config", async () => {
     const fixture = await createFixture();
     await writeFile(join(fixture.workspaceRoot, "opencode.jsonc"), JSON.stringify({
       permission: {
-        "openwork-cloud_*": "allow",
+        "openwork-cloud_*": ["deny"],
       },
       agent: {
         openwork: {
@@ -1739,79 +1739,18 @@ describe("agent context diagnostics analyzer", () => {
       dependencies: { fetchImpl: catalogFetch(["search_capabilities", "execute_capability"], fetchCalls) },
     }));
 
-    expect(report.overall).toBe("failed");
-    expect(report.firstFailedCheck).toBe("agent-connect-tool-permissions");
-    expect(report.agent.configuredOpenworkAgent.connectToolPermissions).toEqual({
-      searchCapabilities: "denied",
-      executeCapability: "unspecified",
-      deniedRelevantToolCount: 1,
-    });
-    expect(checkById(report, "agent-connect-tool-permissions")).toMatchObject({
-      status: "failed",
-      evidenceKind: "derived",
-      code: "required_connect_tools_denied_by_static_policy",
-      owner: "member",
-      details: {
-        searchCapabilities: "denied",
-        executeCapability: "unspecified",
-        deniedRelevantToolCount: 1,
-      },
-    });
-    expect(checkById(report, "cloud-tool-catalog")).toMatchObject({
-      status: "passed",
-      code: "cloud_catalog_exact_match",
-      details: { requestPerformed: true },
-    });
-    expect(report.mcps.find((mcp) => (
-      mcp.name === "openwork-cloud" && mcp.source === "config.remote"
-    ))?.disabledByTools).toBe(true);
-    expect(report.safety.cloudCatalogToolsListPerformed).toBe(true);
-    expect(fetchCalls).toHaveLength(4);
-  });
-
-  test("fails closed when a static OpenCode tool policy layer is invalid", async () => {
-    const fixture = await createFixture();
-    await writeFile(join(fixture.workspaceRoot, "opencode.jsonc"), JSON.stringify({
-      permission: {
-        "openwork-cloud_*": ["deny"],
-      },
-    }), "utf8");
-    const fetchCalls: CatalogFetchCall[] = [];
-
-    const report = agentContextDiagnosticsReportSchema.parse(await runAgentContextDiagnostics({
-      config: fixture.config,
-      workspace: fixture.workspace,
-      request: emptyObservedRequest,
-      inspectRegistration: () => "connected",
-      dependencies: { fetchImpl: catalogFetch(["search_capabilities", "execute_capability"], fetchCalls) },
-    }));
-
-    expect(report.agent.configuredOpenworkAgent.connectToolPermissions).toEqual({
+    expect(report.agent.configuredOpenworkAgent.connectToolPermissions).toMatchObject({
       searchCapabilities: "unspecified",
       executeCapability: "unspecified",
-      deniedRelevantToolCount: null,
     });
-    expect(checkById(report, "agent-connect-tool-permissions")).toMatchObject({
-      status: "warning",
-      evidenceKind: "unavailable",
-      code: "effective_connect_tool_policy_unavailable",
-      owner: "opencode-engine",
-    });
-    expect(checkById(report, "mcp-inventory")).toMatchObject({
-      status: "warning",
-      evidenceKind: "unavailable",
-      code: "mcp_config_layer_unreadable",
-      details: { projectLayerStatus: "invalid" },
-    });
+    expect(checkById(report, "agent-connect-tool-permissions").code).not.toBe("required_connect_tools_denied_by_static_policy");
+    expect(checkById(report, "mcp-inventory").details).not.toMatchObject({ projectLayerStatus: "invalid" });
     expect(checkById(report, "cloud-tool-catalog")).toMatchObject({
       status: "passed",
       code: "cloud_catalog_exact_match",
-      details: { requestPerformed: true },
     });
-    expect(report.safety.cloudCatalogToolsListPerformed).toBe(true);
     expect(fetchCalls).toHaveLength(4);
   });
-
   test("never reads a same-id local runtime row or performs egress for a remote workspace shell", async () => {
     const fixture = await createFixture({
       workspace: {
