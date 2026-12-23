@@ -1152,7 +1152,7 @@ export function AppSidebar(props: AppSidebarProps) {
           <div data-sidebar-brand className="flex h-11 shrink-0 items-center gap-2 px-4 mac:titlebar-drag">
             <img src={resolveExtensionIconSrc("/rocket-mark.svg")} alt="" className="size-5 shrink-0 object-contain dark:hidden" />
             <img src={resolveExtensionIconSrc("/rocket-mark-dark.svg")} alt="" className="hidden size-5 shrink-0 object-contain dark:block" />
-            <span className="truncate text-[15px] font-medium tracking-[-0.4px]" title={brandAppName}>{brandAppName}</span>
+            <span className="truncate text-[17px] font-medium tracking-[-0.4px]" title={brandAppName}>{brandAppName}</span>
             {brandAppName === "Rocket" ? <BrandOriginPopover /> : null}
           </div>
         )}
