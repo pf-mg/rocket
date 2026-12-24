@@ -2113,10 +2113,6 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
         }]
       : [],
   );
-  const openworkCloudMcpUrl = connectionsSnapshot.mcpServers.find(
-    (server) => server.name === "openwork-cloud",
-  )?.config.url ?? null;
-
   // Build enablement context from all available runtime state.
   const enablementContext = useMemo<EnablementContext>(() => {
     const mcpConfigured = new Set(connectionsSnapshot.mcpServers.map((s) => s.name));
@@ -2855,7 +2851,6 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
               toggleDeveloperMode={toggleDeveloperMode}
               opencodeDevModeEnabled={false}
               openDebugDeepLink={async () => ({ ok: false, message: "Debug deep links are not wired into the React settings route yet." })}
-              cloudMcpUrl={openworkCloudMcpUrl}
               canInspectRuntimeConfig={Boolean(openworkClient && selectedWorkspaceId)}
               getRuntimeConfigStatus={async () => {
                 if (!openworkClient || !selectedWorkspaceId) {
@@ -2865,7 +2860,6 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
               }}
               cloudMcpHealth={cloudMcpHealth}
               refreshCloudMcpHealth={refreshCloudMcpHealth}
-              organizationServer={denSession}
             />
             {platform.capabilities.localRuntimeControl ? (
               <RecoveryView
