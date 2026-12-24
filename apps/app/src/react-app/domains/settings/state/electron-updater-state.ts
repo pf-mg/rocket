@@ -7,9 +7,8 @@ import {
   isAlphaUpdateAllowed,
   isUpdateAllowed,
   isUpdateAllowedByDesktopConfig,
-  resolveAutomaticStableDesktopUpdate,
   resolveDesktopUpdateChannel,
-  resolveFreshStableDesktopUpdate,
+  selectApprovedStableUpdateCandidates,
 } from "../../../../app/lib/version-gate";
 import type { ReleaseChannel } from "../../../../app/types";
 import { isElectronRuntime, safeStringify } from "../../../../app/utils";
@@ -358,10 +357,7 @@ export function useElectronUpdaterState(options: UseElectronUpdaterStateOptions)
     setError,
   ]);
 
-  const runCheckForUpdates = useCallback(async (
-    channelOverride?: ReleaseChannel,
-    manual = false,
-  ) => {
+  const runCheckForUpdates = useCallback(async (channelOverride?: ReleaseChannel) => {
     if (!isElectronRuntime()) return;
     const requestId = checkRequestRef.current + 1;
     checkRequestRef.current = requestId;
@@ -389,51 +385,12 @@ export function useElectronUpdaterState(options: UseElectronUpdaterStateOptions)
         await bridge.setChannel?.(activeReleaseChannel);
         if (!isCurrentRequest()) return;
       }
-      if (manual && activeReleaseChannel === "stable") {
-        const channelState = await bridge.getChannel?.();
-        if (!isCurrentRequest()) return;
-        const currentVersion = channelState?.currentVersion ?? appVersion;
-        if (!currentVersion) {
-          throw new Error("Could not determine the installed OpenWork version.");
-        }
-
-        const selection = await resolveFreshStableDesktopUpdate({
-          currentVersion,
-          refreshDesktopConfig,
-        });
-        if (!isCurrentRequest()) return;
-        if (!selection) {
-          throw new Error("Den returned an invalid desktop release inventory.");
-        }
-        if (selection.kind === "blocked") {
-          setUpdateStatus({
-            state: "blocked",
-            lastCheckedAt: Date.now(),
-            version: selection.latestPublishedVersion,
-            message: t("settings.update_blocked_org", undefined, {
-              version: selection.latestPublishedVersion,
-            }),
-          });
-          return;
-        }
-        if (selection.kind === "current") {
-          setUpdateStatus({
-            state: "idle",
-            lastCheckedAt: Date.now(),
-            version: selection.latestPublishedVersion,
-          });
-          return;
-        }
-        targetVersion = selection.targetVersion;
-      }
-
       let result = await bridge.check(activeReleaseChannel, targetVersion);
       if (!isCurrentRequest()) return;
       dispatchEnvState({ type: "app-version", appVersion: result.currentVersion ?? null });
       let checkedReleaseChannel = result.channel ?? activeReleaseChannel;
       if (
         !result.reason &&
-        !manual &&
         checkedReleaseChannel === "stable" &&
         result.available &&
         result.latestVersion &&
@@ -441,20 +398,27 @@ export function useElectronUpdaterState(options: UseElectronUpdaterStateOptions)
         !isUpdateAllowedByDesktopConfig(result.latestVersion, freshDesktopConfig)
       ) {
         const currentVersion = result.currentVersion ?? appVersion;
-        const fallbackTargetVersion = currentVersion
-          ? await resolveAutomaticStableDesktopUpdate({
+        const fallbackCandidates = currentVersion
+          ? selectApprovedStableUpdateCandidates({
               currentVersion,
               latestVersion: result.latestVersion,
               desktopConfig: freshDesktopConfig,
             })
-          : null;
-        if (!isCurrentRequest()) return;
-        if (fallbackTargetVersion) {
-          targetVersion = fallbackTargetVersion;
-          result = await bridge.check(checkedReleaseChannel, targetVersion);
+          : [];
+        for (const candidate of fallbackCandidates) {
+          const candidateResult = await bridge.check(checkedReleaseChannel, candidate);
           if (!isCurrentRequest()) return;
-          dispatchEnvState({ type: "app-version", appVersion: result.currentVersion ?? null });
-          checkedReleaseChannel = result.channel ?? checkedReleaseChannel;
+          if (
+            !candidateResult.reason &&
+            candidateResult.available &&
+            candidateResult.latestVersion === candidate
+          ) {
+            targetVersion = candidate;
+            result = candidateResult;
+            dispatchEnvState({ type: "app-version", appVersion: result.currentVersion ?? null });
+            checkedReleaseChannel = result.channel ?? checkedReleaseChannel;
+            break;
+          }
         }
       }
       if (result.reason === "unavailable") {
@@ -479,11 +443,7 @@ export function useElectronUpdaterState(options: UseElectronUpdaterStateOptions)
         ? targetVersion
           ? result.latestVersion === targetVersion
           : checkedReleaseChannel === "alpha"
-            ? await isAlphaUpdateAllowed(
-                result.latestVersion,
-                latestDesktopConfig,
-                result.currentVersion ?? appVersion,
-              )
+            ? await isAlphaUpdateAllowed(result.latestVersion, latestDesktopConfig)
             : await isUpdateAllowed(result.latestVersion, latestDesktopConfig)
         : result.available;
       if (!isCurrentRequest()) return;
@@ -499,9 +459,13 @@ export function useElectronUpdaterState(options: UseElectronUpdaterStateOptions)
         notes: releaseNotesToText(result.releaseNotes),
         ...(checkedUpdateState === "blocked"
           ? {
-              message: t("settings.update_blocked_policy", undefined, {
-                version: result.latestVersion ?? "",
-              }),
+              message: result.latestVersion && !isUpdateAllowedByDesktopConfig(result.latestVersion, latestDesktopConfig)
+                ? t("settings.update_blocked_org", undefined, {
+                    version: result.latestVersion,
+                  })
+                : t("settings.update_blocked_policy", undefined, {
+                    version: result.latestVersion ?? "",
+                  }),
             }
           : {}),
       };
@@ -527,7 +491,7 @@ export function useElectronUpdaterState(options: UseElectronUpdaterStateOptions)
     (channelOverride?: ReleaseChannel) => {
       const state = updateStatusRef.current?.state;
       if (!channelOverride && (state === "downloading" || state === "ready")) return Promise.resolve();
-      return runCheckForUpdates(channelOverride, true);
+      return runCheckForUpdates(channelOverride);
     },
     [runCheckForUpdates],
   );
@@ -543,7 +507,7 @@ export function useElectronUpdaterState(options: UseElectronUpdaterStateOptions)
       autoCheckKeyRef.current = key;
       lastAutoCheckAtRef.current = Date.now();
       autoCheckInFlightRef.current = true;
-      void runCheckForUpdates(undefined, false).finally(() => {
+      void runCheckForUpdates(undefined).finally(() => {
         autoCheckInFlightRef.current = false;
       });
     };
@@ -601,7 +565,7 @@ export function useElectronUpdaterState(options: UseElectronUpdaterStateOptions)
           // returns to a working stable-targeted download/install flow.
           downloadedReleaseChannelRef.current = null;
           availableReleaseChannelRef.current = null;
-          await runCheckForUpdates(undefined, true);
+          await runCheckForUpdates(undefined);
           return;
         }
         setUpdateStatus({

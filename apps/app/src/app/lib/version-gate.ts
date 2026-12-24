@@ -141,91 +141,26 @@ export function resolveDesktopUpdateChannel(
     : channel;
 }
 
-function maxAllowedDesktopVersion(desktopConfig: DenDesktopConfig | null | undefined): string | null {
-  if (!Array.isArray(desktopConfig?.allowedDesktopVersions)) {
-    return null;
-  }
-
-  let maxVersion: string | null = null;
-  for (const version of desktopConfig.allowedDesktopVersions) {
-    if (parseComparableVersion(version) === null) continue;
-    if (maxVersion === null) {
-      maxVersion = version;
-      continue;
-    }
-    const comparison = compareVersions(version, maxVersion);
-    if (comparison !== null && comparison > 0) {
-      maxVersion = version;
-    }
-  }
-  return maxVersion;
-}
-
-function isWithinOnePatchAhead(updateVersion: string, maxVersion: string): boolean {
-  const directComparison = compareVersions(updateVersion, maxVersion);
-  if (directComparison !== null && directComparison <= 0) {
-    return true;
-  }
-
-  const updateRelease = releasePart(updateVersion);
-  const maxRelease = releasePart(maxVersion);
-  if (!updateRelease || !maxRelease) return false;
-
-  const updateMajor = updateRelease[0] ?? 0;
-  const updateMinor = updateRelease[1] ?? 0;
-  const updatePatch = updateRelease[2] ?? 0;
-  const maxMajor = maxRelease[0] ?? 0;
-  const maxMinor = maxRelease[1] ?? 0;
-  const maxPatch = maxRelease[2] ?? 0;
-
-  return updateMajor === maxMajor && updateMinor === maxMinor && updatePatch <= maxPatch + 1;
-}
-
-function isNewerPrereleaseOnInstalledRelease(
-  updateVersion: string,
-  currentVersion: string | null | undefined,
-): boolean {
-  if (!currentVersion) return false;
-  const update = parseComparableVersion(updateVersion);
-  const current = parseComparableVersion(currentVersion);
-  if (!update?.prerelease.length || !current?.prerelease.length) return false;
-  if (compareVersions(updateVersion, currentVersion) !== 1) return false;
-
-  const count = Math.max(update.release.length, current.release.length);
-  for (let index = 0; index < count; index += 1) {
-    if ((update.release[index] ?? 0) !== (current.release[index] ?? 0)) return false;
-  }
-  return true;
-}
-
-export function isAlphaUpdateAllowedByVersionCeiling(input: {
-  updateVersion: string;
-  currentVersion?: string | null;
-  denLatestAppVersion: string;
+export function selectApprovedStableUpdateCandidates(input: {
+  currentVersion: string;
+  latestVersion: string;
   desktopConfig: DenDesktopConfig | null | undefined;
-}): boolean {
-  if (!isAlphaChannelAllowedByDesktopConfig(input.desktopConfig)) return false;
+}): string[] {
+  const allowed = input.desktopConfig?.allowedDesktopVersions;
+  if (!Array.isArray(allowed)) return [];
+  if (parseComparableVersion(input.currentVersion) === null) return [];
+  if (parseComparableVersion(input.latestVersion) === null) return [];
 
-  const denAllowsUpdate = isWithinOnePatchAhead(
-    input.updateVersion,
-    input.denLatestAppVersion,
-  ) || isNewerPrereleaseOnInstalledRelease(
-    input.updateVersion,
-    input.currentVersion,
-  );
-  if (!denAllowsUpdate) return false;
-
-  const orgMaxVersion = maxAllowedDesktopVersion(input.desktopConfig);
-  return !orgMaxVersion || isWithinOnePatchAhead(input.updateVersion, orgMaxVersion);
-}
-
-async function readDenLatestAppVersion(): Promise<string | null> {
-  try {
-    const metadata = await readFreshDenAppVersionMetadata();
-    return metadata.latestAppVersion;
-  } catch {
-    return null;
+  const candidates = new Set<string>();
+  for (const version of allowed) {
+    const normalized = normalizeStableDesktopVersion(version);
+    if (!normalized) continue;
+    if (compareVersions(normalized, input.currentVersion) !== 1) continue;
+    const comparisonToLatest = compareVersions(normalized, input.latestVersion);
+    if (comparisonToLatest === null || comparisonToLatest > 0) continue;
+    candidates.add(normalized);
   }
+  return [...candidates].sort((left, right) => (compareVersions(right, left) ?? 0));
 }
 
 export async function readFreshDenAppVersionMetadata(): Promise<DenAppVersionMetadata> {
@@ -240,152 +175,29 @@ export async function readFreshDenAppVersionMetadata(): Promise<DenAppVersionMet
   }).getAppVersionMetadata();
 }
 
-export type StableDesktopUpdateSelection =
-  | { kind: "update"; targetVersion: string; latestPublishedVersion: string }
-  | { kind: "blocked"; latestPublishedVersion: string }
-  | { kind: "current"; latestPublishedVersion: string };
-
 /**
- * Select the highest stable release that is both published and approved.
- * The explicit Den inventory is the trust boundary: stored policy entries
- * that do not correspond to a published updater manifest are never targeted.
- */
-export function selectStableDesktopUpdate(input: {
-  currentVersion: string;
-  metadata: DenAppVersionMetadata;
-  desktopConfig: DenDesktopConfig | null | undefined;
-}): StableDesktopUpdateSelection | null {
-  // The installed build may be a prerelease (e.g. returning from the alpha
-  // channel to stable); it only needs to be comparable. The published
-  // inventory below must stay plain-stable x.y.z.
-  const currentVersion = input.currentVersion.trim();
-  if (!parseComparableVersion(currentVersion)) return null;
-
-  const publishedVersions = [...new Set(input.metadata.publishedDesktopVersions.flatMap((version) => {
-    const normalized = normalizeStableDesktopVersion(version);
-    if (!normalized) return [];
-    const atOrAboveMinimum = compareVersions(normalized, input.metadata.minAppVersion);
-    const atOrBelowLatest = compareVersions(normalized, input.metadata.latestAppVersion);
-    return atOrAboveMinimum !== null && atOrAboveMinimum >= 0 && atOrBelowLatest !== null && atOrBelowLatest <= 0
-      ? [normalized]
-      : [];
-  }))].sort((left, right) => compareVersions(left, right) ?? 0);
-  const latestPublishedVersion = publishedVersions.at(-1);
-  if (!latestPublishedVersion) return null;
-
-  const restrictedVersions = Array.isArray(input.desktopConfig?.allowedDesktopVersions)
-    ? input.desktopConfig.allowedDesktopVersions
-    : null;
-  const approvedPublishedVersions = restrictedVersions === null
-    ? publishedVersions
-    : publishedVersions.filter((publishedVersion) =>
-        restrictedVersions.some((allowedVersion) => compareVersions(publishedVersion, allowedVersion) === 0),
-      );
-  const targetVersion = approvedPublishedVersions
-    .filter((version) => compareVersions(version, currentVersion) === 1)
-    .at(-1);
-
-  if (targetVersion) {
-    return { kind: "update", targetVersion, latestPublishedVersion };
-  }
-
-  if (compareVersions(latestPublishedVersion, currentVersion) === 1 && restrictedVersions !== null) {
-    return { kind: "blocked", latestPublishedVersion };
-  }
-
-  return { kind: "current", latestPublishedVersion };
-}
-
-export async function resolveFreshStableDesktopUpdate(input: {
-  currentVersion: string;
-  refreshDesktopConfig: () => Promise<DenDesktopConfig>;
-  readMetadata?: () => Promise<DenAppVersionMetadata>;
-}): Promise<StableDesktopUpdateSelection | null> {
-  const [desktopConfig, metadata] = await Promise.all([
-    input.refreshDesktopConfig(),
-    (input.readMetadata ?? readFreshDenAppVersionMetadata)(),
-  ]);
-  return selectStableDesktopUpdate({
-    currentVersion: input.currentVersion,
-    metadata,
-    desktopConfig,
-  });
-}
-
-export async function resolveAutomaticStableDesktopUpdate(input: {
-  currentVersion: string;
-  latestVersion: string;
-  desktopConfig: DenDesktopConfig | null | undefined;
-  readMetadata?: () => Promise<DenAppVersionMetadata>;
-}): Promise<string | null> {
-  if (!Array.isArray(input.desktopConfig?.allowedDesktopVersions)) return null;
-  if (isUpdateAllowedByDesktopConfig(input.latestVersion, input.desktopConfig)) return null;
-
-  try {
-    const metadata = await (input.readMetadata ?? readFreshDenAppVersionMetadata)();
-    const selection = selectStableDesktopUpdate({
-      currentVersion: input.currentVersion,
-      metadata,
-      desktopConfig: input.desktopConfig,
-    });
-    return selection?.kind === "update" ? selection.targetVersion : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Ask Den for the currently-supported latest app version (dev #1476) and
- * return true only when the candidate update version is the latest
- * version or older. If Den is unreachable or returns an invalid payload,
- * this returns `false` — the caller must treat that as "do not surface
- * the update".
- *
- * No-op safe: callers can invoke this without any Den auth; the client
- * will omit the token when none is persisted.
- */
-export async function isUpdateSupportedByDen(updateVersion: string): Promise<boolean> {
-  const latestAppVersion = await readDenLatestAppVersion();
-  if (!latestAppVersion) return false;
-  const comparison = compareVersions(updateVersion, latestAppVersion);
-  return comparison !== null && comparison <= 0;
-}
-
-/**
- * Alpha channel builds may run one patch ahead of the current Den/org maximum
- * (e.g. Den allows 0.13.3, alpha 0.13.4-alpha.N is allowed). An installed
- * prerelease may also advance within its existing release while Den's global
- * stable metadata catches up. Explicit organization ceilings still apply, and
- * larger release jumps stay blocked so alpha cannot bypass staged rollout.
+ * Alpha channel updates are gated by the organization's channel switch and,
+ * when configured, its allowedDesktopVersions list. Rocket release manifests
+ * on GitHub are the source of truth for which versions are published; the
+ * legacy Den app-version inventory is not used for the update gate.
  */
 export async function isAlphaUpdateAllowed(
   updateVersion: string,
   desktopConfig: DenDesktopConfig | null | undefined,
-  currentVersion?: string | null,
 ): Promise<boolean> {
   if (!isAlphaChannelAllowedByDesktopConfig(desktopConfig)) return false;
-  const latestAppVersion = await readDenLatestAppVersion();
-  if (!latestAppVersion) return false;
-  return isAlphaUpdateAllowedByVersionCeiling({
-    updateVersion,
-    currentVersion,
-    denLatestAppVersion: latestAppVersion,
-    desktopConfig,
-  });
+  return isUpdateAllowedByDesktopConfig(updateVersion, desktopConfig);
 }
 
 /**
- * Combined gate: the update must be supported by Den (version metadata
- * endpoint) AND allowed by the active org's `allowedDesktopVersions` if
- * one is configured. Intended to be the single call site the React
- * updater flow makes before surfacing an update as installable.
+ * Update gate for the active organization: when allowedDesktopVersions is set,
+ * the candidate must be on that list. Published release manifests are trusted
+ * directly, without requiring the inherited Den app-version metadata to
+ * advertise Rocket versions.
  */
 export async function isUpdateAllowed(
   updateVersion: string,
   desktopConfig: DenDesktopConfig | null | undefined,
 ): Promise<boolean> {
-  if (!isUpdateAllowedByDesktopConfig(updateVersion, desktopConfig)) {
-    return false;
-  }
-  return isUpdateSupportedByDen(updateVersion);
+  return isUpdateAllowedByDesktopConfig(updateVersion, desktopConfig);
 }

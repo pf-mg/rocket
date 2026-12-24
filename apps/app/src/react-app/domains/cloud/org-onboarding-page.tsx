@@ -31,7 +31,7 @@ import { applyBrandAppName, applyBrandIcon, relaunchDesktopApp } from "@/app/lib
 import {
   isAlphaChannelAllowedByDesktopConfig,
   isAlphaUpdateAllowed,
-  resolveFreshStableDesktopUpdate,
+  isUpdateAllowed,
 } from "@/app/lib/version-gate";
 import {
   DEN_HANDOFF_AUTO_CONTINUE_KEY,
@@ -123,26 +123,13 @@ async function stageOnboardingUpdate(
     await updater.setChannel?.("stable");
     return false;
   }
-  let targetVersion: string | undefined;
-  if (channelState.channel === "stable") {
-    const selection = await resolveFreshStableDesktopUpdate({
-      currentVersion: channelState.currentVersion,
-      refreshDesktopConfig: async () => desktopConfig,
-    });
-    if (selection?.kind !== "update") return false;
-    targetVersion = selection.targetVersion;
-  }
-
-  const update = await updater.check(channelState.channel, targetVersion);
+  const update = await updater.check(channelState.channel);
   if (!update.available || update.reason) return false;
   if (
-    channelState.channel === "alpha" &&
     update.latestVersion &&
-    !(await isAlphaUpdateAllowed(
-      update.latestVersion,
-      desktopConfig,
-      channelState.currentVersion,
-    ))
+    (channelState.channel === "alpha"
+      ? !(await isAlphaUpdateAllowed(update.latestVersion, desktopConfig))
+      : !(await isUpdateAllowed(update.latestVersion, desktopConfig)))
   ) {
     return false;
   }
