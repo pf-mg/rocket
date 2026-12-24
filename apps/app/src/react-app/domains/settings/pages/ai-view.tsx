@@ -320,11 +320,11 @@ export function AiSettingsView(props: AiSettingsViewProps) {
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium text-dls-text">Rocket Models</span>
                   <span className="shrink-0 rounded-full border border-dls-border bg-dls-sidebar/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    Not connected
+                    {t("settings.rocket_models_not_connected")}
                   </span>
                 </div>
                 <div className="truncate text-xs text-muted-foreground">
-                  Hosted frontier models without managing API keys.
+                  {t("settings.rocket_models_desc")}
                 </div>
               </div>
             </div>
@@ -333,7 +333,7 @@ export function AiSettingsView(props: AiSettingsViewProps) {
               onClick={() => void props.onSubscribeOpenWorkModels?.()}
               disabled={props.busy || props.providerAuthBusy}
             >
-              Connect
+              {t("settings.rocket_models_connect")}
               <ArrowRight className="ml-1.5 size-3.5" />
             </Button>
           </LayoutSectionItem>
@@ -347,11 +347,11 @@ export function AiSettingsView(props: AiSettingsViewProps) {
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium text-dls-text">Rocket Models</span>
                   <span className="shrink-0 rounded-full border border-amber-6 bg-amber-3 px-2 py-0.5 text-[10px] font-medium text-amber-11">
-                    Included — syncing
+                    {t("settings.rocket_models_syncing")}
                   </span>
                 </div>
                 <div className="truncate text-xs text-muted-foreground">
-                  Rocket Models will become available automatically when the pending workspace reload completes.
+                  {t("settings.rocket_models_syncing_desc")}
                 </div>
               </div>
             </div>
