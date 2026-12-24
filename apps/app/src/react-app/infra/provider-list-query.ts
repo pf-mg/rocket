@@ -4,6 +4,7 @@ import type { Client, ModelRef, ProviderListItem } from "../../app/types";
 import { unwrap } from "../../app/lib/opencode";
 import { dispatchNewProviders } from "../../app/lib/provider-events";
 import { resolveProviderName } from "../../app/utils";
+import { resolveProviderOriginFromProviderWithDns } from "../../app/lib/provider-origin";
 import type { ProviderListResponse } from "@opencode-ai/sdk/v2/client";
 
 export const PROVIDER_LIST_CACHE_MS = 5 * 60 * 1000;
@@ -57,15 +58,26 @@ export async function fetchProviderList(input: {
   baseUrl?: string | null;
   directory?: string | null;
 }): Promise<ProviderListResponse> {
-  const value = normalizeProviderListNames(
+  const normalized = normalizeProviderListNames(
     unwrap(
       await input.client.provider.list({
         directory: input.directory?.trim() || undefined,
       }),
     ),
   );
+  const value = await annotateProviderOrigins(normalized);
   recordConnectedProviderSnapshot(input, value);
   return value;
+}
+
+async function annotateProviderOrigins(value: ProviderListResponse): Promise<ProviderListResponse> {
+  const all = await Promise.all(
+    (value.all ?? []).map(async (provider) => ({
+      ...provider,
+      origin: await resolveProviderOriginFromProviderWithDns(provider),
+    })),
+  );
+  return { ...value, all };
 }
 
 function normalizeProviderListNames(value: ProviderListResponse): ProviderListResponse {
@@ -79,7 +91,7 @@ function normalizeProviderListNames(value: ProviderListResponse): ProviderListRe
   return changed ? { ...value, all } : value;
 }
 
-export function getConnectedProviderItems(value: ProviderListResponse | null | undefined) {
+export function getConnectedProviderItems(value: ProviderListResponse | null | undefined): ProviderListItem[] {
   const connected = new Set(value?.connected ?? []);
   return (value?.all ?? []).filter(
     (provider) =>
