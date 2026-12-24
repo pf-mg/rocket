@@ -109,9 +109,9 @@ describe("settings route parsing", () => {
 });
 
 describe("settings navigation", () => {
-  test("includes Library in workspace settings", () => {
+  test("includes Library in global settings", () => {
     setLocale("en");
-    expect(getWorkspaceSettingsTabs()).toEqual(["workspace", "preferences", "permissions", "extensions", "advanced"]);
+    expect(getWorkspaceSettingsTabs()).toEqual(["workspace", "preferences", "permissions", "advanced"]);
     expect(getSettingsTabLabel("workspace")).toBe("Workspace overview");
     expect(getSettingsTabLabel("extensions")).toBe("Library");
   });
