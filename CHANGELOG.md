@@ -6,6 +6,25 @@ up:
 
 Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descreve o harness no backup; as implementações do servidor e dos nodes pertencem ao futuro projeto `pleiades`.
 
+## 1.0.1 - 2026-12-24
+
+Atualização de manutenção com melhorias nas configurações, classificação de provedores internos e correção do gate de atualização.
+
+### Adicionado
+
+- **Resolução DNS para provedores internos.** Hostnames internos, como servidores da rede institucional, agora são resolvidos para verificar se apontam para endereços privados e deixam de ser classificados como nuvem externa.
+- **Telas de conexão de provedores em português.** O modal de conexão, a seleção de provedor no onboarding e os avisos do Rocket Models foram internacionalizados para pt-BR.
+
+### Alterado
+
+- **Configurações → Avançado em português.** A página foi traduzida para pt-BR e o painel **Servidor da organização** foi removido.
+- **Biblioteca em Configurações.** A aba Biblioteca foi movida da seção Workspace para a seção Global.
+- **Prompts.** O rótulo **Biblioteca de Prompts** foi renomeado para **Prompts** em Configurações.
+
+### Corrigido
+
+- **Gate de atualização.** A verificação de atualizações deixou de depender do metadado legado do Den; agora usa os releases publicados no GitHub e a política de versões da organização.
+
 ## 1.0.0 - 2026-12-23
 
 Primeira versão estável do Rocket Desktop para Windows e macOS. Reúne as mudanças das versões beta e as quatro etapas de independência: motor isolado, instalador enxuto, identidade própria e workspaces próprios.
