@@ -28,6 +28,7 @@ import { openDesktopUrl } from "@/app/lib/desktop";
 import { isDesktopRuntime, OPENCODE_FREE_PROVIDER_NAME, resolveProviderName } from "@/app/utils";
 import { compareProviders } from "@/app/utils/providers";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { ProviderIcon } from "../../../design-system/provider-icon";
 import { TextInput } from "../../../design-system/text-input";
 import type {
@@ -204,7 +205,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
         {
           id: OPENWORK_MODELS_PROVIDER_ID,
           name: "Rocket",
-          methods: [{ type: "cloud", label: "Subscribe" }],
+          methods: [{ type: "cloud", label: t("providers.auth_subscribe") }],
           connected: connectedToOpenWork,
           env: [],
         },
@@ -229,7 +230,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
     const query = searchQuery.trim().toLowerCase();
     const matched = query
       ? entries.filter((entry) => {
-          const methodText = entry.methods.map((method) => method.label || (method.type === "oauth" ? "OAuth" : "API key")).join(" ");
+          const methodText = entry.methods.map((method) => method.label || (method.type === "oauth" ? t("providers.method_oauth") : t("providers.method_api_key"))).join(" ");
           return `${entry.name} ${entry.id} ${methodText}`.toLowerCase().includes(query);
         })
       : entries;
@@ -265,7 +266,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
   }, [oauthInstructions]);
 
   const methodLabel = (method: ProviderAuthMethod) =>
-    method.label || (method.type === "oauth" ? "OAuth" : "API key");
+    method.label || (method.type === "oauth" ? t("providers.method_oauth") : t("providers.method_api_key"));
 
   const actionDisabled = props.loading || props.submitting;
 
@@ -417,7 +418,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
     const code = oauthDisplayCode.trim();
     if (!code) return;
     if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
-      setLocalError("Clipboard is unavailable in this environment.");
+      setLocalError(t("providers.auth_clipboard_unavailable"));
       return;
     }
     await navigator.clipboard.writeText(code);
@@ -438,7 +439,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
     try {
       return await props.onSubmitOAuth(providerId, methodIndex, trimmedCode || undefined);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to complete OAuth";
+      const message = error instanceof Error ? error.message : t("providers.oauth_failed");
       setLocalError(message);
       throw error instanceof Error ? error : new Error(message);
     }
@@ -478,7 +479,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
   const startOauth = async (entry: ProviderAuthEntry, methodIndex?: number) => {
     if (actionDisabled) return;
     if (!Number.isInteger(methodIndex) || methodIndex === undefined) {
-      setLocalError(`No OAuth flow available for ${entry.name}.`);
+      setLocalError(`${t("providers.no_oauth_prefix")} ${entry.name}.`);
       return;
     }
     setLocalError(null);
@@ -490,7 +491,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
       const started = await props.onSelect(entry.id, methodIndex);
       const selectedMethod = entry.methods.find((method) => method.methodIndex === methodIndex);
       if (!selectedMethod) {
-        throw new Error(`Selected auth method is unavailable for ${entry.name}.`);
+        throw new Error(t("providers.auth_selected_method_unavailable", { provider: entry.name }));
       }
       const nextSession: ProviderOAuthSession = {
         providerId: entry.id,
@@ -512,7 +513,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
 
       setView("oauth-auto");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to start OAuth";
+      const message = error instanceof Error ? error.message : t("providers.auth_oauth_start_failed");
       setLocalError(message);
     }
   };
@@ -554,7 +555,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
       return;
     }
 
-    setLocalError(`No authentication methods available for ${entry.name}.`);
+    setLocalError(t("providers.auth_no_methods", { provider: entry.name }));
   };
 
   const handleApiSubmit = async () => {
@@ -562,20 +563,20 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
 
     const trimmed = apiKeyInput.trim();
     if (!trimmed) {
-      setLocalError("API key is required.");
+      setLocalError(t("providers.api_key_required"));
       return;
     }
 
     setLocalError(null);
     try {
       await props.onSubmitApiKey(selectedEntry.id, trimmed);
-      toast.success(`${selectedEntry.name} connected`, {
-        description: "API key saved locally by OpenCode.",
+      toast.success(t("providers.auth_api_key_connected", { provider: selectedEntry.name }), {
+        description: t("providers.auth_api_key_saved_desc"),
       });
       // Close the modal after a successful save
       props.onClose();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to save API key";
+      const message = error instanceof Error ? error.message : t("providers.save_api_key_failed");
       setLocalError(message);
     }
   };
@@ -585,7 +586,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
 
     const trimmed = oauthCodeInput.trim();
     if (!trimmed) {
-      setLocalError("Authorization code is required.");
+      setLocalError(t("providers.auth_code_required"));
       return;
     }
 
@@ -623,10 +624,10 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
 
   const submittingLabel = () => {
     if (!props.submitting) return null;
-    if (resolvedView === "api") return "Saving API key...";
-    if (resolvedView === "oauth-code") return "Verifying authorization code...";
-    if (resolvedView === "oauth-auto") return "Waiting for OAuth confirmation...";
-    return "Opening authentication...";
+    if (resolvedView === "api") return t("providers.auth_saving_api_key");
+    if (resolvedView === "oauth-code") return t("providers.auth_verifying_code");
+    if (resolvedView === "oauth-auto") return t("providers.auth_waiting_oauth");
+    return t("providers.auth_opening_auth");
   };
 
   const stepEntryIndex = (delta: number) => {
@@ -674,19 +675,19 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
     const label = methodLabel(method).toLowerCase();
     if (isOpenAiProvider(entry.id, entry.name) && (label.includes("headless") || label.includes("device"))) {
       return isRemoteWorker
-        ? "Use OpenAI's device flow for remote workers, where the browser callback may not resolve on your local machine."
-        : "Use OpenAI's device flow when the local browser callback is unreliable.";
+        ? t("providers.auth_device_remote_desc")
+        : t("providers.auth_device_local_desc");
     }
     if (method.type === "oauth") {
-      return "Continue in the browser and let Rocket finish the connection automatically.";
+      return t("providers.auth_oauth_description");
     }
     if (method.type === "cloud") {
-      return "Subscribe to Rocket Models.";
+      return t("providers.auth_subscribe_desc");
     }
     if (isOpencodeZenProvider(entry.id)) {
-      return "Sign in with an API key from opencode.ai/auth to unlock paid models alongside Opencode Free.";
+      return t("providers.auth_opencode_zen_desc");
     }
-    return "Paste a secret key that Rocket stores locally on this device.";
+    return t("providers.auth_secret_key_desc");
   };
 
   return (
@@ -698,9 +699,9 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
     >
       <DialogContent className="flex max-h-[calc(100vh-2rem)] min-h-0 w-full max-w-lg flex-col overflow-hidden sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Connect providers</DialogTitle>
+          <DialogTitle>{t("providers.auth_title")}</DialogTitle>
           <DialogDescription>
-            Sign in to services or use providers managed by your organization.
+            {t("providers.auth_description")}
           </DialogDescription>
         </DialogHeader>
 
@@ -711,7 +712,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
             </div>
           ) : props.loading ? (
             <div className="rounded-xl border border-gray-6 bg-gray-1/60 px-4 py-3 text-sm text-gray-10 animate-pulse">
-              Loading providers…
+              {t("providers.auth_loading")}
             </div>
           ) : null}
 
@@ -724,7 +725,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                     <input
                       ref={searchInputRef}
                       type="text"
-                      placeholder="Filter providers by name or ID"
+                      placeholder={t("providers.auth_search_placeholder")}
                       value={searchQuery}
                       onChange={(event) => {
                         setSearchQuery(event.currentTarget.value);
@@ -743,12 +744,12 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                       <div key={entry.id}>
                         {index === 0 && entry.connected ? (
                           <div className="px-1 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-10">
-                            Connected
+                            {t("providers.auth_connected_section")}
                           </div>
                         ) : null}
                         {index === connectedCount && !entry.connected ? (
                           <div className="px-1 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-10">
-                            {connectedCount ? "All providers" : "Providers"}
+                            {connectedCount ? t("providers.auth_all_providers") : t("providers.auth_providers_section")}
                           </div>
                         ) : null}
                         <button
@@ -775,11 +776,11 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                                 {entry.connected ? (
                                   <div className="flex items-center gap-1 text-[11px] font-medium text-green-11 bg-green-4/20 border border-green-5/30 px-1.5 py-0.5 rounded-md">
                                     <CheckCircle2 size={12} strokeWidth={2.5} />
-                                    Connected
+                                    {t("providers.auth_connected_badge")}
                                   </div>
                                 ) : (
                                   <div className="text-[12px] font-medium text-gray-9 group-hover:text-gray-12 transition-colors flex items-center gap-0.5 opacity-80 group-hover:opacity-100">
-                                    Connect
+                                    {t("providers.auth_connect")}
                                     <ChevronRight size={14} className="opacity-0 -ml-2 group-hover:opacity-100 group-hover:ml-0 transition-all duration-200" />
                                   </div>
                                 )}
@@ -811,11 +812,11 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                     ))
                   ) : (
                     <div className="text-sm text-gray-10 pt-2">
-                      {entries.length ? "No providers match your search." : "No providers available."}
+                      {entries.length ? t("providers.auth_no_match") : t("providers.no_providers_available")}
                     </div>
                   )}
 
-                  <div className="text-[11px] text-gray-9">Arrow keys to navigate, Enter to select.</div>
+                  <div className="text-[11px] text-gray-9">{t("providers.auth_keyboard_hint")}</div>
                 </div>
               ) : null}
 
@@ -824,10 +825,10 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <div className="text-sm font-medium text-gray-12">{selectedEntry.name}</div>
-                      <div className="text-xs text-gray-10 mt-1">Choose how you'd like to connect.</div>
+                      <div className="text-xs text-gray-10 mt-1">{t("providers.auth_choose_method")}</div>
                     </div>
                     <Button variant="outline" onClick={handleBack} disabled={actionDisabled}>
-                      Back
+                      {t("common.back")}
                     </Button>
                   </div>
                   <div className="grid gap-2">
@@ -864,25 +865,25 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                   </div>
                   <div className="text-xs text-gray-10">
                     {isOpencodeZenProvider(selectedEntry.id)
-                      ? "Sign in with an API key from opencode.ai/auth to unlock paid models alongside Opencode Free."
-                      : "Paste your API key to connect."}
+                      ? t("providers.auth_opencode_zen_desc")
+                      : t("providers.auth_paste_api_key")}
                   </div>
                   {isOpencodeZenProvider(selectedEntry.id) ? (
                     <div className="rounded-lg border border-indigo-5/30 bg-indigo-3/15 px-3 py-2.5 text-xs text-indigo-12 space-y-1.5">
                       <div>
-                        Opencode Free keeps providing free models without a key. Sign in to OpenCode Zen to use paid coding models too.
+                        {t("providers.auth_opencode_free_keeps")}
                       </div>
                       <button
                         type="button"
                         className="text-indigo-11 hover:text-indigo-12 underline underline-offset-2 font-medium"
                         onClick={() => void openExternalUrl(OPENCODE_ZEN_KEY_URL)}
                       >
-                        Get an API key →
+                        {t("providers.auth_get_api_key")}
                       </button>
                     </div>
                   ) : null}
                   <TextInput
-                    label="API key"
+                    label={t("providers.api_key_label")}
                     type="password"
                     placeholder={isOpencodeZenProvider(selectedEntry.id) ? "ock_..." : "sk-..."}
                     value={apiKeyInput}
@@ -897,7 +898,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                   />
                   {selectedEntry.env.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-9">
-                      Env vars:
+                      {t("providers.auth_env_vars")}
                       {selectedEntry.env.map((envVar) => (
                         <span
                           key={envVar}
@@ -917,16 +918,16 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                     <div>
                       <div className="text-sm font-medium text-gray-12">Rocket Models</div>
                       <div className="text-xs text-gray-10 mt-1">
-                        Frontier intelligence, hand picked for your team&apos;s most ambitious work.
+                        {t("providers.auth_rocket_models_tagline")}
                       </div>
                     </div>
                     <Button variant="ghost" onClick={handleBack} disabled={actionDisabled}>
-                      Back
+                      {t("common.back")}
                     </Button>
                   </div>
                   <div className="flex items-center justify-end">
                     <Button onClick={() => void props.onSubscribeOpenWorkModels?.()} disabled={actionDisabled}>
-                      Subscribe
+                      {t("providers.auth_subscribe")}
                     </Button>
                   </div>
                 </div>
@@ -937,14 +938,14 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <div className="text-sm font-medium text-gray-12">{selectedEntry.name}</div>
-                      <div className="text-xs text-gray-10 mt-1">Finish OAuth by pasting the authorization code.</div>
+                      <div className="text-xs text-gray-10 mt-1">{t("providers.auth_finish_oauth")}</div>
                     </div>
                     <Button variant="outline" onClick={handleBack} disabled={actionDisabled}>
-                      Back
+                      {t("common.back")}
                     </Button>
                   </div>
                   <div className="text-xs text-gray-9">
-                    Complete sign-in in your browser, then paste the code here.
+                    {t("providers.auth_complete_signin")}
                   </div>
                   {oauthInstructions ? (
                     <div className="rounded-lg border border-gray-6/60 bg-gray-1/60 px-3 py-2 text-[11px] text-gray-9 font-mono break-all">
@@ -952,9 +953,9 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                     </div>
                   ) : null}
                   <TextInput
-                    label="Authorization code"
+                    label={t("providers.auth_code_label")}
                     type="text"
-                    placeholder="Paste code"
+                    placeholder={t("providers.auth_code_placeholder")}
                     value={oauthCodeInput}
                     onChange={(event) => {
                       setOauthCodeInput(event.currentTarget.value);
@@ -977,13 +978,13 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                         void openOauthUrl(oauthSession.authorization.url ?? "");
                       }}
                     >
-                      Open browser again
+                      {t("providers.auth_open_browser_again")}
                     </Button>
                     <Button
                       onClick={() => void handleOauthCodeSubmit()}
                       disabled={actionDisabled || !oauthCodeInput.trim()}
                     >
-                      {props.submitting ? "Verifying..." : "Complete connection"}
+                      {props.submitting ? t("providers.auth_verifying") : t("providers.auth_complete_connection")}
                     </Button>
                   </div>
                 </div>
@@ -994,43 +995,43 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <div className="text-sm font-medium text-gray-12">{selectedEntry.name}</div>
-                      <div className="text-xs text-gray-10 mt-1">Waiting for browser confirmation.</div>
+                      <div className="text-xs text-gray-10 mt-1">{t("providers.auth_waiting_browser")}</div>
                     </div>
                     <Button variant="outline" onClick={handleBack} disabled={actionDisabled}>
-                      Back
+                      {t("common.back")}
                     </Button>
                   </div>
                   {isOpenAiHeadlessSession ? (
                     <div className="space-y-2 text-xs text-gray-9">
-                      <div>You'll need to sign in to your OpenAI account and provide the code below.</div>
-                      <div>The first time you do this you'll need to enable Device auth in your account settings.</div>
-                      <div>ChatGPT &gt; Account Settings &gt; Security &gt; Enable device code authorization</div>
-                      <div>When you're ready, copy the code below, and click &quot;Open Browser&quot;.</div>
+                      <div>{t("providers.auth_openai_headless_signin")}</div>
+                      <div>{t("providers.auth_openai_headless_device_auth")}</div>
+                      <div>{t("providers.auth_openai_headless_path")}</div>
+                      <div>{t("providers.auth_openai_headless_copy")}</div>
                     </div>
                   ) : (
                     <div className="text-xs text-gray-9">
-                      Sign in in the browser tab we just opened. We will complete the connection automatically.
+                      {t("providers.auth_browser_signin_auto")}
                     </div>
                   )}
                   {oauthDisplayCode ? (
                     <div className="rounded-xl border border-gray-6/70 bg-gray-2/40 p-3 flex items-center gap-3">
                       <div className="flex-1 min-w-0">
-                        <div className="text-[10px] uppercase tracking-wide text-gray-8">Confirmation code</div>
+                        <div className="text-[10px] uppercase tracking-wide text-gray-8">{t("providers.auth_confirmation_code")}</div>
                         <div className="text-sm text-gray-12 font-mono break-all">{oauthDisplayCode}</div>
                       </div>
                       <Button variant="outline" size="sm" className="shrink-0" onClick={() => void copyOauthDisplayCode()}>
-                        {oauthCodeCopied ? "Copied" : "Copy"}
+                        {oauthCodeCopied ? t("providers.auth_copied") : t("providers.auth_copy")}
                       </Button>
                     </div>
                   ) : null}
                   {isOpenAiHeadlessSession && !oauthBrowserOpened ? (
                     <div className="flex items-center gap-2 text-xs text-gray-9">
-                      <span>Authorization checks will start after you click Open Browser.</span>
+                      <span>{t("providers.auth_openai_headless_checks_start")}</span>
                     </div>
                   ) : (
                     <div className="flex items-center gap-2 text-xs text-gray-9">
                       <Loader2 size={14} className={props.submitting || pollingBusy || oauthAutoBusy ? "animate-spin" : ""} />
-                      <span>Checking connection status automatically…</span>
+                      <span>{t("providers.auth_auto_checking")}</span>
                     </div>
                   )}
                   <div className="flex items-center justify-between gap-3">
@@ -1042,12 +1043,12 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                     >
                       {isOpenAiHeadlessSession
                         ? oauthBrowserOpened
-                          ? "Reopen Browser"
-                          : "Open Browser"
-                        : "Open browser again"}
+                          ? t("providers.auth_reopen_browser")
+                          : t("providers.auth_open_browser")
+                        : t("providers.auth_open_browser_again")}
                     </Button>
                     <div className="text-[11px] text-gray-9 text-right">
-                      This window will close once the provider is connected.
+                      {t("providers.auth_close_hint")}
                     </div>
                   </div>
                 </div>
@@ -1066,7 +1067,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
             {resolvedView === "api" && selectedEntry ? (
               <Button variant="outline" onClick={handleBack} disabled={actionDisabled}>
                 <ChevronLeft className="size-4" />
-                Back
+                {t("common.back")}
               </Button>
             ) : null}
             <div className="flex-1" />
@@ -1074,17 +1075,17 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
               disabled={actionDisabled}
               render={<Button variant="outline" disabled={actionDisabled} />}
             >
-              Close
+              {t("common.close")}
             </DialogClose>
             {resolvedView === "api" && selectedEntry ? (
               <Button onClick={handleApiSubmit} disabled={actionDisabled || !apiKeyInput.trim()}>
                 {props.submitting ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    Saving…
+                    {t("providers.auth_saving")}
                   </>
                 ) : (
-                  "Save key"
+                  t("providers.auth_save_key")
                 )}
               </Button>
             ) : null}
