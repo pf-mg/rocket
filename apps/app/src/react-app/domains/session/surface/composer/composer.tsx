@@ -20,8 +20,8 @@ import {
 } from "@/react-app/domains/settings/library";
 import { ModelSelect } from "@/components/model-select";
 import {
-  resolveProviderBaseUrl,
   resolveProviderOrigin,
+  resolveProviderOriginFromProvider,
   resolveProviderOriginName,
   type ProviderOrigin,
 } from "@/app/lib/provider-origin";
@@ -282,13 +282,13 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
   );
   const providerOrigin = useMemo<ProviderOrigin | null>(() => {
     if (!props.selectedModel.providerID) return null;
+    if (selectedProvider) return resolveProviderOriginFromProvider(selectedProvider);
     const fallbackName = props.modelOptions
       ?.find((option) => option.providerID === props.selectedModel.providerID)
       ?.description;
     return resolveProviderOrigin({
       providerId: props.selectedModel.providerID,
-      providerName: selectedProvider?.name ?? fallbackName,
-      baseUrl: resolveProviderBaseUrl(selectedProvider?.options),
+      providerName: fallbackName,
     });
   }, [props.modelOptions, props.selectedModel.providerID, selectedProvider]);
   const providerOriginName = useMemo(

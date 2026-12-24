@@ -493,6 +493,10 @@ export type DesktopCommandMap = {
   getOpenworkUiMcpCommand: { args: []; result: string[] };
   getComputerUseMcpCommand: { args: []; result: string[] };
   getOpenworkUiMcpEnvironment: { args: []; result: Record<string, string> };
+  resolveProviderHostAddresses: {
+    args: [hostname: string];
+    result: { addresses: string[]; error: string | null };
+  };
 
   // Computer use
   checkComputerUsePermissions: { args: []; result: ComputerUsePermissions };

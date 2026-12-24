@@ -1,5 +1,6 @@
 import { processBlankSlateProfile, resolveBlankSlateLaunch } from "./blank-slate-profile.mjs";
 import { execFileSync, spawn } from "node:child_process";
+import { lookup as dnsLookup } from "node:dns/promises";
 import { createServer } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import {
@@ -1993,6 +1994,22 @@ const desktopCommandHandlers = {
   },
   "setPleiadesTlsSettings": async (event, ...args) => {
       return pleiadesTlsStore.set(args[0] ?? {});
+  },
+  "resolveProviderHostAddresses": async (event, ...args) => {
+      const hostname = String(args[0] ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+      if (!hostname || hostname.length > 253 || !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(hostname)) {
+        return { addresses: [], error: "invalid_hostname" };
+      }
+      try {
+        const addresses = await Promise.race([
+          dnsLookup(hostname, { all: true, verbatim: true }).then((entries) => entries.map((entry) => entry.address)),
+          new Promise((resolve) => setTimeout(() => resolve(null), 2000)),
+        ]);
+        if (!addresses) return { addresses: [], error: "timeout" };
+        return { addresses, error: null };
+      } catch (error) {
+        return { addresses: [], error: error instanceof Error ? error.message : String(error) };
+      }
   },
   "getDesktopBootstrapConfig": async (event, ...args) => {
       return workspaceStore.getDesktopBootstrapConfig();

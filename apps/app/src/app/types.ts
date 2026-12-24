@@ -12,7 +12,10 @@ import type { OpencodeConfigFile, WorkspaceInfo } from "./lib/desktop-types";
 
 export type Client = ReturnType<typeof createClient>;
 
-export type ProviderListItem = ProviderListResponse["all"][number];
+export type ProviderListItem = ProviderListResponse["all"][number] & {
+  /** Resolved endpoint provenance, annotated when the provider catalog loads. */
+  origin?: import("./lib/provider-origin").ProviderOrigin;
+};
 
 export type SidebarSessionItem = {
   id: string;

@@ -767,6 +767,7 @@ const {
   resetOpencodeCache,
   opencodeMcpAuth,
   setWindowDecorations,
+  resolveProviderHostAddresses,
 } = desktopBridge;
 
 export {
@@ -829,4 +830,5 @@ export {
   resetOpencodeCache,
   opencodeMcpAuth,
   setWindowDecorations,
+  resolveProviderHostAddresses,
 };
