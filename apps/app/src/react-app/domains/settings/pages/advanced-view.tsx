@@ -103,15 +103,15 @@ export function AdvancedView(props: AdvancedViewProps) {
   })();
 
   const clientDetailLines = props.clientConnected
-    ? ["Chat and task creation can use the OpenCode engine for this workspace."]
+    ? [t("settings.advanced_client_detail_available")]
     : [
-        "Chat and task creation may fail until OpenCode restarts.",
-        "Rocket server config sources below can still be inspected.",
+        t("settings.advanced_client_detail_unavailable_1"),
+        t("settings.advanced_client_detail_unavailable_2"),
       ];
 
   const openworkDetailLines = props.openworkServerStatus === "connected"
-    ? ["Runtime DB, workspace config, and migration diagnostics are available."]
-    : ["Runtime config diagnostics need the Rocket server connection."];
+    ? [t("settings.advanced_openwork_detail_available")]
+    : [t("settings.advanced_openwork_detail_unavailable")];
 
   const submitDebugDeepLink = async () => {
     const rawUrl = debugDeepLinkInput.trim();
@@ -144,7 +144,7 @@ export function AdvancedView(props: AdvancedViewProps) {
     try {
       setConfigStatus(await props.getRuntimeConfigStatus());
     } catch (error) {
-      setConfigStatusError(error instanceof Error ? error.message : "Failed to load runtime config status.");
+      setConfigStatusError(error instanceof Error ? error.message : t("settings.advanced_runtime_status_failed"));
     } finally {
       setConfigStatusBusy(false);
     }

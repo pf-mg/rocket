@@ -336,32 +336,43 @@ function DiagnosticRow(props: { label: string; value: string }) {
 }
 
 function joinList(values: string[]): string {
-  return values.length ? values.join(", ") : "none";
+  return values.length ? values.join(", ") : t("settings.advanced_none");
 }
 
 function formatMaybe(value: string | number | boolean | null | undefined): string {
-  if (value === null || value === undefined || value === "") return "unknown";
+  if (value === null || value === undefined || value === "") return t("settings.advanced_unknown");
   return String(value);
 }
 
+function formatBoolean(value: boolean): string {
+  return value ? t("settings.advanced_yes") : t("settings.advanced_no");
+}
+
 function formatMetadataRecord(value: Record<string, string | number | boolean | null> | null | undefined): string {
-  if (!value || Object.keys(value).length === 0) return "none";
+  if (!value || Object.keys(value).length === 0) return t("settings.advanced_none");
   return Object.entries(value).map(([key, nested]) => `${key}=${formatMaybe(nested)}`).join(", ");
 }
 
 function formatSupportedFeatures(features: OpenworkCloudMcpHealth["compatibility"]["supportedFeatures"]): string {
-  return Object.entries(features).map(([key, enabled]) => `${key}:${enabled ? "yes" : "no"}`).join(", ");
+  return Object.entries(features).map(([key, enabled]) => `${key}:${formatBoolean(enabled)}`).join(", ");
 }
 
 function formatPluginHashes(hashes: OpenworkCloudMcpHealth["compatibility"]["pluginFileHashes"]): string {
-  if (hashes.length === 0) return "none";
-  return hashes.map((hash) => `${hash.name}=${hash.sha256 ? hash.sha256.slice(0, 12) : `unavailable${hash.error ? ` (${hash.error})` : ""}`}`).join(", ");
+  if (hashes.length === 0) return t("settings.advanced_none");
+  return hashes.map((hash) => `${hash.name}=${hash.sha256 ? hash.sha256.slice(0, 12) : `${t("settings.advanced_unavailable")}${hash.error ? ` (${hash.error})` : ""}`}`).join(", ");
 }
 
 function formatMcpToolExposure(input: { checked: boolean; includesMcpTools: boolean | null; present: string[]; missing: string[]; limitation?: string }): string {
-  if (!input.checked) return "not checked";
-  const includes = input.includesMcpTools === null ? "unknown" : input.includesMcpTools ? "yes" : "no";
-  return `includes MCP tools: ${includes}; present ${joinList(input.present)}; missing ${joinList(input.missing)}${input.limitation ? `; limitation: ${input.limitation}` : ""}`;
+  if (!input.checked) return t("settings.advanced_not_checked");
+  const includes = input.includesMcpTools === null ? t("settings.advanced_unknown") : formatBoolean(input.includesMcpTools);
+  const base = t("settings.advanced_tool_exposure", {
+    includes,
+    present: joinList(input.present),
+    missing: joinList(input.missing),
+  });
+  return input.limitation
+    ? `${base}${t("settings.advanced_limitation_suffix", { limitation: input.limitation })}`
+    : base;
 }
 
 interface AdvancedCloudMcpDiagnosticsSectionProps {
@@ -384,7 +395,7 @@ export function AdvancedCloudMcpDiagnosticsSection(props: AdvancedCloudMcpDiagno
     try {
       await props.onRefresh();
     } catch (error) {
-      setRefreshError(error instanceof Error ? error.message : "Could not refresh Cloud MCP diagnostics.");
+      setRefreshError(error instanceof Error ? error.message : t("settings.advanced_refresh_mcp_diag_failed"));
     } finally {
       setBusy(false);
     }
@@ -393,31 +404,31 @@ export function AdvancedCloudMcpDiagnosticsSection(props: AdvancedCloudMcpDiagno
   const copy = async () => {
     const payload = JSON.stringify({ cloudMcpHealth: safeHealth }, null, 2);
     await navigator.clipboard.writeText(payload);
-    setCopyStatus("Copied sanitized Cloud diagnostic.");
+    setCopyStatus(t("settings.advanced_copied_sanitized_diagnostic"));
   };
 
   return (
     <LayoutSection>
       <LayoutSectionHeader>
-        <LayoutSectionTitle>Agent access diagnostics</LayoutSectionTitle>
+        <LayoutSectionTitle>{t("settings.advanced_mcp_diag_title")}</LayoutSectionTitle>
         <LayoutSectionDescription>
-          Technical details for Rocket Cloud MCP delivery. Tokens and Authorization headers are redacted before display or copy.
+          {t("settings.advanced_mcp_diag_desc")}
         </LayoutSectionDescription>
       </LayoutSectionHeader>
 
       <LayoutSectionItem>
         <LayoutSectionItemHeader>
-          <LayoutSectionItemTitle>Rocket Cloud MCP health</LayoutSectionItemTitle>
+          <LayoutSectionItemTitle>{t("settings.advanced_mcp_health_title")}</LayoutSectionItemTitle>
           <LayoutSectionItemDescription>
-            Use this when support needs exact runtime state. The main Connect card stays user-facing.
+            {t("settings.advanced_mcp_health_desc")}
           </LayoutSectionItemDescription>
           <LayoutSectionItemHeaderActions>
             <Button type="button" variant="outline" size="sm" onClick={() => void refresh()} disabled={busy}>
               <RefreshCcw size={14} className={busy ? "animate-spin" : ""} />
-              Refresh
+              {t("common.refresh")}
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={() => void copy()} disabled={!props.cloudMcpHealth}>
-              Copy sanitized diagnostic
+              {t("settings.advanced_copy_sanitized_diagnostic")}
             </Button>
           </LayoutSectionItemHeaderActions>
         </LayoutSectionItemHeader>
@@ -427,57 +438,89 @@ export function AdvancedCloudMcpDiagnosticsSection(props: AdvancedCloudMcpDiagno
         {props.cloudMcpHealth ? (
           <div className="space-y-2 rounded-xl border border-gray-6 bg-gray-1/60 p-3">
             <div className="grid gap-2">
-              <DiagnosticRow label="Active workspace" value={`${props.cloudMcpHealth.workspace.id} (${props.cloudMcpHealth.workspace.directory ?? "no directory"})`} />
-              <DiagnosticRow label="Desired revision" value={props.cloudMcpHealth.desired.revision ?? "none"} />
-              <DiagnosticRow label="Applied revision" value={props.cloudMcpHealth.delivery.appliedRevision ?? "none"} />
-              <DiagnosticRow label="Delivery" value={`${props.cloudMcpHealth.delivery.state}${props.cloudMcpHealth.delivery.trigger ? ` / ${props.cloudMcpHealth.delivery.trigger}` : ""}`} />
-              <DiagnosticRow label="Engine status" value={props.cloudMcpHealth.engine.status} />
+              <DiagnosticRow label={t("settings.advanced_diag_active_workspace")} value={`${props.cloudMcpHealth.workspace.id} (${props.cloudMcpHealth.workspace.directory ?? t("settings.advanced_no_directory")})`} />
+              <DiagnosticRow label={t("settings.advanced_diag_desired_revision")} value={props.cloudMcpHealth.desired.revision ?? t("settings.advanced_none")} />
+              <DiagnosticRow label={t("settings.advanced_diag_applied_revision")} value={props.cloudMcpHealth.delivery.appliedRevision ?? t("settings.advanced_none")} />
+              <DiagnosticRow label={t("settings.advanced_diag_delivery")} value={`${props.cloudMcpHealth.delivery.state}${props.cloudMcpHealth.delivery.trigger ? ` / ${props.cloudMcpHealth.delivery.trigger}` : ""}`} />
+              <DiagnosticRow label={t("settings.advanced_diag_engine_status")} value={props.cloudMcpHealth.engine.status} />
               {props.cloudMcpHealth.engineInspection?.checked ? (
                 <DiagnosticRow
-                  label="Engine MCP servers"
+                  label={t("settings.advanced_diag_engine_mcp_servers")}
                   value={(props.cloudMcpHealth.engineInspection.servers ?? []).length
                     ? (props.cloudMcpHealth.engineInspection.servers ?? []).map((server) => `${server.name} ${server.status}${server.error ? ` (${server.error})` : ""}`).join("; ")
-                    : "none tracked"}
+                    : t("settings.advanced_none_tracked")}
                 />
               ) : null}
-              <DiagnosticRow label="Provider/model" value={projection?.checked ? `${projection.provider ?? "unknown"}/${projection.model ?? "unknown"}; source ${projection.source ?? "unknown"}; tool calling ${formatMaybe(projection.toolCalling)}; present ${joinList(projection.present)}; missing ${joinList(projection.missing)}${projection.limitation ? `; limitation: ${projection.limitation}` : ""}` : "not checked"} />
-              <DiagnosticRow label="Cloud tools" value={`derived present ${joinList(props.cloudMcpHealth.tools.present)}; missing ${joinList(props.cloudMcpHealth.tools.missing)}`} />
-              <DiagnosticRow label="Direct tools/list" value={`checked ${props.cloudMcpHealth.tools.direct.checked ? "yes" : "no"}; present ${joinList(props.cloudMcpHealth.tools.direct.present)}; missing ${joinList(props.cloudMcpHealth.tools.direct.missing)}`} />
+              <DiagnosticRow
+                label={t("settings.advanced_diag_provider_model")}
+                value={projection?.checked
+                  ? `${t("settings.advanced_provider_model_value", {
+                      provider: projection.provider ?? t("settings.advanced_unknown"),
+                      model: projection.model ?? t("settings.advanced_unknown"),
+                      source: projection.source ?? t("settings.advanced_unknown"),
+                      toolCalling: formatMaybe(projection.toolCalling),
+                      present: joinList(projection.present),
+                      missing: joinList(projection.missing),
+                    })}${projection.limitation ? t("settings.advanced_limitation_suffix", { limitation: projection.limitation }) : ""}`
+                  : t("settings.advanced_not_checked")}
+              />
+              <DiagnosticRow label={t("settings.advanced_diag_cloud_tools")} value={t("settings.advanced_cloud_tools_value", {
+                present: joinList(props.cloudMcpHealth.tools.present),
+                missing: joinList(props.cloudMcpHealth.tools.missing),
+              })} />
+              <DiagnosticRow label={t("settings.advanced_diag_direct_tools")} value={t("settings.advanced_direct_tools_value", {
+                checked: formatBoolean(props.cloudMcpHealth.tools.direct.checked),
+                present: joinList(props.cloudMcpHealth.tools.direct.present),
+                missing: joinList(props.cloudMcpHealth.tools.direct.missing),
+              })} />
               {props.cloudMcpHealth.tools.direct.trace ? (
                 <DiagnosticRow
-                  label="Direct probe"
-                  value={`${props.cloudMcpHealth.tools.direct.trace.endpoint ?? "unknown endpoint"} · ${props.cloudMcpHealth.tools.direct.trace.latencyMs} ms · ${props.cloudMcpHealth.tools.direct.trace.steps.map((step) => `${step.step} ${step.ok ? "ok" : "failed"}${step.httpStatus !== undefined ? ` (HTTP ${step.httpStatus})` : ""} ${Math.max(0, Math.round(step.latencyMs))}ms`).join(" → ") || "no steps"}`}
+                  label={t("settings.advanced_diag_direct_probe")}
+                  value={`${props.cloudMcpHealth.tools.direct.trace.endpoint ?? t("settings.advanced_unknown_endpoint")} · ${props.cloudMcpHealth.tools.direct.trace.latencyMs} ms · ${props.cloudMcpHealth.tools.direct.trace.steps.map((step) => `${step.step} ${step.ok ? t("settings.advanced_ok") : t("settings.advanced_failed")}${step.httpStatus !== undefined ? ` (HTTP ${step.httpStatus})` : ""} ${Math.max(0, Math.round(step.latencyMs))}ms`).join(" → ") || t("settings.advanced_no_steps")}`}
                 />
               ) : null}
               {props.cloudMcpHealth.firstFailure ? (
                 <DiagnosticRow
-                  label="First failure"
-                  value={`${props.cloudMcpHealth.firstFailure.code} (stage ${props.cloudMcpHealth.firstFailure.stage}; ${props.cloudMcpHealth.firstFailure.retryable ? "retryable" : "not retryable"}): ${props.cloudMcpHealth.firstFailure.message}`}
+                  label={t("settings.advanced_diag_first_failure")}
+                  value={`${props.cloudMcpHealth.firstFailure.code} (${t("settings.advanced_stage_value", { stage: props.cloudMcpHealth.firstFailure.stage })}; ${props.cloudMcpHealth.firstFailure.retryable ? t("settings.advanced_retryable") : t("settings.advanced_not_retryable")}): ${props.cloudMcpHealth.firstFailure.message}`}
                 />
               ) : null}
-              <DiagnosticRow label="Plugin canaries" value={`present ${joinList(props.cloudMcpHealth.pluginCanaries.present)}; missing ${joinList(props.cloudMcpHealth.pluginCanaries.missing)}`} />
-              <DiagnosticRow label="Safe capabilities" value={`schema v${props.cloudMcpHealth.schemaVersion}; connect catalog ${props.cloudMcpHealth.connectCatalogEnabled ? "enabled" : "disabled"}`} />
+              <DiagnosticRow label={t("settings.advanced_diag_plugin_canaries")} value={t("settings.advanced_present_missing_value", {
+                present: joinList(props.cloudMcpHealth.pluginCanaries.present),
+                missing: joinList(props.cloudMcpHealth.pluginCanaries.missing),
+              })} />
+              <DiagnosticRow label={t("settings.advanced_diag_safe_capabilities")} value={t("settings.advanced_safe_capabilities_value", {
+                schemaVersion: props.cloudMcpHealth.schemaVersion,
+                connectCatalog: formatBoolean(props.cloudMcpHealth.connectCatalogEnabled),
+              })} />
               {compatibility ? (
                 <>
-                  <DiagnosticRow label="Rocket versions" value={`server ${formatMaybe(compatibility.openwork.serverVersion)}; app ${formatMetadataRecord(compatibility.openwork.app)}`} />
-                  <DiagnosticRow label="OpenCode compatibility" value={`expected ${formatMaybe(compatibility.opencode.expectedVersion)}; actual ${formatMaybe(compatibility.opencode.actualVersion)}; probe ${compatibility.opencode.probe}`} />
-                  <DiagnosticRow label="Feature probes" value={formatSupportedFeatures(compatibility.supportedFeatures)} />
-                  <DiagnosticRow label="Experimental tool IDs" value={formatMcpToolExposure(compatibility.experimentalToolIds)} />
-                  <DiagnosticRow label="Experimental provider tools" value={formatMcpToolExposure(compatibility.experimentalProviderTools)} />
-                  <DiagnosticRow label="Plugin hashes" value={formatPluginHashes(compatibility.pluginFileHashes)} />
+                  <DiagnosticRow label={t("settings.advanced_diag_rocket_versions")} value={t("settings.advanced_rocket_versions_value", {
+                    server: formatMaybe(compatibility.openwork.serverVersion),
+                    app: formatMetadataRecord(compatibility.openwork.app),
+                  })} />
+                  <DiagnosticRow label={t("settings.advanced_diag_opencode_compatibility")} value={t("settings.advanced_opencode_compatibility_value", {
+                    expected: formatMaybe(compatibility.opencode.expectedVersion),
+                    actual: formatMaybe(compatibility.opencode.actualVersion),
+                    probe: compatibility.opencode.probe,
+                  })} />
+                  <DiagnosticRow label={t("settings.advanced_diag_feature_probes")} value={formatSupportedFeatures(compatibility.supportedFeatures)} />
+                  <DiagnosticRow label={t("settings.advanced_diag_experimental_tool_ids")} value={formatMcpToolExposure(compatibility.experimentalToolIds)} />
+                  <DiagnosticRow label={t("settings.advanced_diag_experimental_provider_tools")} value={formatMcpToolExposure(compatibility.experimentalProviderTools)} />
+                  <DiagnosticRow label={t("settings.advanced_diag_plugin_hashes")} value={formatPluginHashes(compatibility.pluginFileHashes)} />
                 </>
               ) : null}
-              <DiagnosticRow label="Live verification" value={props.cloudMcpHealth.checkedAt} />
+              <DiagnosticRow label={t("settings.advanced_diag_live_verification")} value={props.cloudMcpHealth.checkedAt} />
             </div>
             <details className="rounded-lg bg-gray-3 p-2">
-              <summary className="cursor-pointer text-[11px] font-medium text-gray-11">Show sanitized health JSON</summary>
+              <summary className="cursor-pointer text-[11px] font-medium text-gray-11">{t("settings.advanced_show_sanitized_json")}</summary>
               <pre className="mt-2 max-h-72 overflow-auto font-mono text-[11px] text-gray-11">
                 {JSON.stringify(safeHealth, null, 2)}
               </pre>
             </details>
           </div>
         ) : (
-          <SettingsNotice>No Cloud MCP health has been loaded for this workspace yet.</SettingsNotice>
+          <SettingsNotice>{t("settings.advanced_no_mcp_health")}</SettingsNotice>
         )}
       </LayoutSectionItem>
     </LayoutSection>
@@ -494,7 +537,7 @@ interface AdvancedRuntimeConfigSourcesSectionProps {
 }
 
 function formatKeys(keys: string[]) {
-  return keys.length ? keys.join(", ") : "none";
+  return keys.length ? keys.join(", ") : t("settings.advanced_none");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -530,29 +573,29 @@ function RuntimeConfigSummary(props: { config: Record<string, unknown> }) {
   const mcps = countRecord(config.mcp);
   const permissions = countRecord(config.permission);
   const disabledProviders = countArray(config.disabled_providers);
-  const defaultAgent = typeof config.default_agent === "string" ? config.default_agent : "not set";
+  const defaultAgent = typeof config.default_agent === "string" ? config.default_agent : t("settings.advanced_not_set");
 
   return (
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
       <div className="rounded-lg border border-gray-6 bg-gray-2/60 p-2">
-        <div className="text-[10px] uppercase tracking-wide text-gray-8">Default agent</div>
+        <div className="text-[10px] uppercase tracking-wide text-gray-8">{t("settings.advanced_summary_default_agent")}</div>
         <div className="mt-1 truncate font-mono text-[11px] text-gray-12" title={defaultAgent}>{defaultAgent}</div>
       </div>
       <div className="rounded-lg border border-gray-6 bg-gray-2/60 p-2">
-        <div className="text-[10px] uppercase tracking-wide text-gray-8">Providers / models</div>
-        <div className="mt-1 font-mono text-[11px] text-gray-12">{providers} providers, {models} models</div>
+        <div className="text-[10px] uppercase tracking-wide text-gray-8">{t("settings.advanced_summary_providers_models")}</div>
+        <div className="mt-1 font-mono text-[11px] text-gray-12">{t("settings.advanced_summary_providers_models_value", { providers, models })}</div>
       </div>
       <div className="rounded-lg border border-gray-6 bg-gray-2/60 p-2">
-        <div className="text-[10px] uppercase tracking-wide text-gray-8">Agents / plugins</div>
-        <div className="mt-1 font-mono text-[11px] text-gray-12">{agents} agents, {plugins} plugins</div>
+        <div className="text-[10px] uppercase tracking-wide text-gray-8">{t("settings.advanced_summary_agents_plugins")}</div>
+        <div className="mt-1 font-mono text-[11px] text-gray-12">{t("settings.advanced_summary_agents_plugins_value", { agents, plugins })}</div>
       </div>
       <div className="rounded-lg border border-gray-6 bg-gray-2/60 p-2">
-        <div className="text-[10px] uppercase tracking-wide text-gray-8">MCP / permissions</div>
-        <div className="mt-1 font-mono text-[11px] text-gray-12">{mcps} MCPs, {permissions} permission keys</div>
+        <div className="text-[10px] uppercase tracking-wide text-gray-8">{t("settings.advanced_summary_mcps_permissions")}</div>
+        <div className="mt-1 font-mono text-[11px] text-gray-12">{t("settings.advanced_summary_mcps_permissions_value", { mcps, permissions })}</div>
       </div>
       {disabledProviders ? (
         <div className="rounded-lg border border-gray-6 bg-gray-2/60 p-2 sm:col-span-2 lg:col-span-4">
-          <div className="text-[10px] uppercase tracking-wide text-gray-8">Disabled providers</div>
+          <div className="text-[10px] uppercase tracking-wide text-gray-8">{t("settings.advanced_summary_disabled_providers")}</div>
           <div className="mt-1 font-mono text-[11px] text-gray-12">{disabledProviders}</div>
         </div>
       ) : null}
@@ -575,12 +618,12 @@ function RuntimeConfigSourceBlock(props: {
         <div className="font-medium text-gray-12">{props.title}</div>
         <div className="text-[11px] text-gray-9">{props.description}</div>
         {props.path ? <div className="mt-1 break-all font-mono text-[11px] text-gray-8">{props.path}</div> : null}
-        {props.exists !== undefined ? <div className="text-[11px] text-gray-9">{props.exists ? "Found" : "Not found"}</div> : null}
-        <div className="text-[11px] text-gray-9">Keys: {formatKeys(props.keys)}</div>
+        {props.exists !== undefined ? <div className="text-[11px] text-gray-9">{props.exists ? t("settings.advanced_found") : t("settings.advanced_not_found")}</div> : null}
+        <div className="text-[11px] text-gray-9">{t("settings.advanced_keys_label", { keys: formatKeys(props.keys) })}</div>
       </div>
       <RuntimeConfigSummary config={safeConfig} />
       <details className="rounded-lg bg-gray-3 p-2">
-        <summary className="cursor-pointer text-[11px] font-medium text-gray-11">Show raw JSON</summary>
+        <summary className="cursor-pointer text-[11px] font-medium text-gray-11">{t("settings.advanced_show_raw_json")}</summary>
         <pre className="mt-2 max-h-56 overflow-auto font-mono text-[11px] text-gray-11">
           {JSON.stringify(safeConfig, null, 2)}
         </pre>
@@ -597,17 +640,17 @@ export function AdvancedRuntimeConfigSourcesSection(props: AdvancedRuntimeConfig
   return (
     <LayoutSection>
       <LayoutSectionHeader>
-        <LayoutSectionTitle>OpenCode config sources</LayoutSectionTitle>
+        <LayoutSectionTitle>{t("settings.advanced_config_sources_title")}</LayoutSectionTitle>
         <LayoutSectionDescription>
-          Inspect what Rocket controls at runtime versus what belongs to your workspace config. This works through the Rocket server and does not require the OpenCode engine to be healthy.
+          {t("settings.advanced_config_sources_desc")}
         </LayoutSectionDescription>
       </LayoutSectionHeader>
 
       <LayoutSectionItem>
         <LayoutSectionItemHeader>
-          <LayoutSectionItemTitle>Config source snapshot</LayoutSectionItemTitle>
+          <LayoutSectionItemTitle>{t("settings.advanced_config_snapshot_title")}</LayoutSectionItemTitle>
           <LayoutSectionItemDescription>
-            Shows the Rocket runtime database, the injected runtime config, and the workspace-owned OpenCode config files.
+            {t("settings.advanced_config_snapshot_desc")}
           </LayoutSectionItemDescription>
           <LayoutSectionItemHeaderActions>
             <Button
@@ -618,7 +661,7 @@ export function AdvancedRuntimeConfigSourcesSection(props: AdvancedRuntimeConfig
               disabled={props.busy || props.configStatusBusy || !props.canInspect}
             >
               <RefreshCcw size={14} className={props.configStatusBusy ? "animate-spin" : ""} />
-              Refresh
+              {t("common.refresh")}
             </Button>
           </LayoutSectionItemHeaderActions>
         </LayoutSectionItemHeader>
@@ -626,13 +669,13 @@ export function AdvancedRuntimeConfigSourcesSection(props: AdvancedRuntimeConfig
         {props.configStatus ? (
           <div className="space-y-3 rounded-xl border border-gray-6 bg-gray-1/60 p-3 text-xs text-gray-10">
             <div className="space-y-2 rounded-xl border border-blue-6/50 bg-blue-2/40 p-3">
-              <div className="font-medium text-gray-12">Desired Rocket runtime config</div>
+              <div className="font-medium text-gray-12">{t("settings.advanced_desired_runtime_config")}</div>
               <div className="text-[11px] text-gray-9">
-                This is the Rocket-built config object requested for the runtime database and injected safely by the server. Sensitive headers are redacted here.
+                {t("settings.advanced_desired_runtime_config_desc")}
               </div>
               <RuntimeConfigSummary config={effectiveRuntimeConfig ?? {}} />
               <details className="rounded-lg bg-gray-3 p-2">
-                <summary className="cursor-pointer text-[11px] font-medium text-gray-11">Show desired JSON</summary>
+                <summary className="cursor-pointer text-[11px] font-medium text-gray-11">{t("settings.advanced_show_desired_json")}</summary>
                 <pre className="mt-2 max-h-72 overflow-auto font-mono text-[11px] text-gray-11">
                   {JSON.stringify(effectiveRuntimeConfig, null, 2)}
                 </pre>
@@ -641,53 +684,53 @@ export function AdvancedRuntimeConfigSourcesSection(props: AdvancedRuntimeConfig
             {props.configStatus.sources ? (
               <div className="space-y-3">
                 <div>
-                  <div className="font-medium text-gray-12">OpenCode source breakdown</div>
+                  <div className="font-medium text-gray-12">{t("settings.advanced_opencode_source_breakdown")}</div>
                   <div className="text-[11px] text-gray-9">
-                    OpenCode also reads its own project and global config files. Rocket injects the runtime config separately; for Rocket-managed keys, the injected config is the source to inspect.
+                    {t("settings.advanced_opencode_source_breakdown_desc")}
                   </div>
                 </div>
                 <RuntimeConfigSourceBlock
-                  title="Project opencode config"
-                  description="Workspace-level OpenCode config owned by the user/project."
+                  title={t("settings.advanced_source_project_opencode")}
+                  description={t("settings.advanced_source_project_opencode_desc")}
                   path={props.configStatus.sources.projectOpencode.path}
                   exists={props.configStatus.sources.projectOpencode.exists}
                   keys={props.configStatus.sources.projectOpencode.keys}
                   config={props.configStatus.sources.projectOpencode.config}
                 />
                 <RuntimeConfigSourceBlock
-                  title="Global opencode config"
-                  description="User-level OpenCode config under ~/.config/opencode."
+                  title={t("settings.advanced_source_global_opencode")}
+                  description={t("settings.advanced_source_global_opencode_desc")}
                   path={props.configStatus.sources.globalOpencode.path}
                   exists={props.configStatus.sources.globalOpencode.exists}
                   keys={props.configStatus.sources.globalOpencode.keys}
                   config={props.configStatus.sources.globalOpencode.config}
                 />
                 <RuntimeConfigSourceBlock
-                  title="Rocket runtime DB"
-                  description="Rocket-managed runtime values stored outside workspace files."
+                  title={t("settings.advanced_source_runtime_db")}
+                  description={t("settings.advanced_source_runtime_db_desc")}
                   keys={props.configStatus.sources.runtimeDatabase.keys}
                   config={props.configStatus.sources.runtimeDatabase.config}
                 />
                 <RuntimeConfigSourceBlock
-                  title="Rocket injected config"
-                  description="The object Rocket injects into OpenCode at runtime."
+                  title={t("settings.advanced_source_injected_config")}
+                  description={t("settings.advanced_source_injected_config_desc")}
                   keys={props.configStatus.sources.injected.keys}
                   config={props.configStatus.sources.injected.config}
                 />
               </div>
             ) : null}
             <div>
-              <div className="font-medium text-gray-12">Runtime database</div>
-              <div>Stored keys: {formatKeys(props.configStatus.runtimeKeys)}</div>
+              <div className="font-medium text-gray-12">{t("settings.advanced_runtime_database")}</div>
+              <div>{t("settings.advanced_stored_keys", { keys: formatKeys(props.configStatus.runtimeKeys) })}</div>
             </div>
             <div>
-              <div className="font-medium text-gray-12">User opencode.jsonc</div>
+              <div className="font-medium text-gray-12">{t("settings.advanced_user_opencode_jsonc")}</div>
               <div className="break-all">{props.configStatus.userOpencode.path}</div>
-              <div>{props.configStatus.userOpencode.exists ? "Found" : "Not found"}</div>
-              <div>User-owned keys: {formatKeys(props.configStatus.userOpencode.keys)}</div>
+              <div>{props.configStatus.userOpencode.exists ? t("settings.advanced_found") : t("settings.advanced_not_found")}</div>
+              <div>{t("settings.advanced_user_owned_keys", { keys: formatKeys(props.configStatus.userOpencode.keys) })}</div>
             </div>
             <div>
-              <div className="font-medium text-gray-12">Runtime DB JSON</div>
+              <div className="font-medium text-gray-12">{t("settings.advanced_runtime_db_json")}</div>
               <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-gray-3 p-2 font-mono text-[11px] text-gray-11">
                 {JSON.stringify(runtimeConfig, null, 2)}
               </pre>

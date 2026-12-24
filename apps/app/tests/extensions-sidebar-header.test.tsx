@@ -6,7 +6,7 @@ import { Puzzle } from "lucide-react";
 
 import { SidebarProvider, SidebarMenu } from "../src/components/ui/sidebar";
 import { SidebarDestination } from "../src/react-app/domains/session/sidebar/sidebar-destination";
-import { getWorkspaceSettingsTabs } from "../src/react-app/domains/settings/shell/settings-page";
+import { getGlobalSettingsTabs, getWorkspaceSettingsTabs } from "../src/react-app/domains/settings/shell/settings-page";
 
 const appSidebarPath = fileURLToPath(
   new URL("../src/react-app/domains/session/sidebar/app-sidebar.tsx", import.meta.url),
@@ -63,7 +63,8 @@ describe("Extensions main page", () => {
     expect(sessionPageSource).toContain("props.mainContentTitle");
     expect(sessionPageSource).toContain("<h1");
     // The Library is intentionally reachable both standalone and inside the
-    // Settings pane (feat: Library inside the Settings pane).
-    expect(getWorkspaceSettingsTabs()).toContain("extensions");
+    // Settings pane, under the Global section.
+    expect(getWorkspaceSettingsTabs()).not.toContain("extensions");
+    expect(getGlobalSettingsTabs(false, { autoUpdate: false })).toContain("extensions");
   });
 });

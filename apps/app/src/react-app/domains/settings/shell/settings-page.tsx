@@ -198,14 +198,14 @@ export function getSettingsTabDescription(tab: SettingsTab) {
 }
 
 export function getWorkspaceSettingsTabs(): SettingsTab[] {
-  return ["workspace", "preferences", "permissions", "extensions", "advanced"];
+  return ["workspace", "preferences", "permissions", "advanced"];
 }
 
 export function getGlobalSettingsTabs(
   developerMode: boolean,
   capabilities: Pick<PlatformCapabilities, "autoUpdate">,
 ): SettingsTab[] {
-  const tabs: SettingsTab[] = ["ai", "prompts", "appearance", "environment"];
+  const tabs: SettingsTab[] = ["ai", "prompts", "extensions", "appearance", "environment"];
   if (capabilities.autoUpdate) tabs.push("updates");
   tabs.push("about");
   if (developerMode) tabs.push("debug");
