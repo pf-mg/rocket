@@ -4666,9 +4666,14 @@ async function refreshOtherEngineInstances(config: ServerConfig, workspace: Work
   return results.every(Boolean);
 }
 
-/** Whether a reload in place would abort a run in any workspace. Throws when unknown. */
-async function anyEngineInstanceHasActiveSessions(config: ServerConfig, workspace: WorkspaceInfo): Promise<boolean> {
+/** Whether a reload in place would abort a run, in any workspace by default. Throws when unknown. */
+async function anyEngineInstanceHasActiveSessions(
+  config: ServerConfig,
+  workspace: WorkspaceInfo,
+  options?: { workspaceOnly?: boolean },
+): Promise<boolean> {
   if (await engineHasActiveSessions(config, workspace)) return true;
+  if (options?.workspaceOnly) return false;
   const busy = await Promise.all(
     otherEngineInstances(config, workspace).map((instance) => engineInstanceHasActiveSessions(config, instance)),
   );
@@ -4718,6 +4723,8 @@ async function reloadOpencodeEngine(
       workspace,
       awaitPostRefreshSync: options?.awaitPostRefreshSync,
       forceStandby: options?.forceStandby,
+      // Without a reason this is the reload route: the app or the user asked.
+      explicit: options?.reason === undefined,
     });
     return;
   }

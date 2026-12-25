@@ -465,6 +465,32 @@ describe("engine pool", () => {
     expect((await reload()).action).toBe("skipped");
   });
 
+  test("a skill created in one workspace reloads only that workspace", async () => {
+    const fixture = await createFixture();
+    let refreshes = 0;
+    fixture.hooks.refreshOtherInstances = async () => { refreshes += 1; return true; };
+    const busyScopes: Array<boolean | undefined> = [];
+    fixture.hooks.engineBusy = async (_config, _workspace, options) => {
+      busyScopes.push(options?.workspaceOnly);
+      return false;
+    };
+    const { pool } = await createPool(fixture);
+    const reload = (explicit = true) =>
+      pool.requestRollover({ reason: "engine_reload", workspace: fixture.workspace, explicit });
+    const skill = join(fixture.root, ".rocket", "skills", "local");
+    await mkdir(skill, { recursive: true });
+    await writeFile(join(skill, "SKILL.md"), "one");
+
+    // Background syncs never act on files whose loaded state is unknown.
+    expect((await reload(false)).action).toBe("skipped");
+    expect((await reload()).action).toBe("reloaded_in_place");
+    expect((await reload()).action).toBe("skipped");
+    await writeFile(join(skill, "SKILL.md"), "two");
+    expect((await reload()).action).toBe("reloaded_in_place");
+    expect(refreshes).toBe(0);
+    expect(busyScopes).toEqual([true, true]);
+  });
+
   test("a change parked behind a drain waits for it instead of retrying in a loop", async () => {
     const fixture = await createFixture();
     let writes = 0;

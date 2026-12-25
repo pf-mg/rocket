@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { rocketWorkspacePaths } from "@openwork/paths";
 import { parse } from "jsonc-parser";
 
 const CONFIG_FILES = ["config.json", "opencode.json", "opencode.jsonc"];
@@ -64,4 +65,12 @@ export async function digestEngineGlobalConfig(directory: string): Promise<Engin
   for (const name of PROCESS_DIRS) await hashTree(processDigest, join(directory, name));
   for (const name of INSTANCE_DIRS) await hashTree(instanceDigest, join(directory, name));
   return { process: processDigest.digest("hex"), instance: instanceDigest.digest("hex") };
+}
+
+/** Resumo do que vale só para um workspace (`<workspace>/.rocket/`), relido a cada instância. */
+export async function digestEngineWorkspaceConfig(workspacePath: string): Promise<string> {
+  const { skills, commands, agents } = rocketWorkspacePaths(workspacePath);
+  const digest = createHash("sha256");
+  for (const path of [skills, commands, agents]) await hashTree(digest, path);
+  return digest.digest("hex");
 }

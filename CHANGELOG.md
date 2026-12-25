@@ -20,6 +20,8 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 
 ### Corrigido
 
+- **Skills de um só workspace.** Skills, comandos e agentes criados em um workspace passam a aparecer nele depois da recarga, sem reiniciar o Rocket.
+- **Textos dos provedores.** As telas do Ollama, do Pleiades e de provedores próprios agora dizem que os modelos valem para todos os workspaces.
 - **Provedores, MCPs e skills em todos os workspaces.** O que se configura para todos os workspaces, como o Ollama, passa a valer também nos que já estavam abertos, sem reiniciar o Rocket e sem interromper conversas em andamento.
 - **Compactação automática em repetição.** O Rocket interrompe a compactação automática quando ela não consegue liberar espaço.
 - **Edições de planilha perdidas.** Trocar de aba mantém as edições não salvas de uma planilha, e fechar a aba pede confirmação.
