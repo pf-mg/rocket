@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import YAML from "yaml";
 
 const require = createRequire(import.meta.url);
-const { normalizeAsarEntryPath, isForeignPlatformPackage, foreignNativePaths, extraNativePaths, windowsSidecarsToRemove } = require("../scripts/electron-after-pack.cjs");
+const { normalizeAsarEntryPath, isForeignPlatformPackage, foreignNativePaths, extraNativePaths, windowsSidecarsToRemove, writeMacUpdateConfig } = require("../scripts/electron-after-pack.cjs");
 
 describe("after-pack asar entry paths", () => {
   it("normalizes Windows separators", () => {
@@ -124,5 +125,53 @@ describe("after-pack Windows sidecars", () => {
 
   it("keeps the triple-named binary when it is the only copy", () => {
     assert.deepEqual(windowsSidecarsToRemove(["opencode-x86_64-pc-windows-msvc.exe", "versions.json"]), []);
+  });
+});
+
+describe("after-pack macOS update configuration", () => {
+  function withApp(run) {
+    const appOutDir = mkdtempSync(path.join(tmpdir(), "rocket-after-pack-"));
+    const resources = path.join(appOutDir, "Rocket.app", "Contents", "Resources");
+    mkdirSync(resources, { recursive: true });
+    const context = {
+      appOutDir,
+      electronPlatformName: "darwin",
+      packager: {
+        appInfo: { productFilename: "Rocket", updaterCacheDirName: "rocket-updater" },
+        config: { publish: [{ provider: "github", owner: "pf-mg", repo: "rocket" }] },
+      },
+    };
+    try {
+      run(context, path.join(resources, "app-update.yml"));
+    } finally {
+      rmSync(appOutDir, { recursive: true, force: true });
+    }
+  }
+
+  it("writes app-update.yml for a --dir build", () => {
+    withApp((context, configPath) => {
+      writeMacUpdateConfig(context);
+      assert.deepEqual(YAML.parse(readFileSync(configPath, "utf8")), {
+        provider: "github",
+        owner: "pf-mg",
+        repo: "rocket",
+        updaterCacheDirName: "rocket-updater",
+      });
+    });
+  });
+
+  it("keeps a file already written by electron-builder", () => {
+    withApp((context, configPath) => {
+      writeFileSync(configPath, "provider: generic\n");
+      writeMacUpdateConfig(context);
+      assert.equal(readFileSync(configPath, "utf8"), "provider: generic\n");
+    });
+  });
+
+  it("fails when there is no publish configuration", () => {
+    withApp((context) => {
+      context.packager.config.publish = undefined;
+      assert.throws(() => writeMacUpdateConfig(context), /app-update\.yml/);
+    });
   });
 });

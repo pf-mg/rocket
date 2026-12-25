@@ -3,6 +3,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const asar = require("@electron/asar");
 const { Arch } = require("electron-builder");
+const YAML = require("yaml");
 
 const computerUseHelperAppName = "Rocket Computer Use.app";
 
@@ -295,8 +296,28 @@ function directorySize(target) {
   return total;
 }
 
+/**
+ * electron-updater needs Contents/Resources/app-update.yml to download updates.
+ * electron-builder only writes it when the build targets include dmg or zip, and
+ * package-rocket-mac.mjs packs with --dir first and then builds from the signed
+ * app. Write the file here, before signing, so it is part of the signature.
+ */
+function writeMacUpdateConfig(context) {
+  const appPath = resolveMacAppPath(context);
+  if (!appPath) return;
+  const configPath = path.join(appPath, "Contents", "Resources", "app-update.yml");
+  if (fs.existsSync(configPath)) return;
+  const publish = [context.packager.config.publish].flat()[0];
+  if (!publish?.provider) throw new Error("Missing publish configuration for app-update.yml");
+  fs.writeFileSync(configPath, YAML.stringify({
+    ...publish,
+    updaterCacheDirName: context.packager.appInfo.updaterCacheDirName,
+  }));
+}
+
 async function afterPack(context) {
   verifyRuntimeDependencies(context);
+  writeMacUpdateConfig(context);
   if (context.electronPlatformName === "win32") {
     pruneWindowsSidecars(context);
   }
@@ -348,3 +369,4 @@ module.exports.isForeignPlatformPackage = isForeignPlatformPackage;
 module.exports.foreignNativePaths = foreignNativePaths;
 module.exports.extraNativePaths = extraNativePaths;
 module.exports.windowsSidecarsToRemove = windowsSidecarsToRemove;
+module.exports.writeMacUpdateConfig = writeMacUpdateConfig;

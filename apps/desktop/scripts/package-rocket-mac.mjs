@@ -12,6 +12,7 @@ const [mode, ...extraArgs] = process.argv.slice(2);
 const local = mode === "--local";
 const unsigned = mode === "--unsigned";
 const adHoc = local || unsigned;
+const bundleId = "com.github.pf-mg.rocket";
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, { cwd: desktop, stdio: "inherit", ...options });
@@ -25,6 +26,20 @@ function verifyDeveloperId(target, team) {
   // Apple's Developer ID Application certificate OID, restricted to the selected team.
   const requirement = `anchor apple generic and certificate leaf[subject.OU] = "${team}" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists`;
   run("codesign", ["--verify", "--strict", "-R", requirement, target]);
+}
+
+// Squirrel.Mac only installs an update that satisfies the designated requirement
+// of the running app. The default for an ad hoc signature is the hash of that
+// exact build, which no other version can satisfy, so pin it to the bundle id.
+// This does not prove who signed the app: authenticity of an update relies on
+// HTTPS and the SHA-512 in latest-mac.yml. Developer ID builds do not use this.
+function signAdHocWithStableRequirement(app) {
+  const requirement = `designated => identifier "${bundleId}"`;
+  run("codesign", ["--force", "--sign", "-", "--timestamp=none", "--options", "runtime",
+    "--preserve-metadata=entitlements", `-r=${requirement}`, app]);
+  if (!capture("codesign", ["--display", "-r-", app]).split("\n").includes(requirement)) {
+    throw new Error("Rocket.app não recebeu a regra fixa de assinatura; o macOS recusaria a próxima atualização.");
+  }
 }
 
 async function notarize(archive, target, profile) {
@@ -82,6 +97,10 @@ async function main() {
     run("pnpm", [...builder, "--mac", "--dir"], { env });
     const app = path.join(staging, "mac-arm64", "Rocket.app");
     const contents = path.join(app, "Contents");
+    if (!existsSync(path.join(contents, "Resources", "app-update.yml"))) {
+      throw new Error("Rocket.app foi gerado sem app-update.yml; o atualizador não conseguiria baixar novas versões.");
+    }
+    if (adHoc) signAdHocWithStableRequirement(app);
     run("codesign", ["--verify", "--deep", "--strict", app]);
     if (team) {
       for (const target of [app, path.join(contents, "Resources/helpers/Rocket Computer Use.app")]) {
