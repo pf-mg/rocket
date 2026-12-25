@@ -148,4 +148,16 @@ describe("@openwork/workbook", () => {
     expect(cellInputFromText("true")).toBe("true");
     expect(cellInputFromText("Infinity")).toBe("Infinity");
   });
+
+  test("reads elapsed-time cells as durations, not dates", async () => {
+    const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="[h]:mm"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd"/></numFmts><cellXfs><xf numFmtId="164"/><xf numFmtId="46"/><xf numFmtId="165"/><xf numFmtId="20"/></cellXfs></styleSheet>';
+    const archive = await buildZip([
+      { name: "xl/workbook.xml", data: utf8Bytes('<workbook><sheets><sheet name="Horas" sheetId="1"/></sheets></workbook>') },
+      { name: "xl/styles.xml", data: utf8Bytes(styles) },
+      { name: "xl/worksheets/sheet1.xml", data: utf8Bytes('<worksheet><sheetData><row r="1"><c r="A1" s="0"><v>1.5</v></c><c r="B1" s="1"><v>6.6875</v></c><c r="C1" s="2"><v>46000</v></c><c r="D1" s="3"><v>0.5</v></c></row></sheetData></worksheet>') },
+    ]);
+    const workbook = await openXlsxWorkbook(archive);
+    const rows = sheetGridRows(await workbook.readSheet(workbook.sheets[0]!));
+    expect(rows[0]).toEqual(["36:00:00", "160:30:00", "2025-12-09", "12:00:00"]);
+  });
 });

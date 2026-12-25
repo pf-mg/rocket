@@ -2,7 +2,7 @@
   "name": "@openwork/desktop",
   "license": "MIT",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.0.0-dev",
   "desktopName": "com.github.pf-mg.rocket",
   "description": "Rocket desktop shell",
   "author": "Rocket contributors",
@@ -57,7 +57,7 @@
     "@electron/asar": "^3.4.1",
     "@electron/rebuild": "^4.2.0",
     "@openwork/types": "workspace:*",
-    "electron": "^43.2.0",
+    "electron": "^43.10.1",
     "electron-builder": "^26.15.3",
     "electron-devtools-installer": "^4.0.0",
     "fast-check": "^5.0.1"
