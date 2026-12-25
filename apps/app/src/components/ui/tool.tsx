@@ -146,6 +146,14 @@ function reconnectAttribution(action: ChatToolReconnectAction, label: string, co
   }
 }
 
+/** The engine reports a question the person dismissed as a tool error. */
+function isDismissedQuestion(toolPart: ToolProps["toolPart"]): boolean {
+  const name = toolPart.type === "dynamic-tool" ? toolPart.toolName : toolPart.type.replace(/^tool-/, "")
+  return name === "question"
+    && toolPart.state === "output-error"
+    && Boolean(toolPart.errorText?.includes("dismissed this question"))
+}
+
 const Tool = ({
   title,
   toolPart,
@@ -157,7 +165,8 @@ const Tool = ({
 }: ToolProps) => {
   const { state, input } = toolPart
   const inFlight = isToolPartInFlight(toolPart)
-  const isError = state === "output-error"
+  const dismissed = isDismissedQuestion(toolPart)
+  const isError = state === "output-error" && !dismissed
   const { reconnectAction, reconnectState, reconnectError, reconnectPresentation, handleReconnect } =
     useChatToolReconnect(toolPart, { onReconnect, onReopenAuthorization, onRetry })
   const errorAttribution = reconnectAction
@@ -210,6 +219,9 @@ const Tool = ({
             )}
           </span>
           <span className="min-w-0 truncate">{label}</span>
+          {dismissed ? (
+            <span className="shrink-0 text-xs">{t("question_modal.dismissed")}</span>
+          ) : null}
           {isError && !errorAttribution ? (
             <span className="text-destructive shrink-0 text-xs">{t("capability.failed")}</span>
           ) : null}

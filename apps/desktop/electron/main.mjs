@@ -90,6 +90,8 @@ import {
   installSocketTypeOfServiceGuard,
   runDetachedTask,
 } from "./process-resilience.mjs";
+import { createKeepAwake } from "./keep-awake.mjs";
+import { createWindowStateStore } from "./window-state.mjs";
 
 const require = createRequire(import.meta.url);
 const desktopPackageMetadata = require("../package.json");
@@ -107,7 +109,9 @@ const {
   nativeTheme,
   net: electronNet,
   powerMonitor,
+  powerSaveBlocker,
   Notification: ElectronNotification,
+  screen,
   session,
   shell,
   systemPreferences,
@@ -1451,6 +1455,10 @@ function showShutdownScreen() {
   }
 }
 
+const keepAwake = createKeepAwake({ powerSaveBlocker });
+/** Windows already watched so their keep-awake request ends when they close. */
+const keepAwakeSenders = new Set();
+
 async function disposeRuntimeBeforeQuit() {
   if (runtimeDisposedForQuit || runtimeDisposeInProgress) return;
   runtimeDisposeInProgress = true;
@@ -1936,6 +1944,18 @@ const desktopCommandHandlers = {
   },
   "desktopNotificationShow": async (event, ...args) => {
       return showDesktopNotification(args[0] ?? {});
+  },
+  "desktopSetKeepAwake": async (event, ...args) => {
+      const sender = event.sender;
+      if (args[0] === true && !keepAwakeSenders.has(sender.id)) {
+        const senderId = sender.id;
+        keepAwakeSenders.add(senderId);
+        sender.once("destroyed", () => {
+          keepAwakeSenders.delete(senderId);
+          keepAwake.forget(senderId);
+        });
+      }
+      return keepAwake.set(sender.id, args[0] === true);
   },
   "desktopIntegrationStatus": async (event, ...args) => {
       return linuxDesktopIntegration.getStatus();
@@ -2699,9 +2719,15 @@ async function createMainWindow() {
     app.dock.setIcon(windowIconImage);
   }
 
+  const windowState = createWindowStateStore({
+    directory: app.getPath("userData"),
+    screen,
+    log: (message, error) => console.warn(message, error),
+  });
+  const restoredWindow = windowState.initialOptions({ width: 1180, height: 820 });
+
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 820,
+    ...restoredWindow.options,
     title: currentDisplayAppName,
     show: false,
     ...(process.platform === "win32" ? { skipTaskbar: true } : {}),
@@ -2723,6 +2749,7 @@ async function createMainWindow() {
   if (cachedBrandImage && bootSourceUrl) {
     await applyCachedBrandIcon(cachedBrandImage, bootSourceUrl);
   }
+  windowState.track(mainWindow);
   applicationMenu.applyVisibility(mainWindow);
 
   mainWindow.on("page-title-updated", (event) => {
@@ -2734,6 +2761,7 @@ async function createMainWindow() {
   mainWindow.once("ready-to-show", () => {
     mainWindow?.setTitle(currentDisplayAppName);
     if (process.platform === "win32") mainWindow?.setSkipTaskbar(false);
+    if (restoredWindow.maximized) mainWindow?.maximize();
     mainWindow?.show();
     flushPendingDeepLinks();
   });
@@ -2928,6 +2956,7 @@ or use: pnpm dev:worktree`);
     if (runtimeDisposedForQuit) return;
     event.preventDefault();
     if (runtimeDisposeInProgress) return;
+    keepAwake.releaseAll();
     showShutdownScreen();
     desktopAutomationRunner.stop();
     runDetachedTask("stop services before quit", async () => {

@@ -243,8 +243,10 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
   }, [openworkServerClient, pendingPermissions, respondPermission, workspaceId]);
 
   const activeQuestion = pendingQuestions[0] ?? null;
+  // `answers: null` dismisses the question without answering it. The engine
+  // then ends the turn and waits for the next message.
   const respondQuestion = useCallback(
-    async (requestID: string, answers: string[][]) => {
+    async (requestID: string, answers: string[][] | null) => {
       if (!client || !workspaceId || !sessionId) return;
       if (questionReplyBusyRef.current) return;
       questionReplyBusyRef.current = true;
@@ -252,19 +254,17 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
       try {
         const pendingQuestion = pendingQuestions.find((question) => question.id === requestID);
         if (pendingQuestion?.protocol === "v2") {
-          const result = await client.v2.session.question.reply({
-            sessionID: pendingQuestion.sessionID,
-            requestID,
-            questionV2Reply: { answers },
-          });
+          const target = { sessionID: pendingQuestion.sessionID, requestID };
+          const result = answers === null
+            ? await client.v2.session.question.reject(target)
+            : await client.v2.session.question.reply({ ...target, questionV2Reply: { answers } });
           if (result.error !== undefined) unwrap(result);
         } else {
+          const target = { requestID, directory: workspaceRoot || undefined };
           unwrap(
-            await client.question.reply({
-              requestID,
-              answers,
-              directory: workspaceRoot || undefined,
-            }),
+            answers === null
+              ? await client.question.reject(target)
+              : await client.question.reply({ ...target, answers }),
           );
         }
         getReactQueryClient().setQueryData<PendingQuestion[]>(

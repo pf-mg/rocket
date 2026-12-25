@@ -30,6 +30,16 @@ Cada sessão é uma conversa com histórico próprio. Por padrão, o modelo e o 
 - Sessões arquivadas continuam acessíveis na seção **Arquivados**.
 - A busca de sessões (`Ctrl+Shift+F` ou `⌘⇧F`) encontra conversas por título e conteúdo.
 
+## Tarefas longas e repouso do computador
+
+No aplicativo desktop, o Rocket impede que o computador entre em repouso enquanto um agente trabalha. A tela ainda pode apagar, e o repouso volta ao normal quando a tarefa termina ou aguarda uma resposta sua. Fechar a tampa do notebook ainda pode suspendê-lo.
+
+Para desativar, abra **Configurações → Preferências** e desligue **Manter o computador acordado**, na seção **Energia**.
+
+## Janela do aplicativo
+
+O Rocket reabre no tamanho e na posição em que a janela estava quando foi fechado, inclusive maximizada. Se o monitor usado antes não estiver conectado, a janela abre no tamanho padrão.
+
 ## Dicas
 
 - Use um workspace por projeto ou conjunto de documentos.

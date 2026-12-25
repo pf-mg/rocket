@@ -37,6 +37,14 @@ Adicione a pasta às pastas autorizadas e tente novamente. Use o caminho absolut
 - Tente um modelo menor ou um provedor local.
 - Se houver documentos grandes no workspace, desative temporariamente o RAG ou reduza o `topK`.
 
+## Aparece a tela "O Rocket encontrou um erro inesperado"
+
+A interface falhou, mas suas conversas e arquivos são mantidos.
+
+1. Clique em **Recarregar**.
+2. Se o erro voltar, abra **Detalhes técnicos** e clique em **Copiar detalhes** para incluir no seu relato. Nada é enviado automaticamente.
+3. No aplicativo desktop, **Abrir pasta de logs** mostra os registros do servidor local, quando disponíveis.
+
 ## Onde encontrar ajuda
 
 - A central de ajuda do app funciona offline: abra **Docs** no menu de status.
