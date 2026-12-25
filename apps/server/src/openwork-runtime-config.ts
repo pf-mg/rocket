@@ -30,6 +30,7 @@ import {
   openworkAutonomyPluginPath,
   openworkWorkspaceRagPluginPath,
   rocketShellEnvPluginPath,
+  rocketCompactionGuardPluginPath,
   rocketWorkspaceConfigPluginPath,
 } from "./openwork-extensions-plugin-path.js";
 import type { ServerConfig } from "./types.js";
@@ -159,6 +160,9 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
       // workspace_search; it fails open when the index is disabled/absent.
       openworkWorkspaceRagPluginPath(),
       openworkTemplateStudioPluginPath(),
+      // Stops automatic compaction from looping when the fixed instructions
+      // and tools already fill the model context.
+      rocketCompactionGuardPluginPath(),
       openworkAnthropicAdaptiveThinkingPluginPath(),
       openworkAnthropicToolSchemaPluginPath(),
       ...runtimePluginList(runtimeConfig),

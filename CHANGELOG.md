@@ -14,10 +14,17 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 - **Todas as planilhas do Excel.** O painel mostra uma aba para cada planilha de um `.xlsx`.
 - **Busca nas Configurações.** Um campo na barra lateral encontra opções pelo texto das páginas, com ou sem acentos, e leva até a opção escolhida.
 - **Aviso de disco quase cheio.** O Rocket avisa quando resta pouco espaço nos discos que guardam seus dados, os modelos locais, os workspaces e o índice do RAG.
+- **Uso do contexto e compactação da conversa.** Um indicador ao lado do seletor de modelo mostra quanto do contexto foi usado e permite compactar a conversa, também pelo comando `/compact`.
+- **Contexto maior no Ollama.** O Rocket avisa quando o contexto do modelo tem menos de 32K e cria uma versão com 32K por um botão. O botão **Atualizar** lê o tamanho de novo depois de uma mudança no Ollama.
 - **Fechar todos os arquivos.** Um botão na barra de abas fecha de uma vez os arquivos abertos e avisa antes de descartar alterações não salvas.
 
 ### Corrigido
 
+- **Limite de contexto presumido.** Sem um limite confiável, o Rocket não mostra percentual nem alertas de contexto. A atualização de modelos de um provedor deixou de usar o tamanho máximo da resposta como se fosse o contexto.
+- **Skills de um só workspace.** Skills, comandos e agentes criados em um workspace passam a aparecer nele depois da recarga, sem reiniciar o Rocket.
+- **Textos dos provedores.** As telas do Ollama, do Pleiades e de provedores próprios agora dizem que os modelos valem para todos os workspaces.
+- **Provedores, MCPs e skills em todos os workspaces.** O que se configura para todos os workspaces, como o Ollama, passa a valer também nos que já estavam abertos, sem reiniciar o Rocket e sem interromper conversas em andamento.
+- **Compactação automática em repetição.** O Rocket interrompe a compactação automática quando ela não consegue liberar espaço.
 - **Edições de planilha perdidas.** Trocar de aba mantém as edições não salvas de uma planilha, e fechar a aba pede confirmação.
 - **Planilhas com o mesmo nome.** Arquivos de mesmo nome em pastas diferentes podiam mostrar o conteúdo um do outro quando o Rocket não sabia a data de modificação deles.
 - **Planilhas perdidas ao salvar.** Salvar um `.xlsx` pelo painel deixou de descartar as planilhas além da primeira.

@@ -149,6 +149,8 @@ async function startPooledOpenworkServer(input: { activeRoot: string; idleRoot: 
   const runtimeConfigPath = join(input.activeRoot, ".rocket", "runtime-config.json");
   await writeFile(runtimeConfigPath, "{}\n", "utf8");
   const template: EngineSpawnTemplate = {
+    // Never a real engine: a rollover in these tapes must fail to spawn.
+    bin: join(input.activeRoot, "missing-engine"),
     cwd: input.activeRoot,
     runtimeConfigPath,
     env: {},
@@ -315,5 +317,53 @@ describe("engine instance eviction", () => {
     expect(await reaper.sweep()).toBe(1);
     expect(disposesFor(engine.requests, idleRoot)).toHaveLength(1);
     expect(disposesFor(engine.requests, activeRoot)).toHaveLength(0);
+  }, 30_000);
+
+  test("a provider configured in one workspace rebuilds the other workspaces' instances", async () => {
+    setEnv("OPENWORK_MCP_SYNC_RETRY_DELAY_MS", "10");
+    setEnv("OPENWORK_ENGINE_MIN_SPAWN_INTERVAL_MS", "0");
+    const activeRoot = await createWorkspaceRoot("configured");
+    const idleRoot = await createWorkspaceRoot("other");
+    setEnv("OPENWORK_RUNTIME_DB", join(activeRoot, "runtime.sqlite"));
+    const engine = startMockEngine();
+    const openwork = await startPooledOpenworkServer({ activeRoot, idleRoot, engineUrl: engine.url });
+    const call = (path: string, method = "GET", body?: unknown) => fetch(`${openwork.base}${path}`, {
+      method,
+      headers: auth(openwork.token),
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+
+    // The push alone brings the other workspace's instance up, unvisited.
+    expect((await call("/workspace/ws_idle/mcp", "POST", {
+      name: "posthog",
+      config: { type: "remote", url: "https://mcp.posthog.com/mcp", enabled: true },
+    })).status).toBe(200);
+    engine.requests.length = 0;
+
+    const install = async (model: string) => {
+      const runtimeConfigPath = join(activeRoot, ".rocket", "runtime-config.json");
+      await writeFile(runtimeConfigPath, JSON.stringify({ provider: { ollama: { models: { [model]: {} } } } }), "utf8");
+      return call("/workspace/ws_active/engine/reload", "POST");
+    };
+    expect((await install("first")).status).toBe(200);
+    expect(disposesFor(engine.requests, activeRoot)).toHaveLength(1);
+    expect(disposesFor(engine.requests, idleRoot)).toHaveLength(1);
+
+    // Opening the other workspace re-attaches its own MCP.
+    engine.requests.length = 0;
+    expect((await call("/workspace/ws_idle/opencode/session")).status).toBe(200);
+    await waitForRequest(
+      engine.requests,
+      (entry) => entry.method === "POST" && entry.pathname === "/mcp"
+        && entry.search.includes(`directory=${encodeURIComponent(idleRoot)}`),
+      "the other workspace's MCP re-push",
+    );
+
+    // A live run in the other workspace is never aborted: the change goes
+    // through a standby (which cannot spawn here) instead of a dispose.
+    engine.requests.length = 0;
+    engine.setBusySessions(idleRoot, ["ses_live_run"]);
+    expect((await install("second")).ok).toBe(false);
+    expect(engine.requests.filter((entry) => entry.pathname === "/instance/dispose")).toHaveLength(0);
   }, 30_000);
 });

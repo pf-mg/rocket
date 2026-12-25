@@ -7,6 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { resolveServerConfig, type CliArgs } from "./config.js";
 import {
   buildEngineAuthProbeHeader,
@@ -37,6 +38,7 @@ import { migrateOpenworkCloudMcpRuntimeConfig } from "./cloud-mcp-health.js";
 import { migrateWorkspaceRuntimeConfigToEngineGlobal } from "./runtime-opencode-config-store.js";
 import { resolveOpencodeModelsUrl } from "./opencode-models-url.js";
 import { buildEngineSpawnEnv } from "./engine-spawn-env.js";
+import { serverRocketPaths } from "./rocket-paths.js";
 import type { ServeResult } from "./serve-node.js";
 import type { LocalManagedMcpVaultKeyProvider, ServerConfig } from "./types.js";
 
@@ -226,6 +228,7 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
         bin: opencodeBin,
         cwd,
         runtimeConfigPath,
+        globalConfigDir: join(serverRocketPaths().engine.config, "opencode"),
         env: engineEnv,
         reservedPorts: () => {
           const poolPorts = enginePool?.connections()

@@ -122,7 +122,7 @@ async function settle() {
 
 function addButton(container: HTMLElement) {
   return [...container.querySelectorAll("button")].find((button) =>
-    /Add .*to workspace/.test(button.textContent ?? ""),
+    /Add .*to all workspaces/.test(button.textContent ?? ""),
   )!;
 }
 

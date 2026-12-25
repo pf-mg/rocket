@@ -4632,6 +4632,54 @@ async function disposeIdleEngineInstance(
   if (!response.ok) throw new Error(`OpenCode instance dispose failed with status ${response.status}`);
 }
 
+/** Tracked live instances of the managed engine, except the given workspace's. */
+function otherEngineInstances(config: ServerConfig, workspace: WorkspaceInfo): TrackedEngineInstance[] {
+  const primary = primaryManagedEngineConnection(config);
+  if (!primary) return [];
+  const directory = resolveOpencodeDirectory(workspace);
+  return (engineInstanceReaperForConfig(config)?.snapshot() ?? [])
+    .filter((entry) => entry.engineBaseUrl === primary.baseUrl && entry.directory !== directory);
+}
+
+/**
+ * Engine config is shared by every workspace, but each live instance keeps the
+ * copy it was built with. Dispose the others so the next visit rebuilds them
+ * with the current config. Resolves false when any dispose failed.
+ */
+async function refreshOtherEngineInstances(config: ServerConfig, workspace: WorkspaceInfo): Promise<boolean> {
+  const reaper = engineInstanceReaperForConfig(config);
+  const serverState = activeEngineMcpServerState(config);
+  if (!reaper || !serverState) return true;
+  const results = await Promise.all(otherEngineInstances(config, workspace).map(async (instance) => {
+    try {
+      await disposeIdleEngineInstance(config, serverState, instance);
+      reaper.noteDisposed(instance);
+      return true;
+    } catch (error) {
+      createServerLogger(config).log("warn", "Engine instance kept its previous config; the next reload retries it.", {
+        "engine.instance.workspace_id": instance.workspaceId,
+        "error.message": error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }));
+  return results.every(Boolean);
+}
+
+/** Whether a reload in place would abort a run, in any workspace by default. Throws when unknown. */
+async function anyEngineInstanceHasActiveSessions(
+  config: ServerConfig,
+  workspace: WorkspaceInfo,
+  options?: { workspaceOnly?: boolean },
+): Promise<boolean> {
+  if (await engineHasActiveSessions(config, workspace)) return true;
+  if (options?.workspaceOnly) return false;
+  const busy = await Promise.all(
+    otherEngineInstances(config, workspace).map((instance) => engineInstanceHasActiveSessions(config, instance)),
+  );
+  return busy.some(Boolean);
+}
+
 /**
  * Record engine traffic for a local workspace's directory instance. When this
  * is the first traffic after that instance was evicted, re-attach the state a
@@ -4675,6 +4723,8 @@ async function reloadOpencodeEngine(
       workspace,
       awaitPostRefreshSync: options?.awaitPostRefreshSync,
       forceStandby: options?.forceStandby,
+      // Without a reason this is the reload route: the app or the user asked.
+      explicit: options?.reason === undefined,
     });
     return;
   }
@@ -4923,6 +4973,10 @@ async function runRuntimeMcpSyncToOpencodeEngine(
   if (directory) url.searchParams.set("directory", directory);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (connection.authHeader) headers.Authorization = connection.authHeader;
+
+  if (directory && workspace.workspaceType !== "remote") {
+    engineInstanceReaperForConfig(config)?.track({ directory, workspaceId: workspace.id, engineBaseUrl: baseUrl });
+  }
 
   // Keep going past per-entry failures: one dead or invalid MCP must not
   // block re-registration of every entry after it (e.g. openwork-ui) on
@@ -5394,7 +5448,8 @@ export function createEnginePoolForConfig(input: {
       onDisposed: () => threadApprovals?.stop(),
       reloadInPlace: (poolConfig, workspace, options) =>
         reloadOpencodeEngineInPlace(poolConfig, workspace, undefined, options),
-      engineBusy: (poolConfig, workspace) => engineHasActiveSessions(poolConfig, workspace),
+      refreshOtherInstances: refreshOtherEngineInstances,
+      engineBusy: anyEngineInstanceHasActiveSessions,
       postRefreshSync: async (poolConfig, workspace) => {
         await postEngineRefreshSync(poolConfig, workspace, activeEngineMcpServerState(poolConfig));
         await syncAllWorkspacesRuntimeMcpToEngine(poolConfig);

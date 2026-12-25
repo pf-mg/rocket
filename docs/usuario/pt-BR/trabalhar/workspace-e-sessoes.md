@@ -30,6 +30,16 @@ Cada sessão é uma conversa com histórico próprio. Por padrão, o modelo e o 
 - Sessões arquivadas continuam acessíveis na seção **Arquivados**.
 - A busca de sessões (`Ctrl+Shift+F` ou `⌘⇧F`) encontra conversas por título e conteúdo.
 
+## Uso do contexto e compactação
+
+O indicador ao lado do seletor de modelo mostra quanto do contexto do modelo a conversa já usa. O número é atualizado depois de cada resposta e inclui as instruções e ferramentas do Rocket.
+
+- Clique no indicador e em **Compactar conversa**, ou envie `/compact`, para trocar as mensagens anteriores por um resumo no contexto do modelo. Elas continuam visíveis na conversa.
+- A compactação automática faz o mesmo quando o contexto está quase cheio, se o limite do modelo for conhecido. Para desativar, abra **Configurações → Preferências** e desligue **Compactação automática de contexto**.
+- Detalhes antigos podem ficar de fora do resumo. Repita as informações importantes se o agente não se lembrar delas.
+
+Se o Rocket avisar que o contexto do modelo é pequeno, veja [Usar modelos locais](doc:configurar/provedores-locais).
+
 ## Tarefas longas e repouso do computador
 
 No aplicativo desktop, o Rocket impede que o computador entre em repouso enquanto um agente trabalha. A tela ainda pode apagar, e o repouso volta ao normal quando a tarefa termina ou aguarda uma resposta sua. Fechar a tampa do notebook ainda pode suspendê-lo.

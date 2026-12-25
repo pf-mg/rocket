@@ -46,6 +46,7 @@ import { formatFileSize } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { fetchOllamaModelSupportsVision, OLLAMA_PROVIDER_CONFIG, type LocalProviderInstallInput } from "./openai-image-extension";
+import { engineLimitForContext, fetchOllamaModelContext } from "@/react-app/domains/session/context/ollama-context";
 import { t } from "@/i18n";
 import { registerExtensionConfig, type ExtensionConfigContext } from "./extension-registry";
 
@@ -287,11 +288,13 @@ export function OllamaConfig(props: OllamaConfigProps) {
       setCheckingCapabilities(true);
       try {
         const withCapabilities = await Promise.all(
-          selectedModels.map(async (modelId) => ({
-            modelId,
-            modelName: modelId,
-            supportsVision: await fetchOllamaModelSupportsVision(modelId, OLLAMA_PROVIDER_CONFIG.baseURL),
-          })),
+          selectedModels.map(async (modelId) => {
+            const [supportsVision, context] = await Promise.all([
+              fetchOllamaModelSupportsVision(modelId, OLLAMA_PROVIDER_CONFIG.baseURL),
+              fetchOllamaModelContext(modelId, OLLAMA_PROVIDER_CONFIG.baseURL),
+            ]);
+            return { modelId, modelName: modelId, supportsVision, limit: engineLimitForContext(context.configured) };
+          }),
         );
         const main = withCapabilities[0];
         if (!main) return;
@@ -304,6 +307,7 @@ export function OllamaConfig(props: OllamaConfigProps) {
           modelName: main.modelName,
           setDefault,
           supportsVision: main.supportsVision,
+          limit: main.limit,
           extraModels: extras,
         });
       } finally {

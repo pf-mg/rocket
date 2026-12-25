@@ -2,7 +2,7 @@ import type { SessionStatus } from "@opencode-ai/sdk/v2/client";
 
 import { markTaskRunStart } from "@/app/lib/analytics";
 import { createClient } from "@/app/lib/opencode";
-import { shellInSession } from "@/app/lib/opencode-session";
+import { runSessionCommand, shellInSession } from "@/app/lib/opencode-session";
 import { composeNativeSessionSnapshot } from "@/app/lib/opencode-session-native";
 import type { ComposerDraft, ModelRef } from "@/app/types";
 import { readStoredDefaultModel } from "@/react-app/kernel/model-config";
@@ -116,12 +116,12 @@ async function performQueuedDraftSend(
   }
 
   if (draft.command) {
-    const result = await opencodeClient.session.command({
+    await runSessionCommand(opencodeClient, {
       sessionID: sessionId,
-      command: draft.command.name,
-      arguments: draft.command.arguments,
+      command: draft.command,
+      model: sendModel,
+      directory: context.workspaceRoot || undefined,
     });
-    if (result.error) throw new Error(serializeSDKError(result.error));
     return;
   }
 
