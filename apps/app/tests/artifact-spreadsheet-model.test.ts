@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { openXlsxWorkbook, writeXlsxWorkbook } from "@openwork/workbook";
 
-import { parseSpreadsheet, serializeSpreadsheet } from "../src/react-app/domains/session/artifacts/artifact-spreadsheet-model";
+import { setLocale } from "../src/i18n";
+import { parseSpreadsheet, parseWorkbook, serializeSpreadsheet, serializeWorkbook } from "../src/react-app/domains/session/artifacts/artifact-spreadsheet-model";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength);
@@ -56,7 +57,23 @@ describe("artifact spreadsheet model", () => {
     expect(sheet.lastRow).toBe(2);
   });
 
+  test("keeps every sheet when one of them is edited", async () => {
+    const { bytes } = await writeXlsxWorkbook([
+      { name: "Vendas", header: false, rows: [["Norte", 10]] },
+      { name: "Custos", header: false, rows: [["Item", 3]] },
+    ]);
+    const { sheets, omittedSheets } = await parseWorkbook({ name: "a.xlsx", content: { kind: "binary", data: toArrayBuffer(bytes) } });
+    expect(omittedSheets).toBe(0);
+    sheets[1].rows[0][1] = "4";
+    const saved = await parseWorkbook({ name: "a.xlsx", content: await serializeWorkbook("a.xlsx", sheets) });
+    expect(saved.sheets.map((sheet) => [sheet.name, sheet.rows])).toEqual([
+      ["Vendas", [["Norte", "10"]]],
+      ["Custos", [["Item", "4"]]],
+    ]);
+  });
+
   test("explains legacy formats instead of failing to parse them", async () => {
+    setLocale("en");
     await expect(parseSpreadsheet({ name: "old.xls", content: { kind: "binary", data: new ArrayBuffer(4) } })).rejects.toThrow("Legacy .xls workbooks can't be edited here");
     await expect(serializeSpreadsheet("sheet.ods", [["a"]])).rejects.toThrow("OpenDocument spreadsheets can't be edited here");
   });

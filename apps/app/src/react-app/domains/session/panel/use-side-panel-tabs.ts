@@ -43,6 +43,8 @@ export function useSidePanelTabs(sessionId: string) {
 
   const closeTab = useCloseTab();
 
+  const closeArtifactTabs = useCloseArtifactTabs();
+
   const selectTab = useSelectTab();
 
   const reorderTabs = useReorderTabs();
@@ -50,6 +52,7 @@ export function useSidePanelTabs(sessionId: string) {
   return {
     createTab: (url?: string) => createTab(url, sessionId),
     closeTab: (tab: PanelTab) => closeTab(sessionId, tab),
+    closeArtifactTabs: () => closeArtifactTabs(sessionId),
     selectTab: (tabId: string) => selectTab(sessionId, tabId),
     reorderTabs: (tabIds: string[]) => reorderTabs(sessionId, tabIds),
   };
@@ -71,19 +74,36 @@ export function useCloseTab() {
       return;
     }
 
-    const wasActive = usePanelTabStore.getState().sessions[sessionId]?.activeTabId === tab.id;
+    const previousTabId = usePanelTabStore.getState().sessions[sessionId]?.activeTabId;
 
     closeTab(sessionId, tab.id);
-
-    if (wasActive) {
-      const nextTabId = usePanelTabStore.getState().sessions[sessionId]?.activeTabId;
-      const nextTab = usePanelTabStore.getState().sessions[sessionId]?.tabs.find((entry) => entry.id === nextTabId);
-
-      if (nextTab?.type === "browser") {
-        void getElectronBrowser()?.selectTab?.(nextTab.id);
-      }
-    }
+    selectNativeTabAfterClose(sessionId, previousTabId);
   }, [closeTab]);
+}
+
+/** Closes the open files. Browser and app tabs stay: they may hold a page or task in progress. */
+export function useCloseArtifactTabs() {
+  const closeArtifactTabs = usePanelTabStore((state) => state.closeArtifactTabs);
+
+  return React.useCallback((sessionId: string) => {
+    const previousTabId = usePanelTabStore.getState().sessions[sessionId]?.activeTabId;
+
+    closeArtifactTabs(sessionId);
+    selectNativeTabAfterClose(sessionId, previousTabId);
+  }, [closeArtifactTabs]);
+}
+
+/** The native browser has its own selection, so follow the panel when a close moved it. */
+function selectNativeTabAfterClose(sessionId: string, previousTabId: string | null | undefined) {
+  const session = usePanelTabStore.getState().sessions[sessionId];
+  if (!session || session.activeTabId === previousTabId) {
+    return;
+  }
+
+  const nextTab = session.tabs.find((entry) => entry.id === session.activeTabId);
+  if (nextTab?.type === "browser") {
+    void getElectronBrowser()?.selectTab?.(nextTab.id);
+  }
 }
 
 export function useSelectTab() {

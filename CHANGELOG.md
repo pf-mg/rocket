@@ -6,6 +6,20 @@ up:
 
 Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descreve o harness no backup; as implementações do servidor e dos nodes pertencem ao futuro projeto `pleiades`.
 
+## Não publicado
+
+### Adicionado
+
+- **Word e PowerPoint no painel de arquivos.** Arquivos `.docx` e `.pptx` abrem formatados, só para leitura e isolados do aplicativo.
+- **Todas as planilhas do Excel.** O painel mostra uma aba para cada planilha de um `.xlsx`.
+- **Fechar todos os arquivos.** Um botão na barra de abas fecha de uma vez os arquivos abertos e avisa antes de descartar alterações não salvas.
+
+### Corrigido
+
+- **Edições de planilha perdidas.** Trocar de aba mantém as edições não salvas de uma planilha, e fechar a aba pede confirmação.
+- **Planilhas com o mesmo nome.** Arquivos de mesmo nome em pastas diferentes podiam mostrar o conteúdo um do outro quando o Rocket não sabia a data de modificação deles.
+- **Planilhas perdidas ao salvar.** Salvar um `.xlsx` pelo painel deixou de descartar as planilhas além da primeira.
+
 ## 1.0.1 - 2026-12-24
 
 Atualização de manutenção com melhorias nas configurações, classificação de provedores internos e correção do gate de atualização.

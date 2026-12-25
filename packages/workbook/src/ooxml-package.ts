@@ -24,6 +24,22 @@ const MAX_TOTAL_UNCOMPRESSED_BYTES = 10 * 1024 * 1024;
 export const MAX_ENTRY_UNCOMPRESSED_BYTES = 2 * 1024 * 1024;
 const MAX_ZIP_COMPRESSION_RATIO = 100;
 
+export type ZipLimits = {
+  compressedBytes: number;
+  entries: number;
+  entryUncompressedBytes: number;
+  totalUncompressedBytes: number;
+  compressionRatio: number;
+};
+
+const DEFAULT_ZIP_LIMITS: ZipLimits = {
+  compressedBytes: MAX_COMPRESSED_BYTES,
+  entries: MAX_ZIP_ENTRIES,
+  entryUncompressedBytes: MAX_ENTRY_UNCOMPRESSED_BYTES,
+  totalUncompressedBytes: MAX_TOTAL_UNCOMPRESSED_BYTES,
+  compressionRatio: MAX_ZIP_COMPRESSION_RATIO,
+};
+
 export type ZipEntry = {
   name: string;
   flags: number;
@@ -144,8 +160,8 @@ function localSizeMatches(localFlags: number, localSize: number, centralSize: nu
   return (localFlags & ZIP_FLAG_DATA_DESCRIPTOR) !== 0 && localSize === 0;
 }
 
-export function listZipEntries(bytes: Uint8Array): ZipEntry[] {
-  if (bytes.byteLength > MAX_COMPRESSED_BYTES) throw new Error("ZIP input exceeds compressed byte limit.");
+export function listZipEntries(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMITS): ZipEntry[] {
+  if (bytes.byteLength > limits.compressedBytes) throw new Error("ZIP input exceeds compressed byte limit.");
   const view = dataView(bytes);
   const eocd = findEndOfCentralDirectory(bytes);
   const disk = view.getUint16(eocd + 4, true);
@@ -157,7 +173,7 @@ export function listZipEntries(bytes: Uint8Array): ZipEntry[] {
   const centralEnd = centralOffset + centralSize;
   if (disk !== 0 || centralDisk !== 0 || countOnDisk !== count) throw new Error("Multi-disk ZIP archives are not supported.");
   if (count === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) throw new Error("ZIP64 archives are not supported.");
-  if (count > MAX_ZIP_ENTRIES) throw new Error(`ZIP entry count ${count} exceeds limit ${MAX_ZIP_ENTRIES}.`);
+  if (count > limits.entries) throw new Error(`ZIP entry count ${count} exceeds limit ${limits.entries}.`);
   if (centralOffset + centralSize > bytes.byteLength) throw new Error("ZIP central directory is out of bounds.");
   if (centralEnd > eocd) throw new Error("ZIP central directory overlaps the end-of-central-directory record.");
 
@@ -179,11 +195,11 @@ export function listZipEntries(bytes: Uint8Array): ZipEntry[] {
     const name = utf8Text(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
     rejectUnsafeZipFlags(flags, name);
     if (method !== ZIP_STORED && method !== ZIP_DEFLATE) throw new Error(`ZIP entry ${name} uses unsupported compression method ${method}.`);
-    if (uncompressedSize > MAX_ENTRY_UNCOMPRESSED_BYTES) throw new Error(`ZIP entry ${name} exceeds per-entry uncompressed limit.`);
+    if (uncompressedSize > limits.entryUncompressedBytes) throw new Error(`ZIP entry ${name} exceeds per-entry uncompressed limit.`);
     if (uncompressedSize > 0 && compressedSize === 0) throw new Error(`ZIP entry ${name} has an invalid compression ratio.`);
-    if (compressedSize > 0 && uncompressedSize / compressedSize > MAX_ZIP_COMPRESSION_RATIO) throw new Error(`ZIP entry ${name} exceeds compression ratio limit.`);
+    if (compressedSize > 0 && uncompressedSize / compressedSize > limits.compressionRatio) throw new Error(`ZIP entry ${name} exceeds compression ratio limit.`);
     totalUncompressed += uncompressedSize;
-    if (totalUncompressed > MAX_TOTAL_UNCOMPRESSED_BYTES) throw new Error("ZIP archive exceeds total uncompressed limit.");
+    if (totalUncompressed > limits.totalUncompressedBytes) throw new Error("ZIP archive exceeds total uncompressed limit.");
     entries.push({ name, flags, method, compressedSize, uncompressedSize, localOffset });
     cursor += 46 + nameLength + extraLength + commentLength;
   }
@@ -227,6 +243,24 @@ export async function readZipTextEntry(bytes: Uint8Array, entries: Map<string, Z
   const xml = utf8Text(await readZipEntryData(bytes, entry));
   assertSafeOfficeXml(xml);
   return xml;
+}
+
+/**
+ * Check a package before handing it to a renderer that inflates it without
+ * bounds of its own. Every entry is actually inflated, because a hostile
+ * archive can declare small sizes, and no XML part may declare a DTD.
+ */
+export async function assertBoundedOfficePackage(bytes: Uint8Array, limits: ZipLimits): Promise<ZipEntry[]> {
+  const entries = listZipEntries(bytes, limits);
+  // Readers disagree on which directory wins when the archive comment holds a
+  // second end-of-central-directory record. Office never writes a comment.
+  if (findEndOfCentralDirectory(bytes) !== bytes.byteLength - 22) throw new Error("Office packages with a ZIP comment are not supported.");
+  for (const entry of entries) {
+    const data = await readZipEntryData(bytes, entry);
+    if (!/\.(?:xml|rels)$/i.test(entry.name)) continue;
+    if (/<!(?:doctype|entity)/i.test(utf8Text(data))) throw new Error("Office XML DTD and entity declarations are not supported.");
+  }
+  return entries;
 }
 
 let crcTable: Uint32Array | null = null;

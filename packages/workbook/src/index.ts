@@ -1,6 +1,7 @@
 export {
   MAX_COMPRESSED_BYTES,
   MAX_ENTRY_UNCOMPRESSED_BYTES,
+  assertBoundedOfficePackage,
   buildZip,
   listZipEntries,
   readZipEntryData,
@@ -11,6 +12,7 @@ export {
   zipEntryMap,
   type ZipEntry,
   type ZipFileInput,
+  type ZipLimits,
 } from "./ooxml-package.js";
 export {
   XLSX_MAX_SHEETS,

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Globe,
+  ListX,
   Loader2,
   Plus,
   RotateCw,
@@ -14,6 +15,16 @@ import { useDragControls } from "motion/react";
 
 import type { OpenworkServerClient } from "@/app/lib/openwork-server";
 import { PanelTab, PanelTabClose, PanelTabItem, PanelTabList } from "@/components/panel-tabs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -22,6 +33,7 @@ import {
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
+import { t } from "@/i18n";
 import { ArtifactIcon } from "../artifacts/artifact-icon";
 import { AppArtifact } from "../../apps/app-artifact";
 import { ArtifactPanel } from "../artifacts/artifact-panel";
@@ -33,6 +45,7 @@ import {
   useSessionPanelState,
 } from "./panel-tab-store";
 import { useControlAction, type OpenworkControlAction } from "../../../shell/control/control-provider";
+import { spreadsheetDraftKey, useSpreadsheetDrafts } from "../artifacts/spreadsheet-drafts";
 import type { OpenTarget } from "../artifacts/open-target";
 import { useSidePanelTabs } from "./use-side-panel-tabs";
 import { handlePanelEscape, PanelEmpty } from "./panel-empty";
@@ -81,11 +94,12 @@ const STANDALONE_MERMAID_ARTIFACT_CONTENT = `flowchart TD
 type SidePanelTabProps = {
   tab: PanelTabEntry;
   active: boolean;
+  unsaved: boolean;
   onSelect: (tabId: string) => void;
   onClose: (tab: PanelTabEntry) => void;
 };
 
-function SidePanelTab({ tab, active, onSelect, onClose }: SidePanelTabProps) {
+function SidePanelTab({ tab, active, unsaved, onSelect, onClose }: SidePanelTabProps) {
   const dragControls = useDragControls();
   const tabRef = React.useRef<HTMLDivElement>(null);
 
@@ -147,6 +161,9 @@ function SidePanelTab({ tab, active, onSelect, onClose }: SidePanelTabProps) {
             <ArtifactIcon type={tab.preview} />
           )}
           <span className="min-w-0 flex-1 truncate text-left">{tab.label}</span>
+          {unsaved ? (
+            <span role="img" aria-label={t("panel.unsaved_changes")} title={t("panel.unsaved_changes")} className="size-1.5 shrink-0 rounded-full bg-primary" />
+          ) : null}
         </PanelTab>
         <PanelTabClose
           active={active}
@@ -429,7 +446,26 @@ export function SidePanel({
   const showFiles = filesPinned || !activeTab;
   const isBrowserAvailable = Boolean(getElectronBrowser());
 
-  const { createTab, closeTab, selectTab, reorderTabs } = useSidePanelTabs(sessionId);
+  const { createTab, closeTab, closeArtifactTabs, selectTab, reorderTabs } = useSidePanelTabs(sessionId);
+
+  const openFiles = tabs.filter((tab) => tab.type === "artifact");
+  const drafts = useSpreadsheetDrafts((state) => state.drafts);
+  // Text saves itself moments after typing, so only the visible file can have text pending.
+  const [textPending, setTextPending] = React.useState(false);
+  const [confirmingClose, setConfirmingClose] = React.useState<PanelTabEntry[] | null>(null);
+
+  const draftKeyOf = (tab: PanelTabEntry) => spreadsheetDraftKey(workspaceId ?? "", tab.id);
+  const hasDraft = (tab: PanelTabEntry) => tab.type === "artifact" && draftKeyOf(tab) in drafts;
+  const isUnsaved = (tab: PanelTabEntry) => hasDraft(tab) || (textPending && tab.type === "artifact" && tab.id === activeTab?.id);
+  const closeNow = (closing: PanelTabEntry[]) => {
+    useSpreadsheetDrafts.getState().discardDrafts(closing.filter((tab) => tab.type === "artifact").map(draftKeyOf));
+    if (closing.length === 1) closeTab(closing[0]);
+    else closeArtifactTabs();
+  };
+  const requestClose = (closing: PanelTabEntry[]) => {
+    if (closing.some(isUnsaved)) setConfirmingClose(closing);
+    else closeNow(closing);
+  };
 
   const seedArtifactOverflowControlAction = React.useMemo<OpenworkControlAction | null>(() => {
     if (!import.meta.env.DEV) return null;
@@ -631,13 +667,31 @@ export function SidePanel({
                     key={tab.id}
                     tab={tab}
                     active={tab.id === activeTab?.id}
+                    unsaved={hasDraft(tab)}
                     onSelect={selectTab}
-                    onClose={closeTab}
+                    onClose={(closing) => requestClose([closing])}
                   />
                 ))}
               </PanelTabList>
             </div>
             {showFiles ? <span className="sr-only">Panel</span> : null}
+            {openFiles.length > 1 ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={(
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => requestClose(openFiles)}
+                      aria-label={t("panel.close_all_files")}
+                    >
+                      <ListX />
+                    </Button>
+                  )}
+                />
+                <TooltipContent>{t("panel.close_all_files")}</TooltipContent>
+              </Tooltip>
+            ) : null}
             {activeTab && !showFiles && isBrowserAvailable ? (
               <Tooltip>
                 <TooltipTrigger
@@ -710,10 +764,33 @@ export function SidePanel({
               workspaceRoot={workspaceRoot}
               isRemoteWorkspace={isRemoteWorkspace}
               onClose={onClose}
+              onUnsavedChange={setTextPending}
             />
           </div>
         ) : null}
       </div>
+      <AlertDialog open={confirmingClose !== null} onOpenChange={(open) => { if (!open) setConfirmingClose(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("panel.close_unsaved_title")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("panel.close_unsaved_body", { names: (confirmingClose ?? []).filter(isUnsaved).map((tab) => tab.label).join(", ") })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (confirmingClose) closeNow(confirmingClose);
+                setConfirmingClose(null);
+              }}
+            >
+              {t("panel.close_unsaved_discard")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </TooltipProvider>
   );
 }
