@@ -2,7 +2,7 @@
   "name": "@openwork/desktop",
   "license": "MIT",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.0.0-dev",
   "desktopName": "com.github.pf-mg.rocket",
   "description": "Rocket desktop shell",
   "author": "Rocket contributors",
