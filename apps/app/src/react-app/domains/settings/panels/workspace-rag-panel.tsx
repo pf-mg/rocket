@@ -183,7 +183,7 @@ export function WorkspaceRagPanel({ client, workspaceId, isRemote = false }: Wor
       <LayoutSectionHeader>
         <LayoutSectionTitle>Base de conhecimento (RAG)</LayoutSectionTitle>
         <LayoutSectionDescription>
-          Indexa os documentos do workspace (texto, PDF, Office, planilhas e ZIPs) para que as
+          Indexa os documentos do workspace (texto, Markdown, PDF, Office, planilhas e ZIPs) para que as
           respostas usem trechos relevantes como fonte.
         </LayoutSectionDescription>
       </LayoutSectionHeader>
