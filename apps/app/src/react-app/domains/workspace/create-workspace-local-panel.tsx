@@ -222,7 +222,7 @@ export function CreateWorkspaceLocalPanel(
                     Base de conhecimento (RAG)
                   </div>
                   <div className="mt-0.5 text-[11.5px] leading-4 text-dls-secondary">
-                    Indexa os documentos do workspace (texto, PDF, Office e ZIPs) para responder com base neles.
+                    Indexa os documentos do workspace (texto, Markdown, PDF, Office e ZIPs) para responder com base neles.
                   </div>
                 </div>
                 <button
