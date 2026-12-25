@@ -112,7 +112,7 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Situação:** ideias registradas em 2026-12-25, sem versão nem prazo definidos. A exibição de Word e PowerPoint já está implementada; os demais itens não foram iniciados.
 
-- ◐ **Word e PowerPoint formatados no painel.** O painel exibe `.docx` e `.pptx` em uma visualização aproximada, só para leitura e isolada do aplicativo, em português e inglês, com testes e documentação. Planilhas `.xlsx` mostram todas as abas e preservam edições não salvas ao trocar de arquivo. Falta publicar em uma versão. Salvar um `.xlsx` pelo painel ainda remove fórmulas e formatação, e os formatos antigos (`.doc`, `.ppt`, `.xls`) continuam sem exibição.
+- ◐ **Word e PowerPoint formatados no painel.** O painel exibe `.docx` e `.pptx` em uma visualização aproximada, só para leitura e isolada do aplicativo, em português e inglês, com testes e documentação. Planilhas `.xlsx` mostram todas as abas e preservam edições não salvas ao trocar de arquivo. Falta publicar em uma versão. Salvar um `.xlsx` pelo painel ainda remove fórmulas e formatação, e os formatos antigos (`.doc`, `.ppt`, `.xls`) continuam sem exibição ([#55](https://github.com/pf-mg/rocket/pull/55)).
 - ○ **Uso do contexto e compactação da conversa.** Mostrar quanto do contexto já foi usado e permitir compactar a conversa, o que ajuda principalmente com modelos do Ollama abertos com 4K.
 - ○ **Aviso de disco quase cheio.** Avisar antes que o espaço acabe, já que o índice do RAG e os modelos locais ocupam disco.
 - ○ **Busca nas Configurações.** Encontrar opções pelo texto dentro das páginas de Configurações.
