@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -425,6 +425,66 @@ describe("engine pool", () => {
     expect(await pool.requestRollover({ reason: "repeat", workspace: fixture.workspace }))
       .toEqual({ action: "skipped", reason: "unchanged" });
     expect(fixture.hookCalls.reloadInPlace).toBe(1);
+  });
+
+  test("retries the reload when another workspace's instance kept the old config", async () => {
+    const fixture = await createFixture();
+    let refreshed = false;
+    fixture.hooks.refreshOtherInstances = async () => refreshed;
+    const { pool } = await createPool(fixture);
+    await fixture.setRuntimeConfig(JSON.stringify({ generation: 2 }));
+
+    const request = { reason: "config_changed", workspace: fixture.workspace };
+    expect(await pool.requestRollover(request)).toEqual({ action: "reloaded_in_place" });
+    refreshed = true;
+    expect(await pool.requestRollover(request)).toEqual({ action: "reloaded_in_place" });
+    expect(await pool.requestRollover(request)).toEqual({ action: "skipped", reason: "unchanged" });
+  });
+
+  test("global skills reload in place; global MCPs and plugins need a new process", async () => {
+    const fixture = await createFixture();
+    const dir = join(fixture.root, "global-config");
+    fixture.template.globalConfigDir = dir;
+    await mkdir(join(dir, "skills", "demo"), { recursive: true });
+    const { pool, primary } = await createPool(fixture);
+    const reload = () => pool.requestRollover({ reason: "library", workspace: fixture.workspace });
+
+    // The engine creates this file by itself; it is not a change.
+    await writeFile(join(dir, "opencode.jsonc"), '{ "$schema": "https://opencode.ai/config.json" }');
+    expect((await reload()).action).toBe("skipped");
+
+    await writeFile(join(dir, "skills", "demo", "SKILL.md"), "one");
+    expect((await reload()).action).toBe("reloaded_in_place");
+    // Rewriting identical content is not a change either.
+    await writeFile(join(dir, "skills", "demo", "SKILL.md"), "one");
+    expect((await reload()).action).toBe("skipped");
+
+    await writeFile(join(dir, "opencode.jsonc"), '{ "mcp": { "demo": { "type": "remote" } } }');
+    expect((await reload()).action).toBe("rolled_over");
+    expect(pool.primaryUrl()).not.toBe(primary.url);
+    expect((await reload()).action).toBe("skipped");
+  });
+
+  test("a change parked behind a drain waits for it instead of retrying in a loop", async () => {
+    const fixture = await createFixture();
+    let writes = 0;
+    fixture.hooks.writeRuntimeConfigFile = async () => {
+      writes += 1;
+      return { path: fixture.runtimeConfigPath };
+    };
+    const { pool, primary } = await createPool(fixture);
+    await fixture.setBusy(portOf(primary.url), ["ses_live"]);
+    await fixture.setRuntimeConfig(JSON.stringify({ generation: 2 }));
+    await pool.requestRollover({ reason: "first", workspace: fixture.workspace });
+    await fixture.setRuntimeConfig(JSON.stringify({ generation: 3 }));
+    expect((await pool.requestRollover({ reason: "second", workspace: fixture.workspace })).action).toBe("coalesced");
+
+    await Bun.sleep(200);
+    expect(writes).toBe(2);
+
+    await fixture.setBusy(portOf(primary.url), []);
+    expect(await waitUntil(() => writes === 3, 5_000)).toBe(true);
+    expect(await waitUntil(() => fixture.hookCalls.reloadInPlace === 1, 5_000)).toBe(true);
   });
 
   test("provider sync holds the serving primary until a standby is healthy and keeps it on spawn failure", async () => {

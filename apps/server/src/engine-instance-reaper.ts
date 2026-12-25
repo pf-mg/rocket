@@ -98,6 +98,26 @@ export class EngineInstanceReaper {
   }
 
   /**
+   * Track an instance the server itself brought up (an MCP push), so it is not
+   * missed when shared config changes. Consumes no post-eviction mark.
+   */
+  track(use: EngineInstanceUse): void {
+    if (this.closed) return;
+    const existing = this.instances.get(use.directory);
+    if (existing && existing.engineBaseUrl === use.engineBaseUrl) return;
+    this.instances.set(use.directory, { ...use, lastUsedAt: this.now(), streamHolds: 0 });
+  }
+
+  /**
+   * Record that the instance was disposed to pick up new config. The entry
+   * stays (a visible UI may still hold it); the next traffic re-attaches the
+   * state a fresh instance cannot recover from disk.
+   */
+  noteDisposed(instance: TrackedEngineInstance): void {
+    if (!this.closed) this.evictedWorkspaceIds.add(instance.workspaceId);
+  }
+
+  /**
    * Hold the instance while an engine event stream from its workspace stays
    * open, so a workspace that is visible anywhere in the UI is never evicted.
    * Unlike `noteUsed` this never consumes the one-shot post-eviction mark;

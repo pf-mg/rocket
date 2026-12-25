@@ -27,6 +27,7 @@ import {
   removeEngineInstance,
   updateEngineInstanceRole,
 } from "./engine-registry.js";
+import { digestEngineGlobalConfig } from "./engine-global-config.js";
 import { createManagedOpencodeServer, type ManagedOpencodeServer } from "./managed-opencode.js";
 import { buildEngineSpawnEnv } from "./engine-spawn-env.js";
 import { loopbackFetch } from "./server-fetch.js";
@@ -41,6 +42,8 @@ export type EngineSpawnTemplate = {
   bin?: string;
   cwd: string;
   runtimeConfigPath: string;
+  /** Rocket's global engine config folder, shared by every workspace. */
+  globalConfigDir?: string;
   env: Record<string, string | undefined>;
   /** Ports a standby must avoid (the OpenWork server, and the live engine). */
   reservedPorts: () => number[];
@@ -63,7 +66,13 @@ export type EnginePoolHooks = {
     workspace: WorkspaceInfo,
     options?: { awaitPostRefreshSync?: boolean },
   ) => Promise<void>;
-  /** Whether the given engine has non-idle sessions. */
+  /**
+   * Rebuild the live instances of every other workspace after `workspace` was
+   * reloaded in place: the config is shared, and each instance keeps the copy
+   * it was built with. Resolves false when some instance may still be stale.
+   */
+  refreshOtherInstances?: (config: ServerConfig, workspace: WorkspaceInfo) => Promise<boolean>;
+  /** Whether the engine has non-idle sessions an in-place reload would abort. */
   engineBusy: (config: ServerConfig, workspace: WorkspaceInfo) => Promise<boolean>;
   /** Re-register runtime MCPs and reconcile cloud MCP against a fresh engine. */
   postRefreshSync: (config: ServerConfig, workspace: WorkspaceInfo) => Promise<void>;
@@ -359,16 +368,30 @@ function sseFramePayload(frame: string): unknown {
 /**
  * Everything a spawned engine reads at build time. Comparing this is what
  * lets a repeated no-op reload skip spawning a replacement.
+ *
+ * Shaped `<process>.<instance>`: the first part covers what the engine caches
+ * for the life of its process, the second what each rebuilt instance re-reads.
  */
 export async function computeEngineConfigFingerprint(template: EngineSpawnTemplate): Promise<string> {
   const content = await readFile(template.runtimeConfigPath, "utf8").catch(() => "");
-  return createHash("sha256")
-    .update(content)
-    .update("\u0000")
+  const global = template.globalConfigDir ? await digestEngineGlobalConfig(template.globalConfigDir) : null;
+  const processPart = createHash("sha256")
     .update(template.bin?.trim() ?? "")
     .update("\u0000")
     .update(template.env.OPENCODE_MODELS_URL ?? "")
+    .update("\u0000")
+    .update(global?.process ?? "")
     .digest("hex");
+  const instancePart = createHash("sha256")
+    .update(content)
+    .update("\u0000")
+    .update(global?.instance ?? "")
+    .digest("hex");
+  return `${processPart}.${instancePart}`;
+}
+
+function needsNewProcess(previous: string, next: string): boolean {
+  return previous.split(".")[0] !== next.split(".")[0];
 }
 
 export class EnginePool {
@@ -377,6 +400,7 @@ export class EnginePool {
   private readonly hooks: EnginePoolHooks;
   private generations: Generation[] = [];
   private inFlight: Promise<RolloverOutcome> | null = null;
+  private parkedTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingRollover: {
     reason: RolloverReason;
     workspace: WorkspaceInfo;
@@ -612,16 +636,40 @@ export class EnginePool {
     }
     const run = this.runRollover(request);
     this.inFlight = run;
+    let parked = false;
     try {
-      return await run;
+      const outcome = await run;
+      parked = outcome.action === "coalesced";
+      return outcome;
     } finally {
       this.inFlight = null;
-      const next = this.pendingRollover;
-      this.pendingRollover = null;
-      if (next && !this.disposed) {
-        void this.requestRollover(next).catch(() => undefined);
+      this.landPendingRollover(parked);
+    }
+  }
+
+  /**
+   * Run the pending rollover, or leave it for whatever it is parked behind.
+   * Retrying a parked change right away would only park it again, in a loop.
+   */
+  private landPendingRollover(parked: boolean): void {
+    if (!this.pendingRollover || this.disposed) return;
+    if (parked) {
+      // retire() lands it when the drain finishes.
+      if (this.generations.some((entry) => entry.status === "draining")) return;
+      const wait = this.lastSpawnAt + minSpawnIntervalMs() - Date.now();
+      if (wait > 0) {
+        if (this.parkedTimer) return;
+        this.parkedTimer = setTimeout(() => {
+          this.parkedTimer = null;
+          if (!this.inFlight) this.landPendingRollover(false);
+        }, wait);
+        this.parkedTimer.unref?.();
+        return;
       }
     }
+    const next = this.pendingRollover;
+    this.pendingRollover = null;
+    void this.requestRollover(next).catch(() => undefined);
   }
 
   private async runRollover(request: {
@@ -644,12 +692,16 @@ export class EnginePool {
       return { action: "skipped", reason: "unchanged" };
     }
 
-    const busy = forceStandby
+    // The engine re-reads some of its config only when its process starts.
+    const newProcess = primary !== null && needsNewProcess(primary.fingerprint, fingerprint);
+    const busy = forceStandby || newProcess
       ? true
       : await this.hooks.engineBusy(this.config, workspace).catch(() => true);
     if (!busy) {
       await this.hooks.reloadInPlace(this.config, workspace, { awaitPostRefreshSync });
-      if (primary) primary.fingerprint = fingerprint;
+      const refreshed = await this.hooks.refreshOtherInstances?.(this.config, workspace).catch(() => false) ?? true;
+      // Without the new fingerprint the next reload tries again.
+      if (primary && refreshed) primary.fingerprint = fingerprint;
       this.hooks.logger?.log("info", "Engine reloaded in place (idle).", {
         "engine.rollover.reason": reason,
       });
@@ -676,7 +728,7 @@ export class EnginePool {
     }
 
     const sinceLastSpawn = Date.now() - this.lastSpawnAt;
-    if (!manual && !forceStandby && sinceLastSpawn < minSpawnIntervalMs()) {
+    if (!manual && !forceStandby && !newProcess && sinceLastSpawn < minSpawnIntervalMs()) {
       this.pendingRollover = { reason, workspace, manual, awaitPostRefreshSync, forceStandby };
       this.hooks.logger?.log("info", "Engine rollover throttled by the minimum spawn interval.", {
         "engine.rollover.reason": reason,
@@ -1045,6 +1097,8 @@ export class EnginePool {
     this.disposed = true;
     this.hooks.onDisposed?.();
     this.pendingRollover = null;
+    if (this.parkedTimer) clearTimeout(this.parkedTimer);
+    this.parkedTimer = null;
     if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
     this.recoveryTimer = null;
     this.abortEventProxies();

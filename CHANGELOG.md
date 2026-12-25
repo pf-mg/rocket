@@ -20,6 +20,7 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 
 ### Corrigido
 
+- **Provedores, MCPs e skills em todos os workspaces.** O que se configura para todos os workspaces, como o Ollama, passa a valer também nos que já estavam abertos, sem reiniciar o Rocket e sem interromper conversas em andamento.
 - **Compactação automática em repetição.** O Rocket interrompe a compactação automática quando ela não consegue liberar espaço.
 - **Edições de planilha perdidas.** Trocar de aba mantém as edições não salvas de uma planilha, e fechar a aba pede confirmação.
 - **Planilhas com o mesmo nome.** Arquivos de mesmo nome em pastas diferentes podiam mostrar o conteúdo um do outro quando o Rocket não sabia a data de modificação deles.
