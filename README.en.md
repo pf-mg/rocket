@@ -228,7 +228,7 @@ Runs on Windows x64 and writes the MSI installer `Rocket-win-x64-<version>.msi` 
 
 ## 📍 Status and tracking
 
-Rocket is under institutional development by UGE/SR/PF/MG. The stable `1.0.0` is the first version for general use; follow the [Roadmap](ROADMAP.md), the [Changelog](CHANGELOG.md) and the [Releases](https://github.com/pf-mg/rocket/releases) page.
+Rocket is under institutional development by UGE/SR/PF/MG. The stable `1.0.2` is the latest version; follow the [Roadmap](ROADMAP.md), the [Changelog](CHANGELOG.md) and the [Releases](https://github.com/pf-mg/rocket/releases) page.
 
 ## 📄 License
 
