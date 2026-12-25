@@ -17,7 +17,7 @@ import { buildDiagnosticsBundleJson } from "@/app/lib/diagnostics-bundle";
 import { downloadTextAsFile } from "@/app/lib/download";
 import { canCreateWorkspaces } from "@/app/lib/workspace-creation-policy";
 import { createClient, unwrap } from "@/app/lib/opencode";
-import { abortSessionSafe, forkSession, listCommands, revertSession, setSessionArchived, shellInSession, unrevertSession } from "@/app/lib/opencode-session";
+import { abortSessionSafe, forkSession, listSessionCommands, revertSession, runSessionCommand, setSessionArchived, shellInSession, unrevertSession } from "@/app/lib/opencode-session";
 import { deleteNativeSession, getNativeSessionMessages, renameNativeSession } from "@/app/lib/opencode-session-native";
 import { resolveProviderOriginFromProvider } from "@/app/lib/provider-origin";
 import { useExternalProvidersAllowed } from "@/react-app/domains/settings/inference-policy-store";
@@ -1198,7 +1198,7 @@ export function SessionRoute() {
     // and causes it to re-fetch (picking up newly created skills).
     void engineReloadVersion;
     if (!opencodeClient) return [];
-    return listCommands(opencodeClient, selectedWorkspaceRoot || undefined);
+    return listSessionCommands(opencodeClient, selectedWorkspaceRoot || undefined);
   }, [engineReloadVersion, opencodeClient, selectedWorkspaceRoot]);
 
   // Shared by the composer (plug menu, @ mentions) and the command palette.
@@ -1402,14 +1402,12 @@ export function SessionRoute() {
                 }
 
                 if (draft.command) {
-                  const result = await opencodeClient.session.command({
+                  await runSessionCommand(opencodeClient, {
                     sessionID: targetSessionId,
-                    command: draft.command.name,
-                    arguments: draft.command.arguments,
+                    command: draft.command,
+                    model: sendModel,
+                    directory: selectedWorkspaceRoot || undefined,
                   });
-                  if (result.error) {
-                    throw new Error(serializeSDKError(result.error));
-                  }
                   return;
                 }
 
@@ -1652,7 +1650,7 @@ export function SessionRoute() {
       onOpenConnect: () => handleOpenExtensions("", workspace.id),
       listCommands: async (): Promise<SlashCommandOption[]> => {
         void engineReloadVersion;
-        return listCommands(workspaceOpencodeClient, workspaceRoot || undefined);
+        return listSessionCommands(workspaceOpencodeClient, workspaceRoot || undefined);
       },
       listAgents: async () => {
         void engineReloadVersion;
@@ -1724,12 +1722,12 @@ export function SessionRoute() {
                   return;
                 }
                 if (draft.command) {
-                  const result = await workspaceOpencodeClient.session.command({
+                  await runSessionCommand(workspaceOpencodeClient, {
                     sessionID: targetSessionId,
-                    command: draft.command.name,
-                    arguments: draft.command.arguments,
+                    command: draft.command,
+                    model: sendModel,
+                    directory: workspaceRoot || undefined,
                   });
-                  if (result.error) throw new Error(serializeSDKError(result.error));
                   return;
                 }
                 const parts = await draftToParts(draft, workspaceRoot, targetSessionId, endpoint);

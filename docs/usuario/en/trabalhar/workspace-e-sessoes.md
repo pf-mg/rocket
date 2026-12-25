@@ -30,6 +30,16 @@ Each session is a conversation with its own history. By default, the model and a
 - Archived sessions remain available under **Archived**.
 - Session search (`Ctrl+Shift+F` or `⌘⇧F`) finds conversations by title and content.
 
+## Context usage and compaction
+
+The indicator next to the model picker shows how much of the model's context the conversation already uses. The number updates after each response and includes Rocket's instructions and tools.
+
+- Click the indicator and then **Compact conversation**, or send `/compact`, to replace earlier messages with a summary in the model's context. They stay visible in the conversation.
+- Automatic compaction does the same when the context is almost full, if the model's limit is known. To turn it off, open **Settings → Preferences** and turn off **Auto context compaction**.
+- Older details may be left out of the summary. Repeat important information if the agent doesn't remember it.
+
+If Rocket warns that the model's context is small, see [Use local models](doc:configurar/provedores-locais).
+
 ## Long tasks and computer sleep
 
 In the desktop app, Rocket keeps the computer from going to sleep while an agent is working. The screen can still turn off, and normal sleep returns when the task finishes or waits for your answer. Closing a laptop lid may still suspend it.

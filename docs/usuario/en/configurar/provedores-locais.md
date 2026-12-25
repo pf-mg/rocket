@@ -22,6 +22,14 @@ If you need to work offline or prefer inference on your own computer, use a loca
 
 Rocket does not download or start models by itself: the local server must be running before you send the request.
 
+## Context of Ollama models
+
+The context is how much the model can consider at once. Rocket's instructions and tools already take about 14 thousand tokens, and Ollama usually opens models with a smaller context on computers with little memory. When the text doesn't fit, it drops the excess without warning.
+
+The indicator next to the model picker shows context usage and warns when the context is below 32K. In that case, click the indicator and then **Create 32K version**. Rocket creates a copy of the model in Ollama, ending in `rocket-32k`, and starts using it in the conversation. The copy doesn't download the model again, but it uses more memory when running. To remove it, use `ollama rm copy-name`.
+
+A model's context is only known after the first response, unless it is saved in the model itself. Learn more in [Workspaces and sessions](doc:trabalhar/workspace-e-sessoes).
+
 ## Offline tips
 
 - Download the model while you have internet; after that, the local server works without a network.

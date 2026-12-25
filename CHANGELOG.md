@@ -14,10 +14,13 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 - **Todas as planilhas do Excel.** O painel mostra uma aba para cada planilha de um `.xlsx`.
 - **Busca nas Configurações.** Um campo na barra lateral encontra opções pelo texto das páginas, com ou sem acentos, e leva até a opção escolhida.
 - **Aviso de disco quase cheio.** O Rocket avisa quando resta pouco espaço nos discos que guardam seus dados, os modelos locais, os workspaces e o índice do RAG.
+- **Uso do contexto e compactação da conversa.** Um indicador ao lado do seletor de modelo mostra quanto do contexto foi usado e permite compactar a conversa, também pelo comando `/compact`.
+- **Contexto maior no Ollama.** O Rocket avisa quando o contexto do modelo tem menos de 32K e cria uma versão com 32K por um botão.
 - **Fechar todos os arquivos.** Um botão na barra de abas fecha de uma vez os arquivos abertos e avisa antes de descartar alterações não salvas.
 
 ### Corrigido
 
+- **Compactação automática em repetição.** O Rocket interrompe a compactação automática quando ela não consegue liberar espaço.
 - **Edições de planilha perdidas.** Trocar de aba mantém as edições não salvas de uma planilha, e fechar a aba pede confirmação.
 - **Planilhas com o mesmo nome.** Arquivos de mesmo nome em pastas diferentes podiam mostrar o conteúdo um do outro quando o Rocket não sabia a data de modificação deles.
 - **Planilhas perdidas ao salvar.** Salvar um `.xlsx` pelo painel deixou de descartar as planilhas além da primeira.

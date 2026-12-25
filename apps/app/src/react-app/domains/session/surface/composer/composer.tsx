@@ -62,6 +62,7 @@ import { type SavedPrompt } from "@/react-app/domains/prompts/prompt-library";
 import { usePromptLibraryStore } from "@/react-app/domains/prompts/prompt-library-store";
 import { markComposerAutoSend } from "../composer-auto-send";
 import { requestProductTour } from "@/react-app/domains/help/help-progress";
+import { ContextUsageIndicator, type ContextUsageControls } from "@/react-app/domains/session/context/context-usage-indicator";
 import { CloudLlmNoticeDialog } from "../cloud-llm-notice-dialog";
 import {
   hasAcknowledgedCloudLlmNotice,
@@ -153,6 +154,8 @@ type ComposerProps = {
   /** Render inline in a page (new-task hero): no sticky dock chrome or inner max-width, aligning with sibling content. */
   flush?: boolean;
   topAccessory?: ReactNode;
+  /** Context usage of the open conversation; absent before one exists. */
+  contextUsage?: ContextUsageControls;
 };
 
 const FLUSH_PROMPT_EVENT = "openwork:flushPromptDraft";
@@ -2189,6 +2192,13 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                   providerName={providerOriginName}
                   originBlocked={externalProvidersBlocked}
                 />
+                {props.contextUsage ? (
+                  <ContextUsageIndicator
+                    {...props.contextUsage}
+                    sendBlocked={externalProvidersBlocked}
+                    runSend={runAfterCloudNotice}
+                  />
+                ) : null}
                 <div className="relative shrink-0" data-composer-autonomy-mode={autonomyMode}>
                   <ShieldCheck
                     size={12}

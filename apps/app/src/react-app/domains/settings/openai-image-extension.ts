@@ -10,13 +10,15 @@ export type LocalProviderInstallInput = {
   supportsVision: boolean;
   /** Whisper-style speech-to-text models: input audio, output text. */
   supportsAudio?: boolean;
+  /** Declared only when known; it is what enables automatic compaction. */
+  limit?: { context: number; output: number };
   /**
    * Env var holding this provider's API key (server store + engine delivery).
    * Only set for flavors that need a stored credential (Whisper installs).
    */
   credentialEnvName?: string;
   /** Extra models installed in the same patch (batch); main modelId stays default. */
-  extraModels?: Array<Pick<LocalProviderInstallInput, "modelId" | "modelName" | "supportsVision" | "supportsAudio">>;
+  extraModels?: Array<Pick<LocalProviderInstallInput, "modelId" | "modelName" | "supportsVision" | "supportsAudio" | "limit">>;
   /**
    * Editing an existing provider: replace its model set with the selected
    * ones instead of merging (so unchecked models are actually removed).
@@ -77,7 +79,7 @@ export async function fetchOllamaModelSupportsVision(modelId: string, baseURL: s
   }
 }
 
-export function buildLocalProviderModelConfig(input: Pick<LocalProviderInstallInput, "modelId" | "modelName" | "supportsVision" | "supportsAudio">): ProviderModelConfig {
+export function buildLocalProviderModelConfig(input: Pick<LocalProviderInstallInput, "modelId" | "modelName" | "supportsVision" | "supportsAudio" | "limit">): ProviderModelConfig {
   if (input.supportsAudio) {
     return {
       name: input.modelName.trim() || input.modelId,
@@ -95,6 +97,7 @@ export function buildLocalProviderModelConfig(input: Pick<LocalProviderInstallIn
       input: input.supportsVision ? ["text", "image"] : ["text"],
       output: ["text"],
     },
+    ...(input.limit ? { limit: input.limit } : {}),
   };
 }
 
@@ -138,6 +141,7 @@ export function buildLocalProviderBatchConfig(input: LocalProviderInstallInput):
       modelName: extra.modelName,
       supportsVision: extra.supportsVision,
       supportsAudio: extra.supportsAudio,
+      limit: extra.limit,
     });
   }
   return { ...base, models };

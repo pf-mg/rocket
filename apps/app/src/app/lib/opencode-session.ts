@@ -9,6 +9,7 @@
  */
 import type { Session } from "@opencode-ai/sdk/v2/client";
 import type { Client, ModelRef } from "../types";
+import { t } from "../../i18n";
 import { unwrap } from "./opencode";
 
 export type AbortSessionLogContext = {
@@ -183,6 +184,31 @@ export async function compactSession(
   assertNoClientError(result);
 }
 
+/** Name of the command Rocket handles itself: the engine has no such command. */
+export const COMPACT_COMMAND = "compact";
+
+/** Run a slash command, routing `/compact` to the engine's compaction. */
+export async function runSessionCommand(
+  client: Client,
+  input: {
+    sessionID: string;
+    command: { name: string; arguments: string };
+    model?: ModelRef | null;
+    directory?: string;
+  },
+): Promise<void> {
+  if (input.command.name.toLowerCase() === COMPACT_COMMAND) {
+    if (!input.model) throw new Error(t("context.compact_needs_model"));
+    await compactSession(client, input.sessionID, input.model, { directory: input.directory });
+    return;
+  }
+  assertNoClientError(await client.session.command({
+    sessionID: input.sessionID,
+    command: input.command.name,
+    arguments: input.command.arguments,
+  }));
+}
+
 // ---------------------------------------------------------------------------
 // Shell execution
 // ---------------------------------------------------------------------------
@@ -220,6 +246,16 @@ export type CommandListItem = {
 /**
  * List available slash commands for a workspace.
  */
+/** Engine commands plus `/compact`, which Rocket runs itself. */
+export async function listSessionCommands(client: Client, directory?: string): Promise<CommandListItem[]> {
+  const commands = await listCommands(client, directory);
+  if (commands.some((command) => command.name === COMPACT_COMMAND)) return commands;
+  return [
+    { id: `cmd:${COMPACT_COMMAND}`, name: COMPACT_COMMAND, description: t("context.compact_command"), source: "command" },
+    ...commands,
+  ];
+}
+
 export async function listCommands(
   client: Client,
   directory?: string,

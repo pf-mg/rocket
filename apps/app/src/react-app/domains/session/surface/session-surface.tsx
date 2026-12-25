@@ -49,6 +49,7 @@ import type {
   CloudMcpSubmissionResult,
 } from "@/react-app/domains/connections/cloud-mcp-submit-readiness";
 import { ReactSessionComposer } from "./composer/composer";
+import { useContextUsage } from "@/react-app/domains/session/context/use-context-usage";
 import { useSessionModelSelection } from "./session-model-store";
 import type { ProviderCatalog } from "./use-model-behavior";
 import type { ModelAvailability } from "./model-availability";
@@ -1313,6 +1314,21 @@ export function SessionSurface(props: SessionSurfaceProps) {
   const preparingCloudTools = props.cloudMcpSubmissionState.status === "checking" ||
     props.cloudMcpSubmissionState.status === "repairing";
   const chatStreaming = sending || liveStatus.type === "busy" || liveStatus.type === "retry";
+  const contextUsage = useContextUsage({
+    client: props.client,
+    opencodeClient,
+    workspaceId: props.workspaceId,
+    workspaceRoot: props.workspaceRoot,
+    sessionId: props.sessionId,
+    snapshot,
+    selectedModel: sessionModel.selectedModel,
+    modelUnavailable: sessionModelUnavailable,
+    providerCatalog: props.providerCatalog,
+    isRemoteWorkspace: props.isRemoteWorkspace,
+    running: chatStreaming,
+    onModelChange: handleModelChange,
+    refetchSnapshot: snapshotQuery.refetch,
+  });
   // A busy status is a claim that decays: the sync layer revalidates it
   // continuously against /session/status, and once that validation keeps
   // failing (network drop, sleep, dead engine) the transcript must present
@@ -3199,6 +3215,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
         onRemovePastedText={handleRemovePastedText}
         isRemoteWorkspace={props.isRemoteWorkspace}
           isSandboxWorkspace={props.isSandboxWorkspace}
+          contextUsage={contextUsage}
           onUploadInboxFiles={props.onUploadInboxFiles ?? handleUploadInboxFiles}
           onTranscribeAttachments={handleTranscribeAttachments}
           transcribingAttachments={transcribingAttachments}
