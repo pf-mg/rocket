@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { MarkdownBlock } from "../surface/markdown";
+import { splitMarkdownFrontmatter } from "./markdown-frontmatter";
 
 interface PreviewLoadingProps extends React.ComponentProps<"div"> {}
 
@@ -50,9 +51,19 @@ function diagramSourceMarkdown(content: string, kind: "mermaid" | "graphviz") {
 }
 
 export function MarkdownPreview({ content, diagramSource = null, className, ...props }: MarkdownPreviewProps) {
+  const { frontmatter, body } = diagramSource
+    ? { frontmatter: null, body: diagramSourceMarkdown(content, diagramSource) }
+    : splitMarkdownFrontmatter(content);
+
   return (
     <div data-openwork-markdown-preview="" data-openwork-diagram-artifact={diagramSource ?? undefined} className={cn("h-full overflow-auto p-4", className)} {...props}>
-      <MarkdownBlock text={diagramSource ? diagramSourceMarkdown(content, diagramSource) : content} />
+      {frontmatter?.trim() ? (
+        <details data-openwork-markdown-frontmatter="" className="mb-4 text-xs text-muted-foreground">
+          <summary className="w-fit cursor-pointer select-none hover:text-foreground">{t("panel.markdown_properties")}</summary>
+          <pre className="mt-2 select-text whitespace-pre-wrap break-words rounded-md bg-muted/40 p-3 font-mono leading-5">{frontmatter}</pre>
+        </details>
+      ) : null}
+      <MarkdownBlock text={body} />
     </div>
   );
 }

@@ -2641,6 +2641,7 @@ export default {
   "panel.hide_workspace_files": "Hide workspace files",
   "panel.show_workspace_files": "Show workspace files",
   "panel.edit_artifact": "Edit artifact",
+  "panel.markdown_properties": "Properties",
   "panel.stop_editing": "Stop editing",
   "panel.done": "Done",
   "panel.saving": "Saving…",
