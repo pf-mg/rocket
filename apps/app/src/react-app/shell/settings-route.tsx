@@ -2987,6 +2987,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
         <SettingsShell
           activeTab={route.tab}
           onSelectTab={(tab) => navigateSettingsPath(tab)}
+          onSelectPath={navigateSettingsPath}
           developerMode={developerMode}
           selectedWorkspaceId={selectedWorkspaceId}
           selectedWorkspaceName={selectedWorkspaceName}

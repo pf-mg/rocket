@@ -28,7 +28,7 @@ interface LayoutSectionHeaderProps {
 
 export function LayoutSectionHeader({ children }: LayoutSectionHeaderProps) {
   return (
-    <div className="flex flex-col gap-1">
+    <div data-slot="settings-header" className="flex flex-col gap-1">
       {children}
     </div>
   );
@@ -93,7 +93,7 @@ interface LayoutSectionItemHeaderProps {
 
 export function LayoutSectionItemHeader({ children, className }: LayoutSectionItemHeaderProps) {
   return (
-    <div className={cn("grid auto-rows-min items-start gap-y-1 gap-x-3 has-data-[slot=item-header-actions]:grid-cols-[1fr_auto]", className)}>
+    <div data-slot="settings-header" className={cn("grid auto-rows-min items-start gap-y-1 gap-x-3 has-data-[slot=item-header-actions]:grid-cols-[1fr_auto]", className)}>
       {children}
     </div>
   );

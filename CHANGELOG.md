@@ -12,6 +12,7 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 
 - **Word e PowerPoint no painel de arquivos.** Arquivos `.docx` e `.pptx` abrem formatados, só para leitura e isolados do aplicativo.
 - **Todas as planilhas do Excel.** O painel mostra uma aba para cada planilha de um `.xlsx`.
+- **Busca nas Configurações.** Um campo na barra lateral encontra opções pelo texto das páginas, com ou sem acentos, e leva até a opção escolhida.
 - **Fechar todos os arquivos.** Um botão na barra de abas fecha de uma vez os arquivos abertos e avisa antes de descartar alterações não salvas.
 
 ### Corrigido

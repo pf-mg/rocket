@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import type * as React from "react";
+import * as React from "react";
 import {
   ArrowLeft,
   Bookmark,
@@ -35,6 +35,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import {
   DropdownMenu,
@@ -63,6 +64,13 @@ import {
   SettingsPanelToolbarStatus,
 } from "./panel";
 import { SidebarDestination } from "../../session/sidebar/sidebar-destination";
+import { searchSettings, type SettingsSearchResult, type SettingsSearchTarget } from "../settings-search";
+import {
+  SettingsSearchInput,
+  SettingsSearchResults,
+  useRevealSettingsSearchTarget,
+  useSettingsSearchRequirements,
+} from "./settings-search-panel";
 
 export function getSettingsTabIcon(tab: SettingsTab) {
   switch (tab) {
@@ -288,6 +296,8 @@ type SettingsPageProps = {
   updateToolbarDisabled?: boolean;
   updateRestartBlockedMessage?: string | null;
   onUpdateToolbarAction?: () => void;
+  /** Option picked in the settings search, revealed once its page is showing. */
+  searchTarget?: SettingsSearchTarget | null;
   children: React.ReactNode;
 };
 
@@ -298,6 +308,7 @@ type SettingsSidebarProps = Pick<SettingsPageProps, "activeTab" | "onSelectTab" 
   selectedWorkspaceColor: string;
   workspaces: Array<{ id: string; name: string; color: string }>;
   onSelectWorkspace: (workspaceId: string) => void;
+  onSelectSearchResult: (result: SettingsSearchResult) => void;
 };
 
 function SettingsSidebarGroup(props: {
@@ -334,6 +345,28 @@ function SettingsSidebarGroup(props: {
 
 export function SettingsSidebar(props: SettingsSidebarProps) {
   const groups = useSettingsNavGroups(props.developerMode);
+  const requirements = useSettingsSearchRequirements();
+  const { isMobile, setOpenMobile, state } = useSidebar();
+  const [query, setQuery] = React.useState("");
+  const [selectedResultId, setSelectedResultId] = React.useState<string | null>(null);
+  // The icon-only sidebar has no room for the search field or its results.
+  const searching = query.trim().length > 0 && (isMobile || state === "expanded");
+  const results = searching
+    ? searchSettings(
+        query,
+        [...groups.hub, ...groups.workspace, ...groups.global, ...groups.cloud].map((tab) => ({
+          tab,
+          label: getSettingsTabLabel(tab),
+          description: getSettingsTabDescription(tab),
+        })),
+        requirements,
+      )
+    : [];
+  const selectResult = (result: SettingsSearchResult) => {
+    setSelectedResultId(result.id);
+    props.onSelectSearchResult(result);
+    if (isMobile) setOpenMobile(false);
+  };
 
   return (
     <Sidebar collapsible="icon" className="mac:**:data-[sidebar=sidebar]:bg-transparent">
@@ -370,49 +403,73 @@ export function SettingsSidebar(props: SettingsSidebarProps) {
             </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
+        <div className="group-data-[collapsible=icon]:hidden">
+          <SettingsSearchInput
+            value={query}
+            onChange={(value) => {
+              setQuery(value);
+              setSelectedResultId(null);
+            }}
+            onSubmit={() => {
+              const first = results[0];
+              if (first) selectResult(first);
+            }}
+          />
+        </div>
       </SidebarHeader>
-      <SidebarContent>
-        {/* Top-level hub entry */}
-        {groups.hub.length > 0 ? (
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    type="button"
-                    isActive={isSettingsTabActive(props.activeTab, "general")}
-                    aria-current={isSettingsTabActive(props.activeTab, "general") ? "page" : undefined}
-                    tooltip={getSettingsTabLabel("general")}
-                    onClick={() => props.onSelectTab("general")}
-                  >
-                    <Cog />
-                    <span>{getSettingsTabLabel("general")}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ) : null}
+      {searching ? (
+        <SidebarContent>
+          <SettingsSearchResults
+            results={results}
+            selectedId={selectedResultId}
+            getIcon={getSettingsTabIcon}
+            onSelect={selectResult}
+          />
+        </SidebarContent>
+      ) : (
+        <SidebarContent>
+          {/* Top-level hub entry */}
+          {groups.hub.length > 0 ? (
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      type="button"
+                      isActive={isSettingsTabActive(props.activeTab, "general")}
+                      aria-current={isSettingsTabActive(props.activeTab, "general") ? "page" : undefined}
+                      tooltip={getSettingsTabLabel("general")}
+                      onClick={() => props.onSelectTab("general")}
+                    >
+                      <Cog />
+                      <span>{getSettingsTabLabel("general")}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ) : null}
 
-        <SettingsSidebarGroup
-          label={t("settings.group_workspace")}
-          tabs={groups.workspace}
-          activeTab={props.activeTab}
-          onSelectTab={props.onSelectTab}
-        />
-        <SettingsSidebarGroup
-          label={t("settings.group_global")}
-          tabs={groups.global}
-          activeTab={props.activeTab}
-          onSelectTab={props.onSelectTab}
-        />
-        <SettingsSidebarGroup
-          label={t("settings.group_cloud")}
-          tabs={groups.cloud}
-          activeTab={props.activeTab}
-          onSelectTab={props.onSelectTab}
-        />
-      </SidebarContent>
+          <SettingsSidebarGroup
+            label={t("settings.group_workspace")}
+            tabs={groups.workspace}
+            activeTab={props.activeTab}
+            onSelectTab={props.onSelectTab}
+          />
+          <SettingsSidebarGroup
+            label={t("settings.group_global")}
+            tabs={groups.global}
+            activeTab={props.activeTab}
+            onSelectTab={props.onSelectTab}
+          />
+          <SettingsSidebarGroup
+            label={t("settings.group_cloud")}
+            tabs={groups.cloud}
+            activeTab={props.activeTab}
+            onSelectTab={props.onSelectTab}
+          />
+        </SidebarContent>
+      )}
       <SidebarRail />
     </Sidebar>
   );
@@ -428,6 +485,9 @@ export function SettingsPageHeading({ activeTab }: Pick<SettingsPageProps, "acti
 }
 
 export function SettingsPage(props: SettingsPageProps) {
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  useRevealSettingsSearchTarget(contentRef, props.searchTarget ?? null, props.activeTab);
+
   return (
     <SettingsContent>
       <SettingsPanel>
@@ -460,7 +520,9 @@ export function SettingsPage(props: SettingsPageProps) {
         ) : null}
       </SettingsPanel>
 
-      {props.children}
+      <div ref={contentRef} className="contents">
+        {props.children}
+      </div>
     </SettingsContent>
   );
 }

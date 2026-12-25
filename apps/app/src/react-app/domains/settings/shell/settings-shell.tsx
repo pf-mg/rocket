@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import type * as React from "react";
+import * as React from "react";
 import { DesktopUpdateButton } from "../state/desktop-updater-provider";
 import { ChevronDown, X } from "lucide-react";
 
@@ -21,6 +21,7 @@ import {
 import { t } from "../../../../i18n";
 import { NotificationBell } from "../../../shell/notification-center";
 import type { SettingsTab } from "../../../../app/types";
+import type { SettingsSearchTarget } from "../settings-search";
 import {
   SettingsPage,
   SettingsBetaBadge,
@@ -31,7 +32,7 @@ import {
   useSettingsNavGroups,
 } from "./settings-page";
 
-type SettingsPageFrameProps = Omit<React.ComponentProps<typeof SettingsPage>, "children">;
+type SettingsPageFrameProps = Omit<React.ComponentProps<typeof SettingsPage>, "children" | "searchTarget">;
 
 export type SettingsShellProps = SettingsPageFrameProps & {
   selectedWorkspaceId: string;
@@ -41,6 +42,8 @@ export type SettingsShellProps = SettingsPageFrameProps & {
   headerStatus?: string;
   busyHint?: string | null;
   onSelectWorkspace: (workspaceId: string) => void;
+  /** Opens a route below /settings, such as `extensions/skills`. */
+  onSelectPath: (path: string) => void;
   onClose: () => void;
   headerLeadingSlot?: React.ReactNode;
   children: React.ReactNode;
@@ -51,6 +54,7 @@ export type SettingsShellProps = SettingsPageFrameProps & {
 
 export function SettingsShell(props: SettingsShellProps) {
   const title = getSettingsTabLabel(props.activeTab);
+  const [searchTarget, setSearchTarget] = React.useState<SettingsSearchTarget | null>(null);
 
   if (props.compact) {
     return (
@@ -101,7 +105,15 @@ export function SettingsShell(props: SettingsShellProps) {
       <SidebarProvider defaultOpen className="relative min-h-0 flex-1">
         <SettingsSidebar
           activeTab={props.activeTab}
-          onSelectTab={props.onSelectTab}
+          onSelectTab={(tab) => {
+            setSearchTarget(null);
+            props.onSelectTab(tab);
+          }}
+          onSelectSearchResult={(result) => {
+            // A fresh object replays the highlight when the same result is picked again.
+            setSearchTarget({ tab: result.tab, path: result.path, anchors: result.anchors });
+            props.onSelectPath(result.path);
+          }}
           developerMode={props.developerMode}
           onClose={props.onClose}
           selectedWorkspaceId={props.selectedWorkspaceId}
@@ -148,7 +160,7 @@ export function SettingsShell(props: SettingsShellProps) {
             </header>
 
             <div className="flex min-h-0 flex-1 flex-col">
-              <SettingsPage {...props}>{props.children}</SettingsPage>
+              <SettingsPage {...props} searchTarget={searchTarget}>{props.children}</SettingsPage>
 
               {props.modalSlot}
             </div>

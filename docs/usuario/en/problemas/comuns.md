@@ -6,6 +6,10 @@ tags: problems, support, diagnostics, errors
 ---
 # Common problems
 
+## I can't find an option in Settings
+
+Use the **Search settings** field at the top of the Settings sidebar. It looks through the names, descriptions, and choices of the options on every page, with or without accents, in the language Rocket is using. Click a result, or press Enter to open the first one, and Rocket opens the page and highlights the option.
+
 ## The model picker is empty
 
 - Confirm a provider is configured: [Pleiades](doc:configurar/pleiades) or a [local provider](doc:configurar/provedores-locais).
