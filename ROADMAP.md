@@ -97,6 +97,34 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Critério de conclusão:** filtros, pré-visualização e inserção utilizáveis em pt-BR, sem regressão no fluxo atual; duplicatas, contagem e ordenação cobertas por testes; comportamento documentado.
 
+## ○ Ideia — Nuvem corporativa com o Pleiades
+
+**Objetivo:** permitir que os usuários compartilhem os objetos da Biblioteca com seus times, usando o Pleiades como nuvem corporativa.
+
+**Situação:** ideia registrada em 2026-12-25, sem versão nem prazo definidos. Depende de alterações correspondentes no [Pleiades](https://github.com/pf-mg/pleiades).
+
+- ○ Definir com o projeto `pleiades` o contrato de publicação, consulta, versões e permissões dos objetos compartilhados.
+- ○ Exportar do Rocket para o Pleiades skills, MCPs, modelos de documentos, prompts e outros objetos que faça sentido compartilhar.
+- ○ Importar do Pleiades para o Rocket os objetos publicados.
+- ○ Usar os times do usuário, obtidos pelo Pleiades na integração com o Keycloak corporativo, para definir com quem cada objeto é compartilhado.
+- ○ Impedir que credenciais e outros segredos, como os de configurações de MCP, sejam publicados junto com os objetos.
+
+**Critério de conclusão:** um usuário publica um objeto da Biblioteca para um time, e outro membro desse time o encontra, importa e usa no Rocket.
+
+## ○ Ideia — Modelos por finalidade
+
+**Objetivo:** tratar cada tipo de modelo como uma categoria própria, para controlar melhor onde e como cada um é usado.
+
+**Situação:** ideia registrada em 2026-12-25, sem versão nem prazo definidos. O Rocket já usa embeddings no RAG, reconhece modelos de transcrição (Whisper) nos provedores personalizados e tem uma extensão de geração de imagens, mas cada recurso tem configuração própria.
+
+- ○ **Modelos de decisão (estilo Jev).** Usar modelos dedicados a decisões delimitadas, como avaliar se uma pergunta precisa de busca no RAG.
+- ○ **Modelos de embeddings.** Escolher e controlar os modelos usados na indexação e na busca.
+- ○ **Modelos de transcrição.** Escolher e controlar os modelos que convertem áudio em texto.
+- ○ **Modelos de imagens.** Escolher e controlar os modelos que geram imagens.
+- ○ Definir, por finalidade, o modelo padrão e os provedores permitidos.
+
+**Critério de conclusão:** cada finalidade tem modelo padrão e controle de uso próprios, e um modelo não pode ser selecionado para uma finalidade que não atende.
+
 ## Fora do escopo atual
 
 - Implementar, testar internamente ou operar o servidor e os nodes de inferência distribuída do projeto `pleiades` neste repositório.
