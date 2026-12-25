@@ -106,16 +106,16 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 - ◐ Tratar com mensagens próprias os erros `403 account_pending`, `429 quota_exceeded`/`quota_wait_timeout`, `503 own_worker_unavailable` e `503 identity_unavailable`. O painel Pleiades já trata todos, menos `own_worker_unavailable` ([#19](https://github.com/pf-mg/rocket/pull/19)).
 
 
-## ○ Melhorias aproveitadas do OpenWork
+## ○ Novas ideias com bom custo-benefício
 
-**Objetivo:** trazer para o Rocket melhorias feitas no OpenWork depois do fork que combinam com o uso institucional.
+**Objetivo:** trazer para o Rocket melhorias de esforço moderado que combinam com o uso institucional.
 
-**Situação:** segunda leva da comparação feita em 2026-12-25, sem versão nem prazo definidos. Os itens usam como referência a parte MIT do OpenWork, fora de `ee/`.
+**Situação:** ideias registradas em 2026-12-25, sem versão nem prazo definidos.
 
-- ○ **Word e PowerPoint formatados no painel.** O Rocket gera e revisa esses formatos, mas o painel ainda não os exibe. O código do OpenWork é extenso e precisa ser trazido em conjunto (OpenWork [7623](https://github.com/different-ai/openwork/pull/7623), [8296](https://github.com/different-ai/openwork/pull/8296), [8299](https://github.com/different-ai/openwork/pull/8299)).
-- ○ **Uso do contexto e compactação da conversa.** Mostrar quanto do contexto já foi usado e permitir compactar a conversa, o que ajuda principalmente com modelos do Ollama abertos com 4K. Pede implementação própria, porque a do OpenWork depende do motor novo (OpenWork [8645](https://github.com/different-ai/openwork/pull/8645)).
-- ○ **Aviso de disco quase cheio.** Avisar antes que o espaço acabe, já que o índice do RAG e os modelos locais ocupam disco (OpenWork [7409](https://github.com/different-ai/openwork/pull/7409)).
-- ○ **Busca nas Configurações.** Encontrar opções pelo texto dentro das páginas de Configurações (OpenWork [7416](https://github.com/different-ai/openwork/pull/7416)).
+- ○ **Word e PowerPoint formatados no painel.** O Rocket gera e revisa esses formatos, mas o painel ainda não os exibe. É o item mais trabalhoso da lista.
+- ○ **Uso do contexto e compactação da conversa.** Mostrar quanto do contexto já foi usado e permitir compactar a conversa, o que ajuda principalmente com modelos do Ollama abertos com 4K.
+- ○ **Aviso de disco quase cheio.** Avisar antes que o espaço acabe, já que o índice do RAG e os modelos locais ocupam disco.
+- ○ **Busca nas Configurações.** Encontrar opções pelo texto dentro das páginas de Configurações.
 
 **Critério de conclusão:** cada item disponível no Rocket em português e inglês, com testes e com a documentação de usuário atualizada.
 
@@ -123,7 +123,7 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Objetivo:** permitir que o usuário programe tarefas e aplique um mesmo prompt a vários arquivos, sem repetir o trabalho à mão.
 
-**Situação:** ideia registrada em 2026-12-25, sem versão nem prazo definidos. O Rocket já tem um orquestrador local de lotes, com dependências, validação de artefatos, diário e retomada, mas ele só é acessível pela API ([Execução autônoma](docs/execucao-autonoma.md)). A tela de automações herdada do OpenWork depende da nuvem do OpenWork e não atende ao uso local.
+**Situação:** ideia registrada em 2026-12-25, sem versão nem prazo definidos. O Rocket já tem um orquestrador local de lotes, com dependências, validação de artefatos, diário e retomada, mas ele só é acessível pela API ([Execução autônoma](docs/execucao-autonoma.md)). A tela de automações existente depende de um serviço de nuvem e não atende ao uso local.
 
 - ○ **Agendar tarefas.** Programar um prompt para uma data e hora ou com repetição, e consultar, pausar e excluir os agendamentos.
 - ○ Definir o que acontece quando o computador está desligado, em repouso ou com o Rocket fechado na hora marcada.
@@ -164,7 +164,7 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Objetivo:** facilitar a migração de quem já usa outros assistentes de IA.
 
-**Situação:** ideia registrada em 2026-12-25, para depois das demais. Só o Claude tem referência no OpenWork ([6444](https://github.com/different-ai/openwork/pull/6444)).
+**Situação:** ideia registrada em 2026-12-25, para depois das demais.
 
 - ○ Importar conversas do Claude.
 - ○ Importar conversas do Copilot Chat.
