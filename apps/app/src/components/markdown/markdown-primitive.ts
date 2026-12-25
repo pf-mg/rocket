@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import emojiKeywords from "emojilib";
+import { gemoji } from "gemoji";
 import { Marked, type MarkedExtension, type Token, type Tokens } from "marked";
 import { markedEmoji } from "marked-emoji";
 import {
@@ -127,21 +127,37 @@ function codeLanguageClass(lang: string | undefined) {
   return normalized ? ` class="language-${escapeAttribute(normalized)}"` : "";
 }
 
-function createEmojiAliases() {
-  const aliases: Record<string, string> = {};
+// GitHub's shortcode list (":tada:", ":+1:") has one emoji per name, so plain
+// words such as ":home:" stay as written.
+const emojiAliases = Object.fromEntries(gemoji.flatMap(({ emoji, names }) => names.map((name) => [name, emoji])));
 
-  for (const [emoji, names] of Object.entries(emojiKeywords)) {
-    for (const name of names) {
-      if (!aliases[name]) {
-        aliases[name] = emoji;
-      }
-    }
-  }
+// A shortcode glued to a letter or digit, like the ":100:" in "2:100:3", is part
+// of the surrounding text and stays as written.
+const SHORTCODE_NEIGHBOR = /[\p{L}\p{N}]/u;
 
-  return aliases;
+function emojiShortcodes(): MarkedExtension<string, string> {
+  const { extensions } = markedEmoji({
+    emojis: emojiAliases,
+    renderer: (token) => escapeHtml(token.emoji),
+  });
+
+  return {
+    extensions: (extensions ?? []).map((extension) => {
+      if (!("tokenizer" in extension) || !extension.tokenizer) return extension;
+      const tokenize = extension.tokenizer;
+      return {
+        ...extension,
+        tokenizer(src, tokens) {
+          const token = tokenize.call(this, src, tokens);
+          if (!token) return token;
+          const before = tokens.at(-1)?.raw.at(-1) ?? "";
+          const after = src.charAt(token.raw.length);
+          return SHORTCODE_NEIGHBOR.test(before) || SHORTCODE_NEIGHBOR.test(after) ? undefined : token;
+        },
+      };
+    }),
+  };
 }
-
-const emojiAliases = createEmojiAliases();
 
 function codeCopyButton() {
   return `<button type="button" data-openwork-code-copy="" class="absolute right-2 top-2 z-10 inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-background/95 text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Copy code block" title="Copy code block">${CODE_COPY_ICON}${CODE_COPIED_ICON}<span data-openwork-code-copy-label="" class="sr-only" aria-live="polite">Copy code block</span></button>`;
@@ -421,7 +437,9 @@ function renderImage(profile: MarkdownProfile, href: string, title: string | nul
 function createMarkedOptions(profile: MarkdownProfile, presentation: MarkdownPresentation, isAsync: boolean) {
   return {
     async: isAsync,
-    breaks: false,
+    // Chat text is written line by line, so a single newline stays a line break.
+    // File previews keep CommonMark wrapping for hard-wrapped Markdown files.
+    breaks: presentation === "chat",
     gfm: true,
     pedantic: false,
     silent: true,
@@ -572,19 +590,13 @@ function highlightedCodeExtension(profile: MarkdownProfile): MarkedExtension<str
 function createMarkdownParsers(presentation: MarkdownPresentation) {
   const profile = markdownProfileForPresentation(presentation);
   const markdownParser = new Marked<string, string>(createMarkedOptions(profile, presentation, false)).use(
-    markedEmoji({
-      emojis: emojiAliases,
-      renderer: (token) => escapeHtml(token.emoji),
-    }),
+    emojiShortcodes(),
     markdownMath(),
   );
   // Math must be registered on both parsers, otherwise formulas would flicker away
   // when a message containing a fenced code block upgrades to the Shiki render.
   const highlightedMarkdownParser = new Marked<string, string>(createMarkedOptions(profile, presentation, true)).use(
-    markedEmoji({
-      emojis: emojiAliases,
-      renderer: (token) => escapeHtml(token.emoji),
-    }),
+    emojiShortcodes(),
     markdownMath(),
     highlightedCodeExtension(profile),
   );
