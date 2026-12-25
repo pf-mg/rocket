@@ -6,7 +6,13 @@ up:
 
 Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descreve o harness no backup; as implementações do servidor e dos nodes pertencem ao futuro projeto `pleiades`.
 
-## Não publicado
+## 1.0.2 - 2026-12-25
+
+Atualização com uma correção de segurança na pré-visualização de HTML, exibição de Word e PowerPoint, controle do contexto da conversa e configurações globais que valem em todos os workspaces.
+
+### Segurança
+
+- **Pré-visualização de HTML isolada.** Um arquivo HTML aberto no painel não alcança mais o aplicativo nem os recursos do computador. Páginas que usam `localStorage` ou cookies podem não funcionar na pré-visualização.
 
 ### Adicionado
 
@@ -17,6 +23,17 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 - **Uso do contexto e compactação da conversa.** Um indicador ao lado do seletor de modelo mostra quanto do contexto foi usado e permite compactar a conversa, também pelo comando `/compact`.
 - **Contexto maior no Ollama.** O Rocket avisa quando o contexto do modelo tem menos de 32K e cria uma versão com 32K por um botão. O botão **Atualizar** lê o tamanho de novo depois de uma mudança no Ollama.
 - **Fechar todos os arquivos.** Um botão na barra de abas fecha de uma vez os arquivos abertos e avisa antes de descartar alterações não salvas.
+- **Nome do workspace na criação.** A janela de criação permite escolher o nome do workspace, que começa igual ao da pasta. A tela de boas-vindas usa a mesma janela.
+- **Janela lembrada.** O Rocket reabre no tamanho e na posição em que foi fechado, inclusive maximizado.
+- **Computador acordado durante as tarefas.** O computador não entra em repouso enquanto um agente trabalha. A opção vem ligada e pode ser desligada em **Configurações → Preferências → Energia**.
+- **Tela de recuperação.** Quando a interface falha, o Rocket mostra uma tela com **Recarregar** e os detalhes técnicos para copiar, em vez de uma janela em branco.
+- **Dispensar pergunta.** O cartão de pergunta do agente ganhou o botão **Dispensar**. O agente para e espera a próxima mensagem.
+
+### Alterado
+
+- **Propriedades de arquivos Markdown.** O frontmatter YAML aparece em uma seção **Propriedades**, fechada por padrão, em vez de virar um título.
+- **Descrição do RAG.** Os textos sobre os tipos de arquivo indexados agora citam Markdown.
+- **Electron.** Atualizado da versão 43.2.0 para a 43.10.1.
 
 ### Corrigido
 
@@ -28,6 +45,9 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 - **Edições de planilha perdidas.** Trocar de aba mantém as edições não salvas de uma planilha, e fechar a aba pede confirmação.
 - **Planilhas com o mesmo nome.** Arquivos de mesmo nome em pastas diferentes podiam mostrar o conteúdo um do outro quando o Rocket não sabia a data de modificação deles.
 - **Planilhas perdidas ao salvar.** Salvar um `.xlsx` pelo painel deixou de descartar as planilhas além da primeira.
+- **Horas acumuladas do Excel.** Células de duração, como 36 horas, aparecem como `36:00:00`, e não mais como uma data de 1900.
+- **Horários na conversa.** Horários como `14:18:07` deixaram de ser trocados por emoji.
+- **Quebras de linha nas respostas.** Uma quebra de linha simples nas respostas do agente é mantida.
 
 ## 1.0.1 - 2026-12-24
 
