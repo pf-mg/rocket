@@ -8,6 +8,8 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Legenda:** ○ Não iniciado · ◐ Em andamento · ● Concluído · ! Bloqueado
 
+**Situação em 2026-12-25:** a versão estável mais recente é a [1.0.1](https://github.com/pf-mg/rocket/releases/tag/v1.0.1), publicada em 2026-12-24 para Windows x64 e macOS Apple Silicon. A numeração dos releases seguiu à frente dos marcos abaixo: a publicação da 1.0 não encerra os marcos v0.1, v0.2 e v1.0, que continuam com pendências de integração com o Pleiades, aceite e piloto. O detalhe de cada versão está no [CHANGELOG](CHANGELOG.md).
+
 ## ● Preparação documental
 
 **Objetivo:** tornar o escopo, as decisões e as provas antigas encontráveis sem atribuir ao novo repositório entregas que ainda não possui.
@@ -27,12 +29,23 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 - ● Registrar o commit de origem e importar aplicativo, harness, sidecar OpenWork e adapter cliente, sem servidor ou nodes do Pleiades.
 - ● Ajustar workspace e lockfile para os pacotes presentes.
 - ● Reproduzir instalação, build, typecheck e testes principais no novo diretório.
-- ◐ Revisar pacotes, scripts, licenças, avisos e configuração herdados antes da primeira release.
+- ◐ Revisar pacotes, scripts, licenças, avisos e configuração herdados. Já saíram os scripts, distribuições e componentes herdados sem uso, e `LICENSE` e `NOTICE.md` foram revistos ([#2](https://github.com/pf-mg/rocket/pull/2), [#13](https://github.com/pf-mg/rocket/pull/13), [#20](https://github.com/pf-mg/rocket/pull/20)); falta registrar a conclusão da revisão.
 - ○ Fazer o aceite visual do build migrado.
 
 **Critério de conclusão:** código presente, build reproduzível, recorte aprovado e diferenças conhecidas em relação ao backup documentadas.
 
-## ○ v0.2 — Integração validada (caminho crítico)
+## ● Independência do Rocket (releases 1.0.0-beta.1 a 1.0.0)
+
+**Objetivo:** separar o Rocket do OpenWork, do OpenCode e de outras ferramentas de IA instaladas no computador.
+
+**Situação:** concluída na [1.0.0](https://github.com/pf-mg/rocket/releases/tag/v1.0.0), de 2026-12-23.
+
+- ● **Motor isolado.** O motor não compartilha configuração, dados, cache nem estado com o OpenCode instalado ([#18](https://github.com/pf-mg/rocket/pull/18)).
+- ● **Instalador enxuto.** Remoção da sandbox em microVM, das distribuições Cloud e Enterprise, da migração Tauri e da telemetria Sentry, com limite de tamanho do instalador ([#20](https://github.com/pf-mg/rocket/pull/20)).
+- ● **Identidade própria.** Aplicativo, pastas e links próprios, com início em perfil vazio ([#21](https://github.com/pf-mg/rocket/pull/21)).
+- ● **Workspaces próprios.** Skills, comandos, agentes, auditoria e configuração em `.rocket/` ([#37](https://github.com/pf-mg/rocket/pull/37)).
+
+## ◐ v0.2 — Integração validada (caminho crítico)
 
 **Objetivo:** comprovar que o cliente Rocket usa corretamente o contrato do projeto externo `pleiades`.
 
@@ -47,24 +60,25 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 - ○ Verificar pt-BR, identidade visual, seleção de modelos e credenciais no build de desenvolvimento.
 - ○ Concluir o aceite visual do painel Pleiades, pendente no último registro histórico.
 - ○ Rever credenciais, configuração e comunicação externa do Rocket conforme o código efetivamente importado.
-- ○ Usar `auto` como modelo padrão do provedor Pleiades e enviar um `x-pleiades-session-id` estável por conversa.
-- ○ Mostrar no seletor o multiplicador de consumo de cada modelo (`pleiades.multiplier`) e o estado da cota (`GET /v1/pleiades/quota`).
+- ◐ Usar `auto` como modelo padrão do provedor Pleiades e enviar um `x-pleiades-session-id` estável por conversa. O `auto` já é o padrão ao adicionar o provedor; falta enviar o cabeçalho.
+- ◐ Mostrar no seletor o multiplicador de consumo de cada modelo (`pleiades.multiplier`) e o estado da cota (`GET /v1/pleiades/quota`). Os dois já aparecem no painel **Biblioteca → Pleiades**; faltam no seletor de modelos da conversa.
 - ○ Oferecer o grupo "Minha GPU" (`minha-gpu/<modelo>`) e o registro guiado da máquina do usuário como worker.
 - ○ Permitir que o dono de um worker escolha os modelos da própria máquina sem o terminal (depende da rota correspondente no Pleiades).
-- ○ Oferecer um modo direto com o Ollama local, sem passar pelo Pleiades, deixando claro para o usuário que não há cota nem registro.
-- ○ Tratar com mensagens próprias os erros `403 account_pending`, `429 quota_exceeded`/`quota_wait_timeout`, `503 own_worker_unavailable` e `503 identity_unavailable`.
+- ◐ Oferecer um modo direto com o Ollama local, sem passar pelo Pleiades, deixando claro para o usuário que não há cota nem registro. O Ollama já funciona como provedor local; falta o aviso sobre cota e registro.
+- ◐ Tratar com mensagens próprias os erros `403 account_pending`, `429 quota_exceeded`/`quota_wait_timeout`, `503 own_worker_unavailable` e `503 identity_unavailable`. O painel Pleiades já trata todos, menos `own_worker_unavailable` ([#19](https://github.com/pf-mg/rocket/pull/19)).
 
 **Critério de conclusão:** cliente Rocket funcional contra o contrato externo, provas registradas e pendências conhecidas antes de um piloto.
 
-## ○ v1.0 — Piloto e preparação de produção
+## ◐ v1.0 — Piloto e preparação de produção
 
 **Objetivo:** preparar o uso institucional regular após a validação técnica e operacional.
 
 **Previsão:** a definir; o plano antigo apontava produção até 2027, sujeita a replanejamento.  
 **Milestone:** ainda não criado.
 
-- ○ Definir piloto, empacotamento, atualização e suporte das instalações previstas.
-- ○ Tratar configuração e segredos do cliente, atualização, rollback, homologação e documentação operacional do desktop.
+- ◐ Definir piloto, empacotamento, atualização e suporte das instalações previstas. O empacotamento (DMG, MSI e EXE) e a verificação de atualizações pelos releases do GitHub estão prontos; faltam o piloto e o procedimento de suporte.
+- ◐ Tratar configuração e segredos do cliente, atualização, rollback, homologação e documentação operacional do desktop. A chave do Pleiades já é gravada como credencial, o TLS é verificado e a atualização usa os releases publicados ([#2](https://github.com/pf-mg/rocket/pull/2), [#19](https://github.com/pf-mg/rocket/pull/19), [#42](https://github.com/pf-mg/rocket/pull/42)); faltam rollback, homologação e documentação operacional.
+- ○ Assinar os instaladores do Windows pela SignPath Foundation, depois da aprovação do projeto. Consulte [CODE_SIGNING.md](CODE_SIGNING.md).
 - ○ Revalidar licenças e condições de distribuição do código e das dependências efetivamente usados.
 
 **Critério de conclusão:** aceite institucional e operacional registrado, com versão publicada e procedimento de suporte.
