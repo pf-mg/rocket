@@ -13,6 +13,8 @@ export type RemoteWorkspaceInput = {
 };
 
 export type CreateWorkspaceOptions = {
+  /** Workspace name chosen by the user. Blank or missing falls back to the folder name. */
+  name?: string | null;
   projectLabel?: string | null;
   /** Enable the local workspace knowledge base (RAG) when the workspace is created. */
   ragEnabled?: boolean | null;

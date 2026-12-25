@@ -41,6 +41,7 @@ import { buildDenAuthUrl, DEFAULT_DEN_BASE_URL, readDenSettings } from "../../ap
 import { markDesktopSignInInitiated } from "../../app/lib/den-sign-in-intent";
 import { denSettingsChangedEvent } from "../../app/lib/den-session-events";
 import { writeActiveWorkspaceId, writeLastSessionFor, writeWorkspaceProjectDimension } from "./session-memory";
+import { folderNameFromPath } from "./route-workspaces";
 import { workspaceSessionRoute } from "./workspace-routes";
 import { ensureDesktopLocalOpenworkConnection } from "./desktop-local-openwork";
 import { shouldHoldWelcomeForDenSession } from "./welcome-den-session";
@@ -53,12 +54,6 @@ function subscribeToDenSettings(onStoreChange: () => void) {
 
 function readDenAuthTokenSnapshot() {
   return readDenSettings().authToken?.trim() ?? "";
-}
-
-function folderNameFromPath(path: string) {
-  const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
-  const parts = normalized.split("/").filter(Boolean);
-  return parts[parts.length - 1] ?? "workspace";
 }
 
 function focusPromptSoon() {
@@ -187,7 +182,7 @@ export function WelcomeRoute() {
       const projectLabel = options?.projectLabel?.trim() ?? "";
       dispatch({ type: "create:start" });
       try {
-        const workspaceName = folderNameFromPath(folder);
+        const workspaceName = options?.name?.trim() || folderNameFromPath(folder);
         let list: WorkspaceList | null = null;
         let sessionBaseUrl = "";
         let sessionToken = "";

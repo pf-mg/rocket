@@ -1,10 +1,13 @@
 import type { SetStateAction } from "react";
 
+import { folderNameFromPath } from "../../shell/route-workspaces";
 import type { CreateWorkspaceScreen } from "./types";
 
 export type CreateWorkspaceLocalState = {
   screen: CreateWorkspaceScreen;
   selectedFolder: string | null;
+  /** null until the user edits the field, so the suggestion follows the folder. */
+  workspaceName: string | null;
   pickingFolder: boolean;
   showProgressDetails: boolean;
   now: number;
@@ -24,6 +27,7 @@ export function createInitialWorkspaceLocalState(): CreateWorkspaceLocalState {
   return {
     screen: "chooser",
     selectedFolder: null,
+    workspaceName: null,
     pickingFolder: false,
     showProgressDetails: false,
     now: Date.now(),
@@ -33,6 +37,16 @@ export function createInitialWorkspaceLocalState(): CreateWorkspaceLocalState {
     remoteDisplayName: "",
     remoteTokenVisible: false,
   };
+}
+
+/** Folder name suggested for a workspace; empty while no folder is selected. */
+export function suggestedWorkspaceName(folder: string | null): string {
+  return folder?.trim() ? folderNameFromPath(folder) : "";
+}
+
+/** Picking a folder keeps a typed name but lets a blank field take the new suggestion. */
+export function workspaceNameAfterFolderPick(name: string | null): string | null {
+  return name?.trim() ? name : null;
 }
 
 export function shouldTickWorkspaceElapsedClock(input: {
