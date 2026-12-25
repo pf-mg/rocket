@@ -15,7 +15,7 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 - **Busca nas Configurações.** Um campo na barra lateral encontra opções pelo texto das páginas, com ou sem acentos, e leva até a opção escolhida.
 - **Aviso de disco quase cheio.** O Rocket avisa quando resta pouco espaço nos discos que guardam seus dados, os modelos locais, os workspaces e o índice do RAG.
 - **Uso do contexto e compactação da conversa.** Um indicador ao lado do seletor de modelo mostra quanto do contexto foi usado e permite compactar a conversa, também pelo comando `/compact`.
-- **Contexto maior no Ollama.** O Rocket avisa quando o contexto do modelo tem menos de 32K e cria uma versão com 32K por um botão.
+- **Contexto maior no Ollama.** O Rocket avisa quando o contexto do modelo tem menos de 32K e cria uma versão com 32K por um botão. O botão **Atualizar** lê o tamanho de novo depois de uma mudança no Ollama.
 - **Fechar todos os arquivos.** Um botão na barra de abas fecha de uma vez os arquivos abertos e avisa antes de descartar alterações não salvas.
 
 ### Corrigido

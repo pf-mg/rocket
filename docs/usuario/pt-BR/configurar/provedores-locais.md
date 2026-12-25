@@ -26,7 +26,7 @@ O Rocket não baixa nem inicia modelos por conta própria: o servidor local prec
 
 O contexto é o quanto o modelo consegue considerar de uma vez. As instruções e ferramentas do Rocket já ocupam cerca de 14 mil tokens, e o Ollama costuma abrir modelos com contexto menor em computadores com pouca memória. Quando o texto não cabe, ele descarta o excesso sem avisar.
 
-O indicador ao lado do seletor de modelo mostra o uso do contexto e avisa quando ele tem menos de 32K. Nesse caso, clique no indicador e em **Criar versão com 32K**. O Rocket cria no Ollama uma cópia do modelo, com o final `rocket-32k`, e passa a usá-la na conversa. A cópia não baixa o modelo de novo, mas usa mais memória ao funcionar. Para removê-la, use `ollama rm nome-da-copia`.
+O indicador ao lado do seletor de modelo mostra o uso do contexto e avisa quando ele tem menos de 32K. Nesse caso, clique no indicador e em **Criar versão com 32K**. O Rocket cria no Ollama uma cópia do modelo, com o final `rocket-32k`, e passa a usá-la na conversa. A cópia não baixa o modelo de novo, mas usa mais memória ao funcionar. Para removê-la, use `ollama rm nome-da-copia`. Se você mudar o tamanho do contexto no próprio Ollama, clique no indicador e em **Atualizar**: o Rocket abre o modelo e lê o tamanho novo.
 
 O contexto de um modelo só é conhecido depois da primeira resposta, quando não está gravado no próprio modelo. Saiba mais em [Workspace e sessões](doc:trabalhar/workspace-e-sessoes).
 

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from "react";
-import { Gauge, Loader2, Minimize2, TriangleAlert } from "lucide-react";
+import { Gauge, Loader2, Minimize2, RefreshCw, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
@@ -20,6 +20,10 @@ export type ContextUsageControls = {
   /** Present when a 32K variant of the selected Ollama model can be created. */
   onCreateVariant?: () => void | Promise<void>;
   creatingVariant: boolean;
+  onOpen?: () => void;
+  /** Present for Ollama models: opens the model to read its current context. */
+  onRefresh?: () => void | Promise<void>;
+  refreshing: boolean;
 };
 
 type ContextUsageIndicatorProps = ContextUsageControls & {
@@ -31,7 +35,7 @@ type ContextUsageIndicatorProps = ContextUsageControls & {
 export function ContextUsageIndicator(props: ContextUsageIndicatorProps) {
   const [open, setOpen] = useState(false);
   const { percent, tooSmall, nearlyFull } = describeContextStatus(props.usedTokens, props.limitTokens);
-  if (props.usedTokens === null && props.limitTokens === null && !props.canCompact) return null;
+  if (!props.local && props.usedTokens === null && props.limitTokens === null && !props.canCompact) return null;
 
   const format = (value: number) => value.toLocaleString(currentLocale());
   const warning = tooSmall || nearlyFull;
@@ -42,7 +46,13 @@ export function ContextUsageIndicator(props: ContextUsageIndicatorProps) {
       : t("context.title");
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) props.onOpen?.();
+      }}
+    >
       <PopoverTrigger
         render={
           <button
@@ -65,7 +75,21 @@ export function ContextUsageIndicator(props: ContextUsageIndicatorProps) {
         {percent !== null ? <span>{percent}%</span> : null}
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-80 gap-3">
-        <PopoverTitle>{t("context.title")}</PopoverTitle>
+        <div className="flex items-center justify-between gap-2">
+          <PopoverTitle>{t("context.title")}</PopoverTitle>
+          {props.local ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              title={t("context.refresh_desc")}
+              disabled={!props.onRefresh || props.refreshing || props.compacting || props.creatingVariant}
+              onClick={() => void props.onRefresh?.()}
+            >
+              <RefreshCw className={cn("size-3.5", props.refreshing && "animate-spin")} aria-hidden="true" />
+              {t(props.refreshing ? "context.refreshing" : "context.refresh")}
+            </Button>
+          ) : null}
+        </div>
         <div className="flex flex-col gap-2">
           <p className="tabular-nums">
             {props.usedTokens !== null && props.limitTokens !== null
@@ -91,8 +115,8 @@ export function ContextUsageIndicator(props: ContextUsageIndicatorProps) {
           <p className="text-xs text-muted-foreground">
             {props.compacted
               ? t("context.updates_after_compaction")
-              : props.usedTokens !== null && props.limitTokens === null
-                ? t("context.limit_unknown")
+              : props.limitTokens === null && (props.local || props.usedTokens !== null)
+                ? t(props.local ? "context.limit_unknown_ollama" : "context.limit_unknown")
                 : t("context.includes_tools")}
           </p>
         </div>
@@ -106,7 +130,7 @@ export function ContextUsageIndicator(props: ContextUsageIndicatorProps) {
                 <p>{t("context.variant_desc")}</p>
                 <Button
                   size="sm"
-                  disabled={props.creatingVariant || props.compacting}
+                  disabled={props.creatingVariant || props.compacting || props.refreshing}
                   onClick={() => void props.onCreateVariant?.()}
                 >
                   {props.creatingVariant ? <Loader2 className="size-4 animate-spin" /> : null}

@@ -11,6 +11,7 @@ import {
   createOllamaVariant,
   engineLimitForContext,
   fetchOllamaContext,
+  measureOllamaContext,
   ollamaVariantName,
   parseLoadedOllamaContext,
   parseOllamaModelContext,
@@ -111,7 +112,7 @@ describe("Ollama context", () => {
 
   test("reads the context of the loaded model, with or without the latest tag", () => {
     const payload = { models: [{ name: "other:latest", context_length: 1 }, { name: "llama3:latest", context_length: 4096 }] };
-    expect(parseLoadedOllamaContext(payload, "llama3")).toBe(4096);
+    expect(parseLoadedOllamaContext(payload, "llama3")).toEqual({ context: 4096, expiresAt: null });
     expect(parseLoadedOllamaContext(payload, "llama3:8b")).toBeNull();
   });
 
@@ -155,6 +156,34 @@ describe("Ollama context", () => {
     expect((await fetchOllamaContext("keep:1b")).limit).toBe(4096);
     mockOllama({ "/api/ps": { models: [] }, "/api/show": {} });
     expect((await fetchOllamaContext("keep:1b")).limit).toBe(4096);
+  });
+
+  test("forgets the context when the model left before its time, as after a restart", async () => {
+    const loaded = (expiresAt: number) => ({
+      "/api/ps": { models: [{ name: "gone:1b", context_length: 4096, expires_at: new Date(expiresAt).toISOString() }] },
+      "/api/show": {},
+    });
+    const unloaded = { "/api/ps": { models: [] }, "/api/show": {} };
+    mockOllama(loaded(Date.now() - 1_000));
+    await fetchOllamaContext("gone:1b");
+    mockOllama(unloaded);
+    expect((await fetchOllamaContext("gone:1b")).limit).toBe(4096);
+    mockOllama(loaded(Date.now() + 60_000));
+    await fetchOllamaContext("gone:1b");
+    mockOllama({ "/api/show": {} });
+    expect((await fetchOllamaContext("gone:1b")).limit).toBe(4096);
+    mockOllama(unloaded);
+    expect((await fetchOllamaContext("gone:1b")).limit).toBeNull();
+  });
+
+  test("opens the model to measure its context", async () => {
+    const calls = mockOllama({
+      "/api/generate": { done: true },
+      "/api/ps": { models: [{ name: "new:1b", context_length: 65_536 }] },
+      "/api/show": {},
+    });
+    expect(await measureOllamaContext("new:1b")).toEqual({ limit: 65_536, maximum: null, saved: false });
+    expect(calls[0]).toEqual({ path: "/api/generate", body: { model: "new:1b", stream: false } });
   });
 
   test("creates the variant from the original and keeps vision", async () => {

@@ -9,6 +9,7 @@ import { RECOMMENDED_CONTEXT_TOKENS } from "./context-usage";
 
 const REQUEST_TIMEOUT_MS = 3_000;
 const CREATE_TIMEOUT_MS = 120_000;
+const LOAD_TIMEOUT_MS = 120_000;
 const MAX_RESPONSE_TOKENS = 8_192;
 const VARIANT_SUFFIX = "rocket-32k";
 
@@ -32,12 +33,22 @@ function sameOllamaModel(left: string, right: string): boolean {
   return full(left) === full(right);
 }
 
+export type LoadedOllamaContext = {
+  context: number;
+  /** When Ollama would unload the model by itself; null when not informed. */
+  expiresAt: number | null;
+};
+
 /** Context of a model currently in memory, from `/api/ps`. */
-export function parseLoadedOllamaContext(payload: unknown, modelId: string): number | null {
+export function parseLoadedOllamaContext(payload: unknown, modelId: string): LoadedOllamaContext | null {
   if (!isRecord(payload) || !Array.isArray(payload.models)) return null;
   const loaded = payload.models.find((model) =>
     isRecord(model) && typeof model.name === "string" && sameOllamaModel(model.name, modelId));
-  return isRecord(loaded) ? positiveInteger(loaded.context_length) : null;
+  if (!isRecord(loaded)) return null;
+  const context = positiveInteger(loaded.context_length);
+  if (context === null) return null;
+  const expiresAt = typeof loaded.expires_at === "string" ? Date.parse(loaded.expires_at) : NaN;
+  return { context, expiresAt: Number.isFinite(expiresAt) ? expiresAt : null };
 }
 
 export type OllamaModelContext = {
@@ -114,28 +125,57 @@ export type OllamaContext = {
   /** Context in effect; null until the model loads when nothing is saved in it. */
   limit: number | null;
   maximum: number | null;
+  /** The size is saved in the model, so Ollama's general setting does not change it. */
+  saved: boolean;
 };
 
-// Ollama unloads idle models, so the last context seen stays useful.
-const lastLoadedContext = new Map<string, number>();
+// Ollama unloads idle models, so the last context seen stays useful. A model
+// gone before its time means Ollama restarted, which is how a new size takes
+// effect: the old number is then forgotten instead of raising a false warning.
+const lastLoadedContext = new Map<string, LoadedOllamaContext>();
+
+function rememberedContext(key: string): number | null {
+  const last = lastLoadedContext.get(key);
+  if (!last) return null;
+  if (last.expiresAt !== null && Date.now() < last.expiresAt) {
+    lastLoadedContext.delete(key);
+    return null;
+  }
+  return last.context;
+}
 
 export async function fetchOllamaContext(modelId: string, baseURL?: string | null): Promise<OllamaContext> {
   const key = `${ollamaRoot(baseURL)}\n${modelId}`;
   const [loaded, model] = await Promise.all([
     requestOllama(baseURL, "/api/ps")
-      .then((payload) => parseLoadedOllamaContext(payload, modelId))
-      .catch(() => null),
+      .then((payload) => ({ reached: true, model: parseLoadedOllamaContext(payload, modelId) }))
+      .catch(() => ({ reached: false, model: null })),
     fetchOllamaModelContext(modelId, baseURL),
   ]);
-  if (loaded !== null) lastLoadedContext.set(key, loaded);
+  if (loaded.model) lastLoadedContext.set(key, loaded.model);
+  // Without an answer from Ollama, nothing says that the model left.
+  const remembered = loaded.reached && !loaded.model
+    ? rememberedContext(key)
+    : lastLoadedContext.get(key)?.context ?? null;
   return {
-    limit: loaded ?? model.configured ?? lastLoadedContext.get(key) ?? null,
+    limit: loaded.model?.context ?? model.configured ?? remembered,
     maximum: model.maximum,
+    saved: model.configured !== null,
   };
 }
 
+/**
+ * Opens the model and reads the context it got. Ollama only tells the size of
+ * an open model. A request without a prompt generates nothing, and it reopens
+ * the model when it was open with another size.
+ */
+export async function measureOllamaContext(modelId: string, baseURL?: string | null): Promise<OllamaContext> {
+  await requestOllama(baseURL, "/api/generate", { model: modelId, stream: false }, LOAD_TIMEOUT_MS);
+  return fetchOllamaContext(modelId, baseURL);
+}
+
 /** Whether a 32K variant of the model would help and is possible. */
-export function canCreateOllamaVariant(context: OllamaContext | null | undefined): boolean {
+export function canCreateOllamaVariant(context: Pick<OllamaContext, "limit" | "maximum"> | null | undefined): boolean {
   if (!context || context.limit === null || context.limit >= RECOMMENDED_CONTEXT_TOKENS) return false;
   return context.maximum === null || context.maximum >= RECOMMENDED_CONTEXT_TOKENS;
 }

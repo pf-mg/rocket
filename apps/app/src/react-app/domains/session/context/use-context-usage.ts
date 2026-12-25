@@ -5,7 +5,7 @@ import { compactSession } from "@/app/lib/opencode-session";
 import type { OpenworkServerClient, OpenworkSessionSnapshot } from "@/app/lib/openwork-server";
 import type { Client, ModelRef } from "@/app/types";
 import { toast } from "@/components/ui/sonner";
-import { t } from "@/i18n";
+import { currentLocale, t } from "@/i18n";
 import {
   buildLocalProviderConfig,
   mergeLocalProviderBlock,
@@ -15,8 +15,8 @@ import { refreshProviderListQueries } from "@/react-app/infra/provider-list-quer
 import { reloadEngineWithDesktopFallback } from "@/react-app/shell/engine-reload-escalation";
 import type { ProviderCatalog } from "../surface/use-model-behavior";
 import type { ContextUsageControls } from "./context-usage-indicator";
-import { readCatalogContextLimit, readContextUsage, usageExceedsContext } from "./context-usage";
-import { canCreateOllamaVariant, createOllamaVariant, fetchOllamaContext } from "./ollama-context";
+import { readCatalogContextLimit, readContextUsage, RECOMMENDED_CONTEXT_TOKENS, usageExceedsContext } from "./context-usage";
+import { canCreateOllamaVariant, createOllamaVariant, fetchOllamaContext, measureOllamaContext } from "./ollama-context";
 
 type UseContextUsageInput = {
   client: OpenworkServerClient;
@@ -46,17 +46,23 @@ export function useContextUsage(input: UseContextUsageInput): ContextUsageContro
   const queryClient = useQueryClient();
   const [compacting, setCompacting] = useState(false);
   const [creatingVariant, setCreatingVariant] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const catalogModel = providerCatalog?.[selectedModel.providerID]?.[selectedModel.modelID];
   // A remote workspace talks to the Ollama of its own machine, not this one.
   const local = selectedModel.providerID === OLLAMA_PROVIDER_CONFIG.providerId && !isRemoteWorkspace;
   const baseURL = catalogModel?.api?.url || OLLAMA_PROVIDER_CONFIG.baseURL;
 
+  const ollamaQueryKey = useMemo(
+    () => ["ollama", "context", baseURL, selectedModel.modelID],
+    [baseURL, selectedModel.modelID],
+  );
   const ollamaQuery = useQuery({
-    queryKey: ["ollama", "context", baseURL, selectedModel.modelID],
+    queryKey: ollamaQueryKey,
     queryFn: () => fetchOllamaContext(selectedModel.modelID, baseURL),
     enabled: local && Boolean(selectedModel.modelID),
     staleTime: 10_000,
-    refetchOnWindowFocus: false,
+    // The size is changed in the Ollama app, so check when coming back from it.
+    refetchOnWindowFocus: "always",
   });
   const refetchOllama = ollamaQuery.refetch;
   // The model is certainly loaded right after a response, which is when
@@ -94,6 +100,24 @@ export function useContextUsage(input: UseContextUsageInput): ContextUsageContro
       setCompacting(false);
     }
   }, [opencodeClient, refetchSnapshot, selectedModel, sessionId, workspaceRoot]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const context = await measureOllamaContext(selectedModel.modelID, baseURL);
+      queryClient.setQueryData(ollamaQueryKey, context);
+      if (context.limit === null) throw new Error(t("context.refresh_no_size"));
+      const size = t("context.refreshed", { limit: context.limit.toLocaleString(currentLocale()) });
+      if (context.limit >= RECOMMENDED_CONTEXT_TOKENS) toast.success(size);
+      else toast.info(size, { description: t(context.saved ? "context.refresh_saved" : "context.refresh_restart") });
+    } catch (error) {
+      toast.error(t("context.refresh_failed"), {
+        description: error instanceof Error ? error.message : undefined,
+      });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [baseURL, ollamaQueryKey, queryClient, selectedModel.modelID]);
 
   const onCreateVariant = useCallback(async () => {
     const providerId = OLLAMA_PROVIDER_CONFIG.providerId;
@@ -144,5 +168,8 @@ export function useContextUsage(input: UseContextUsageInput): ContextUsageContro
     onCompact,
     onCreateVariant: local && !running && canCreateOllamaVariant(ollamaQuery.data) ? onCreateVariant : undefined,
     creatingVariant,
+    onOpen: local ? () => void refetchOllama() : undefined,
+    onRefresh: local && !running ? onRefresh : undefined,
+    refreshing,
   };
 }
