@@ -13,6 +13,7 @@ On the right edge of the conversation are shortcuts for the **Files**, **Browser
 The files panel gathers artifacts produced or changed in the session: documents, spreadsheets, presentations, HTML pages, images, and other workspace files.
 
 - Open an item to preview or compare versions.
+- Each open file becomes a tab. With two or more open, use **Close all files** at the end of the tab bar; browser tabs stay open.
 - Use the file tree to browse workspace folders.
 - The agent only reads and writes where it has permission; it tells you when it needs access to an additional folder.
 
@@ -20,6 +21,14 @@ The files panel gathers artifacts produced or changed in the session: documents,
   <img src="../../imagens/app/arquivos-workspace.webp" alt="Rocket workspace Files panel listing folders, Markdown files, PDFs, and book covers" loading="lazy" decoding="async" width="1600" height="1112">
   <figcaption>The <strong>Workspace files</strong> panel gathers the files from the current workspace folder.</figcaption>
 </figure>
+
+### Word, PowerPoint, and Excel
+
+- **Word (`.docx`) and PowerPoint (`.pptx`)** files open formatted in the panel, read-only. The view is approximate: fonts, page breaks, animations, and some effects may differ from Office. Use **Open externally** when you need the exact result.
+- **Excel (`.xlsx`)** files open in an editable grid, with one tab for each sheet in the file. Saving from Rocket keeps the values but removes formulas and formatting; to preserve them, edit in Excel. A dot on the tab marks unsaved edits, which are kept when you switch tabs while Rocket is open.
+- Legacy `.doc`, `.ppt`, and `.xls` files, password-protected files, and very large files are not displayed.
+
+For safety, the document opens isolated from the app: macros do not run, and images hosted on the internet are not loaded.
 
 When generating documents in PDF, HTML, or Markdown, the artifact appears in the panel for review before you save or export it.
 

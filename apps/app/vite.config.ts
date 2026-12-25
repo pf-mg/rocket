@@ -7,6 +7,8 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+import { frameScriptPlugin } from "./vite-frame-script";
+
 const portValue = Number.parseInt(process.env.PORT ?? "", 10);
 const devPort = Number.isFinite(portValue) && portValue > 0 ? portValue : 5173;
 const allowedHosts = new Set<string>();
@@ -138,6 +140,7 @@ export default defineConfig({
   },
   plugins: [
     rocketHelpImagesPlugin(),
+    frameScriptPlugin(),
     {
       name: "openwork-dev-server-id",
       configureServer(server) {

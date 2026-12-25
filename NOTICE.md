@@ -38,6 +38,13 @@ autor. Isso inclui, entre outros, o motor
 listadas nos arquivos de dependências do projeto. Os pacotes de instalação
 distribuem os avisos de licença exigidos por esses componentes.
 
+A visualização de Word e PowerPoint usa o
+[docx-preview](https://github.com/VolodymyrBaydalka/docxjs) e o
+[pptx-renderer](https://github.com/aiden0z/pptx-renderer), ambos sob
+Apache-2.0. O pptx-renderer inclui o
+[mtx-decompressor](https://github.com/ChristopherVR/mtx-decompressor), sob
+MPL-2.0, usado sem alterações; o código-fonte está no endereço do projeto.
+
 ## English summary
 
 Rocket is derived from the open-source (MIT) part of

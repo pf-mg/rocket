@@ -104,48 +104,88 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
+export type SpreadsheetSheet = {
+  name: string;
+  hidden: boolean;
+  rows: SpreadsheetRows;
+  /** Why the sheet cannot be shown. Its rows are empty, so the workbook must not be saved. */
+  error?: string;
+};
+
+export type SpreadsheetWorkbook = {
+  sheets: SpreadsheetSheet[];
+  omittedSheets: number;
+};
+
+function isDelimited(ext: string) {
+  return ext === "csv" || ext === "tsv";
+}
+
 /**
- * Rows of the first sheet as a dense grid anchored at A1, so cell positions
- * survive a save. Values are the stored values: numbers as written, booleans
- * as TRUE/FALSE, date-formatted serials as ISO dates, formulas by their last
- * calculated result.
+ * Every sheet as a dense grid anchored at A1, so cell positions survive a
+ * save. Values are the stored values: numbers as written, booleans as
+ * TRUE/FALSE, date-formatted serials as ISO dates, formulas by their last
+ * calculated result. A delimited file is a single unnamed sheet.
  */
-export async function parseSpreadsheet(input: { name: string; content: Data }): Promise<SpreadsheetRows> {
+export async function parseWorkbook(input: { name: string; content: Data }): Promise<SpreadsheetWorkbook> {
   const ext = extension(input.name);
 
-  if (ext === "csv" || ext === "tsv") { 
-    return parseDelimited(input.content.kind === "text" ? input.content.data : "", delimiterForName(input.name));
+  if (isDelimited(ext)) {
+    const rows = parseDelimited(input.content.kind === "text" ? input.content.data : "", delimiterForName(input.name));
+    return { sheets: [{ name: "", hidden: false, rows }], omittedSheets: 0 };
   }
 
   const unsupported = unsupportedWorkbookMessage(ext);
   if (unsupported) throw new Error(unsupported);
 
   const workbook = await openXlsxWorkbook(workbookBytes(input.content));
-  const sheet = await workbook.readSheet(workbook.sheets[0]);
+  const sheets: SpreadsheetSheet[] = [];
+  for (const info of workbook.sheets) {
+    const sheet = { name: info.name, hidden: info.hidden };
+    try {
+      const data = await workbook.readSheet(info);
+      if (data.omittedCells > 0) throw new Error(t("sheet.parse_failed"));
+      sheets.push({ ...sheet, rows: sheetGridRows(data) });
+    } catch (error) {
+      sheets.push({ ...sheet, rows: [[""]], error: error instanceof Error ? error.message : t("sheet.parse_failed") });
+    }
+  }
+  return { sheets, omittedSheets: workbook.omittedSheets };
+}
 
-  return sheetGridRows(sheet);
+/** Rows of the first sheet. */
+export async function parseSpreadsheet(input: { name: string; content: Data }): Promise<SpreadsheetRows> {
+  const [sheet] = (await parseWorkbook(input)).sheets;
+  if (sheet.error) throw new Error(sheet.error);
+  return sheet.rows;
 }
 
 /**
- * Writes the edited grid back. Delimited files stay text; workbooks become a
- * single-sheet .xlsx whose cells keep their value types (canonical numbers,
- * TRUE and FALSE) instead of turning every value into text. Text is never
- * turned into a formula: the editor cannot tell typed formulas from imported
- * text, so nothing saved here is executable.
+ * Writes the edited grids back. Delimited files stay text; workbooks keep their
+ * sheets and order, and cells keep their value types (canonical numbers, TRUE
+ * and FALSE) instead of turning every value into text. Text is never turned
+ * into a formula: the editor cannot tell typed formulas from imported text, so
+ * nothing saved here is executable.
  */
-export async function serializeSpreadsheet(name: string, rows: SpreadsheetRows): Promise<Data> {
+export async function serializeWorkbook(name: string, sheets: Array<{ name: string; rows: SpreadsheetRows }>): Promise<Data> {
   const ext = extension(name);
 
-  if (ext === "csv" || ext === "tsv") {
-    return { kind: "text", data: serializeDelimited(rows, delimiterForName(name)) };
+  if (isDelimited(ext)) {
+    return { kind: "text", data: serializeDelimited(sheets[0]?.rows ?? [], delimiterForName(name)) };
   }
 
   const unsupported = unsupportedWorkbookMessage(ext);
   if (unsupported) throw new Error(unsupported);
 
-  const { bytes } = await writeXlsxWorkbook([
-    { name: "Sheet1", header: false, rows: rows.map((row) => row.map((value) => cellInputFromText(String(value ?? "")))) },
-  ]);
+  const { bytes } = await writeXlsxWorkbook(sheets.map((sheet) => ({
+    name: sheet.name,
+    header: false,
+    rows: sheet.rows.map((row) => row.map((value) => cellInputFromText(String(value ?? "")))),
+  })));
 
   return { kind: "binary", data: toArrayBuffer(bytes) };
+}
+
+export function serializeSpreadsheet(name: string, rows: SpreadsheetRows): Promise<Data> {
+  return serializeWorkbook(name, [{ name: "Sheet1", rows }]);
 }

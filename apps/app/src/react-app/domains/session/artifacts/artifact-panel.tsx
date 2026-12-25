@@ -20,6 +20,8 @@ import { usePlatform } from "@/react-app/kernel/platform";
 import { type ArtifactPanelTab, usePanelTabStore } from "../panel/panel-tab-store";
 import { isCollectibleArtifactTarget, openTargetFromWorkspaceFile, type BinaryData, type Data, type OpenTarget, type TextData } from "./open-target";
 import { HTMLPreview, ImagePreview, MarkdownPreview, PdfPreview, PlainText, PreviewError, PreviewLoading, PreviewUnavailable } from "./preview";
+import { officeKindForPath } from "./office/office-package-check";
+import { knownFileVersion, rememberSavedVersion, spreadsheetDraftKey } from "./spreadsheet-drafts";
 import { structuredDataKindForPath } from "./structured-data";
 import { StructuredDataTree } from "./structured-data-tree";
 
@@ -31,6 +33,9 @@ const ArtifactSpreadsheetEditor = lazy(() =>
 );
 const ArtifactCodeView = lazy(() =>
   import("./artifact-code-view").then((module) => ({ default: module.ArtifactCodeView })),
+);
+const OfficePreview = lazy(() =>
+  import("./office/office-preview").then((module) => ({ default: module.OfficePreview })),
 );
 const WorkspaceFileTree = lazy(() =>
   import("./workspace-file-tree").then((module) => ({ default: module.WorkspaceFileTree })),
@@ -69,6 +74,8 @@ type ArtifactPanelProps = {
   workspaceRoot: string;
   isRemoteWorkspace?: boolean;
   onClose: () => void;
+  /** Reports text not saved yet. Spreadsheet edits are in the drafts store. */
+  onUnsavedChange?: (unsaved: boolean) => void;
 };
 
 type ArtifactPanelViewProps = {
@@ -79,13 +86,16 @@ type ArtifactPanelViewProps = {
   isRemoteWorkspace?: boolean;
   target: OpenTarget;
   onClose: () => void;
+  /** Reports text not saved yet. Spreadsheet edits are in the drafts store. */
+  onUnsavedChange?: (unsaved: boolean) => void;
 };
 
 type ArtifactQueryState =
   | (TextData & { updatedAt: number | null })
   | (BinaryData & { contentType: string | null; updatedAt: number | null });
 
-type SaveArtifactInput = Data & { baseUpdatedAt: number | null };
+// Carries its target: the mutation outlives a tab switch, and must not follow it.
+type SaveArtifactInput = Data & { target: OpenTarget; baseUpdatedAt: number | null };
 
 function absoluteWorkspacePath(root: string, path: string) {
   const cleanRoot = root.trim().replace(/[/\\]+$/, "");
@@ -98,7 +108,7 @@ function isTextContent(target: OpenTarget): boolean {
   return ["markdown", "code", "text", "sheet", "html"].includes(target.preview) && !/\.(xlsx|xls|ods)$/i.test(target.value);
 }
 
-export function ArtifactPanel({ sessionId, tab, client, workspaceId, workspaceRoot, isRemoteWorkspace = false, onClose }: ArtifactPanelProps) {
+export function ArtifactPanel({ sessionId, tab, client, workspaceId, workspaceRoot, isRemoteWorkspace = false, onClose, onUnsavedChange }: ArtifactPanelProps) {
   const transcriptTargets = usePanelTabStore((state) => state.transcriptArtifactTargets[sessionId] ?? EMPTY_TRANSCRIPT_TARGETS);
   const artifactTargets = useMemo(() => transcriptTargets.filter(isCollectibleArtifactTarget), [transcriptTargets]);
   const target = tab.target ?? artifactTargets.find((item) => item.id === tab.id) ?? null;
@@ -116,11 +126,12 @@ export function ArtifactPanel({ sessionId, tab, client, workspaceId, workspaceRo
       isRemoteWorkspace={isRemoteWorkspace}
       target={target}
       onClose={onClose}
+      onUnsavedChange={onUnsavedChange}
     />
   );
 }
 
-function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRemoteWorkspace = false, target, onClose }: ArtifactPanelViewProps) {
+function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRemoteWorkspace = false, target, onClose, onUnsavedChange }: ArtifactPanelViewProps) {
   const platform = usePlatform();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -130,6 +141,8 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
   const [draft, setDraft] = useState("");
   const structuredKind = target.preview === "code" ? structuredDataKindForPath(target.value) : null;
   const [structuredView, setStructuredView] = useState<"tree" | "code">(structuredKind ? "tree" : "code");
+  const draftKey = spreadsheetDraftKey(workspaceId, target.id);
+  const officeKind = target.kind === "file" ? officeKindForPath(target.value) : null;
   const lastSyncedRef = useRef<string | null>(null);
   const failedDraftRef = useRef<string | null>(null);
   const diagramSource = target.kind === "file"
@@ -246,7 +259,7 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
 
       const result = await client.downloadWorkspaceFile(workspaceId, target.value);
 
-      return { kind: "binary", data: result.data, contentType: result.contentType, updatedAt: target.updatedAt ?? null };
+      return { kind: "binary", data: result.data, contentType: result.contentType, updatedAt: knownFileVersion(draftKey, target.updatedAt ?? null) };
     },
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
@@ -288,31 +301,36 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
 
   const { mutate, mutateAsync, isPending: isSaving } = useMutation({
     mutationFn: async (input: SaveArtifactInput) => {
-      if (target.kind !== "file") {
+      if (input.target.kind !== "file") {
         throw new Error(t("panel.error_non_file_save"));
       }
 
       if (input.kind === "text") {
-        return client.writeWorkspaceFile(workspaceId, { path: target.value, content: input.data, baseUpdatedAt: input.baseUpdatedAt });
+        return client.writeWorkspaceFile(workspaceId, { path: input.target.value, content: input.data, baseUpdatedAt: input.baseUpdatedAt });
       }
 
-      return client.writeWorkspaceBinaryFile(workspaceId, { path: target.value, data: input.data, baseUpdatedAt: input.baseUpdatedAt });
+      return client.writeWorkspaceBinaryFile(workspaceId, { path: input.target.value, data: input.data, baseUpdatedAt: input.baseUpdatedAt });
     },
     onSuccess: (result, input) => {
+      const saved = input.target;
+      if (input.kind === "binary") {
+        rememberSavedVersion(spreadsheetDraftKey(workspaceId, saved.id), saved.updatedAt ?? null, result.updatedAt ?? null);
+      }
+
       queryClient.setQueryData<ArtifactQueryState>(
-        ["artifact-panel", workspaceId, target.id, target.updatedAt ?? null] as const,
+        ["artifact-panel", workspaceId, saved.id, saved.updatedAt ?? null] as const,
         input.kind === "text"
           ? { kind: "text", data: input.data, updatedAt: result.updatedAt ?? null }
           : { kind: "binary", data: input.data, contentType: data?.kind === "binary" ? data.contentType : null, updatedAt: result.updatedAt ?? null },
       );
 
-      if (input.kind === "text") {
+      if (input.kind === "text" && saved.id === target.id) {
         lastSyncedRef.current = input.data;
         failedDraftRef.current = null;
       }
     },
     onError: (cause, input) => {
-      if (input.kind === "text") {
+      if (input.kind === "text" && input.target.id === target.id) {
         failedDraftRef.current = input.data;
       }
 
@@ -381,6 +399,12 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
   const isTextEditing = data?.kind === "text" && (editing || isDirectTextEdit);
   const isEditingSurface = data?.kind === "text" && (editing || isDirectTextEdit || isDirectCodeEdit);
   const isDirty = data?.kind === "text" && draft !== data.data;
+  const hasUnsavedChanges = isEditingSurface && isDirty;
+
+  useEffect(() => {
+    onUnsavedChange?.(hasUnsavedChanges);
+    return () => onUnsavedChange?.(false);
+  }, [hasUnsavedChanges, onUnsavedChange]);
 
   useEffect(() => {
     if (
@@ -395,11 +419,11 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
     }
 
     const timer = window.setTimeout(() => {
-      mutate({ kind: "text", data: draft, baseUpdatedAt: data.updatedAt });
+      mutate({ kind: "text", data: draft, target, baseUpdatedAt: data.updatedAt });
     }, 600);
 
     return () => window.clearTimeout(timer);
-  }, [draft, data, editing, isDirectTextEdit, isDirectCodeEdit, isSaving, target.kind, mutate]);
+  }, [draft, data, editing, isDirectTextEdit, isDirectCodeEdit, isSaving, target, mutate]);
 
   const saveSpreadsheetContent = async (payload: Data) => {
     if (target.kind !== "file") {
@@ -408,6 +432,7 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
 
     await mutateAsync({
       ...payload,
+      target,
       baseUpdatedAt: data?.kind === payload.kind ? data.updatedAt : target.updatedAt ?? null,
     });
   };
@@ -599,6 +624,8 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
           </Suspense>
         ) : target.preview === "sheet" ? (
           <SheetEditor
+            key={draftKey}
+            draftKey={draftKey}
             name={target.name}
             content={data ?? { kind: "binary", data: new ArrayBuffer(0) }}
             saving={isSaving}
@@ -610,6 +637,10 @@ function ArtifactPanelView({ sessionId, client, workspaceId, workspaceRoot, isRe
           <ImagePreview src={binaryObjectUrl} alt={target.name} />
         ) : target.preview === "pdf" && data?.kind === "binary" && binaryObjectUrl ? (
           <PdfPreview url={binaryObjectUrl} title={target.name} />
+        ) : officeKind && data?.kind === "binary" ? (
+          <Suspense fallback={<PreviewLoading />}>
+            <OfficePreview kind={officeKind} title={target.name} data={data.data} />
+          </Suspense>
         ) : data?.kind === "binary" && binaryObjectUrl && target.preview === "html" ? (
           <HTMLPreview type="binary" title={target.name} url={binaryObjectUrl} />
         ) : data?.kind === "text" ? (

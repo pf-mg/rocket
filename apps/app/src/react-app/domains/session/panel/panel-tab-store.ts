@@ -52,6 +52,7 @@ export type PanelTabStore = {
   transcriptArtifactTargets: Record<string, OpenTarget[]>;
   openTab: (sessionId: string, tab: PanelTab) => void;
   closeTab: (sessionId: string, tabId: string) => void;
+  closeArtifactTabs: (sessionId: string) => void;
   selectTab: (sessionId: string, tabId: string) => void;
   setFilesOnly: (sessionId: string, filesOnly: boolean) => void;
   reorderTabs: (sessionId: string, tabIds: string[]) => void;
@@ -263,6 +264,19 @@ export const usePanelTabStore = create<PanelTabStore>()(
           : session.activeTabId;
 
         return updateSession(state, sessionId, { tabs, activeTabId, filesOnly: session.filesOnly });
+      }),
+      closeArtifactTabs: (sessionId) => set((state) => {
+        const session = getWritableSession(state, sessionId);
+        const tabs = session.tabs.filter((tab) => tab.type !== "artifact");
+        if (tabs.length === session.tabs.length) {
+          return state;
+        }
+
+        return updateSession(state, sessionId, {
+          tabs,
+          activeTabId: resolveActiveTabId(tabs, session.activeTabId),
+          filesOnly: session.filesOnly,
+        });
       }),
       selectTab: (sessionId, tabId) => set((state) => {
         const session = getWritableSession(state, sessionId);
