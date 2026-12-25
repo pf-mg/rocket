@@ -70,6 +70,11 @@ export type LocalPreferences = {
    * every event enabled so existing users see no behavior change.
    */
   desktopNotificationKinds: DesktopNotificationKindPreferences;
+  /**
+   * Desktop only: stop the computer sleeping while an agent is working.
+   * On by default so long tasks are not cut off when the computer sleeps.
+   */
+  keepAwake: boolean;
 };
 
 type LocalContextValue = {
@@ -96,6 +101,7 @@ const INITIAL_PREFS: LocalPreferences = {
   analyticsEnabled: true,
   desktopNotifications: DEFAULT_DESKTOP_NOTIFICATION_PREFERENCE,
   desktopNotificationKinds: { ...DEFAULT_DESKTOP_NOTIFICATION_KINDS },
+  keepAwake: true,
 };
 
 function readPersisted<T>(key: string, fallback: T): T {

@@ -30,6 +30,16 @@ Each session is a conversation with its own history. By default, the model and a
 - Archived sessions remain available under **Archived**.
 - Session search (`Ctrl+Shift+F` or `⌘⇧F`) finds conversations by title and content.
 
+## Long tasks and computer sleep
+
+In the desktop app, Rocket keeps the computer from going to sleep while an agent is working. The screen can still turn off, and normal sleep returns when the task finishes or waits for your answer. Closing a laptop lid may still suspend it.
+
+To turn this off, open **Settings → Preferences** and switch off **Keep awake** in the **Power** section.
+
+## App window
+
+Rocket reopens at the size and position the window had when it was closed, including maximized. If the monitor used before is not connected, the window opens at the default size.
+
 ## Tips
 
 - Use one workspace per project or set of documents.

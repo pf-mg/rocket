@@ -25,6 +25,12 @@ The selector sits in the message box next to the model:
 
 New workspaces start in **Supervised** by default. Increase autonomy in **Settings → Permissions** when you trust the flow. For the step-by-step guide to the current session and the workspace default, see [how to change the default execution mode](doc:trabalhar/modo-de-execucao).
 
+## Questions from the agent
+
+When it needs a decision from you, the agent shows a question above the message box. Pick an option or type another answer.
+
+If you do not want to answer, click **Dismiss**. The question is closed without an answer, including when the same card holds more than one, and the agent stops. Write a new message to say how to continue.
+
 ## Reviewing long tasks
 
 At the end of long tasks, Rocket may present a summary of what was done and ask for your approval before finishing. Use **Approve** to accept the result or **Request adjustments** to describe what should change.

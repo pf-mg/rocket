@@ -25,6 +25,12 @@ O seletor fica na caixa de mensagem, ao lado do modelo:
 
 Novos workspaces começam em **Supervisionado** por padrão. Aumente a autonomia em **Configurações → Permissões** quando estiver confiante no fluxo. Para o passo a passo da sessão atual e do padrão do workspace, veja [como mudar o modo padrão de execução](doc:trabalhar/modo-de-execucao).
 
+## Perguntas do agente
+
+Quando precisa de uma decisão sua, o agente mostra uma pergunta acima da caixa de mensagem. Escolha uma opção ou digite outra resposta.
+
+Se não quiser responder, clique em **Dispensar**. A pergunta é encerrada sem resposta, inclusive quando há mais de uma no mesmo cartão, e o agente para. Escreva uma nova mensagem para dizer como continuar.
+
 ## Revisão de tarefas longas
 
 Ao final de tarefas longas, o Rocket pode apresentar um resumo do que foi feito e pedir sua aprovação antes de concluir. Use **Aprovar** para aceitar o resultado ou **Pedir ajustes** para descrever o que deve mudar.

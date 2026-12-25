@@ -10,6 +10,7 @@ import { ConnectLinkProvider } from "@/react-app/domains/cloud/connect-link-prov
 import { DenAuthProvider } from "@/react-app/domains/cloud/den-auth-provider";
 import { PleiadesCertificateErrorBridge } from "@/react-app/domains/settings/pleiades-certificate-error";
 import { AutomationRunnerBridge } from "@/react-app/domains/automations/automation-runner-bridge";
+import { KeepAwakeBridge } from "@/react-app/domains/session/status/keep-awake-bridge";
 import { GlobalQueueDrainerBridge } from "@/react-app/domains/session/sync/global-queue-drainer-bridge";
 import { BrandThemeProvider } from "@/react-app/domains/cloud/brand-theme";
 import { DesktopConfigProvider } from "@/react-app/domains/cloud/desktop-config-provider";
@@ -66,6 +67,7 @@ function EnterpriseAwareAppProviders({ children }: AppProvidersProps) {
                 <AutomationRunnerBridge />
                 <PleiadesCertificateErrorBridge />
                 <GlobalQueueDrainerBridge />
+                <KeepAwakeBridge />
                 <ReloadCoordinatorProvider>{children}</ReloadCoordinatorProvider>
                 <Toaster />
               </LocalProvider>

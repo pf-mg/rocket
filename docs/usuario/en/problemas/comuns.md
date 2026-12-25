@@ -37,6 +37,14 @@ Add the folder to authorized folders and try again. Use the absolute path or the
 - Try a smaller model or a local provider.
 - If the workspace has large documents, temporarily disable RAG or reduce `topK`.
 
+## The "Rocket hit an unexpected error" screen appears
+
+The interface failed, but your conversations and files are kept.
+
+1. Click **Reload**.
+2. If the error comes back, open **Technical details** and click **Copy details** to include them in your report. Nothing is sent automatically.
+3. In the desktop app, **Open logs folder** shows the local server logs, when available.
+
 ## Where to find help
 
 - The in-app help center works offline: open **Docs** in the status menu.

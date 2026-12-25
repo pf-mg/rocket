@@ -605,7 +605,7 @@ export type SessionSurfaceProps = {
   respondPermission?: (requestID: string, reply: "once" | "always" | "reject") => void;
   activeQuestion?: PendingQuestion | null;
   questionReplyBusy?: boolean;
-  respondQuestion?: (requestID: string, answers: string[][]) => void;
+  respondQuestion?: (requestID: string, answers: string[][] | null) => void;
   safeStringify?: (value: unknown) => string;
   onChangeModel?: (model: { providerID: string; modelID: string }) => void;
   onUploadInboxFiles?: ((files: File[], options?: { notify?: boolean }) => void | Promise<unknown>) | null;
@@ -3236,6 +3236,11 @@ export function SessionSurface(props: SessionSurfaceProps) {
                             props.respondQuestion?.(props.activeQuestion.id, answers);
                           }
                         }}
+                        onDismiss={props.respondQuestion ? () => {
+                          if (props.activeQuestion) {
+                            props.respondQuestion?.(props.activeQuestion.id, null);
+                          }
+                        } : undefined}
                       />
                     </OpenTargetProvider>
                   </WorkspaceProvider>
