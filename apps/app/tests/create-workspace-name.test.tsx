@@ -71,6 +71,23 @@ async function type(value: string) {
   });
 }
 
+async function openWithFolder(folder: string) {
+  await act(async () => {
+    root.render(
+      <ShellConfigProvider>
+        <CreateWorkspaceModal
+          key="preselected"
+          open
+          initialFolder={folder}
+          onClose={() => {}}
+          onPickFolder={async () => nextFolder}
+          onConfirm={(_preset, picked, options) => confirmed.push({ folder: picked, name: options?.name })}
+        />
+      </ShellConfigProvider>,
+    );
+  });
+}
+
 async function submit() {
   await act(async () => {
     document.querySelector<HTMLButtonElement>("[data-tour='create-workspace-confirm']")!.click();
@@ -92,6 +109,14 @@ describe("workspace name on creation", () => {
     await pick("/home/demo/outra");
     await submit();
     expect(confirmed).toEqual([{ folder: "/home/demo/outra", name: "Projeto Aurora" }]);
+  });
+
+  test("opens with the folder picked on the welcome screen and lets the name be edited", async () => {
+    await openWithFolder("/home/demo/Contratos");
+    expect(nameInput().value).toBe("Contratos");
+    await type("Jurídico");
+    await submit();
+    expect(confirmed).toEqual([{ folder: "/home/demo/Contratos", name: "Jurídico" }]);
   });
 
   test("a cleared field can stay blank and falls back to the folder name", async () => {

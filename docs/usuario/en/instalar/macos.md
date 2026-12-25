@@ -65,7 +65,7 @@ Do not change **Allow applications from** to accept applications from anywhere. 
 
 If macOS asks for confirmation, choose **Open Anyway** or **Open**.
 
-On first launch, Rocket shows the **Welcome to Rocket** screen, which explains what a workspace is and offers **Choose a folder to get started** (or **View tutorials**). After you choose the folder, the main window opens with the workspace and sessions sidebar, the conversation, and the Files panel.
+On first launch, Rocket shows the **Welcome to Rocket** screen, which explains what a workspace is and offers **Choose a folder to get started** (or **View tutorials**). After you choose the folder, check the workspace name and click **Create Workspace**. The main window opens with the workspace and sessions sidebar, the conversation, and the Files panel.
 
 <figure class="doc-figure doc-figure-compact">
   <img src="../../imagens/instalacao/macos-05-autenticacao.webp" alt="macOS dialog asking for Touch ID or an administrator password to allow Rocket to open" loading="lazy" decoding="async" width="630" height="630">

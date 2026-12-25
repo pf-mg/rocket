@@ -138,8 +138,9 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
   useEffect(() => {
     if (!props.open) return;
     dispatchLocal({ type: "reset" });
-    if (!shellConfig.cloudSignin) setScreen("local");
-  }, [props.open, shellConfig.cloudSignin]);
+    if (props.initialFolder) setSelectedFolder(props.initialFolder);
+    if (props.initialFolder || !shellConfig.cloudSignin) setScreen("local");
+  }, [props.open, props.initialFolder, shellConfig.cloudSignin]);
 
   // The modal remains mounted when closed. Only publish elapsed-time updates
   // while its progress UI is both visible and backed by a real start time.
