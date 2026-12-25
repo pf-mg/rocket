@@ -133,6 +133,17 @@ export type OpenworkRagStatus = {
   lockOwner: string | null;
 };
 
+export type OpenworkDiskSpace = {
+  id: string;
+  label: string | null;
+  freeBytes: number;
+  totalBytes: number;
+  level: "ok" | "low" | "critical";
+  uses: Array<"app" | "models" | "workspaces">;
+};
+
+export type OpenworkDiskSpaceReport = { disks: OpenworkDiskSpace[]; simulated: boolean };
+
 export type OpenworkRagSource = {
   path: string;
   ordinal: number;
@@ -2035,6 +2046,12 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
           body: config,
           timeoutMs: timeouts.config,
         },
+      ),
+    getDiskSpace: () =>
+      requestJson<OpenworkDiskSpaceReport>(
+        baseUrl,
+        "/system/disk-space",
+        { token, hostToken, timeoutMs: timeouts.config },
       ),
     getRagConfig: (workspaceId: string) =>
       requestJson<{ config: OpenworkRagConfig; status: OpenworkRagStatus }>(

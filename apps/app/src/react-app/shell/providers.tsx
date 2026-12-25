@@ -21,6 +21,7 @@ import { ArchitectureMismatchGate } from "./architecture-mismatch-gate";
 import { BootStateProvider } from "./boot-state";
 import { DesktopRuntimeBoot } from "./desktop-runtime-boot";
 import { useEnterpriseActivationRequired } from "@/react-app/domains/cloud/enterprise-activation-gate";
+import { DiskSpaceMonitor } from "./disk-space-monitor";
 import { startDebugLogger, stopDebugLogger } from "./debug-logger";
 import { resolveOpenworkConnection } from "./openwork-connection";
 import { ReloadCoordinatorProvider } from "./reload-coordinator";
@@ -68,6 +69,7 @@ function EnterpriseAwareAppProviders({ children }: AppProvidersProps) {
                 <PleiadesCertificateErrorBridge />
                 <GlobalQueueDrainerBridge />
                 <KeepAwakeBridge />
+                <DiskSpaceMonitor />
                 <ReloadCoordinatorProvider>{children}</ReloadCoordinatorProvider>
                 <Toaster />
               </LocalProvider>

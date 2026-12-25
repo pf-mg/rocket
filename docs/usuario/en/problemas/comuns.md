@@ -49,6 +49,15 @@ The interface failed, but your conversations and files are kept.
 2. If the error comes back, open **Technical details** and click **Copy details** to include them in your report. Nothing is sent automatically.
 3. In the desktop app, **Open logs folder** shows the local server logs, when available.
 
+## A low disk space warning appears
+
+Rocket warns you when less than 10 GB is free on a disk it uses, and again below 2 GB. On small disks, the limits are 10% and 2% of the disk size. The warning says which disk it is and what it holds: Rocket data, local models, or workspaces with their RAG index.
+
+- Remove local models you don't use. In Ollama, `ollama list` shows the installed models and `ollama rm model-name` removes one.
+- Empty the Trash or Recycle Bin, and delete or move large files.
+
+Rocket never deletes anything on its own. The warning stays on screen until you close it and is also kept in **Notifications**. While space stays low, it repeats once a day. On macOS, Finder may show more free space than Rocket, because it includes space the system can still reclaim.
+
 ## Where to find help
 
 - The in-app help center works offline: open **Docs** in the status menu.
