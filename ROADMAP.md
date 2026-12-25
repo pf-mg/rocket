@@ -110,11 +110,11 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Objetivo:** trazer para o Rocket melhorias de esforço moderado que combinam com o uso institucional.
 
-**Situação:** ideias registradas em 2026-12-25, sem versão nem prazo definidos. A exibição de Word e PowerPoint e a busca nas Configurações já estão implementadas; os demais itens não foram iniciados.
+**Situação:** ideias registradas em 2026-12-25, sem versão nem prazo definidos. A exibição de Word e PowerPoint, a busca nas Configurações e o aviso de disco quase cheio já estão implementados; os demais itens não foram iniciados.
 
 - ◐ **Word e PowerPoint formatados no painel.** O painel exibe `.docx` e `.pptx` em uma visualização aproximada, só para leitura e isolada do aplicativo, em português e inglês, com testes e documentação. Planilhas `.xlsx` mostram todas as abas e preservam edições não salvas ao trocar de arquivo. Falta publicar em uma versão. Salvar um `.xlsx` pelo painel ainda remove fórmulas e formatação, e os formatos antigos (`.doc`, `.ppt`, `.xls`) continuam sem exibição ([#55](https://github.com/pf-mg/rocket/pull/55)).
 - ○ **Uso do contexto e compactação da conversa.** Mostrar quanto do contexto já foi usado e permitir compactar a conversa, o que ajuda principalmente com modelos do Ollama abertos com 4K.
-- ○ **Aviso de disco quase cheio.** Avisar antes que o espaço acabe, já que o índice do RAG e os modelos locais ocupam disco.
+- ◐ **Aviso de disco quase cheio.** O Rocket mede os discos que guardam seus dados, os modelos locais, os workspaces e o índice do RAG, e avisa abaixo de 10 GB livres e de novo abaixo de 2 GB, com limites menores em discos pequenos, em português e inglês, com testes e documentação. Falta publicar em uma versão.
 - ◐ **Busca nas Configurações.** Um campo na barra lateral encontra opções pelo texto dentro das páginas de Configurações, com ou sem acentos, e destaca a opção escolhida, em português e inglês, com testes e documentação. Falta publicar em uma versão. O painel da base de conhecimento (RAG) ainda não foi traduzido, então seus resultados aparecem em português também na interface em inglês ([#56](https://github.com/pf-mg/rocket/pull/56)).
 
 **Critério de conclusão:** cada item disponível no Rocket em português e inglês, com testes e com a documentação de usuário atualizada.

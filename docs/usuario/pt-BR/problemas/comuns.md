@@ -49,6 +49,15 @@ A interface falhou, mas suas conversas e arquivos são mantidos.
 2. Se o erro voltar, abra **Detalhes técnicos** e clique em **Copiar detalhes** para incluir no seu relato. Nada é enviado automaticamente.
 3. No aplicativo desktop, **Abrir pasta de logs** mostra os registros do servidor local, quando disponíveis.
 
+## Aparece o aviso de pouco espaço em disco
+
+O Rocket avisa quando restam menos de 10 GB livres em um disco que ele usa, e avisa de novo abaixo de 2 GB. Em discos pequenos, os limites são 10% e 2% do tamanho do disco. O aviso diz qual é o disco e o que ele guarda: dados do Rocket, modelos locais ou workspaces com o índice do RAG.
+
+- Remova modelos locais que você não usa. No Ollama, `ollama list` mostra os modelos instalados e `ollama rm nome-do-modelo` remove um deles.
+- Esvazie a Lixeira e apague ou mova arquivos grandes.
+
+O Rocket não apaga nada por conta própria. O aviso fica na tela até você fechar e também em **Notificações**. Enquanto o espaço continuar baixo, ele se repete uma vez por dia. No macOS, o Finder pode mostrar mais espaço livre do que o Rocket, porque soma o espaço que o sistema ainda pode liberar.
+
 ## Onde encontrar ajuda
 
 - A central de ajuda do app funciona offline: abra **Docs** no menu de status.

@@ -245,7 +245,7 @@ function NotificationRow({
           </span>
         </div>
         {notification.body ? (
-          <p className="line-clamp-2 text-xs text-muted-foreground">{notification.body}</p>
+          <p className="line-clamp-3 text-xs text-muted-foreground">{notification.body}</p>
         ) : null}
         {notification.action && notification.actionLabel ? (
           <div className="mt-1.5">
