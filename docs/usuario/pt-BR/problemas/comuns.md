@@ -6,6 +6,10 @@ tags: problemas, suporte, diagnóstico, erros
 ---
 # Problemas comuns
 
+## Não encontro uma opção nas Configurações
+
+Use o campo **Buscar nas configurações**, no topo da barra lateral de Configurações. A busca procura nos nomes, nas descrições e nas escolhas das opções de todas as páginas, com ou sem acentos, no idioma em uso no Rocket. Clique em um resultado, ou pressione Enter para abrir o primeiro, e o Rocket abre a página e destaca a opção.
+
 ## O seletor de modelos está vazio
 
 - Confirme se há um provedor configurado: [Pleiades](doc:configurar/pleiades) ou [provedor local](doc:configurar/provedores-locais).
