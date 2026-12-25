@@ -3053,7 +3053,7 @@ export function SessionRoute() {
     setCreateWorkspaceBusy(true);
     setCreateWorkspaceError(null);
     try {
-      const workspaceName = folderNameFromPath(folder);
+      const workspaceName = options?.name?.trim() || folderNameFromPath(folder);
       let list: WorkspaceList | null = null;
       let createdOnServer = false;
       if (client) {

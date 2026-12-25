@@ -10,7 +10,7 @@ tags: workspace, sessions, organization
 
 A workspace represents a folder on your computer. Everything the agent does in a conversation starts from that folder and any additionally authorized folders.
 
-- To add one, use **+** next to **Workspaces** in the sidebar.
+- To add one, use **+** next to **Workspaces** in the sidebar and choose the folder. The **Workspace name** field is filled in with the folder name and can be edited before you create it. The folder on disk is not renamed.
 - Use the workspace **...** menu to rename, open settings, share, or archive.
 - Archived workspaces leave the main list and remain available under **Archived**. Archiving does not delete files or conversations.
 

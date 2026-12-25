@@ -10,7 +10,7 @@ tags: workspace, sessões, organização
 
 Um workspace representa uma pasta do seu computador. Tudo o que o agente faz em uma conversa parte dessa pasta e das pastas adicionais autorizadas.
 
-- Para adicionar, use **+** ao lado de **Workspaces** na barra lateral.
+- Para adicionar, use **+** ao lado de **Workspaces** na barra lateral e escolha a pasta. O campo **Nome do workspace** vem preenchido com o nome da pasta e pode ser editado antes de criar. A pasta no disco não é renomeada.
 - Use o menu **...** do workspace para renomear, abrir configurações, compartilhar ou arquivar.
 - Workspaces arquivados saem da lista principal e continuam disponíveis na seção **Arquivados**. Arquivar não apaga arquivos nem conversas.
 

@@ -27,6 +27,8 @@ import {
   createInitialWorkspaceLocalState,
   createWorkspaceLocalReducer,
   shouldTickWorkspaceElapsedClock,
+  suggestedWorkspaceName,
+  workspaceNameAfterFolderPick,
   type CreateWorkspaceLocalState,
 } from "./create-workspace-modal-state";
 import {
@@ -54,6 +56,7 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
   const {
     screen,
     selectedFolder,
+    workspaceName,
     pickingFolder,
     showProgressDetails,
     now,
@@ -69,6 +72,7 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
   ) => dispatchLocal({ type: "set", key, value });
   const setScreen = (value: SetStateAction<CreateWorkspaceScreen>) => setLocal("screen", value);
   const setSelectedFolder = (value: SetStateAction<string | null>) => setLocal("selectedFolder", value);
+  const setWorkspaceName = (value: SetStateAction<string | null>) => setLocal("workspaceName", value);
   const setPickingFolder = (value: SetStateAction<boolean>) => setLocal("pickingFolder", value);
   const setShowProgressDetails = (value: SetStateAction<boolean>) => setLocal("showProgressDetails", value);
   const setNow = (value: SetStateAction<number>) => setLocal("now", value);
@@ -97,6 +101,7 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
     }),
     [props.workerDebugLines],
   );
+  const suggestedName = suggestedWorkspaceName(selectedFolder);
   const hasSelectedFolder = Boolean(selectedFolder?.trim());
   const localError = (props.localError ?? "").trim() || null;
   const remoteError = (props.remoteError ?? "").trim() || null;
@@ -133,8 +138,9 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
   useEffect(() => {
     if (!props.open) return;
     dispatchLocal({ type: "reset" });
-    if (!shellConfig.cloudSignin) setScreen("local");
-  }, [props.open, shellConfig.cloudSignin]);
+    if (props.initialFolder) setSelectedFolder(props.initialFolder);
+    if (props.initialFolder || !shellConfig.cloudSignin) setScreen("local");
+  }, [props.open, props.initialFolder, shellConfig.cloudSignin]);
 
   // The modal remains mounted when closed. Only publish elapsed-time updates
   // while its progress UI is both visible and backed by a real start time.
@@ -169,7 +175,10 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
         requestAnimationFrame(() => resolve(null)),
       );
       const next = await props.onPickFolder();
-      if (next) setSelectedFolder(next);
+      if (next) {
+        setSelectedFolder(next);
+        setWorkspaceName(workspaceNameAfterFolderPick);
+      }
     } catch {
       // Folder picker cancellation or bridge errors should never leave the
       // modal in a busy state.
@@ -193,6 +202,7 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
 
   const handleLocalSubmit = async () => {
     props.onConfirm(preset, selectedFolder, {
+      name: workspaceName?.trim() || null,
       projectLabel: showProjectLabel ? projectLabel.trim() || null : null,
       ragEnabled,
     });
@@ -286,6 +296,9 @@ export function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
             hasSelectedFolder={hasSelectedFolder}
             pickingFolder={pickingFolder}
             onPickFolder={() => void handlePickFolder()}
+            workspaceName={workspaceName ?? suggestedName}
+            suggestedWorkspaceName={suggestedName}
+            onWorkspaceNameInput={setWorkspaceName}
             projectLabel={showProjectLabel ? projectLabel : ""}
             onProjectLabelInput={setProjectLabel}
             showProjectLabel={showProjectLabel}

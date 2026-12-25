@@ -41,6 +41,7 @@ import { buildDenAuthUrl, DEFAULT_DEN_BASE_URL, readDenSettings } from "../../ap
 import { markDesktopSignInInitiated } from "../../app/lib/den-sign-in-intent";
 import { denSettingsChangedEvent } from "../../app/lib/den-session-events";
 import { writeActiveWorkspaceId, writeLastSessionFor, writeWorkspaceProjectDimension } from "./session-memory";
+import { folderNameFromPath } from "./route-workspaces";
 import { workspaceSessionRoute } from "./workspace-routes";
 import { ensureDesktopLocalOpenworkConnection } from "./desktop-local-openwork";
 import { shouldHoldWelcomeForDenSession } from "./welcome-den-session";
@@ -55,12 +56,6 @@ function readDenAuthTokenSnapshot() {
   return readDenSettings().authToken?.trim() ?? "";
 }
 
-function folderNameFromPath(path: string) {
-  const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
-  const parts = normalized.split("/").filter(Boolean);
-  return parts[parts.length - 1] ?? "workspace";
-}
-
 function focusPromptSoon() {
   if (typeof window === "undefined") return;
   const focus = () => window.dispatchEvent(new Event("openwork:focusPrompt"));
@@ -69,6 +64,7 @@ function focusPromptSoon() {
 
 type WelcomeState = {
   modalOpen: boolean;
+  pickedFolder: string | null;
   createBusy: boolean;
   createError: string | null;
   remoteBusy: boolean;
@@ -81,7 +77,7 @@ type WelcomeState = {
 };
 
 type WelcomeAction =
-  | { type: "open" }
+  | { type: "open"; folder?: string }
   | { type: "close" }
   | { type: "create:start" }
   | { type: "create:error"; error: string }
@@ -94,6 +90,7 @@ type WelcomeAction =
 
 const initialWelcomeState: WelcomeState = {
   modalOpen: false,
+  pickedFolder: null,
   createBusy: false,
   createError: null,
   remoteBusy: false,
@@ -108,7 +105,7 @@ const initialWelcomeState: WelcomeState = {
 function welcomeReducer(state: WelcomeState, action: WelcomeAction): WelcomeState {
   switch (action.type) {
     case "open":
-      return { ...state, modalOpen: true };
+      return { ...state, modalOpen: true, pickedFolder: action.folder ?? null };
     case "close":
       return { ...state, modalOpen: false, createError: null, remoteError: null };
     case "create:start":
@@ -134,7 +131,8 @@ function welcomeReducer(state: WelcomeState, action: WelcomeAction): WelcomeStat
  * WelcomeRoute: full-screen welcome page shown on first launch when
  * the user has no workspaces and has not completed onboarding.
  *
- * Clicking "Get started" opens the CreateWorkspaceModal. Once a
+ * Clicking "Get started" picks a folder on desktop, then opens the
+ * CreateWorkspaceModal to confirm the workspace name. Once a
  * workspace is created, provider and attribution onboarding runs before
  * hasCompletedOnboarding is set and the user is redirected to /session.
  */
@@ -187,10 +185,11 @@ export function WelcomeRoute() {
       const projectLabel = options?.projectLabel?.trim() ?? "";
       dispatch({ type: "create:start" });
       try {
-        const workspaceName = folderNameFromPath(folder);
+        const workspaceName = options?.name?.trim() || folderNameFromPath(folder);
         let list: WorkspaceList | null = null;
         let sessionBaseUrl = "";
         let sessionToken = "";
+        let serverClient: ReturnType<typeof createOpenworkServerClient> | null = null;
         try {
           const { normalizedBaseUrl, resolvedToken, resolvedHostToken } =
             await resolveOpenworkConnection();
@@ -205,6 +204,7 @@ export function WelcomeRoute() {
               name: workspaceName,
               preset: "starter",
             });
+            serverClient = openworkClient;
             sessionBaseUrl = normalizedBaseUrl;
             sessionToken = resolvedToken;
           }
@@ -218,6 +218,9 @@ export function WelcomeRoute() {
           resolveWorkspaceListSelectedId(list) ||
           list.workspaces[list.workspaces.length - 1]?.id ||
           "";
+        if (createdId && options?.ragEnabled && serverClient) {
+          await serverClient.updateRagConfig(createdId, { config: { enabled: true } }).catch(() => undefined);
+        }
         let targetWorkspaceId = createdId;
         let targetWorkspace = list.workspaces.find((workspace: WorkspaceInfo) => workspace.id === createdId) ?? null;
         let targetSessionId: string | null = null;
@@ -366,8 +369,8 @@ export function WelcomeRoute() {
     const picked = await pickDirectory({ title: t("onboarding.authorize_folder") });
     const folder = typeof picked === "string" ? picked : null;
     if (!folder) return;
-    await handleCreateWorkspace("starter", folder);
-  }, [handleCreateWorkspace]);
+    dispatch({ type: "open", folder });
+  }, []);
 
   const handleTeamSignIn = useCallback(() => {
     markOnboardingComplete();
@@ -426,6 +429,7 @@ export function WelcomeRoute() {
       />
       <CreateWorkspaceModal
         open={state.modalOpen}
+        initialFolder={state.pickedFolder}
         onClose={() => dispatch({ type: "close" })}
         onConfirm={handleCreateWorkspace}
         onConfirmRemote={handleCreateRemote}

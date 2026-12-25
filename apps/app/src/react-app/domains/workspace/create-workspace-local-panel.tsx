@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import {
   ChartNoAxesColumnIncreasing,
-  Check,
   FolderPlus,
   Loader2,
   XCircle,
@@ -20,6 +19,8 @@ import { t } from "../../../i18n";
 import type { CreateWorkspaceOptions } from "./types";
 import {
   errorBannerClass,
+  inputClass,
+  inputLabelClass,
   modalBodyClass,
   pillGhostClass,
   pillSecondaryClass,
@@ -52,6 +53,10 @@ export type CreateWorkspaceLocalPanelProps = {
   hasSelectedFolder: boolean;
   pickingFolder: boolean;
   onPickFolder: () => void;
+  workspaceName: string;
+  /** Folder name, used when the field is left blank. */
+  suggestedWorkspaceName: string;
+  onWorkspaceNameInput: (value: string) => void;
   projectLabel: string;
   onProjectLabelInput: (value: string) => void;
   showProjectLabel: boolean;
@@ -121,38 +126,54 @@ export function CreateWorkspaceLocalPanel(
             <div className={sectionTitleClass}>
               {t("welcome.folder_title")}
             </div>
-            <div className={`${sectionBodyClass} mt-2`}>
-              {t("welcome.folder_explanation")}
-            </div>
-            <ul className="mt-3 space-y-1.5 pl-1">
-              <li className="flex items-start gap-2 text-[13px] text-dls-secondary">
-                <Check size={14} className="mt-0.5 shrink-0 text-emerald-10" />
-                {t("welcome.folder_read")}
-              </li>
-              <li className="flex items-start gap-2 text-[13px] text-dls-secondary">
-                <Check size={14} className="mt-0.5 shrink-0 text-emerald-10" />
-                {t("welcome.folder_write")}
-              </li>
-              <li className="flex items-start gap-2 text-[13px] text-dls-secondary">
-                <Check size={14} className="mt-0.5 shrink-0 text-emerald-10" />
-                {t("welcome.folder_anything")}
-              </li>
-            </ul>
-            <div className="mt-2 text-[12px] text-dls-secondary italic">
-              {t("welcome.folder_drop_hint")}
+            <div className={sectionBodyClass}>
+              {t("welcome.folder_summary")}
             </div>
 
-            <div className="mt-4 rounded-[20px] border border-dls-border bg-dls-hover px-4 py-3">
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-dls-border bg-dls-hover py-1.5 pl-4 pr-1.5">
               {props.hasSelectedFolder ? (
-                <span className="block truncate font-mono text-[12px] text-dls-text">
+                <span
+                  className="min-w-0 flex-1 truncate font-mono text-[12px] text-dls-text"
+                  title={props.selectedFolder ?? undefined}
+                >
                   {props.selectedFolder}
                 </span>
               ) : (
-                <span className="text-[14px] text-dls-secondary">
+                <span className="min-w-0 flex-1 truncate text-[13px] text-dls-secondary">
                   {t("dashboard.no_folder_selected")}
                 </span>
               )}
+              <button
+                type="button"
+                data-tour="create-workspace-folder"
+                onClick={props.onPickFolder}
+                disabled={props.pickingFolder || props.submitting}
+                className={`${pillSecondaryClass} shrink-0`}
+              >
+                {props.pickingFolder ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <FolderPlus size={14} />
+                )}
+                {props.hasSelectedFolder
+                  ? t("dashboard.change")
+                  : t("dashboard.select_folder")}
+              </button>
             </div>
+
+            <label className="mt-4 grid gap-2">
+              <span className={inputLabelClass}>
+                {t("dashboard.workspace_name")}
+              </span>
+              <input
+                type="text"
+                value={props.workspaceName}
+                onChange={(event) => props.onWorkspaceNameInput(event.currentTarget.value)}
+                placeholder={props.suggestedWorkspaceName || t("dashboard.workspace_name_placeholder")}
+                disabled={props.submitting}
+                className={inputClass}
+              />
+            </label>
 
             {props.showProjectLabel ? (
               <Accordion
@@ -223,24 +244,6 @@ export function CreateWorkspaceLocalPanel(
                 </button>
               </div>
             ) : null}
-            <div className="mt-4">
-              <button
-                type="button"
-                data-tour="create-workspace-folder"
-                onClick={props.onPickFolder}
-                disabled={props.pickingFolder || props.submitting}
-                className={pillSecondaryClass}
-              >
-                {props.pickingFolder ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : (
-                  <FolderPlus size={14} />
-                )}
-                {props.hasSelectedFolder
-                  ? t("dashboard.change")
-                  : t("dashboard.select_folder")}
-              </button>
-            </div>
           </div>
 
         </div>
@@ -391,6 +394,7 @@ export function CreateWorkspaceLocalPanel(
               variant="secondary"
               onClick={() =>
                 props.onConfirmWorker?.(props.preset, props.selectedFolder, {
+                  name: props.workspaceName.trim() || null,
                   projectLabel: props.projectLabel.trim() || null,
                 })
               }

@@ -13,6 +13,8 @@ export type RemoteWorkspaceInput = {
 };
 
 export type CreateWorkspaceOptions = {
+  /** Workspace name chosen by the user. Blank or missing falls back to the folder name. */
+  name?: string | null;
   projectLabel?: string | null;
   /** Enable the local workspace knowledge base (RAG) when the workspace is created. */
   ragEnabled?: boolean | null;
@@ -43,6 +45,8 @@ export type CreateWorkspaceModalProps = {
   onConfirmRemote?: (input: RemoteWorkspaceInput) => Promise<boolean> | boolean | void;
   onConfirmWorker?: (preset: WorkspacePreset, folder: string | null, options?: CreateWorkspaceOptions) => void;
   onPickFolder: () => Promise<string | null>;
+  /** Folder already picked before opening; the modal starts with it selected. */
+  initialFolder?: string | null;
   onImportConfig?: () => void;
   importingConfig?: boolean;
   submitting?: boolean;

@@ -65,7 +65,7 @@ Não altere a opção **Permitir aplicativos de** para aceitar aplicativos de qu
 
 Se o macOS pedir confirmação, escolha **Abrir Mesmo Assim** ou **Abrir**.
 
-Na primeira abertura, o Rocket mostra a tela **Boas-vindas ao Rocket**, que explica o que é um workspace e oferece **Escolher uma pasta para começar** (ou **Ver tutoriais**). Depois de escolher a pasta, a janela principal abre com a barra lateral de workspaces e sessões, a conversa e o painel de arquivos.
+Na primeira abertura, o Rocket mostra a tela **Boas-vindas ao Rocket**, que explica o que é um workspace e oferece **Escolher uma pasta para começar** (ou **Ver tutoriais**). Depois de escolher a pasta, confira o nome do workspace e clique em **Criar Workspace**. A janela principal abre com a barra lateral de workspaces e sessões, a conversa e o painel de arquivos.
 
 <figure class="doc-figure doc-figure-compact">
   <img src="../../imagens/instalacao/macos-05-autenticacao.webp" alt="Diálogo do macOS pedindo Touch ID ou senha de administrador para permitir que o Rocket seja aberto" loading="lazy" decoding="async" width="630" height="630">

@@ -64,7 +64,7 @@ Se aparecer o **Controle de Conta de Usuário** (UAC) perguntando se o aplicativ
 
 ## 5. Abra o Rocket
 
-Abra o Rocket pelo menu Iniciar. Na primeira execução, o Rocket mostra a tela **Boas-vindas ao Rocket**, que explica o que é um workspace e oferece **Escolher uma pasta para começar** (ou **Ver tutoriais**). Depois de escolher a pasta, a janela principal abre com a barra lateral de workspaces e sessões, a conversa e o painel de arquivos.
+Abra o Rocket pelo menu Iniciar. Na primeira execução, o Rocket mostra a tela **Boas-vindas ao Rocket**, que explica o que é um workspace e oferece **Escolher uma pasta para começar** (ou **Ver tutoriais**). Depois de escolher a pasta, confira o nome do workspace e clique em **Criar Workspace**. A janela principal abre com a barra lateral de workspaces e sessões, a conversa e o painel de arquivos.
 
 <figure class="doc-figure doc-figure-medium">
   <img src="../../imagens/instalacao/windows-06-boas-vindas.webp" alt="Tela de boas-vindas do Rocket no Windows explicando o que é um workspace, com o botão Escolher uma pasta para começar e o link Ver tutoriais" loading="lazy" decoding="async" width="1176" height="819">
