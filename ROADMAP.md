@@ -8,7 +8,7 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Legenda:** ○ Não iniciado · ◐ Em andamento · ● Concluído · ! Bloqueado
 
-**Situação em 2026-12-25:** a versão estável mais recente é a [1.0.2](https://github.com/pf-mg/rocket/releases/tag/v1.0.2), publicada em 2026-12-25 para Windows x64 e macOS Apple Silicon. A numeração dos releases seguiu à frente dos marcos abaixo: a publicação da 1.0 não encerra os marcos v0.1, v0.2 e v1.0, que continuam com pendências de integração com o Pleiades, aceite e piloto. O detalhe de cada versão está no [CHANGELOG](CHANGELOG.md).
+**Situação em 2026-12-25:** a versão estável mais recente é a [1.0.3](https://github.com/pf-mg/rocket/releases/tag/v1.0.3), publicada em 2026-12-25 para Windows x64 e macOS Apple Silicon. A numeração dos releases seguiu à frente dos marcos abaixo: a publicação da 1.0 não encerra os marcos v0.1, v0.2 e v1.0, que continuam com pendências de integração com o Pleiades, aceite e piloto. O detalhe de cada versão está no [CHANGELOG](CHANGELOG.md).
 
 ## ● Preparação documental
 
@@ -91,8 +91,9 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Critério de conclusão:** filtros, pré-visualização e inserção utilizáveis em pt-BR, sem regressão no fluxo atual; duplicatas, contagem e ordenação cobertas por testes; comportamento documentado.
 
-## ○ Melhorias nos pacotes (releases) do Rocket para macOS e Windows
+## ◐ Melhorias nos pacotes (releases) do Rocket para macOS e Windows
 
+- ● **Atualização automática no macOS.** O pacote inclui a configuração do atualizador e uma regra de assinatura que continua igual entre as versões. Publicado na 1.0.3. Quem usa a 1.0.2 ou uma versão anterior no Mac precisa instalar a 1.0.3 pelo DMG. Sem um certificado da Apple, o macOS confere só o identificador do aplicativo ao atualizar, não quem o assinou.
 - ○ Assinar os instaladores do Windows pela SignPath Foundation, depois da aprovação do projeto. Consulte [CODE_SIGNING.md](CODE_SIGNING.md).
 - ○ Revalidar licenças e condições de distribuição do código e das dependências efetivamente usados.
 

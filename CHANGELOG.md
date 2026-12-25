@@ -6,6 +6,14 @@ up:
 
 Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descreve o harness no backup; as implementações do servidor e dos nodes pertencem ao futuro projeto `pleiades`.
 
+## 1.0.3 - 2026-12-25
+
+Correção da atualização automática no macOS. No Windows, não há mudanças no aplicativo.
+
+### Corrigido
+
+- **Atualização automática no macOS.** O aplicativo passa a incluir o `app-update.yml`, sem o qual a atualização falhava com erro `ENOENT`, e uma regra de assinatura que continua igual entre as versões, para o macOS aceitar a troca. Quem usa a 1.0.2 ou uma versão anterior no Mac precisa instalar a 1.0.3 pelo DMG; as versões seguintes podem ser instaladas pelo próprio Rocket.
+
 ## 1.0.2 - 2026-12-25
 
 Atualização com uma correção de segurança na pré-visualização de HTML, exibição de Word e PowerPoint, controle do contexto da conversa e configurações globais que valem em todos os workspaces.
