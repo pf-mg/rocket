@@ -7,6 +7,11 @@ import type { OpenworkSessionSnapshot } from "@/app/lib/openwork-server";
 export const RECOMMENDED_CONTEXT_TOKENS = 32_768;
 /** Share of the context from which the indicator calls for attention. */
 export const CONTEXT_NEARLY_FULL_RATIO = 0.8;
+/**
+ * Some catalogs repeat the response limit as the context. Up to this size,
+ * equal numbers are not trusted; above it the context is what gets repeated.
+ */
+const MAX_AMBIGUOUS_CONTEXT_TOKENS = 65_536;
 
 type SnapshotMessage = OpenworkSessionSnapshot["messages"][number];
 type UsageMessage = Pick<SnapshotMessage, "info">;
@@ -17,6 +22,13 @@ export type ContextUsage = {
   /** The conversation was compacted and no response came after it. */
   compacted: boolean;
 };
+
+function countTokens(info: UsageMessage["info"]): number {
+  const tokens = info.role === "assistant" ? info.tokens : undefined;
+  if (!tokens) return 0;
+  return tokens.total
+    || tokens.input + tokens.output + (tokens.cache?.read ?? 0) + (tokens.cache?.write ?? 0);
+}
 
 /**
  * Reads how much context the latest turn used, as reported by the engine. A
@@ -46,22 +58,37 @@ export function readContextUsage(
       if (largest > 0) break;
       return { usedTokens: null, compacted: true };
     }
-    const tokens = info.tokens;
-    if (!tokens) continue;
-    const used = tokens.total
-      || tokens.input + tokens.output + (tokens.cache?.read ?? 0) + (tokens.cache?.write ?? 0);
-    largest = Math.max(largest, used);
+    largest = Math.max(largest, countTokens(info));
   }
   return { usedTokens: largest > 0 ? largest : null, compacted: false };
 }
 
-/** Context limit declared by the provider catalog; null when not declared. */
+/**
+ * Context limit declared by the provider catalog; null when not declared or
+ * when it cannot be trusted, since a wrong limit would raise false warnings.
+ */
 export function readCatalogContextLimit(
-  model: { limit?: { context?: number; input?: number } } | null | undefined,
+  model: { limit?: { context?: number; input?: number; output?: number } } | null | undefined,
 ): number | null {
   const limit = model?.limit;
-  if (limit?.input && limit.input > 0) return limit.input;
-  return limit?.context && limit.context > 0 ? limit.context : null;
+  const context = limit?.context;
+  if (!limit || !context || context <= 0) return null;
+  if (context === limit.output && context <= MAX_AMBIGUOUS_CONTEXT_TOKENS) return null;
+  return limit.input && limit.input > 0 ? Math.min(limit.input, context) : context;
+}
+
+/** Whether the model already answered with more tokens than its declared context. */
+export function usageExceedsContext(
+  messages: readonly UsageMessage[],
+  model: { providerID: string; modelID: string },
+  contextTokens: number | null | undefined,
+): boolean {
+  if (!contextTokens || contextTokens <= 0) return false;
+  return messages.some(({ info }) =>
+    info.role === "assistant"
+    && info.providerID === model.providerID
+    && info.modelID === model.modelID
+    && countTokens(info) > contextTokens);
 }
 
 export type ContextStatus = {

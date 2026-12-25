@@ -3752,7 +3752,7 @@ export default {
   "context.limit_only": "Limit of {limit} tokens",
   "context.not_measured": "Usage appears after the next response.",
   "context.includes_tools": "Includes Rocket's instructions and tools, in addition to the conversation.",
-  "context.limit_unknown": "This model's limit is not known, so automatic compaction does not run.",
+  "context.limit_unknown": "There is no reliable limit for this model, so Rocket shows no percentage or warnings. If the conversation gets very long, you can compact it here.",
   "context.updates_after_compaction": "Conversation compacted. Usage updates after the next response.",
   "context.too_small_title": "This model's context is small",
   "context.too_small_desc": "Rocket's instructions and tools alone take about 14,000 tokens. We recommend at least 32,768.",

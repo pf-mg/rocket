@@ -72,3 +72,21 @@ test("new models carry vision and context limits from the live catalog", () => {
     },
   });
 });
+
+test("an unknown context is never guessed from the response size", () => {
+  const model = { id: "nuvem", name: "Nuvem", output: 8_192 };
+  const unknown = { limit: { context: 0, output: 8_192 } };
+  expect(buildProviderModelsConfig([model], undefined).nuvem).toMatchObject(unknown);
+  expect(buildProviderModelsConfig([{ id: "a", name: "A" }], undefined).a).not.toHaveProperty("limit");
+  // Repairs what an earlier version stored, and keeps a limit set by hand.
+  expect(buildProviderModelsConfig([model], { nuvem: { limit: { context: 8_192, output: 8_192 } } }).nuvem)
+    .toMatchObject(unknown);
+  expect(buildProviderModelsConfig([model], { nuvem: { limit: { context: 64_000, output: 8_192 } } }).nuvem)
+    .toMatchObject({ limit: { context: 64_000, output: 8_192 } });
+});
+
+test("a missing output limit leaves room for the conversation", () => {
+  const limitFor = (context: number) => buildProviderModelsConfig([{ id: "a", name: "A", context }], undefined).a;
+  expect(limitFor(32_768)).toMatchObject({ limit: { context: 32_768, output: 8_192 } });
+  expect(limitFor(200_000)).toMatchObject({ limit: { context: 200_000, output: 32_000 } });
+});

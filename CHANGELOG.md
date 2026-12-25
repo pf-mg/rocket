@@ -20,6 +20,7 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 
 ### Corrigido
 
+- **Limite de contexto presumido.** Sem um limite confiável, o Rocket não mostra percentual nem alertas de contexto. A atualização de modelos de um provedor deixou de usar o tamanho máximo da resposta como se fosse o contexto.
 - **Skills de um só workspace.** Skills, comandos e agentes criados em um workspace passam a aparecer nele depois da recarga, sem reiniciar o Rocket.
 - **Textos dos provedores.** As telas do Ollama, do Pleiades e de provedores próprios agora dizem que os modelos valem para todos os workspaces.
 - **Provedores, MCPs e skills em todos os workspaces.** O que se configura para todos os workspaces, como o Ollama, passa a valer também nos que já estavam abertos, sem reiniciar o Rocket e sem interromper conversas em andamento.

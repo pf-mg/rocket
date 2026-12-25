@@ -4,6 +4,7 @@ import {
   describeContextStatus,
   readCatalogContextLimit,
   readContextUsage,
+  usageExceedsContext,
 } from "../src/react-app/domains/session/context/context-usage";
 import {
   canCreateOllamaVariant,
@@ -68,6 +69,22 @@ describe("context usage", () => {
     expect(readCatalogContextLimit({ limit: { context: 8_192 } })).toBe(8_192);
     expect(readCatalogContextLimit({ limit: { context: 0 } })).toBeNull();
     expect(readCatalogContextLimit(undefined)).toBeNull();
+  });
+
+  test("distrusts a limit that repeats the response size", () => {
+    expect(readCatalogContextLimit({ limit: { context: 16_384, output: 16_384 } })).toBeNull();
+    expect(readCatalogContextLimit({ limit: { context: 128_000, output: 128_000 } })).toBe(128_000);
+    expect(readCatalogContextLimit({ limit: { context: 16_384, output: 4_096 } })).toBe(16_384);
+  });
+
+  test("distrusts a limit the same model already went over", () => {
+    const model = { providerID: "cloud", modelID: "m" };
+    const messages = [assistant("1", 50_000, model)] as unknown as Messages;
+    expect(usageExceedsContext(messages, model, 32_000)).toBe(true);
+    expect(usageExceedsContext(messages, model, 200_000)).toBe(false);
+    // A larger model's turn says nothing about the smaller one selected now.
+    expect(usageExceedsContext(messages, { ...model, modelID: "small" }, 32_000)).toBe(false);
+    expect(usageExceedsContext(messages, model, 0)).toBe(false);
   });
 
   test("flags small and nearly full contexts", () => {

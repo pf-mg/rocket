@@ -15,7 +15,7 @@ import { refreshProviderListQueries } from "@/react-app/infra/provider-list-quer
 import { reloadEngineWithDesktopFallback } from "@/react-app/shell/engine-reload-escalation";
 import type { ProviderCatalog } from "../surface/use-model-behavior";
 import type { ContextUsageControls } from "./context-usage-indicator";
-import { readCatalogContextLimit, readContextUsage } from "./context-usage";
+import { readCatalogContextLimit, readContextUsage, usageExceedsContext } from "./context-usage";
 import { canCreateOllamaVariant, createOllamaVariant, fetchOllamaContext } from "./ollama-context";
 
 type UseContextUsageInput = {
@@ -69,7 +69,13 @@ export function useContextUsage(input: UseContextUsageInput): ContextUsageContro
     () => readContextUsage(snapshot?.messages ?? [], snapshot?.session.revert?.messageID),
     [snapshot],
   );
-  const limitTokens = (local ? ollamaQuery.data?.limit : null) ?? readCatalogContextLimit(catalogModel);
+  const catalogLimit = useMemo(
+    () => usageExceedsContext(snapshot?.messages ?? [], selectedModel, catalogModel?.limit?.context)
+      ? null
+      : readCatalogContextLimit(catalogModel),
+    [catalogModel, selectedModel, snapshot],
+  );
+  const limitTokens = (local ? ollamaQuery.data?.limit : null) ?? catalogLimit;
 
   const onCompact = useCallback(async () => {
     setCompacting(true);

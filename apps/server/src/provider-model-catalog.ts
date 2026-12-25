@@ -134,6 +134,29 @@ export async function fetchProviderModelCatalog(input: {
   return normalizeProviderModelList(payload);
 }
 
+/** The engine reserves this much for the answer when no output limit is set. */
+const ENGINE_MAX_OUTPUT_TOKENS = 32_000;
+
+/**
+ * The engine takes both numbers or none, and reads context 0 as unknown. An
+ * unknown context is never guessed from the response size: it would raise
+ * false warnings and compact the conversation over and over. A missing output
+ * leaves most of the context for the conversation, for the same reason.
+ */
+function buildModelLimit(model: ProviderCatalogModel): { context: number; output: number } | undefined {
+  if (model.context) {
+    const output = model.output ?? Math.min(ENGINE_MAX_OUTPUT_TOKENS, Math.floor(model.context / 4));
+    return { context: model.context, output };
+  }
+  return model.output ? { context: 0, output: model.output } : undefined;
+}
+
+/** Whether an earlier version stored the response size as the context. */
+function hasGuessedContext(limit: unknown, model: ProviderCatalogModel): boolean {
+  return !model.context && model.output !== undefined && isRecord(limit)
+    && limit.context === model.output && limit.output === model.output;
+}
+
 /**
  * Replace a provider's configured models with the live catalog. Existing model
  * entries keep their metadata (capabilities, limits), while aliases the server
@@ -151,11 +174,13 @@ export function buildProviderModelsConfig(
     if (previous) {
       models[model.id] = {
         ...previous,
+        ...(hasGuessedContext(previous.limit, model) ? { limit: buildModelLimit(model) } : {}),
         name: model.name || readString(previous.name) || model.id,
       };
       continue;
     }
     const vision = model.vision === true;
+    const limit = buildModelLimit(model);
     models[model.id] = {
       name: model.name || model.id,
       attachment: vision,
@@ -163,14 +188,7 @@ export function buildProviderModelsConfig(
         input: vision ? ["text", "image"] : ["text"],
         output: ["text"],
       },
-      ...(model.context || model.output
-        ? {
-            limit: {
-              context: model.context ?? model.output,
-              output: model.output ?? model.context,
-            },
-          }
-        : {}),
+      ...(limit ? { limit } : {}),
     };
   }
   return models;
