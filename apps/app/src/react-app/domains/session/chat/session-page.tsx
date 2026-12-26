@@ -7,6 +7,7 @@ import { ArrowLeft, Cloud, FileText, Globe, LayoutGrid, Maximize2, Mic2, Minimiz
 
 import { resolveExtensionIconSrc } from "@/react-app/design-system/extension-icon-src";
 import { t } from "../../../../i18n";
+import { toast } from "@/components/ui/sonner";
 import { OPENWORK_EXTENSION_CATALOG } from "../../../../app/constants";
 import { buildDenAuthUrl, readDenBootstrapConfig } from "../../../../app/lib/den";
 import { markDesktopSignInInitiated } from "../../../../app/lib/den-sign-in-intent";
@@ -81,8 +82,8 @@ import {
 } from "../../../shell/session-actions-bus";
 
 import { isElectronRuntime } from "../../../../app/utils";
-import { isCollectibleArtifactTarget, isLocalhostBrowserTarget, isOpenableFileTarget, resolveLocalTargetPath, type OpenTarget } from "../artifacts/open-target";
-import { resolveCollectibleOpenTarget } from "../artifacts/resolve-open-target";
+import { isCollectibleArtifactTarget, isLocalhostBrowserTarget, isOpenableFileTarget, type OpenTarget } from "../artifacts/open-target";
+import { planLocalFileOpen, resolveCollectibleOpenTarget } from "../artifacts/resolve-open-target";
 import type { OpenTargetOptions } from "@/lib/target-provider";
 import { VoicePanel } from "../voice/voice-panel";
 import { SidePanel } from "../panel/side-panel";
@@ -719,28 +720,27 @@ export function SessionPage(props: SessionPageProps) {
       return;
     }
 
-    const openFileTarget = (fileTarget: OpenTarget) => {
-      const localTarget = resolveLocalTargetPath(runtime.workspaceRoot, fileTarget.value);
-      const openOutsideWorkspace = runtime.workspaceType !== "remote"
-        && Boolean(options?.external || localTarget.outsideWorkspace);
-      if (openOutsideWorkspace) {
-        const path = localTarget.path || absoluteWorkspacePath(runtime.workspaceRoot, fileTarget.value);
-        if (path && isElectronRuntime()) {
-          void (async () => {
-            try {
-              if (options?.reveal) {
-                await revealDesktopItemInDir(path);
-              } else {
-                await openDesktopPath(path);
-              }
-            } catch {
-              await revealDesktopItemInDir(path).catch(() => undefined);
-            }
-          })();
-        }
+    const reportOpenFailure = () => toast.error(t("panel.open_failed"));
+    const localPlan = runtime.workspaceType === "remote"
+      ? null
+      : planLocalFileOpen(runtime.workspaceRoot, target, options);
+    if (localPlan) {
+      if (!isElectronRuntime() || localPlan.action === "blocked") {
+        reportOpenFailure();
         return;
       }
+      if (localPlan.action === "reveal") {
+        void revealDesktopItemInDir(localPlan.path).catch(() => toast.error(t("panel.reveal_failed")));
+        return;
+      }
+      void openDesktopPath(localPlan.path).catch(() => {
+        reportOpenFailure();
+        void revealDesktopItemInDir(localPlan.path).catch(() => undefined);
+      });
+      return;
+    }
 
+    const openFileTarget = (fileTarget: OpenTarget) => {
       if (!isCollectibleArtifactTarget(fileTarget)) {
         if (isOpenableFileTarget(fileTarget)) {
           if (runtime.workspaceType === "remote" && runtime.client && runtime.runtimeWorkspaceId) {
@@ -757,7 +757,7 @@ export function SessionPage(props: SessionPageProps) {
               })
               .catch(() => undefined);
           } else if (isElectronRuntime()) {
-            void openDesktopPath(absoluteWorkspacePath(runtime.workspaceRoot, fileTarget.value)).catch(() => undefined);
+            void openDesktopPath(absoluteWorkspacePath(runtime.workspaceRoot, fileTarget.value)).catch(reportOpenFailure);
           }
         }
         return;
@@ -778,12 +778,16 @@ export function SessionPage(props: SessionPageProps) {
     };
 
     if (target.exists !== true) {
-      if (!runtime.client || !runtime.runtimeWorkspaceId) return;
+      if (!runtime.client || !runtime.runtimeWorkspaceId) {
+        reportOpenFailure();
+        return;
+      }
       void resolveCollectibleOpenTarget(runtime.client, runtime.runtimeWorkspaceId, target)
         .then((resolvedTarget) => {
           if (resolvedTarget) openFileTarget(resolvedTarget);
+          else reportOpenFailure();
         })
-        .catch(() => undefined);
+        .catch(reportOpenFailure);
       return;
     }
 

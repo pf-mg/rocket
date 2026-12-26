@@ -14,7 +14,7 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useOpenTargets } from "@/lib/target-provider";
 import { useOpenArtifactPath } from "@/lib/artifacts";
-import { openTargetFromLocalFilePath, type OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
+import { decodeLinkPath, openTargetFromLocalFilePath, type OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
 
 import { codeExportFileName, extensionForLanguage } from "./code-block-save";
 import { applyTextHighlights } from "./text-highlights";
@@ -67,7 +67,7 @@ function localPathFromHref(href: string) {
     }
   }
 
-  return trimmed.split(/[?#]/)[0] ?? trimmed;
+  return decodeLinkPath(trimmed.split(/[?#]/)[0] ?? trimmed);
 }
 
 function normalizeFilePathForMatch(path: string) {

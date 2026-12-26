@@ -1,12 +1,17 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ExternalLink, Eye, FolderOpen, Loader2 } from "lucide-react";
 
 import type { DesktopApplication } from "@/app/lib/desktop";
 import { getDesktopApplicationsForFile, openDesktopWithApp } from "@/app/lib/desktop";
-import type { OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
+import { t } from "@/i18n";
+import { resolveLocalTargetPath, type OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
 import { usePlatform } from "@/react-app/kernel/platform";
+import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
 import type { OpenTargetOptions } from "@/lib/target-provider";
+
+const VIEWPORT_MARGIN = 8;
 
 const SUPPORTED_PANEL_PREVIEWS = new Set(["markdown", "code", "sheet", "slides", "document", "image", "pdf", "html", "text"]);
 
@@ -22,7 +27,10 @@ export function LinkActionMenu({ target, anchorRect, onOpenTarget, onClose }: Li
   const menuRef = useRef<HTMLDivElement>(null);
   const [apps, setApps] = useState<DesktopApplication[] | null>(null);
   const [appsLoading, setAppsLoading] = useState(false);
-  const canOpenInPanel = target.kind === "file" && SUPPORTED_PANEL_PREVIEWS.has(target.preview);
+  const workspaceRoot = useWorkspaceMaybe()?.selectedWorkspaceRoot ?? "";
+  const localTarget = resolveLocalTargetPath(workspaceRoot, target.value);
+  // The panel reads files through the workspace server, which stops at its root.
+  const canOpenInPanel = target.kind === "file" && !localTarget.outsideWorkspace && SUPPORTED_PANEL_PREVIEWS.has(target.preview);
   const canOpenExternally = platform.capabilities.revealInFileManager && target.kind === "file";
 
   useEffect(() => {
@@ -78,7 +86,7 @@ export function LinkActionMenu({ target, anchorRect, onOpenTarget, onClose }: Li
 
   const handleOpenWithApp = async (app: DesktopApplication) => {
     try {
-      await openDesktopWithApp(target.value, app.appPath);
+      await openDesktopWithApp(localTarget.path, app.appPath);
     } catch {
       // fall back to default open
       onOpenTarget(target, { external: true });
@@ -86,14 +94,23 @@ export function LinkActionMenu({ target, anchorRect, onOpenTarget, onClose }: Li
     onClose();
   };
 
-  const top = anchorRect.bottom + 4;
-  const left = anchorRect.left;
+  const [position, setPosition] = useState({ top: anchorRect.bottom + 4, left: anchorRect.left });
+  // The height changes when the app list arrives, so measure again then.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const { width, height } = menu.getBoundingClientRect();
+    setPosition({
+      top: Math.max(VIEWPORT_MARGIN, Math.min(anchorRect.bottom + 4, window.innerHeight - height - VIEWPORT_MARGIN)),
+      left: Math.max(VIEWPORT_MARGIN, Math.min(anchorRect.left, window.innerWidth - width - VIEWPORT_MARGIN)),
+    });
+  }, [anchorRect, apps, appsLoading]);
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
-      className="fixed z-50 min-w-52 rounded-lg border border-border bg-popover/95 p-1 shadow-lg backdrop-blur-xl"
-      style={{ top, left }}
+      className="fixed z-50 min-w-52 max-w-72 rounded-lg border border-border bg-popover/95 p-1 shadow-lg backdrop-blur-xl"
+      style={position}
     >
       {canOpenExternally ? (
         <button
@@ -102,7 +119,7 @@ export function LinkActionMenu({ target, anchorRect, onOpenTarget, onClose }: Li
           className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-foreground/10"
         >
           <ExternalLink className="size-4 shrink-0" />
-          Open with default app
+          {t("panel.open_default_app")}
         </button>
       ) : null}
       {canOpenInPanel ? (
@@ -112,7 +129,7 @@ export function LinkActionMenu({ target, anchorRect, onOpenTarget, onClose }: Li
           className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-foreground/10"
         >
           <Eye className="size-4 shrink-0" />
-          Open in panel
+          {t("chat.open_file_in_panel")}
         </button>
       ) : null}
       {canOpenExternally ? (
@@ -122,7 +139,7 @@ export function LinkActionMenu({ target, anchorRect, onOpenTarget, onClose }: Li
           className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-foreground/10"
         >
           <FolderOpen className="size-4 shrink-0" />
-          Show in folder
+          {t("panel.show_in_folder")}
         </button>
       ) : null}
       {canOpenExternally && apps && apps.length > 0 ? (
@@ -151,10 +168,11 @@ export function LinkActionMenu({ target, anchorRect, onOpenTarget, onClose }: Li
           <div className="my-1 h-px bg-foreground/5" />
           <div className="flex items-center gap-2 px-3 py-1.5 text-sm text-muted-foreground">
             <Loader2 className="size-3.5 shrink-0 animate-spin" />
-            Loading apps…
+            {t("chat.loading_apps")}
           </div>
         </>
       ) : null}
-    </div>
+    </div>,
+    document.body,
   );
 }

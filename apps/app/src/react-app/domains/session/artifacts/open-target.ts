@@ -134,6 +134,16 @@ export function openTargetFromLocalFilePath(
   return targetFromFile(decoded, 85, reason);
 }
 
+/** Markdown links percent-encode spaces and accents; files on disk do not. */
+export function decodeLinkPath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    // A literal "%" in the name, such as "100%.md", is not an escape sequence.
+    return path;
+  }
+}
+
 function normalizeLocalPath(value: string): string {
   const raw = value.trim().replace(/\\+/g, "/");
   if (!raw) return "";
@@ -291,7 +301,7 @@ function scanText(
     if (/^(?:https?|wss?):\/\//i.test(href)) {
       addTarget(map, targetFromUrl(href, confidence, reason));
     } else if (options.includeFiles) {
-      addTarget(map, targetFromFile(href, confidence, reason));
+      addTarget(map, targetFromFile(decodeLinkPath(href), confidence, reason));
     }
   }
 
