@@ -8,7 +8,7 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Legenda:** ○ Não iniciado · ◐ Em andamento · ● Concluído · ! Bloqueado
 
-**Situação em 2026-12-25:** a versão estável mais recente é a [1.0.3](https://github.com/pf-mg/rocket/releases/tag/v1.0.3), publicada em 2026-12-25 para Windows x64 e macOS Apple Silicon. A numeração dos releases seguiu à frente dos marcos abaixo: a publicação da 1.0 não encerra os marcos v0.1, v0.2 e v1.0, que continuam com pendências de integração com o Pleiades, aceite e piloto. O detalhe de cada versão está no [CHANGELOG](CHANGELOG.md).
+**Situação em 2026-12-26:** a versão estável mais recente é a [1.0.4](https://github.com/pf-mg/rocket/releases/tag/v1.0.4), publicada em 2026-12-26 para Windows x64 e macOS Apple Silicon. A numeração dos releases seguiu à frente dos marcos abaixo: a publicação da 1.0 não encerra os marcos v0.1, v0.2 e v1.0, que continuam com pendências de integração com o Pleiades, aceite e piloto. O detalhe de cada versão está no [CHANGELOG](CHANGELOG.md).
 
 ## ● Preparação documental
 

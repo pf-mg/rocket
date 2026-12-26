@@ -6,7 +6,9 @@ up:
 
 Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descreve o harness no backup; as implementações do servidor e dos nodes pertencem ao futuro projeto `pleiades`.
 
-## Não lançado
+## 1.0.4 - 2026-12-26
+
+O agente passa a navegar só no navegador do Rocket por padrão. A versão também corrige o menu dos arquivos citados na conversa, a abertura de novas abas e o interruptor da base de conhecimento.
 
 ### Adicionado
 
