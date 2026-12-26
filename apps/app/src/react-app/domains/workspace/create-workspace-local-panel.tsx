@@ -237,8 +237,8 @@ export function CreateWorkspaceLocalPanel(
                   }`}
                 >
                   <span
-                    className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-transform ${
-                      props.ragEnabled ? "translate-x-4" : "translate-x-0.5"
+                    className={`absolute left-0 top-0.5 size-3.5 rounded-full bg-white shadow transition-transform ${
+                      props.ragEnabled ? "translate-x-4.5" : "translate-x-0.5"
                     }`}
                   />
                 </button>

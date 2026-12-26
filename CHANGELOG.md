@@ -6,6 +6,12 @@ up:
 
 Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descreve o harness no backup; as implementações do servidor e dos nodes pertencem ao futuro projeto `pleiades`.
 
+## Não lançado
+
+### Corrigido
+
+- **Interruptor da base de conhecimento.** A bolinha aparecia à direita com o RAG desligado e saía da trilha com ele ligado. Agora fica dentro da trilha nas duas posições, na criação do workspace e no painel do RAG na conversa.
+
 ## 1.0.3 - 2026-12-25
 
 Correção da atualização automática no macOS. No Windows, não há mudanças no aplicativo.
