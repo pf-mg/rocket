@@ -851,6 +851,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
   // Protected-navigation counter: a click can make a subframe try a blocked
   // navigation; the host reports that attempt instead of letting it land.
   blockedNavigationCount = /** @type {(tabId: string) => number} */ (() => 0),
+  openedTabs = /** @type {(tabId: string) => string[]} */ (() => []),
   lastBlockedNavigation = /** @type {(tabId: string) => { code?: string, action?: string, message?: string, url?: string } | null} */ (() => null),
   // Per-domain rules from browser-guards.json (built-in SEI profile by default).
   guards = createBrowserGuards(),
@@ -1414,6 +1415,11 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         const contents = tab.view.webContents;
         const steps = [];
         const downloadsBefore = downloadCount(tab.tabId);
+        const tabsBefore = new Set(openedTabs(tab.tabId));
+        // Tabs this page opened during these actions, for the receipt.
+        const newTabs = () => openedTabs(tab.tabId).filter((id) => !tabsBefore.has(id)).map((id) => ({
+          tabId: id, url: safeUrl(getTab(id)?.view.webContents.getURL()), ...(downloadCount(id) > 0 ? { download: "captured" } : {}) }));
+        const NEW_TAB_NEXT = "The page opened a new tab in this browser. Observe openedTabs[0].tabId to continue there; the original tab is unchanged. If it says download captured, call browser_download with that tabId.";
         let failure = null, page = null, interrupted = null;
         // A password or code goes only to the exact site the person confirmed, asked at the step
         // that clicks, fills or presses a key in its field: focusing it can autofill a saved
@@ -1576,11 +1582,13 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
           }
           if (!batch) {
             const downloaded = downloadCount(tab.tabId) > downloadsBefore;
-            return { ok: true, dispatched: true, outcome: page.outcome, ...(page.navigated ? { navigated: true } : {}), retrySafe: false, tabId: tab.tabId,
-              ...(downloaded ? { download: "captured", next: "Call browser_download with an absolute workspace destinationPath to save this file. Do not click the download control again." } : { next: "observe" }) };
+            const opened = newTabs();
+            return { ok: true, dispatched: true, ...(opened.length ? { openedTabs: opened } : {}), outcome: page.outcome, ...(page.navigated ? { navigated: true } : {}), retrySafe: false, tabId: tab.tabId,
+              ...(downloaded ? { download: "captured", next: "Call browser_download with an absolute workspace destinationPath to save this file. Do not click the download control again." } : { next: opened.length ? NEW_TAB_NEXT : "observe" }) };
           }
           steps.push({ i: index, type: action.type, ...(action.ref ? { ref: action.ref } : {}), outcome: page.outcome });
           if (page.navigated) { interrupted = "navigated"; break; }
+          if (newTabs().length) { interrupted = "opened_tab"; break; }
         }
         // The receipt carries the resulting page so the model need not observe again.
         let observation;
@@ -1593,13 +1601,15 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         }
         const completed = steps.length, failed = failure ? 1 : 0, skipped = actions.length - completed - failed;
         const downloaded = downloadCount(tab.tabId) > downloadsBefore;
+        const opened = newTabs();
         const receipt = { ok: !failure, tabId: tab.tabId, trust: TRUST, completed, failed, skipped,
           ...(failure ? { code: failure.code, error: failure.error, failedStep: failure } : {}),
           ...(skipped && interrupted ? { skippedBecause: interrupted } : {}),
-          steps, ...(page ? { page: page.outcome } : {}), ...(downloaded ? { download: "captured" } : {}), dispatched, mayHaveChangedState: dispatched, retrySafe: false,
+          steps, ...(page ? { page: page.outcome } : {}), ...(downloaded ? { download: "captured" } : {}), ...(opened.length ? { openedTabs: opened } : {}), dispatched, mayHaveChangedState: dispatched, retrySafe: false,
           ...(entry ? { request_id: entry.id } : {}), observation,
           next: downloaded ? "Call browser_download with an absolute workspace destinationPath to save the file. Do not click the download control again."
             : failure ? "Read observation, then fix or replan the failed step; completed steps are not repeated."
+            : opened.length ? NEW_TAB_NEXT
             : skipped ? "The page changed; plan the skipped steps from observation." : "Verify the result in observation; act on it directly." };
         if (entry) entry.receipt = receipt;
         return receipt;

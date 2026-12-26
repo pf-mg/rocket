@@ -167,6 +167,7 @@ const uiControlServer = createUiControlServer({
   appIdentifier: APP_IDENTIFIER,
   getWindow: () => createMainWindow(),
   browserTask: (args, options) => browserPanel.browserTask(args, options),
+  browserScope: (sessionId) => browserPanel.browserScope(sessionId),
 });
 
 const terminalProcesses = new Map();
@@ -1080,6 +1081,7 @@ const browserPanel = createBrowserPanel({
   getAuthorizedRoots: () => workspaceStore.listLocalWorkspacePaths(),
   guardConfig: /** @type {any} */ (loadedBrowserGuardConfig.config),
   guardConfigPath: browserGuardConfigPath,
+  scopePath: path.join(app.getPath("userData"), "browser-scope.json"),
 });
 
 const workspaceStore = createWorkspaceStore({

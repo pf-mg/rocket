@@ -41,6 +41,19 @@ Ao gerar documentos em PDF, HTML ou Markdown, o artefato aparece no painel para 
 
 O navegador integrado permite que o agente abra páginas, leia conteúdo, preencha formulários e baixe arquivos diretamente para o workspace. Você acompanha as abas e pode intervir quando quiser.
 
+Quando uma página abre uma nova aba ou janela, ela também abre no Rocket, na mesma conversa e com o mesmo login.
+
+### Onde o agente navega
+
+Por padrão, o agente navega só no navegador do Rocket. Quando ele usa o navegador, a conversa mostra uma linha com a opção de mudar isso, mesmo durante a execução:
+
+- **Permitir navegador externo** libera o agente para abrir outro navegador, como o Chrome, nesta conversa.
+- **Voltar a navegar só no Rocket** desfaz a permissão.
+
+A mudança vale a partir da próxima ação do agente e só para aquela conversa. Se ele tentar abrir outro navegador sem permissão, o Rocket impede e avisa na mesma linha.
+
+A trava cobre as formas comuns de abrir um navegador, mas não é uma barreira absoluta: um script criado pelo agente ainda pode abrir um navegador externo.
+
 ### Guardas de proteção
 
 Em sistemas institucionais, ações consideradas destrutivas podem ser bloqueadas automaticamente nas abas controladas pelo agente. Os bloqueios são configurados em **Configurações → Guardas do navegador**, com exemplos de regras para sistemas como o SEI.

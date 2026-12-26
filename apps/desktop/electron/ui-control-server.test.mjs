@@ -71,3 +71,26 @@ test("browser task bridge requires the per-launch token and forwards the convers
     await rm(userData, { recursive: true, force: true });
   }
 });
+
+test("browser scope bridge reports the conversation's choice without a way to change it", async () => {
+  const userData = await mkdtemp(path.join(os.tmpdir(), "rocket-browser-scope-"));
+  const server = createUiControlServer({
+    app: { getPath: () => userData }, appName: "Rocket", appIdentifier: "rocket",
+    getWindow: async () => null,
+    browserScope: (sessionId) => (sessionId === "parent" ? "external" : "builtin"),
+  });
+  try {
+    await server.start();
+    const discovery = JSON.parse(await readFile(path.join(userData, "openwork-ui-control.json"), "utf8"));
+    const ask = async (body, token = discovery.token) => fetch(`${discovery.baseUrl}/browser/scope`, {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    assert.equal((await ask({ sessionIds: ["parent"] }, "wrong")).status, 401);
+    assert.deepEqual(await (await ask({ sessionIds: ["child", "parent"] })).json(), { ok: true, scope: "external" });
+    assert.deepEqual(await (await ask({ sessionIds: ["child"], scope: "external" })).json(), { ok: true, scope: "builtin" });
+    assert.deepEqual(await (await ask({})).json(), { ok: true, scope: "builtin" });
+  } finally {
+    await server.stop();
+    await rm(userData, { recursive: true, force: true });
+  }
+});

@@ -106,6 +106,9 @@ export type RecoveryActionResult = {
   reason?: string;
 };
 
+/** Where a conversation's agent may browse: only Rocket's browser, or others too. */
+export type BrowserScope = "builtin" | "external";
+
 // ---------------------------------------------------------------------------
 // Electron bridge surface
 // ---------------------------------------------------------------------------
@@ -238,6 +241,9 @@ declare global {
         getProxy?: () => Promise<BrowserProxyState>;
         showTabContextMenu?: (tabId: string, point?: { x: number; y: number }) => Promise<void>;
         destroy?: () => Promise<void>;
+        getScope?: (sessionId: string) => Promise<BrowserScope>;
+        setScope?: (sessionId: string, scope: BrowserScope) => Promise<BrowserScope>;
+        onScopeChange?: (callback: (change: { sessionId: string; scope: BrowserScope }) => void) => () => void;
         onStateChange?: (callback: (state: BrowserStatePayload) => void) => () => void;
         onPanelOpened?: (callback: (payload?: BrowserPanelOwnerPayload) => void) => () => void;
         onPanelClosed?: (callback: (payload?: BrowserPanelOwnerPayload) => void) => () => void;

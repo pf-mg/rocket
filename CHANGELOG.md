@@ -8,8 +8,13 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 
 ## Não lançado
 
+### Adicionado
+
+- **Navegação só no Rocket, com troca na conversa.** O agente passa a navegar só no navegador do Rocket por padrão. Uma linha na conversa permite liberar um navegador externo ou voltar atrás, mesmo durante a execução. A escolha vale para aquela conversa a partir da próxima ação. [Execução autônoma](docs/execucao-autonoma.md).
+
 ### Corrigido
 
+- **Novas abas abrem no Rocket.** Links e janelas abertos por uma página do navegador embutido iam para o navegador padrão do sistema, sem login e sem aviso ao agente. Agora abrem como abas da mesma conversa, e o agente recebe a aba nova.
 - **Interruptor da base de conhecimento.** A bolinha aparecia à direita com o RAG desligado e saía da trilha com ele ligado. Agora fica dentro da trilha nas duas posições, na criação do workspace e no painel do RAG na conversa.
 
 ## 1.0.3 - 2026-12-25
