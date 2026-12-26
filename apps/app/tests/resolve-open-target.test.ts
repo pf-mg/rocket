@@ -4,6 +4,7 @@ import type { OpenTarget } from "../src/react-app/domains/session/artifacts/open
 import { resolveLocalTargetPath } from "../src/react-app/domains/session/artifacts/open-target";
 import {
   isWorkspaceContainedArtifactTarget,
+  planLocalFileOpen,
   resolveCollectibleOpenTarget,
 } from "../src/react-app/domains/session/artifacts/resolve-open-target";
 
@@ -61,5 +62,19 @@ describe("on-demand artifact target resolution", () => {
       path: "c:/work/project/reports/answer.md",
       outsideWorkspace: false,
     });
+  });
+
+  test("opens files without the workspace server when the system handles them", () => {
+    const note = { ...target, value: "/Users/ana/Notas/Módulo 1.md", preview: "markdown" as const };
+    expect(planLocalFileOpen("/work/project", note)).toEqual({ action: "open", path: note.value });
+    expect(planLocalFileOpen("/work/project", note, { external: true, reveal: true })).toEqual({ action: "reveal", path: note.value });
+    expect(planLocalFileOpen("/work/project", target, { external: true })).toEqual({ action: "open", path: "/work/project/src/main.ts" });
+    expect(planLocalFileOpen("/work/project", target)).toBeNull();
+  });
+
+  test("a plain click outside the workspace never runs a file or contacts a network host", () => {
+    const script = { ...target, value: "/tmp/run.command", preview: "external" as const };
+    expect(planLocalFileOpen("/work/project", script)?.action).toBe("reveal");
+    expect(planLocalFileOpen("/work/project", { ...target, value: "//host/share/a.md" }, { external: true })?.action).toBe("blocked");
   });
 });
