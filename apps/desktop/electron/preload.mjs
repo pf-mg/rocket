@@ -199,6 +199,13 @@ contextBridge.exposeInMainWorld("__OPENWORK_ELECTRON__", {
     getProxy() { return ipcRenderer.invoke("openwork:browser:getProxy"); },
     showTabContextMenu(tabId, point) { return ipcRenderer.invoke("openwork:browser:tabContextMenu", tabId, point); },
     destroy() { return ipcRenderer.invoke("openwork:browser:destroy"); },
+    getScope(sessionId) { return ipcRenderer.invoke("openwork:browser:getScope", sessionId); },
+    setScope(sessionId, scope) { return ipcRenderer.invoke("openwork:browser:setScope", sessionId, scope); },
+    onScopeChange(callback) {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on("openwork:browser:scope-changed", handler);
+      return () => ipcRenderer.removeListener("openwork:browser:scope-changed", handler);
+    },
     onStateChange(callback) {
       const handler = (_event, state) => callback(state);
       ipcRenderer.on("openwork:browser:state", handler);

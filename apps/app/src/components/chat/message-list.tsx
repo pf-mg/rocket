@@ -89,6 +89,7 @@ import {
   MessageContent,
 } from "@/components/ui/message"
 import { Tool } from "@/components/ui/tool"
+import { BrowserScopeLine } from "@/components/chat/browser-scope-line"
 import { CapabilityCallLine } from "@/components/chat/capability-call-line"
 import { hasPreservedMcpAppResult, McpAppFrame } from "@/components/chat/mcp-app-frame"
 import { ReasoningBlock } from "@/components/chat/reasoning-block"
@@ -115,6 +116,7 @@ import {
   isWebSearchToolPart,
   isWriteToolPart,
 } from "@/lib/build-in-tools"
+import { browserActivity, useBrowserScope } from "@/lib/browser-scope"
 import type { ThreadStatus } from "@/lib/messages"
 import type { SessionActivityStatus } from "@/react-app/domains/session/status/session-activity-store"
 import { formatElapsedSeconds, formatToolCallDuration } from "@/lib/tool-call-duration"
@@ -1374,6 +1376,8 @@ interface AssistantMessageGroupProps {
   items: UIMessageWithIndex[]
   isLastGroup: boolean
   isStreaming: boolean
+  /** Shown below the turn's steps, where the agent's browsing is reported. */
+  browserScopeLine?: React.ReactNode
 }
 
 function collectMcpAppParts(items: UIMessageWithIndex[]): DynamicToolUIPart[] {
@@ -1397,6 +1401,7 @@ function MessageGroup({
   items,
   isLastGroup,
   isStreaming,
+  browserScopeLine,
 }: AssistantMessageGroupProps) {
   const { onRevertToUserMessage, onForkAtMessage, onRegenerateMessage, showThinking } = useMessageList()
   const ragSourcesByMessage = React.useContext(RagSourcesContext)
@@ -1555,6 +1560,7 @@ function MessageGroup({
           </div>
         )
       ) : null}
+      {browserScopeLine}
       {mcpAppParts.map((part) => (
         <Message
           key={`mcp-app-${part.toolCallId}`}
@@ -1614,6 +1620,7 @@ function MessageGroup({
 function sameMessageGroupProps(left: AssistantMessageGroupProps, right: AssistantMessageGroupProps): boolean {
   return left.isLastGroup === right.isLastGroup
     && left.isStreaming === right.isStreaming
+    && left.browserScopeLine === right.browserScopeLine
     && left.items.length === right.items.length
     && left.items.every((item, index) => (
       item.index === right.items[index]?.index
@@ -1707,6 +1714,23 @@ export function MessageList({ messages, status, activityStatus, retryStatus, syn
     return () => window.clearInterval(interval)
   }, [runActive, runStartedAt, syncDegraded])
   const items = React.useMemo(() => groupMessages(messages, status), [messages, status]);
+  const { sessionId } = useMessageList()
+  const { scope: browserScope, setScope: setBrowserScope } = useBrowserScope(sessionId)
+  // One line per conversation, on the latest turn it concerns: the last one
+  // that browsed or, while an external browser is allowed, simply the last.
+  const browserScopeTurn = React.useMemo(() => {
+    if (!browserScope) return null
+    for (const item of items.toReversed()) {
+      if (!isMessageGroup(item)) continue
+      const activity = browserActivity(item.messages.map((entry) => entry.message))
+      if (activity.used || browserScope === "external") return { item, blocked: activity.blocked }
+    }
+    return null
+  }, [browserScope, items])
+  const browserScopeBlocked = browserScopeTurn?.blocked ?? false
+  const browserScopeLine = React.useMemo(() => browserScope ? (
+    <BrowserScopeLine scope={browserScope} blocked={browserScopeBlocked} onChange={setBrowserScope} />
+  ) : null, [browserScope, browserScopeBlocked, setBrowserScope])
   const error = useSessionErrorMessage();
   const hasSessionErrorMessage = React.useMemo(() => messages.some(isSessionErrorMessage), [messages])
   const latestAssistantToolParts = React.useMemo(
@@ -1738,6 +1762,7 @@ export function MessageList({ messages, status, activityStatus, retryStatus, syn
               items={item.messages}
               isLastGroup={item.messages.at(-1)?.index === messages.length - 1}
               isStreaming={isStreaming && item.messages.at(-1)?.index === messages.length - 1}
+              browserScopeLine={browserScopeTurn?.item === item ? browserScopeLine : null}
             />
           )
         }

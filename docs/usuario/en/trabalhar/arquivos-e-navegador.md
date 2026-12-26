@@ -41,6 +41,19 @@ When generating documents in PDF, HTML, or Markdown, the artifact appears in the
 
 The built-in browser lets the agent open pages, read content, fill forms, and download files straight into the workspace. You can watch the tabs and step in whenever you want.
 
+When a page opens a new tab or window, it also opens in Rocket, in the same conversation and with the same sign-in.
+
+### Where the agent browses
+
+By default, the agent browses only in Rocket's browser. When it uses the browser, the conversation shows a line where you can change that, even while it works:
+
+- **Allow external browser** lets the agent open another browser, such as Chrome, in this conversation.
+- **Browse only in Rocket again** takes the permission back.
+
+The change applies from the agent's next action, and only to that conversation. If the agent tries to open another browser without permission, Rocket stops it and says so on the same line.
+
+The restriction covers the usual ways of opening a browser, but it is not absolute: a script written by the agent can still open an external one.
+
 ### Safety guards
 
 On institutional systems, actions considered destructive can be blocked automatically in agent-controlled tabs. Guards are configured under **Settings → Browser guards**, with example rules for systems such as SEI.
