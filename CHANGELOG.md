@@ -15,6 +15,7 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 ### Corrigido
 
 - **Novas abas abrem no Rocket.** Links e janelas abertos por uma página do navegador embutido iam para o navegador padrão do sistema, sem login e sem aviso ao agente. Agora abrem como abas da mesma conversa, e o agente recebe a aba nova.
+- **Interruptor da base de conhecimento.** A bolinha aparecia à direita com o RAG desligado e saía da trilha com ele ligado. Agora fica dentro da trilha nas duas posições, na criação do workspace e no painel do RAG na conversa.
 
 ## 1.0.3 - 2026-12-25
 
