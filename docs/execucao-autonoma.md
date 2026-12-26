@@ -153,6 +153,36 @@ aba naquele site ou quando o agente passa `newTab: true`. `browser_navigate`
 continua navegando apenas a aba indicada. A rota de navegação externa da
 janela principal também reutiliza uma aba do mesmo site.
 
+Quando a página abre uma aba ou janela (`target="_blank"`, `window.open`), ela
+entra no painel como uma aba da mesma conversa, com a mesma sessão, o `opener` e
+o corpo de formulários preservados. O recibo de `browser_act` lista essas abas
+em `openedTabs`, e o agente continua pelo `tabId` indicado. Cada conversa aceita
+até 20 abas antes de recusar novas aberturas pela página.
+
+### Navegador externo por conversa
+
+Cada conversa começa restrita ao navegador do Rocket. A linha exibida no stream
+quando o agente navega alterna entre `builtin` e `external`, e a escolha vale a
+partir da próxima ação, inclusive para subagentes daquela conversa.
+
+- O processo principal guarda a escolha em `browser-scope.json`, dentro de
+  `userData`. A ponte local só permite consultá-la; quem altera é a janela do
+  aplicativo.
+- O plugin `openwork-chrome-devtools` verifica cada chamada em
+  `tool.execute.before`, em qualquer modo de autonomia. Em `builtin`, recusa
+  comandos que abrem outro navegador (`open`, `xdg-open`, `start`, binários de
+  navegadores, AppleScript, `webbrowser` do Python, Playwright e afins) e MCPs
+  de automação de navegador. A recusa começa com `[builtin_browser_only]`.
+- Se o aplicativo não responder à consulta, a restrição permanece. Sem o
+  aplicativo desktop, não há navegador embutido e nada é recusado.
+- Uso sem janela de um navegador com arquivo local, como gerar um PDF, continua
+  permitido.
+- Links de página para outros aplicativos (`mailto:`, reuniões) em abas do agente
+  são recusados em `builtin` com `external_app_blocked`.
+
+A detecção cobre os caminhos comuns, não é um isolamento: um arquivo de script
+executado pelo agente ainda pode iniciar um navegador.
+
 ### Frames e proteções do SEI
 
 `browser_observe` lista controles de iframes de mesma origem — a árvore, a

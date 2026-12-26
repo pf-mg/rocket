@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { chmod, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export function createUiControlServer({ app, appName, appIdentifier, getWindow, browserTask = undefined }) {
+export function createUiControlServer({ app, appName, appIdentifier, getWindow, browserTask = undefined, browserScope = undefined }) {
   let uiControlServer = null;
   let uiControlDiscoveryPath = null;
   const uiControlToken = randomBytes(32).toString("hex");
@@ -160,6 +160,18 @@ export function createUiControlServer({ app, appName, appIdentifier, getWindow, 
           const controller = new AbortController();
           response.once("close", () => { if (!response.writableEnded) controller.abort(); });
           sendJsonResponse(response, 200, await browserTask(await readJsonRequestBody(request), { signal: controller.signal }));
+          return;
+        }
+        // Read-only on purpose: an agent holds this token's reach, and only the
+        // person may allow an external browser.
+        if (request.method === "POST" && url.pathname === "/browser/scope") {
+          if (typeof browserScope !== "function") {
+            sendJsonResponse(response, 503, { ok: false, code: "browser_unavailable" });
+            return;
+          }
+          const { sessionIds } = await readJsonRequestBody(request);
+          const allowed = Array.isArray(sessionIds) && sessionIds.some((id) => browserScope(id) === "external");
+          sendJsonResponse(response, 200, { ok: true, scope: allowed ? "external" : "builtin" });
           return;
         }
         sendJsonResponse(response, 404, { ok: false, error: "Not found" });

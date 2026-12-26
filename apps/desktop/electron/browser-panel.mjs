@@ -17,6 +17,7 @@ import { runDetachedTask } from "./process-resilience.mjs";
 import { createBrowserTaskHost } from "./browser-task.mjs";
 import { createDownloadCaptures } from "./browser-downloads.mjs";
 import { createBrowserGuards, DEFAULT_BROWSER_GUARD_CONFIG, normalizeBrowserGuardConfig, resetBrowserGuardConfig, saveBrowserGuardConfig } from "./browser-guards.mjs";
+import { createBrowserScopeStore } from "./browser-scope.mjs";
 import { DESKTOP_TRANSFER_MAX_BYTES, placeDownloadedFile } from "./binary-transfer.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,8 +30,20 @@ const MENU_OVERLAY_HTML = "overlay.html";
 const MENU_OVERLAY_WIDTH = 196;
 const MENU_OVERLAY_HEIGHT = 176;
 const MENU_OVERLAY_READY_TIMEOUT_MS = 2000;
+// A page that keeps opening windows must not fill the panel.
+const MAX_TABS_WITH_POPUPS = 20;
+// Shared by every built-in browser tab, including the ones a page opens.
+const BROWSER_TAB_WEB_PREFERENCES = {
+  backgroundThrottling: false,
+  sandbox: true,
+  contextIsolation: true,
+  nodeIntegration: false,
+  preload: path.join(__dirname, "browser-content-preload.cjs"),
+  partition: BROWSER_SESSION_PARTITION,
+};
 
-export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, getAuthorizedRoots = async () => [], guardConfig = DEFAULT_BROWSER_GUARD_CONFIG, guardConfigPath = null }) {
+export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, getAuthorizedRoots = async () => [], guardConfig = DEFAULT_BROWSER_GUARD_CONFIG, guardConfigPath = null, scopePath = null }) {
+  const browserScope = createBrowserScopeStore({ filePath: scopePath });
   let currentGuardConfig = normalizeBrowserGuardConfig(guardConfig);
   let browserGuards = createBrowserGuards(currentGuardConfig);
   // The task host and navigation handler keep this facade, so saving the
@@ -334,6 +347,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     downloadCount: (tabId) => browserDownloads.count(tabId),
     blockedNavigationCount: (tabId) => getBrowserTab(tabId)?.blockedNavigationCount ?? 0,
     lastBlockedNavigation: (tabId) => getBrowserTab(tabId)?.lastBlockedNavigation ?? null,
+    openedTabs: (tabId) => (getBrowserTab(tabId)?.openedTabIds ?? []).filter((id) => browserTabs.has(id)),
     adoptTab: adoptBrowserTab,
     guards: guardFacade,
   });
@@ -762,20 +776,85 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     callback(browserProxy.username, browserProxy.password);
   });
 
-  function createBrowserTab(url = "about:blank", { select = true, initializeBlank = true, deferBackground = false, ownerSessionId = null, agentControlled = false } = {}) {
+  function recordBlockedNavigation(tab, blocked) {
+    tab.blockedNavigationCount = (tab.blockedNavigationCount || 0) + 1;
+    tab.lastBlockedNavigation = blocked;
+  }
+
+  /**
+   * A page asked for a new tab or window (target="_blank", window.open). It
+   * opens beside its parent, in the same conversation and signed-in session.
+   * It used to go to the system browser, which the agent could neither see
+   * nor drive.
+   * @param {any} parent
+   * @param {{ url: string, disposition?: string }} details
+   * @returns {import("electron").WindowOpenHandlerResponse}
+   */
+  function handlePageWindowOpen(parent, { url, disposition }) {
+    const target = String(url ?? "");
+    if (target && target !== "about:blank" && !isHttpUrl(target) && !target.startsWith("blob:")) {
+      // Other schemes (mailto:, meeting links) belong to other applications.
+      if (parent.agentControlled && browserScope.get(registry.ownerOf(parent.tabId)) !== "external") {
+        recordBlockedNavigation(parent, {
+          code: "external_app_blocked",
+          message: "That link opens another application, and this conversation is limited to the built-in browser. Continue without it or tell the person.",
+        });
+      } else {
+        runDetachedTask("open page link externally", () => shell.openExternal(target));
+      }
+      return { action: "deny" };
+    }
+    const blocked = parent.agentControlled ? browserGuards.blockedNavigation(target) : null;
+    if (blocked) {
+      recordBlockedNavigation(parent, blocked);
+      return { action: "deny" };
+    }
+    const ownerSessionId = registry.ownerOf(parent.tabId);
+    if (registry.tabsFor(ownerSessionId).length >= MAX_TABS_WITH_POPUPS) {
+      if (parent.agentControlled) {
+        recordBlockedNavigation(parent, {
+          code: "too_many_tabs",
+          message: "This conversation already has too many open tabs, so the page could not open another one. Use browser_navigate with the link's address, or ask the person to close tabs.",
+        });
+      }
+      return { action: "deny" };
+    }
+    return {
+      action: "allow",
+      // The new tab outlives the page that opened it, like in any browser.
+      outlivesOpener: true,
+      overrideBrowserWindowOptions: { webPreferences: BROWSER_TAB_WEB_PREFERENCES },
+      createWindow: (options) => {
+        const opened = createBrowserTab("about:blank", {
+          select: disposition !== "background-tab",
+          initializeBlank: false,
+          deferBackground: true,
+          ownerSessionId,
+          agentControlled: parent.agentControlled,
+          pageContents: /** @type {any} */ (options).webContents,
+        });
+        trackMainNavigation(opened, target);
+        parent.openedTabIds = [...(parent.openedTabIds ?? []), opened.tabId];
+        taskHost.inheritNavigation(parent.tabId, opened);
+        // Chromium is still building this page: attaching to it or emulating
+        // its viewport before this callback returns crashes the app.
+        setImmediate(() => {
+          if (browserTabs.get(opened.tabId) === opened && (!browserViewVisible || registry.surfacingFor(opened.tabId) === "background")) enterBackgroundMode(opened);
+        });
+        return opened.view.webContents;
+      },
+    };
+  }
+
+  function createBrowserTab(url = "about:blank", { select = true, initializeBlank = true, deferBackground = false, ownerSessionId = null, agentControlled = false, pageContents = null } = {}) {
     ensureCertificateVerifyProc();
     installDownloadCapture();
     const tabId = createBrowserTabId();
-    const view = new WebContentsView({
-      webPreferences: {
-        backgroundThrottling: false,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        preload: path.join(__dirname, "browser-content-preload.cjs"),
-        partition: BROWSER_SESSION_PARTITION,
-      },
-    });
+    // A tab opened by a page adopts the contents Chromium already created for
+    // it, which keeps window.opener, form posts and the shared sign-in.
+    const view = pageContents
+      ? new WebContentsView({ webContents: pageContents })
+      : new WebContentsView({ webPreferences: BROWSER_TAB_WEB_PREFERENCES });
     const tab = { tabId, view, favicon: null, background: false, rendererGone: false, webMcpRevision: 0, agentControlled };
     browserTabs.set(tabId, tab);
     registry.add({ tabId, ownerSessionId });
@@ -786,10 +865,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     if (initializeBlank) {
       runDetachedTask("initialize browser tab", () => view.webContents.loadURL("about:blank"));
     }
-    view.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
-      runDetachedTask("open browser popup externally", () => shell.openExternal(targetUrl));
-      return { action: "deny" };
-    });
+    view.webContents.setWindowOpenHandler((details) => handlePageWindowOpen(tab, details));
     // A click, form or page script can make any frame navigate. Agent tabs
     // never reach known destructive SEI actions; the attempt is recorded so
     // the action receipt can explain that nothing happened.
@@ -798,8 +874,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
       const blocked = browserGuards.blockedNavigation(details?.url);
       if (!blocked) return;
       try { details.preventDefault(); } catch { /* already cancelled */ }
-      tab.blockedNavigationCount = (tab.blockedNavigationCount || 0) + 1;
-      tab.lastBlockedNavigation = blocked;
+      recordBlockedNavigation(tab, blocked);
     });
     view.webContents.on("will-redirect", (_event, targetUrl, isInPlace, isMainFrame) => {
       if (!isMainFrame || isInPlace) return;
@@ -883,12 +958,10 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
       sendBrowserState();
     });
     view.webContents.on("focus", () => resetViewportEmulation(view));
+    // Pages opened by another page may close themselves (window.close()), so
+    // this has to leave the panel exactly as closing the tab by hand would.
     view.webContents.once("destroyed", () => {
-      taskHost.invalidate(tabId, { closed: true });
-      browserTabs.delete(tabId);
-      registry.remove(tabId);
-      void browserDownloads.discardTab(tabId);
-      sendBrowserState();
+      if (browserTabs.get(tabId) === tab) closeBrowserTab(tabId);
     });
     if (registry.surfacingFor(tabId) === "background") {
       // Silent: the owner is not on screen. Keep the page real while unseen.
@@ -1317,6 +1390,12 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     ipcMain.handle("openwork:browser:getProxy", () => browserProxyState());
     ipcMain.handle("openwork:browser:tabContextMenu", (_event, tabId, point) => showBrowserTabContextMenu(tabId, point));
     ipcMain.handle("openwork:browser:destroy", () => destroyBrowserView());
+    ipcMain.handle("openwork:browser:getScope", (_event, sessionId) => browserScope.get(sessionId));
+    ipcMain.handle("openwork:browser:setScope", (_event, sessionId, scope) => {
+      const next = browserScope.set(sessionId, scope);
+      sendToRenderer("openwork:browser:scope-changed", { sessionId, scope: next });
+      return next;
+    });
     ipcMain.handle("openwork:browserGuards:get", () => ({
       path: guardConfigPath,
       config: currentGuardConfig,
@@ -1355,6 +1434,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, get
     isMainWindowAllowedNavigation,
     registerIpc,
     browserTask: taskHost.request,
+    browserScope: (sessionId) => browserScope.get(sessionId),
     routeBlockedMainWindowNavigation,
   };
 }

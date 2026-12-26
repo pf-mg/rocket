@@ -46,9 +46,10 @@ const browserSession = {
   async closeAllConnections() {},
 };
 export const session = { fromPartition() { return browserSession; } };
-export const shell = { openExternal() { return Promise.resolve(); } };
+export const shell = { opened: [], openExternal(url) { this.opened.push(url); return Promise.resolve(); } };
 export class WebContentsView {
-  constructor() {
+  constructor(options = {}) {
+    this.options = options;
     const listeners = new Map();
     let attached = false;
     this.bounds = { x: 0, y: 0, width: 0, height: 0 };
@@ -64,7 +65,7 @@ export class WebContentsView {
       on(event, handler) { listeners.set(event, handler); },
       once(event, handler) { listeners.set(event, handler); },
       emit(event, ...args) { if (event === "render-process-gone") this.crashed = true; if (event === "dom-ready") this.crashed = false; if (event === "will-frame-navigate") { listeners.get(event)?.(...args); return; } listeners.get(event)?.(null, ...args); },
-      setWindowOpenHandler() {},
+      setWindowOpenHandler(handler) { this.windowOpenHandler = handler; },
       isDestroyed() { return false; },
       isCrashed() { return Boolean(this.crashed); },
       getURL() { return this.url; },
@@ -104,11 +105,12 @@ const RESET_SEQUENCE = [
   { method: "Emulation.clearDeviceMetricsOverride", params: undefined },
 ];
 
-/** @param {{ getAuthorizedRoots?: () => Promise<string[]>, guardConfig?: any, guardConfigPath?: string | null }} [options] */
+/** @param {{ getAuthorizedRoots?: () => Promise<string[]>, guardConfig?: any, guardConfigPath?: string | null, scopePath?: string | null }} [options] */
 function createPanel(remoteDebugPort = 0, options = {}) {
   const getAuthorizedRoots = options.getAuthorizedRoots;
   const guardConfig = options.guardConfig;
   const guardConfigPath = options.guardConfigPath;
+  const scopePath = options.scopePath;
   const children = [];
   const sent = [];
   const mainWindow = {
@@ -125,7 +127,7 @@ function createPanel(remoteDebugPort = 0, options = {}) {
     handle(channel, handler) { handlers.set(channel, handler); },
     on(channel, handler) { handlers.set(channel, handler); },
   };
-  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {}, getAuthorizedRoots, guardConfig, guardConfigPath });
+  const panel = createBrowserPanel({ getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {}, getAuthorizedRoots, guardConfig, guardConfigPath, scopePath });
   panel.registerIpc(ipcMain);
   const invoke = (channel, ...args) => handlers.get(channel)(null, ...args);
   // The on-screen tab is the attached view with real panel bounds; background
@@ -934,5 +936,79 @@ test("browser guard IPC reads, saves and resets the config and updates live guar
     assert.equal(blockedSei.code, "protected_action");
   } finally {
     await rm(base, { recursive: true, force: true });
+  }
+});
+
+test("a tab opened by a page stays in the conversation's built-in browser", async () => {
+  const { invoke, onScreen, panel } = createPanel();
+  electron.shell.opened.length = 0;
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  const parent = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://curso.example/" } });
+  const answer = onScreen().webContents.windowOpenHandler({ url: "https://curso.example/modulo", disposition: "foreground-tab" });
+  assert.equal(answer.action, "allow");
+  answer.createWindow({ webContents: {} });
+  await flush();
+
+  const { tabs } = invoke("openwork:browser:state");
+  assert.equal(tabs.length, 2);
+  assert.ok(tabs.every((tab) => tab.ownerSessionId === "A"));
+  const listed = await panel.browserTask({ sessionId: "A", operation: "tabs", args: {} });
+  assert.equal(listed.tabs.length, 2);
+  assert.equal(listed.tabs.find((tab) => tab.visible).tabId !== parent.tabId, true);
+  assert.deepEqual(electron.shell.opened, []);
+});
+
+test("page links to other applications follow the conversation's browser scope", async () => {
+  const { invoke, onScreen, panel, messages } = createPanel();
+  electron.shell.opened.length = 0;
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://curso.example/" } });
+  const open = (url) => onScreen().webContents.windowOpenHandler({ url, disposition: "foreground-tab" }).action;
+
+  assert.equal(invoke("openwork:browser:getScope", "A"), "builtin");
+  assert.equal(open("mailto:tutor@example.test"), "deny");
+  await flush();
+  assert.deepEqual(electron.shell.opened, []);
+
+  assert.equal(invoke("openwork:browser:setScope", "A", "external"), "external");
+  assert.deepEqual(messages("openwork:browser:scope-changed"), [{ sessionId: "A", scope: "external" }]);
+  assert.equal(panel.browserScope("A"), "external");
+  assert.equal(panel.browserScope("B"), "builtin");
+  assert.equal(open("mailto:tutor@example.test"), "deny");
+  await flush();
+  assert.deepEqual(electron.shell.opened, ["mailto:tutor@example.test"]);
+});
+
+test("a page cannot fill the panel with tabs", async () => {
+  const { invoke, onScreen, panel } = createPanel();
+  invoke("openwork:browser:show", PANEL_BOUNDS, "A");
+  await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://curso.example/" } });
+  const contents = onScreen().webContents;
+  let opened = 0;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const answer = contents.windowOpenHandler({ url: "https://curso.example/x", disposition: "background-tab" });
+    if (answer.action !== "allow") break;
+    answer.createWindow({ webContents: {} });
+    opened += 1;
+  }
+  assert.equal(opened, 19);
+});
+
+test("the browser scope is remembered and defaults to the built-in browser", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "rocket-browser-scope-"));
+  const scopePath = path.join(dir, "browser-scope.json");
+  try {
+    createPanel(0, { scopePath }).invoke("openwork:browser:setScope", "A", "external");
+    const reopened = createPanel(0, { scopePath });
+    assert.equal(reopened.panel.browserScope("A"), "external");
+    reopened.invoke("openwork:browser:setScope", "A", "builtin");
+    assert.equal(createPanel(0, { scopePath }).panel.browserScope("A"), "builtin");
+    assert.throws(() => reopened.invoke("openwork:browser:setScope", "A", "qualquer"));
+    assert.throws(() => reopened.invoke("openwork:browser:setScope", "", "external"));
+    await writeFile(scopePath, "{");
+    const warn = console.warn; console.warn = () => {};
+    try { assert.equal(createPanel(0, { scopePath }).panel.browserScope("A"), "builtin"); } finally { console.warn = warn; }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

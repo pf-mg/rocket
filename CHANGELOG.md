@@ -6,6 +6,16 @@ up:
 
 Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descreve o harness no backup; as implementações do servidor e dos nodes pertencem ao futuro projeto `pleiades`.
 
+## Não lançado
+
+### Adicionado
+
+- **Navegação só no Rocket, com troca na conversa.** O agente passa a navegar só no navegador do Rocket por padrão. Uma linha na conversa permite liberar um navegador externo ou voltar atrás, mesmo durante a execução. A escolha vale para aquela conversa a partir da próxima ação. [Execução autônoma](docs/execucao-autonoma.md).
+
+### Corrigido
+
+- **Novas abas abrem no Rocket.** Links e janelas abertos por uma página do navegador embutido iam para o navegador padrão do sistema, sem login e sem aviso ao agente. Agora abrem como abas da mesma conversa, e o agente recebe a aba nova.
+
 ## 1.0.3 - 2026-12-25
 
 Correção da atualização automática no macOS. No Windows, não há mudanças no aplicativo.
