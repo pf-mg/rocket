@@ -84,7 +84,7 @@ function LateTasksNotice() {
     <aside
       role="status"
       aria-label={t("scheduled.late_title")}
-      className="fixed inset-x-3 bottom-3 z-40 flex max-h-[min(60vh,480px)] flex-col rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl sm:left-auto sm:right-4 sm:w-[420px]"
+      className="fixed inset-x-3 top-14 z-40 flex max-h-[min(60vh,480px)] flex-col rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl sm:left-auto sm:right-16 sm:w-[420px]"
       data-late-tasks-notice
     >
       <header className="flex items-start gap-2.5 p-4 pb-2">

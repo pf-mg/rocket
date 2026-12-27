@@ -40,7 +40,6 @@ export function SessionTaskStrip({ task, onOpenRun }: { task: ScheduledTaskView;
   const [deleting, setDeleting] = useState(false);
   const act = (action: "pause" | "resume" | "run" | "cancel") =>
     void run((client) => client.scheduledTaskAction(task.workspaceId, task.id, action));
-  const indicator = task.indicator ?? "scheduled";
   const asking = task.pending && task.pending.postponedUntil === null && !task.activeRun;
 
   return (
@@ -50,7 +49,7 @@ export function SessionTaskStrip({ task, onOpenRun }: { task: ScheduledTaskView;
       data-session-task-strip={task.id}
     >
       <div className="mx-auto flex w-full max-w-[800px] flex-wrap items-center gap-x-3 gap-y-1.5">
-        <TaskClock indicator={indicator} label={indicatorLabel(indicator)} />
+        {task.indicator ? <TaskClock indicator={task.indicator} label={indicatorLabel(task.indicator)} /> : null}
         <div className="min-w-0 flex-1 basis-48">
           <p className="truncate text-[13px] font-medium">{task.name}</p>
           <p className="truncate text-xs text-muted-foreground" data-session-task-next>
