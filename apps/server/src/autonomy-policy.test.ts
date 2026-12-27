@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { mkdtempOutsideOsTemp } from "./test-workspace-root.js";
 import { join, parse, resolve } from "node:path";
@@ -19,8 +19,10 @@ import {
   isPathInside,
   normalizeAutonomyConfig,
   normalizeAutonomyPolicy,
+  readAutonomyConfig,
   readAutonomySessionPolicy,
   removeAutonomySessionPolicy,
+  writeAutonomyConfig,
   writeAutonomySessionPolicy,
 } from "./autonomy-policy.js";
 
@@ -368,5 +370,39 @@ describe("autonomy config normalization", () => {
       if (previous === undefined) delete process.env[AUTONOMY_ALLOWED_COMMANDS_ENV];
       else process.env[AUTONOMY_ALLOWED_COMMANDS_ENV] = previous;
     }
+  });
+});
+
+describe("command packs in the policy", () => {
+  test("a configuration from before the packs gains nothing", async () => {
+    const root = await workspace();
+    expect((await readAutonomyConfig(root)).packs).toEqual(["consult"]);
+    const legacy = { operations: ["read", "shell"], allowedCommands: ["git *"] };
+    expect(normalizeAutonomyConfig(legacy, root)).toMatchObject({ ...legacy, packs: [] });
+    expect(normalizeAutonomyConfig({ ...legacy, packs: ["convert", "rm", "web"] }, root).packs).toEqual(["convert"]);
+    // Saved by a window from before the packs: they stay as they were.
+    await writeAutonomyConfig(root, { ...legacy, packs: ["organize"] });
+    expect((await writeAutonomyConfig(root, legacy)).packs).toEqual(["organize"]);
+  });
+
+  test("checks the arguments, and the free list only when commands are on", async () => {
+    const root = await workspace();
+    await writeFile(join(root, ".env"), "x");
+    const ask = (command: string, overrides = {}) => evaluateAutonomyPermission(
+      defaultAutonomyPolicy("fully", root, { operations: ["read", "write"], packs: ["consult", "organize"], allowedDirectories: [root], ...overrides }),
+      { type: "bash", metadata: { command } }, root,
+    );
+    expect(ask("ls && pwd").action).toBe("allow");
+    expect(ask("cat /etc/hosts")).toMatchObject({ action: "deny", fault: "outside", packs: [] });
+    expect(ask("sqlite3 -safe a.db 'select 1'")).toMatchObject({ action: "deny", packs: ["convert"], wanted: "query_data" });
+    expect(ask("mkdir .git/hooks")).toMatchObject({ action: "deny", fault: "protected" });
+    expect(ask("ls > opencode.json")).toMatchObject({ action: "deny", fault: "protected" });
+    expect(ask("ls > a.sh")).toMatchObject({ action: "deny" });
+    expect(ask("ls > a.txt", { operations: ["read"] })).toMatchObject({ action: "deny" });
+    expect(ask("git status", { allowedCommands: ["git *"] }).action).toBe("deny");
+    expect(ask("git status", { operations: ["read", "shell"], allowedCommands: ["git *"] }).action).toBe("allow");
+    const originals = { writablePaths: [join(root, "out")], protectedPaths: [root] };
+    expect(ask("cp .env out", originals).action).toBe("allow");
+    expect(ask("mv .env out", originals)).toMatchObject({ action: "deny", fault: "protected" });
   });
 });

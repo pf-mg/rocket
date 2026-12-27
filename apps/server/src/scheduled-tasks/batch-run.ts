@@ -5,6 +5,7 @@ import type {
   ScheduledTask,
   ScheduledTaskBatchCounts,
   ScheduledTaskBatchItem,
+  ScheduledTaskDenialGroup,
   ScheduledTaskFallbackCode,
   ScheduledTaskIssue,
   ScheduledTaskModel,
@@ -13,6 +14,7 @@ import type {
 } from "@openwork/types/scheduled-tasks";
 
 import { autonomyExecutionDir } from "../autonomy-policy.js";
+import { commandPackInstructions, type CommandPack } from "../command-packs.js";
 import { ExecutionJournal } from "../execution-journal.js";
 import type { AutonomySessionRule } from "../execution-runner.js";
 import type { ExecutionRecord, ExecutionTaskRecord } from "../execution-types.js";
@@ -43,7 +45,7 @@ import {
   type ScheduledPromptExecutorOptions,
   type ScheduledTaskEngine,
 } from "./executor.js";
-import { modelKey } from "./policy.js";
+import { denialFromJournal, modelKey, sameDenial, taskCommandPacks } from "./policy.js";
 import { isOverloadMessage } from "./slots.js";
 
 export const MAX_ITEM_ATTEMPTS = 2;
@@ -56,30 +58,48 @@ const PREVIEW_CHARS = 200;
 const MAX_CSV_PATHS = 20;
 
 /**
- * Every write and command becomes a question the policy of the conversation
- * answers. Subagents would run outside that policy, so they are off here.
+ * Every use of the tool becomes a question the policy of the conversation
+ * answers, except for what the engine configuration already refuses.
  */
-const ITEM_RULES: AutonomySessionRule[] = [
-  { permission: "edit", pattern: "*", action: "ask" },
-  { permission: "bash", pattern: "*", action: "ask" },
-  { permission: "task", pattern: "*", action: "deny" },
-];
+function askRules(permission: string, configured: AutonomySessionRule[]): AutonomySessionRule[] {
+  const own = configured.filter((rule) => rule.permission === permission || rule.permission === "*");
+  const denies = own.some((rule) => rule.action === "deny");
+  return [
+    { permission, pattern: "*", action: "ask" },
+    ...(denies ? own.map((rule): AutonomySessionRule => ({ permission, pattern: rule.pattern, action: rule.action === "deny" ? "deny" : "ask" })) : []),
+  ];
+}
+
+const deny = (permission: string): AutonomySessionRule => ({ permission, pattern: "*", action: "deny" });
 
 /** The engine does not even offer a tool denied for every pattern. */
+function closedTools(policy: ScheduledTaskPolicy): string[] {
+  return [
+    ...(policy.operations.includes("web") ? [] : ["webfetch", "websearch", "codesearch"]),
+    ...(policy.operations.includes("browser") ? [] : ["browser_*"]),
+  ];
+}
+
+/** For a task that is not a batch. Subagents would run outside its choices. */
+export function taskRules(policy: ScheduledTaskPolicy, configured: AutonomySessionRule[]): AutonomySessionRule[] {
+  return [...askRules("bash", configured), ...["task", ...closedTools(policy)].map(deny)];
+}
+
 function itemRules(
   policy: ScheduledTaskPolicy,
+  packs: CommandPack[],
+  configured: AutonomySessionRule[],
   attended: boolean,
   /** MCP servers left out with the internet; null when it is allowed. */
   connectors: string[] | null,
 ): AutonomySessionRule[] {
   const denied = [
-    ...(policy.operations.includes("web") ? [] : ["webfetch", "websearch", "codesearch"]),
-    ...(policy.operations.includes("browser") ? [] : ["browser_*"]),
+    ...closedTools(policy),
     ...(connectors ? ["openwork_execute", ...connectors.map((name) => `${name.replace(/[^a-zA-Z0-9_-]/g, "_")}_*`)] : []),
-    ...(attended || policy.operations.includes("shell") ? [] : ["bash"]),
+    ...(attended || packs.length > 0 || policy.operations.includes("shell") ? [] : ["bash"]),
     ...(attended || policy.allowQuestions ? [] : ["question"]),
   ];
-  return [...ITEM_RULES, ...denied.map((permission): AutonomySessionRule => ({ permission, pattern: "*", action: "deny" }))];
+  return [...askRules("edit", configured), ...askRules("bash", configured), deny("task"), ...denied.map(deny)];
 }
 
 /** Warnings about the result itself. A refused operation alone is only a detail. */
@@ -95,10 +115,12 @@ export type BatchRunOptions = {
   workspaceId: string;
   /** Read at every file, so an edit applies to the files that are left. */
   task: () => ScheduledTask;
-  policy: ScheduledTaskPolicy;
+  /** Also read at every file. */
+  policy: () => ScheduledTaskPolicy;
   portuguese: boolean;
-  /** MCP servers to leave out; null when the batch may reach the internet. */
+  /** MCP servers to leave out; null when the batch may use them. */
   connectors: () => Promise<string[] | null>;
+  toolRules: () => Promise<AutonomySessionRule[]>;
   inspect: (model: ScheduledTaskModel) => Promise<ModelInspection>;
   acquireSlot: (model: ScheduledTaskModel, origin: ScheduledTaskOrigin, signal: AbortSignal) => Promise<() => void>;
   onOverload: (model: ScheduledTaskModel) => void;
@@ -227,16 +249,35 @@ export class BatchRun {
   }
 
   /** Only files that failed or were blocked go back to the queue. */
-  async retryFailed(): Promise<number> {
-    const failed = this.items.filter((item) => item.status === "failed" || item.status === "blocked");
+  async retryFailed(only: (item: BatchItem) => boolean = () => true): Promise<number> {
+    const failed = this.items.filter((item) => (item.status === "failed" || item.status === "blocked") && only(item));
     for (const item of failed) {
       // A new conversation: the old one carries the failure in its context.
       await this.update(item, {
         status: "pending", attempts: 0, sessionId: null, error: null, unavailable: false,
-        preview: null, warnings: [], blockedOperations: [], startedAt: null, finishedAt: null,
+        preview: null, warnings: [], blockedOperations: [], denials: [], startedAt: null, finishedAt: null,
       });
     }
+    this.notify();
     return failed.length;
+  }
+
+  /** Refusals a pack would lift, one line for each kind. */
+  denied(): ScheduledTaskDenialGroup[] {
+    const groups = new Map<string, ScheduledTaskDenialGroup>();
+    for (const item of this.items) {
+      const seen = new Set<string>();
+      for (const { action, packs, target } of item.denials ?? []) {
+        const key = `${action}:${packs.join()}`;
+        if (!packs.length || seen.has(key)) continue;
+        seen.add(key);
+        const group = groups.get(key) ?? { action, packs, target, files: 0, done: 0 };
+        groups.set(key, group);
+        if (item.status === "done") group.done += 1;
+        else group.files += 1;
+      }
+    }
+    return [...groups.values()].filter((group) => group.files + group.done > 0);
   }
 
   pause(): void {
@@ -430,7 +471,7 @@ export class BatchRun {
     // Marked before the first await, so no other worker takes the same file.
     const started = this.update(item, {
       status: "running", attempts: item.attempts + 1, model, startedAt: options.now(), finishedAt: null,
-      error: null, warnings: [], blockedOperations: [],
+      error: null, warnings: [], blockedOperations: [], denials: [],
     });
     const fail = async (issue: ScheduledTaskIssue, change: Partial<BatchItem> = {}) => {
       await this.update(item, { status: "failed", error: issue, finishedAt: options.now(), ...change }, true);
@@ -451,8 +492,9 @@ export class BatchRun {
     const outputFolder = this.outputFolder(item);
     const executionId = `${this.manifest.runId}_${item.index}`;
     const journal = new ExecutionJournal(options.workspaceRoot, executionId);
-    const policy = options.policy;
+    const policy = options.policy();
     const task = options.task();
+    const packs = taskCommandPacks(task);
     let executor: ScheduledPromptExecutor | null = null;
     let outcome: ScheduledPromptExecutor["outcome"] = null;
     let asked = false;
@@ -460,11 +502,11 @@ export class BatchRun {
       if (batch.output !== "answer") await mkdir(outputFolder, { recursive: true });
       const attachment = await promptAttachment(item).catch(() => null);
       const attended = task.mode !== "fully";
-      const connectors = await options.connectors().catch((error: unknown) => {
+      const [connectors, configured] = await Promise.all([options.connectors(), options.toolRules()]).catch((error: unknown) => {
         throw new ScheduledRunError("failed", { code: "engine_unavailable", message: error instanceof Error ? error.message : String(error) }, "engine");
       });
-      const rules = itemRules(policy, attended, connectors);
-      const access = JSON.stringify(rules);
+      const rules = itemRules(policy, packs, configured, attended, connectors);
+      const access = JSON.stringify(packs.length ? { rules, packs } : rules);
       const sessionId = item.access === access ? item.sessionId : null;
       await this.update(item, { access });
       executor = new ScheduledPromptExecutor({
@@ -520,6 +562,7 @@ export class BatchRun {
         onUnauthorized: task.mode === "fully" ? "block" : "ask",
         allowQuestions: policy.allowQuestions,
         allowedCommands: policy.allowedCommands,
+        packs,
         maxAttempts: 1,
         maxConcurrency: 1,
         skills: [],
@@ -539,6 +582,8 @@ export class BatchRun {
             output: batch.output,
             editOriginals: batch.editOriginals,
             commands: policy.operations.includes("shell") ? policy.allowedCommands : null,
+            packs: commandPackInstructions(packs),
+            connectors: connectors === null,
             web: policy.operations.includes("web") || policy.operations.includes("browser"),
             attended,
             portuguese: options.portuguese,
@@ -593,6 +638,9 @@ export class BatchRun {
         const target = Array.isArray(data.paths) && typeof data.paths[0] === "string" ? `: ${data.paths[0]}` : "";
         const label = `${data.operation}${target}`;
         if (!item.blockedOperations.includes(label) && item.blockedOperations.length < 10) item.blockedOperations.push(label);
+        const denial = denialFromJournal(data);
+        item.denials ??= [];
+        if (item.denials.length < 10 && !item.denials.some((entry) => sameDenial(entry, denial))) item.denials.push(denial);
       }
       if (entry.type === "tool.started" && typeof data.tool === "string" && /(?:^|_)browser_/.test(data.tool)) options.onBrowser();
     }
@@ -622,7 +670,7 @@ export class BatchRun {
     const filesOnly = batch.output === "both" && !text && outcome.files.length > 0 && outcome.finishReason === "tool-calls";
     const missing = batch.output === "files" ? outcome.files.length === 0 : !text && !filesOnly;
     if (deniedFile || (missing && (item.blockedOperations.length > 0 || end.asked))) {
-      const issue = { code: "operation_blocked", message: describeBlocked(item.blockedOperations, options.portuguese) };
+      const issue = { code: "operation_blocked", message: describeBlocked(item.denials ?? [], options.portuguese) };
       await this.update(item, { ...result, status: "blocked", error: issue, finishedAt: options.now() }, true);
       return this.countSameFailure(options, issue);
     }

@@ -628,6 +628,7 @@ export class OpenCodeTaskExecutor implements ExecutionTaskExecutor {
       onUnauthorized: execution.onUnauthorized,
       allowQuestions: execution.allowQuestions,
       allowedCommands: execution.allowedCommands,
+      ...(execution.packs ? { packs: execution.packs } : {}),
       maxAttempts: execution.maxAttempts,
       maxConcurrency: execution.maxConcurrency,
       executionId: execution.id,

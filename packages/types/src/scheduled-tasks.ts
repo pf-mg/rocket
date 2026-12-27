@@ -26,6 +26,21 @@ export type ScheduledTaskPolicy = {
   allowQuestions: boolean
 }
 
+/** Pacotes de permissão, por finalidade. */
+export type ScheduledTaskPack = "consult" | "organize" | "convert" | "web" | "browser" | "scripts"
+
+/** Uma ação negada e o que a liberaria. */
+export type ScheduledTaskDenial = {
+  operation: string
+  /** O que o modelo quis fazer (`list`, `copy`, `run_script`…); vazio se não se sabe. */
+  action: string
+  target: string
+  /** Pacotes que bastariam. Vazio quando nenhum libera. */
+  packs: ScheduledTaskPack[]
+  /** Por que nenhum pacote libera (`outside`, `protected`, `syntax`…). */
+  fault: string
+}
+
 /** `test`: amostra de um lote, sem mover arquivos nem marcá-los como processados. */
 export type ScheduledTaskRunTrigger = "scheduled" | "late" | "postponed" | "manual" | "test"
 
@@ -78,9 +93,12 @@ export type ScheduledTaskBatchInput = {
   onlyChanged?: boolean
   /** Navegador, internet e conectores. Desligados quando não informado. */
   allowWeb?: boolean
+  /** Conectores (MCP). Sem esta opção, acompanham `allowWeb`. */
+  allowConnectors?: boolean
 }
 
-export type ScheduledTaskBatch = Required<Omit<ScheduledTaskBatchInput, "allowWeb">> & {
+export type ScheduledTaskBatch = Required<Omit<ScheduledTaskBatchInput, "allowWeb" | "allowConnectors">> & {
+  allowConnectors?: boolean
   /** Ausente em lotes criados antes da opção: continuam como a política permite. */
   allowWeb?: boolean
   baseDirectory: string
@@ -98,7 +116,17 @@ export type ScheduledTaskBatchCounts = {
   remaining: number
 }
 
+/** Negativas iguais de vários arquivos, para um aviso só. */
+export type ScheduledTaskDenialGroup = Pick<ScheduledTaskDenial, "action" | "packs" | "target"> & {
+  /** Arquivos sem resultado, que podem ser refeitos. */
+  files: number
+  /** Arquivos concluídos mesmo assim. */
+  done: number
+}
+
 export type ScheduledTaskBatchRun = ScheduledTaskBatchCounts & {
+  /** Só o que um pacote liberaria. */
+  denied?: ScheduledTaskDenialGroup[]
   test: boolean
   /** Arquivos encontrados na origem quando a execução começou. */
   found: number
@@ -132,6 +160,7 @@ export type ScheduledTaskBatchItem = {
   files: ScheduledTaskFile[]
   warnings: string[]
   blockedOperations: string[]
+  denials?: ScheduledTaskDenial[]
   error: ScheduledTaskIssue | null
   startedAt: number | null
   finishedAt: number | null
@@ -180,6 +209,7 @@ export type ScheduledTaskRun = {
   summary: string | null
   files: ScheduledTaskFile[]
   blockedOperations: string[]
+  denials?: ScheduledTaskDenial[]
   warnings: string[]
   error: ScheduledTaskIssue | null
   /** `false` até a pessoa abrir o resultado. */
@@ -223,6 +253,13 @@ export type ScheduledTask = {
   fallbackModel: ScheduledTaskModel | null
   mode: ScheduledTaskMode
   policy: ScheduledTaskPolicy
+  /**
+   * O que a tarefa pode usar, escolhido nela. Ausente em tarefas criadas antes
+   * dos pacotes, que seguem só a política do workspace.
+   */
+  packs?: ScheduledTaskPack[]
+  /** Pacotes que a pessoa decidiu manter bloqueados: não se pergunta de novo. */
+  keptBlocked?: ScheduledTaskPack[]
   includeLastResult: boolean
   notifications: ScheduledTaskNotifications
   runLateWithoutAsking: boolean
@@ -290,6 +327,10 @@ export type ScheduledTaskPreview = {
   occurrences: number[]
   warnings: string[]
   policy: ScheduledTaskPolicy
+  /** Padrão do workspace para tarefas novas. */
+  packs?: ScheduledTaskPack[]
+  /** Programas de cada pacote encontrados neste computador. */
+  programs?: Partial<Record<ScheduledTaskPack, string[]>>
   externalAllowed: boolean
   model: { origin: ScheduledTaskOrigin; available: boolean } | null
   fallbackModel: { origin: ScheduledTaskOrigin; available: boolean } | null
@@ -314,6 +355,9 @@ export type ScheduledTaskInput = {
   mode?: ScheduledTaskMode
   /** Política exibida no resumo; o servidor nunca a amplia. */
   policy?: ScheduledTaskPolicy
+  packs?: ScheduledTaskPack[]
+  /** Exigido para incluir o pacote de scripts. */
+  confirmScripts?: boolean
   includeLastResult?: boolean
   notifications?: ScheduledTaskNotifications
   runLateWithoutAsking?: boolean
@@ -328,3 +372,12 @@ export type ScheduledTaskResolution =
   | { action: "run" }
   | { action: "postpone"; until: number }
   | { action: "skip" }
+
+/** Resposta da pessoa ao aviso de bloqueio. */
+export type ScheduledTaskPackDecision = {
+  /** `allow` libera na tarefa e repete o que foi bloqueado; `keep` não pergunta de novo. */
+  action: "allow" | "keep"
+  packs: ScheduledTaskPack[]
+  runId?: string
+  confirmScripts?: boolean
+}

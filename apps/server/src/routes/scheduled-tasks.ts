@@ -4,6 +4,7 @@ import type {
   ScheduledTaskInput,
   ScheduledTaskMode,
   ScheduledTaskModel,
+  ScheduledTaskPack,
   ScheduledTaskPolicy,
   ScheduledTaskResolution,
   ScheduledTaskUpdate,
@@ -11,6 +12,7 @@ import type {
 
 import { recordAudit } from "../audit.js";
 import { ApiError } from "../errors.js";
+import { TASK_PACKS } from "../scheduled-tasks/policy.js";
 import type { ScheduledTaskScheduler } from "../scheduled-tasks/scheduler.js";
 import type { ServerConfig, TokenScope, WorkspaceInfo } from "../types.js";
 import { shortId } from "../utils.js";
@@ -83,6 +85,11 @@ function readPolicy(value: unknown): ScheduledTaskPolicy {
   };
 }
 
+function readPacks(value: unknown): ScheduledTaskPack[] {
+  if (!Array.isArray(value) || !value.every((entry) => TASK_PACKS.includes(entry))) throw invalid("packs");
+  return TASK_PACKS.filter((pack) => value.includes(pack));
+}
+
 function readBatchSource(value: unknown): ScheduledTaskBatchSource {
   if (!isRecord(value)) throw invalid("batch.source");
   const strings = (entries: unknown, field: string): string[] => {
@@ -111,6 +118,7 @@ function readBatch(value: unknown): ScheduledTaskBatchInput {
     moveProcessed: value.moveProcessed === true,
     onlyChanged: value.onlyChanged !== false,
     allowWeb: value.allowWeb === true,
+    ...(value.allowConnectors === undefined ? {} : { allowConnectors: value.allowConnectors === true }),
   };
 }
 
@@ -128,6 +136,7 @@ function readUpdate(body: Record<string, unknown>): ScheduledTaskUpdate {
   }
   if (body.mode !== undefined) update.mode = readMode(body.mode);
   if (body.policy !== undefined) update.policy = readPolicy(body.policy);
+  if (body.packs !== undefined) update.packs = readPacks(body.packs);
   if (body.notifications !== undefined) {
     if (body.notifications !== "all" && body.notifications !== "failures") throw invalid("notifications");
     update.notifications = body.notifications;
@@ -140,6 +149,7 @@ function readUpdate(body: Record<string, unknown>): ScheduledTaskUpdate {
     "testFirst",
     "confirmExternalModel",
     "confirmExternalFallback",
+    "confirmScripts",
   ] as const) {
     const value = optionalBoolean(body, field);
     if (value !== undefined) update[field] = value;
@@ -234,6 +244,20 @@ export function registerScheduledTaskRoutes(options: RegisterScheduledTaskRoutes
     const body = await options.readJsonBody(ctx.request);
     const task = await scheduler.updatePolicy(workspace, ctx.params.taskId, readPolicy(body.policy));
     await audit(ctx, workspace, "update_policy", task.id, `Updated the permissions of scheduled task ${task.id}`);
+    return jsonResponse({ task });
+  });
+
+  addRoute(routes, "POST", `${base}/:taskId/packs`, "client", async (ctx) => {
+    const workspace = await writable(ctx);
+    const body = await options.readJsonBody(ctx.request);
+    if (body.action !== "allow" && body.action !== "keep") throw invalid("action");
+    const packs = readPacks(body.packs);
+    if (packs.length === 0) throw invalid("packs");
+    const runId = optionalString(body, "runId", 200)?.trim();
+    const task = await scheduler.decidePacks(workspace, ctx.params.taskId, {
+      action: body.action, packs, ...(runId ? { runId } : {}), confirmScripts: body.confirmScripts === true,
+    });
+    await audit(ctx, workspace, `packs_${body.action}`, task.id, `Scheduled task ${task.id}: ${body.action} ${packs.join(", ")}`);
     return jsonResponse({ task });
   });
 

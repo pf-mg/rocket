@@ -6,8 +6,9 @@ import { fileURLToPath } from "node:url";
 
 import type { ScheduledTaskBatchInput, ScheduledTaskInput, ScheduledTaskModel, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
-import { evaluateAutonomyPermission, forbiddenToolTarget, readAutonomySessionPolicy, refusedToolCall, writeAutonomyConfig } from "../autonomy-policy.js";
+import { evaluateAutonomyPermission, forbiddenToolTarget, readAutonomyConfig, readAutonomySessionPolicy, refusedToolCall, writeAutonomyConfig } from "../autonomy-policy.js";
 import type { AutonomyPromptFile, AutonomySessionRule } from "../execution-runner.js";
+import { OpenWorkAutonomy } from "../opencode-plugins/openwork-autonomy.js";
 import { mkdtempOutsideOsTemp } from "../test-workspace-root.js";
 import type { WorkspaceInfo } from "../types.js";
 import { batchPrompt, csvCell, itemFolderNames, moveWithoutOverwrite, scanBatchFiles } from "./batch-files.js";
@@ -88,6 +89,8 @@ class FakeEngine implements ScheduledTaskEngine {
   questions: EngineQuestion[] = [];
   servers: string[] = [];
   async connectors() { return this.servers; }
+  configured: AutonomySessionRule[] = [];
+  async toolRules() { return this.configured; }
   async pendingRequests() { return { permissions: this.permissions, questions: this.questions }; }
   async replyPermission(_session: string, id: string, reply: string, message?: string) {
     const asked = this.permissions.find((entry) => entry.id === id);
@@ -518,7 +521,7 @@ describe("batch of files", () => {
     expect(batch!.blocked).toBeGreaterThanOrEqual(5);
     expect(batch!.blocked).toBeLessThan(12);
     expect(batch!.pause).toMatchObject({ code: "repeated:operation_blocked" });
-    expect(batch!.pause!.message).toContain("python3 x.py");
+    expect(batch!.pause!.message).toContain("Executar scripts");
     expect(fallback).toBeNull();
     await settle();
     expect(h.events.map((event) => event.type)).toEqual(["attention"]);
@@ -596,6 +599,94 @@ describe("batch of files", () => {
     await until(scheduler, created.id, ended);
     expect(denied(1)).toEqual(["task", "bash"]);
     expect(seen).toEqual([["off", "off", "on"], ["on", "on", "on"]]);
+  });
+
+  /** Asks for a command as the plugin does, writing the refusal to the journal. */
+  async function command(h: Awaited<ReturnType<typeof harness>>, prompt: Prompt, line: string) {
+    const hooks = await OpenWorkAutonomy({ directory: h.root });
+    return await hooks["tool.execute.before"]({ tool: "bash", sessionID: prompt.sessionId, callID: "c" }, { args: { command: line } })
+      .then(() => true, () => false);
+  }
+
+  test("allows what was refused in this task and repeats only those files", async () => {
+    const h = await harness();
+    await h.files(3);
+    h.engine.configured = [{ permission: "*", pattern: "*", action: "allow" }, { permission: "bash", pattern: "rm *", action: "deny" }];
+    h.engine.reply = async (prompt) => {
+      if (prompt.file === "f1.txt") return "ok";
+      const done = await command(h, prompt, `mkdir "${/só deste arquivo: (.+)/.exec(prompt.text)![1]}/dados"`);
+      return done ? "ok" : "";
+    };
+    const scheduler = await h.open();
+    const created = await scheduler.create(h.workspace, h.task({ output: "both" }, { packs: ["consult"] }));
+    const first = await until(scheduler, created.id, ended);
+    const runId = first.lastRun!.id;
+    expect(first.lastRun!.batch).toMatchObject({
+      done: 1, blocked: 2, denied: [{ action: "create_folder", packs: ["organize"], files: 2, done: 0 }],
+    });
+    const { items } = await scheduler.batchItems("ws_1", created.id, runId, 0);
+    expect(items[1]!.error!.message).toContain("O modelo quis criar uma pasta");
+    // What the engine configuration refuses stays refused.
+    const bash = h.engine.created[0]!.rules!.filter((rule) => rule.permission === "bash");
+    expect(bash).toEqual([
+      { permission: "bash", pattern: "*", action: "ask" }, { permission: "bash", pattern: "*", action: "ask" }, { permission: "bash", pattern: "rm *", action: "deny" },
+    ]);
+
+    const kept = await scheduler.decidePacks(h.workspace, created.id, { action: "keep", packs: ["organize"], runId });
+    expect(kept).toMatchObject({ keptBlocked: ["organize"], packs: ["consult"] });
+    const prompts = h.engine.prompts.length;
+    await scheduler.decidePacks(h.workspace, created.id, { action: "allow", packs: ["organize"], runId });
+    const second = await until(scheduler, created.id, ended);
+    expect(second).toMatchObject({ packs: ["consult", "organize"], keptBlocked: [] });
+    expect(second.lastRun).toMatchObject({ id: runId, batch: { done: 3, blocked: 0, denied: [] } });
+    expect(h.engine.prompts.slice(prompts).map((prompt) => prompt.file).sort()).toEqual(["f2.txt", "f3.txt"]);
+    // The workspace did not change.
+    expect((await readAutonomyConfig(h.root)).packs).toEqual(["consult"]);
+  });
+
+  test("shows the refusal of a test and tests again once it is allowed", async () => {
+    const h = await harness();
+    await h.files(5);
+    h.engine.reply = async (prompt) => (await command(h, prompt, "ls") ? "ok" : "");
+    const scheduler = await h.open();
+    const created = await scheduler.create(h.workspace, h.task({}, { packs: [], startNow: false, testFirst: true, schedule: { kind: "once", timezone: TIMEZONE, at: Date.now() + 3_600_000 } }));
+    const tested = await until(scheduler, created.id, ended);
+    expect(tested.lastRun!.batch).toMatchObject({ test: true, denied: [{ action: "list", packs: ["consult"], files: 3 }] });
+    await scheduler.decidePacks(h.workspace, created.id, { action: "allow", packs: ["consult"], runId: tested.lastRun!.id });
+    const again = await until(scheduler, created.id, (task) => ended(task) && task.lastRun!.id !== tested.lastRun!.id);
+    expect(again.lastRun).toMatchObject({ trigger: "test", batch: { done: 3, blocked: 0 } });
+  });
+
+  test("the packs of the task decide the internet, the browser and the connectors", async () => {
+    const h = await harness();
+    await h.files(1);
+    h.engine.servers = ["srv"];
+    const scheduler = await h.open();
+    await expect(scheduler.create(h.workspace, h.task({}, { packs: ["scripts"] }))).rejects.toThrow("confirmation");
+    const created = await scheduler.create(h.workspace, h.task({}, { packs: ["web"] }));
+    await until(scheduler, created.id, ended);
+    const denied = (index: number) => h.engine.created[index]!.rules!.filter((rule) => rule.action === "deny").map((rule) => rule.permission);
+    expect(denied(0)).toEqual(["task", "browser_*", "openwork_execute", "srv_*", "bash"]);
+    await scheduler.update(h.workspace, created.id, {
+      startNow: true, packs: ["consult", "browser"], batch: { ...h.task().batch!, allowConnectors: true },
+    });
+    const task = await until(scheduler, created.id, ended);
+    expect(denied(1)).toEqual(["task", "webfetch", "websearch", "codesearch"]);
+    expect(task.policyChange).toBeNull();
+    await expect(scheduler.decidePacks(h.workspace, created.id, { action: "allow", packs: ["scripts"] })).rejects.toThrow("confirmation");
+    const scripts = await scheduler.decidePacks(h.workspace, created.id, { action: "allow", packs: ["scripts"], confirmScripts: true });
+    expect(scripts.packs).toEqual(["consult", "browser", "scripts"]);
+  });
+
+  test("a batch from before the packs keeps its internet and connectors when it gains one", async () => {
+    const h = await harness();
+    await h.files(1);
+    const scheduler = await h.open();
+    const created = await scheduler.create(h.workspace, h.task({ allowWeb: true }));
+    await until(scheduler, created.id, ended);
+    expect(created.packs).toBeUndefined();
+    const changed = await scheduler.decidePacks(h.workspace, created.id, { action: "allow", packs: ["consult"] });
+    expect(changed).toMatchObject({ packs: ["consult", "web", "browser"], batch: { allowConnectors: true } });
   });
 
   test("turning the internet off in a paused batch holds for the files that remain", async () => {
@@ -769,7 +860,7 @@ describe("batch files", () => {
     const text = batchPrompt({
       prompt: "Compare {{ arquivo }} com {{cliente}}", file: { name: "$& nota.txt", path: "/x/$& nota.txt" },
       outputFolder: "/r", output: "answer", editOriginals: false,
-      commands: ["ls *", "cat *"], web: false, attended: false, portuguese: true,
+      packs: [], connectors: false, commands: ["ls *", "cat *"], web: false, attended: false, portuguese: true,
     });
     expect(text).toStartWith("Compare $& nota.txt com {{cliente}}\n");
     expect(text).toContain("Arquivo desta vez: /x/$& nota.txt");

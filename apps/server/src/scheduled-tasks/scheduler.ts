@@ -26,6 +26,8 @@ import type {
   ScheduledTaskMode,
   ScheduledTaskModel,
   ScheduledTaskOrigin,
+  ScheduledTaskPack,
+  ScheduledTaskPackDecision,
   ScheduledTaskPolicy,
   ScheduledTaskPreview,
   ScheduledTaskResolution,
@@ -39,12 +41,14 @@ import type {
 } from "@openwork/types/scheduled-tasks";
 
 import { isPathInside, readAutonomyConfig, type AutonomyConfig } from "../autonomy-policy.js";
+import { installedPrograms } from "../command-packs.js";
 import { ApiError } from "../errors.js";
 import { ExecutionJournal, ExecutionStore } from "../execution-journal.js";
 import { ExecutionOrchestrator } from "../execution-orchestrator.js";
+import type { AutonomySessionRule } from "../execution-runner.js";
 import type { WorkspaceInfo } from "../types.js";
 import { MAX_BATCH_FILES, sampleFiles, scanBatchFiles, sourceBase, type MoveOptions } from "./batch-files.js";
-import { BatchRun } from "./batch-run.js";
+import { BatchRun, taskRules } from "./batch-run.js";
 import type { ProcessedRegistry } from "./batch-store.js";
 import {
   ScheduledPromptExecutor,
@@ -53,7 +57,19 @@ import {
   type ScheduledPromptExecutorOptions,
   type ScheduledTaskEngine,
 } from "./executor.js";
-import { batchPolicy, modelKey, policyChange, restrictPolicy, workspaceTaskPolicy } from "./policy.js";
+import {
+  allowsConnectors,
+  currentPacks,
+  denialFromJournal,
+  modelKey,
+  policyChange,
+  restrictPolicy,
+  sameDenial,
+  TASK_PACKS,
+  taskCommandPacks,
+  taskPolicy,
+  workspaceTaskPolicy,
+} from "./policy.js";
 import { ExecutionSlots, ProviderCongestion, SLOT_PRIORITY } from "./slots.js";
 import {
   DEFAULT_SCHEDULED_TASK_SETTINGS,
@@ -527,7 +543,8 @@ export class ScheduledTaskScheduler {
   private async prepare(entry: StoredTask, run: StoredRun): Promise<{
     workspace: WorkspaceInfo;
     engine: ScheduledTaskEngine;
-    policy: ScheduledTaskPolicy;
+    /** Read again for every file: the person may change the task meanwhile. */
+    policy: () => ScheduledTaskPolicy;
   } | null> {
     const { task } = entry;
     const workspace = this.workspace(entry);
@@ -554,19 +571,18 @@ export class ScheduledTaskScheduler {
       return null;
     }
 
-    const policy = restrictPolicy(
-      task.policy,
-      workspaceTaskPolicy(await readAutonomyConfig(workspace.path), task.mode, workspace.path),
-    );
-    if (policy.allowedDirectories.length === 0) {
+    const current = workspaceTaskPolicy(await readAutonomyConfig(workspace.path), task.mode, workspace.path);
+    const policy = () => taskPolicy(restrictPolicy(task.policy, current), task);
+    if (policy().allowedDirectories.length === 0) {
       this.block(run, "policy_restricted", "A política do workspace não autoriza nenhuma pasta para esta tarefa.");
       return null;
     }
     return { workspace, engine, policy };
   }
 
-  /** Learned from use, but a batch without internet no longer needs the turn. */
+  /** Chosen in the task or, before the packs, learned from use. */
   private takesBrowser(task: ScheduledTask): boolean {
+    if (task.packs) return task.packs.includes("browser");
     return task.usesBrowser && task.batch?.allowWeb !== false;
   }
 
@@ -600,7 +616,16 @@ export class ScheduledTaskScheduler {
     const { task } = entry;
     const prepared = await this.prepare(entry, run);
     if (!prepared) return;
-    const { workspace, engine, policy } = prepared;
+    const { workspace, engine } = prepared;
+    const policy = prepared.policy();
+    let sessionRules;
+    try {
+      if (task.packs) sessionRules = taskRules(policy, await engine.toolRules?.() ?? []);
+    } catch (error) {
+      run.status = "failed";
+      run.error = { code: "engine_unavailable", message: error instanceof Error ? error.message : String(error) };
+      return;
+    }
 
     const executor = new ScheduledPromptExecutor({
       engine,
@@ -610,6 +635,7 @@ export class ScheduledTaskScheduler {
       model: task.model,
       fallbackModel: task.fallbackModel,
       inspectModel: (model) => this.inspectModel(engine, task, model),
+      ...(sessionRules ? { sessionRules, guardTools: true } : {}),
       portuguese: this.portuguese(),
       acquireSlot: async (model, origin, slotSignal) => {
         const release = await this.acquireSlots(task, model, origin, slotSignal, SLOT_PRIORITY.task);
@@ -657,6 +683,7 @@ export class ScheduledTaskScheduler {
       allowedDirectories: policy.allowedDirectories,
       artifactTypes: policy.artifactTypes,
       allowedCommands: policy.allowedCommands,
+      packs: taskCommandPacks(task),
       allowQuestions: policy.allowQuestions,
       onUnauthorized: task.mode === "fully" ? "block" : "ask",
       maxAttempts: 1,
@@ -681,6 +708,9 @@ export class ScheduledTaskScheduler {
         const target = Array.isArray(data.paths) && typeof data.paths[0] === "string" ? `: ${data.paths[0]}` : "";
         const label = `${data.operation}${target}`;
         if (!run.blockedOperations.includes(label) && run.blockedOperations.length < 50) run.blockedOperations.push(label);
+        const denial = denialFromJournal(data);
+        run.denials ??= [];
+        if (run.denials.length < 50 && !run.denials.some((entry) => sameDenial(entry, denial))) run.denials.push(denial);
       }
       if (item.type === "tool.started" && typeof data.tool === "string" && /(?:^|_)browser_/.test(data.tool)) {
         // Learned from use: from now on it takes turns with other browser tasks.
@@ -959,7 +989,7 @@ export class ScheduledTaskScheduler {
     return {
       ...structuredClone(entry.task),
       policyChange: config
-        ? policyChange(entry.task.policy, workspaceTaskPolicy(config, entry.task.mode, workspace.path), entry.task.batch)
+        ? policyChange(entry.task.policy, workspaceTaskPolicy(config, entry.task.mode, workspace.path), entry.task)
         : null,
       workspaceName: workspace?.displayName?.trim() || workspace?.name || "",
       nextRunAt: this.nextRunAt(entry),
@@ -1072,12 +1102,16 @@ export class ScheduledTaskScheduler {
       ? { occurrences: [], warnings: [] }
       : previewAutomationSchedule(this.parseSchedule(input.schedule), { generatedAt: this.now() });
     const engine = this.options.engineFor(workspace);
+    const config = await readAutonomyConfig(workspace.path);
     const model = input.model ? await this.describeModel(engine, input.model) : null;
     const fallbackModel = input.fallbackModel ? await this.describeModel(engine, input.fallbackModel) : null;
     return {
       occurrences,
       warnings,
-      policy: workspaceTaskPolicy(await readAutonomyConfig(workspace.path), input.mode, workspace.path),
+      policy: workspaceTaskPolicy(config, input.mode, workspace.path),
+      packs: TASK_PACKS.filter((pack) => (config.packs as string[]).includes(pack)
+        || ((pack === "web" || pack === "browser") && config.operations.includes(pack))),
+      programs: installedPrograms(),
       externalAllowed: this.externalAllowed(),
       model,
       fallbackModel,
@@ -1145,6 +1179,7 @@ export class ScheduledTaskScheduler {
       fallback: input.confirmExternalFallback === true,
       previous: [],
     });
+    this.assertScripts([], input.packs, input.confirmScripts);
     const mode = input.mode ?? "fully";
     const policy = await this.approvedPolicy(workspace, mode, input.policy);
     // Checked last, with no await before the insertion: one task per session.
@@ -1168,6 +1203,7 @@ export class ScheduledTaskScheduler {
         fallbackModel,
         mode,
         policy,
+        ...(input.packs ? { packs: input.packs } : {}),
         includeLastResult: input.includeLastResult === true,
         notifications: input.notifications ?? "all",
         runLateWithoutAsking: input.runLateWithoutAsking === true,
@@ -1191,6 +1227,57 @@ export class ScheduledTaskScheduler {
     else if (input.startNow) await this.launch(entry, "manual", null);
     this.reschedule();
     return this.view(entry);
+  }
+
+  /** A script can do anything on the computer, so its warning is never skipped. */
+  private assertScripts(before: ScheduledTaskPack[], after: ScheduledTaskPack[] | undefined, confirmed: boolean | undefined): void {
+    if (after?.includes("scripts") && !before.includes("scripts") && confirmed !== true) {
+      throw new ApiError(400, "scheduled_task_scripts_unconfirmed", "Running scripts needs a confirmation");
+    }
+  }
+
+  /** The person's answer to a refusal: it changes this task only. */
+  async decidePacks(workspace: WorkspaceInfo, taskId: string, decision: ScheduledTaskPackDecision): Promise<ScheduledTaskView> {
+    await this.ready();
+    const entry = this.require(workspace.id, taskId);
+    const { task } = entry;
+    const target = decision.runId ? entry.runs.find((candidate) => candidate.id === decision.runId) : null;
+    if (decision.runId && !target) throw new ApiError(404, "scheduled_task_batch_not_found", "Run not found");
+    if (decision.action === "keep") {
+      task.keptBlocked = TASK_PACKS.filter((pack) => task.keptBlocked?.includes(pack) || decision.packs.includes(pack));
+      await this.save(entry);
+      return this.view(entry);
+    }
+    const before = currentPacks(task);
+    const packs = TASK_PACKS.filter((pack) => before.includes(pack) || decision.packs.includes(pack));
+    this.assertScripts(before, packs, decision.confirmScripts);
+    // The files being answered finish with what they had.
+    const active = this.activeRun(entry);
+    if (target && active && active.id !== target.id) this.assertIdle(entry);
+    if (task.batch) task.batch.allowConnectors = allowsConnectors(task);
+    task.packs = packs;
+    task.keptBlocked = task.keptBlocked?.filter((pack) => !packs.includes(pack));
+    task.updatedAt = this.now();
+    await this.save(entry);
+    if (target) await this.repeatDenied(entry, target);
+    await this.readConfigs([workspace]);
+    return this.view(entry);
+  }
+
+  private async repeatDenied(entry: StoredTask, run: StoredRun): Promise<void> {
+    const { task } = entry;
+    if (!run.batch || run.batch.test) {
+      // A sample is quick and leaves the originals where they are: do it over.
+      if (!this.activeRun(entry)) await this.launch(entry, run.batch ? "test" : "manual", null);
+      return;
+    }
+    const batch = await this.loadBatch(run, task.id);
+    if (!batch) throw new ApiError(409, "scheduled_task_batch_missing", "The state of the batch was not found");
+    const packs = currentPacks(task);
+    const freed = await batch.retryFailed((item) => (item.denials ?? []).some((denial) =>
+      denial.packs.length > 0 && denial.packs.every((pack) => packs.includes(pack))));
+    if (this.liveBatches.has(run.id) && !batch.isPaused()) return;
+    if (freed > 0 || batch.counts().remaining > 0) await this.continueRun(entry, run);
   }
 
   private async approvedPolicy(
@@ -1246,6 +1333,7 @@ export class ScheduledTaskScheduler {
       fallback: input.confirmExternalFallback === true,
       previous: sameData ? task.externalConsent : [],
     });
+    this.assertScripts(task.packs ?? [], input.packs, input.confirmScripts);
     const mode = input.mode ?? task.mode;
     // Saving what the dialog showed renews the approval; without it the
     // approval already given stays as it is.
@@ -1260,6 +1348,7 @@ export class ScheduledTaskScheduler {
       fallbackModel,
       mode,
       policy,
+      ...(input.packs ? { packs: input.packs, keptBlocked: task.keptBlocked?.filter((pack) => !input.packs!.includes(pack)) } : {}),
       externalConsent,
       includeLastResult: input.includeLastResult ?? task.includeLastResult,
       notifications: input.notifications ?? task.notifications,
@@ -1467,6 +1556,7 @@ export class ScheduledTaskScheduler {
       moveProcessed: input.moveProcessed === true,
       onlyChanged: input.onlyChanged !== false,
       allowWeb: input.allowWeb === true,
+      ...(input.allowConnectors === undefined ? {} : { allowConnectors: input.allowConnectors }),
       baseDirectory: base,
       outputDirectory: join(home, results!),
       processedDirectory: join(home, processed!),
@@ -1562,6 +1652,7 @@ export class ScheduledTaskScheduler {
       averageMs,
       estimateMs: averageMs === null || left === 0 ? null : Math.round((averageMs * left) / parallel),
       moved: batch.moved(),
+      denied: batch.denied(),
     });
   }
 
@@ -1645,7 +1736,6 @@ export class ScheduledTaskScheduler {
     const prepared = await this.prepare(entry, run);
     if (!prepared) return;
     const { workspace, engine } = prepared;
-    const policy = batchPolicy(prepared.policy, task.batch);
     const batch = run.batch ? await this.loadBatch(run, task.id) : await this.startBatch(entry, run, workspace);
     if (!batch) {
       if (run.status === "blocked") return;
@@ -1668,15 +1758,23 @@ export class ScheduledTaskScheduler {
       let inspection: { key: string; at: number; result: Promise<ModelInspection> } | null = null;
       let warned = false;
       let connectors: Promise<string[]> | null = null;
+      let toolRules: Promise<AutonomySessionRule[]> | null = null;
       const result = await batch.run({
         engine,
         workspaceRoot: workspace.path,
         workspaceId: workspace.id,
         task: () => task,
-        policy,
+        policy: prepared.policy,
         portuguese: this.portuguese(),
+        toolRules: async () => {
+          toolRules ??= (engine.toolRules?.() ?? Promise.resolve([])).catch((error: unknown) => {
+            toolRules = null;
+            throw error;
+          });
+          return await toolRules;
+        },
         connectors: async () => {
-          if (task.batch?.allowWeb !== false || !engine.connectors) return null;
+          if (allowsConnectors(task) || !engine.connectors) return null;
           connectors ??= engine.connectors().catch((error: unknown) => {
             connectors = null;
             throw error;

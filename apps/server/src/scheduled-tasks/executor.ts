@@ -48,6 +48,8 @@ export type EnginePermission = {
   permission: string;
   patterns: string[];
   metadata: Record<string, unknown>;
+  /** The tool call that asked. */
+  callID?: string;
 };
 
 export type EngineQuestion = { id: string; sessionID: string };
@@ -63,6 +65,8 @@ export interface ScheduledTaskEngine extends AutonomyEngine {
   rejectQuestion(sessionId: string, requestId: string): Promise<void>;
   /** Names of the MCP servers, whose tools may reach the outside. */
   connectors?(): Promise<string[]>;
+  /** What the engine configuration says about tools, in its own order. */
+  toolRules?(): Promise<AutonomySessionRule[]>;
   /** Conversations answering right now; those waiting for the person are left out. */
   busySessions?(): Promise<Array<{ id: string; providerID: string | null }>>;
 }
@@ -115,6 +119,8 @@ export type ScheduledPromptExecutorOptions = {
   files?: AutonomyPromptFile[];
   writablePaths?: string[];
   protectedPaths?: string[];
+  /** Refuses tools before the engine asks, so one refusal does not take the others. */
+  guardTools?: boolean;
   /** Replaces the search for files the conversation mentions. */
   listFiles?: () => Promise<ScheduledTaskFile[]>;
   settledPolls?: number;
@@ -330,6 +336,8 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
       onUnauthorized: execution.onUnauthorized,
       allowQuestions: execution.allowQuestions,
       allowedCommands: execution.allowedCommands,
+      packs: execution.packs ?? [],
+      ...(this.options.guardTools ? { guardTools: true } : {}),
       maxAttempts: 1,
       maxConcurrency: 1,
       ...(this.options.writablePaths ? { writablePaths: this.options.writablePaths } : {}),
@@ -374,6 +382,17 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
     return false;
   }
 
+  /** The engine asks with pieces of a command; the packs need all of it. */
+  private async commandOf(request: EnginePermission): Promise<Record<string, unknown>> {
+    if (!request.callID) return {};
+    const messages = await this.options.engine.messages(request.sessionID).catch(() => []);
+    for (const message of messages as Array<{ parts?: Array<{ callID?: unknown; state?: { input?: Record<string, unknown> } }> }>) {
+      const input = message.parts?.find((part) => part.callID === request.callID)?.state?.input;
+      if (typeof input?.command === "string") return { command: input.command, workdir: input.workdir };
+    }
+    return {};
+  }
+
   /**
    * The autonomy plugin answers permissions of the run conversation. This is
    * the unattended counterpart for what it does not reach: conversations of
@@ -398,7 +417,11 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
       const decision = evaluateAutonomyPermission(policy, {
         type: request.permission,
         pattern: request.patterns,
-        metadata: { ...request.metadata, ...(request.patterns.length ? { patterns: request.patterns } : {}) },
+        metadata: {
+          ...request.metadata,
+          ...(request.patterns.length ? { patterns: request.patterns } : {}),
+          ...(request.permission === "bash" ? await this.commandOf(request) : {}),
+        },
       }, workspaceRoot);
       if (decision.action === "ask") {
         waiting = true;
@@ -423,6 +446,9 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
         decision: decision.action,
         reason: decision.reason,
         paths: decision.paths,
+        ...(decision.packs?.length ? { packs: decision.packs } : {}),
+        ...(decision.wanted ? { wanted: decision.wanted } : {}),
+        ...(decision.fault ? { fault: decision.fault } : {}),
       }, context.task.id);
     }
 

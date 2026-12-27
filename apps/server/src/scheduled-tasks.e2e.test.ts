@@ -49,6 +49,10 @@ function startEngine() {
         });
       }
       if (pathname === "/permission" || pathname === "/question") return Response.json([]);
+      if (pathname === "/config") return Response.json({});
+      if (pathname === "/agent") {
+        return Response.json([{ name: "build", mode: "primary", options: {}, permission: [{ permission: "bash", pattern: "rm *", action: "deny" }] }]);
+      }
       if (pathname === "/mcp") return Response.json({ "meu conector": { status: "connected" } });
       return Response.json({ message: "not found" }, { status: 404 });
     },
@@ -156,6 +160,11 @@ test("creates, runs, answers and deletes a task through the API", async () => {
   const runPath = `${base}/${id}/batches/${detail!.runs[0]!.id}`;
   const items = await call<ScheduledTaskBatchItems>(viewer, "GET", `${runPath}/items?since=0`);
   expect(items.body.items).toMatchObject([{ name: "a.txt", status: "done" }]);
+  const packs = await call<{ task: { packs: string[] } }>(owner, "POST", `${base}/${id}/packs`, { action: "allow", packs: ["consult"] });
+  expect(packs.body.task.packs).toContain("consult");
+  expect((await call(owner, "POST", `${base}/${id}/packs`, { action: "allow", packs: ["scripts"] })).status).toBe(400);
+  expect((await call(owner, "POST", `${base}/${id}/packs`, { action: "allow", packs: ["tudo"] })).status).toBe(400);
+  expect((await call(viewer, "POST", `${base}/${id}/packs`, { action: "allow", packs: ["organize"] })).status).toBe(403);
   // The internet is off unless asked for: its tools and the connectors are not offered to the model.
   const itemSession = JSON.stringify(engine.requests.filter((request) => request.path === "/session").at(-1)?.body);
   for (const permission of ["webfetch", "browser_*", "meu_conector_*"]) {

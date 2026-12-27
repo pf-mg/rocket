@@ -1,3 +1,4 @@
+import { installedPrograms } from "../command-packs.js";
 import { ApiError } from "../errors.js";
 import { recordAudit } from "../audit.js";
 import { shortId } from "../utils.js";
@@ -96,6 +97,7 @@ export function registerAutonomyRoutes(options: RegisterAutonomyRoutesOptions): 
       config: autonomy,
       workspaceId: workspace.id,
       storagePath: autonomyStoragePath(workspace.path),
+      programs: installedPrograms(),
     });
   });
 
@@ -114,7 +116,12 @@ export function registerAutonomyRoutes(options: RegisterAutonomyRoutesOptions): 
       summary: "Updated the workspace autonomy policy",
       timestamp: Date.now(),
     });
-    return options.jsonResponse({ config: autonomy, workspaceId: workspace.id, storagePath: autonomyStoragePath(workspace.path) });
+    return options.jsonResponse({
+      config: autonomy,
+      workspaceId: workspace.id,
+      storagePath: autonomyStoragePath(workspace.path),
+      programs: installedPrograms(),
+    });
   });
 
   addRoute(routes, "PUT", "/workspace/:id/autonomy/sessions/:sessionId", "client", async (ctx) => {
@@ -195,6 +202,7 @@ export function registerAutonomyRoutes(options: RegisterAutonomyRoutesOptions): 
         : { onUnauthorized: mode === "fully" ? "block" : "ask" }),
       allowQuestions: body.allowQuestions === true ? true : mode === "fully" ? false : autonomy.allowQuestions,
       ...(stringArray(body.allowedCommands) ? { allowedCommands: stringArray(body.allowedCommands)! } : { allowedCommands: autonomy.allowedCommands }),
+      packs: autonomy.packs,
       ...(numberOrUndefined(body.maxAttempts) !== undefined ? { maxAttempts: numberOrUndefined(body.maxAttempts) } : { maxAttempts: autonomy.maxAttempts }),
       ...(numberOrUndefined(body.maxConcurrency) !== undefined ? { maxConcurrency: numberOrUndefined(body.maxConcurrency) } : { maxConcurrency: autonomy.maxConcurrency }),
     });

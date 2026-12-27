@@ -41,6 +41,7 @@ function newItem(file: BatchFile, index: number): BatchItem {
     files: [],
     warnings: [],
     blockedOperations: [],
+    denials: [],
     error: null,
     startedAt: null,
     finishedAt: null,

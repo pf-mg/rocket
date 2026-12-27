@@ -1,7 +1,9 @@
 import type {
-  ScheduledTaskBatch,
+  ScheduledTask,
+  ScheduledTaskDenial,
   ScheduledTaskFallbackCode,
   ScheduledTaskModel,
+  ScheduledTaskPack,
   ScheduledTaskPolicy,
   ScheduledTaskPolicyChange,
   ScheduledTaskPolicyDelta,
@@ -12,6 +14,7 @@ import {
   isPathInside,
   type AutonomyConfig,
 } from "../autonomy-policy.js";
+import { commandPackList, type CommandPack } from "../command-packs.js";
 import type { AutonomyTurnErrorDetail } from "../execution-runner.js";
 
 export function modelKey(model: Pick<ScheduledTaskModel, "providerID" | "modelID">): string {
@@ -65,11 +68,60 @@ export function restrictPolicy(left: ScheduledTaskPolicy, right: ScheduledTaskPo
 
 const WEB_OPERATIONS = ["web", "browser"];
 
-/** A batch reaches the internet only when the person turned that on. */
-export function batchPolicy(policy: ScheduledTaskPolicy, batch: Pick<ScheduledTaskBatch, "allowWeb"> | null): ScheduledTaskPolicy {
-  return batch?.allowWeb === false
-    ? { ...policy, operations: policy.operations.filter((entry) => !WEB_OPERATIONS.includes(entry)) }
-    : policy;
+export const TASK_PACKS: readonly ScheduledTaskPack[] = ["consult", "organize", "convert", "web", "browser", "scripts"];
+
+type TaskAccess = Pick<ScheduledTask, "packs" | "batch">;
+
+/**
+ * What the task itself decides on top of the workspace. A task with packs
+ * chose the internet and the browser there; one from before them only had, in
+ * batches, the option to turn both off.
+ */
+export function taskPolicy(policy: ScheduledTaskPolicy, task: TaskAccess): ScheduledTaskPolicy {
+  const { packs, batch } = task;
+  if (!packs && batch?.allowWeb !== false) return policy;
+  return {
+    ...policy,
+    operations: [
+      ...policy.operations.filter((entry) => !WEB_OPERATIONS.includes(entry)),
+      ...WEB_OPERATIONS.filter((entry) => packs?.includes(entry as ScheduledTaskPack)),
+    ],
+  };
+}
+
+export function taskCommandPacks(task: Pick<ScheduledTask, "packs">): CommandPack[] {
+  return commandPackList(task.packs ?? []);
+}
+
+/** Connectors (MCP) reach services outside this computer. */
+export function allowsConnectors(task: TaskAccess): boolean {
+  if (!task.batch) return true;
+  return task.batch.allowConnectors ?? (task.packs ? false : task.batch.allowWeb !== false);
+}
+
+/** The packs that describe what a task from before them can do. */
+export function currentPacks(task: ScheduledTask): ScheduledTaskPack[] {
+  if (task.packs) return task.packs;
+  const { operations } = taskPolicy(task.policy, task);
+  return TASK_PACKS.filter((pack) => WEB_OPERATIONS.includes(pack) && operations.includes(pack));
+}
+
+/** Reads a refusal from the journal of an execution. */
+export function denialFromJournal(data: Record<string, unknown>): ScheduledTaskDenial {
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const packs = Array.isArray(data.packs) ? data.packs : [];
+  return {
+    operation: text(data.operation),
+    action: text(data.wanted),
+    target: Array.isArray(data.paths) ? text(data.paths[0]).slice(0, 300) : "",
+    packs: TASK_PACKS.filter((pack) => packs.includes(pack)),
+    fault: text(data.fault),
+  };
+}
+
+export function sameDenial(left: ScheduledTaskDenial, right: ScheduledTaskDenial): boolean {
+  return left.operation === right.operation && left.action === right.action && left.fault === right.fault
+    && left.target === right.target && left.packs.join() === right.packs.join();
 }
 
 /** What `wider` authorizes and `narrower` does not. */
@@ -89,9 +141,9 @@ function policyDelta(wider: ScheduledTaskPolicy, narrower: ScheduledTaskPolicy):
 export function policyChange(
   approved: ScheduledTaskPolicy,
   current: ScheduledTaskPolicy,
-  batch: Pick<ScheduledTaskBatch, "allowWeb"> | null,
+  task: TaskAccess,
 ): ScheduledTaskPolicyChange | null {
-  const [before, after] = [batchPolicy(approved, batch), batchPolicy(current, batch)];
+  const [before, after] = [taskPolicy(approved, task), taskPolicy(current, task)];
   const added = policyDelta(after, before);
   const removed = policyDelta(before, after);
   const changed = [added, removed].some((delta) => Object.values(delta).some((entries) => entries.length > 0));

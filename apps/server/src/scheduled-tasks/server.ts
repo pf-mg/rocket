@@ -106,6 +106,13 @@ export function createScheduledTaskEngine(
         connected: connected.has(provider.id),
       }));
     },
+    toolRules: async () => {
+      const [agents, settings] = await Promise.all([client().app.agents(), client().config.get()]);
+      const list = unwrap(agents, "/agent");
+      const name = unwrap(settings, "/config").default_agent ?? "build";
+      const agent = list.find((entry) => entry.name === name) ?? list.find((entry) => entry.mode !== "subagent" && !entry.hidden);
+      return agent?.permission ?? [];
+    },
     connectors: async () => Object.keys(unwrap(await client().mcp.status(), "/mcp")),
     pendingRequests: async (sessionId) => {
       const opencode = client(sessionId);
@@ -117,6 +124,7 @@ export function createScheduledTaskEngine(
           permission: request.permission,
           patterns: request.patterns ?? [],
           metadata: request.metadata ?? {},
+          ...(request.tool ? { callID: request.tool.callID } : {}),
         })),
         questions: unwrap(questions, "/question").map((request) => ({ id: request.id, sessionID: request.sessionID })),
       };

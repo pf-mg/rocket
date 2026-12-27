@@ -4,7 +4,7 @@ import { copyFile, link, lstat, mkdir, open, readdir, realpath, stat, unlink, ut
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { ScheduledTaskBatchSource, ScheduledTaskFile } from "@openwork/types/scheduled-tasks";
+import type { ScheduledTaskBatchSource, ScheduledTaskDenial, ScheduledTaskFile, ScheduledTaskPack } from "@openwork/types/scheduled-tasks";
 
 import { isPathInside } from "../autonomy-policy.js";
 import type { AutonomyPromptFile } from "../execution-runner.js";
@@ -305,40 +305,75 @@ export function itemFolderNames(names: string[]): string[] {
   return names.map((name) => (taken.get(key(stem(name))) === 1 ? stem(name) : name));
 }
 
+const PACK_NAMES: Record<ScheduledTaskPack, [string, string]> = {
+  consult: ["Consultar arquivos", "Look at files"],
+  organize: ["Organizar arquivos", "Organize files"],
+  convert: ["Converter documentos e dados", "Convert documents and data"],
+  web: ["Pesquisar na web", "Search the web"],
+  browser: ["Usar o navegador", "Use the browser"],
+  scripts: ["Executar scripts", "Run scripts"],
+};
+
+const ACTIONS: Record<string, [string, string]> = {
+  list: ["listar uma pasta", "list a folder"],
+  read: ["ler um arquivo pelo terminal", "read a file in the terminal"],
+  search: ["pesquisar nos arquivos", "search the files"],
+  inspect: ["ver informações de um arquivo", "see details of a file"],
+  create_folder: ["criar uma pasta", "create a folder"],
+  copy: ["copiar arquivos", "copy files"],
+  move: ["mover arquivos", "move files"],
+  rename: ["renomear arquivos", "rename files"],
+  convert: ["converter um documento", "convert a document"],
+  query_data: ["consultar ou gravar dados", "query or save data"],
+  run_script: ["executar um script", "run a script"],
+  web: ["pesquisar na web", "search the web"],
+  browser: ["usar o navegador", "use the browser"],
+};
+
+const FAULTS: Record<string, [string, string]> = {
+  outside: ["envolve uma pasta que não está autorizada", "it involves a folder that is not authorized"],
+  protected: ["alteraria os originais ou gravaria fora da pasta de resultados", "it would change the originals or write outside the result folder"],
+  exists: ["substituiria um arquivo que já existe", "it would replace a file that already exists"],
+  syntax: ["foi escrito de um jeito que não dá para conferir com segurança", "it was written in a way that cannot be checked safely"],
+  option: ["usa uma opção que nenhum pacote libera", "it uses an option that no pack allows"],
+  unknown: ["usa um programa que nenhum pacote libera", "it uses a program that no pack allows"],
+};
+
 /** Says in plain words what was refused and what to do about it. */
-export function describeBlocked(operations: string[], portuguese: boolean): string {
-  const seen = new Set<string>();
-  const sentences = operations.flatMap((entry) => {
-    const [, operation = entry, target = ""] = /^([^:]+)(?:: ([\s\S]*))?$/.exec(entry) ?? [];
-    if (seen.has(operation)) return [];
-    seen.add(operation);
+export function describeBlocked(denials: ScheduledTaskDenial[], portuguese: boolean): string {
+  const say = ([pt, en]: [string, string]) => (portuguese ? pt : en);
+  const sentences = denials.map(({ operation, action, target, packs, fault }) => {
     const short = target.length > 120 ? `${target.slice(0, 119)}…` : target;
     const what = short ? ` (${short})` : "";
+    const wanted = say(ACTIONS[action] ?? ["executar um comando", "run a command"]);
+    if (packs.length > 0) {
+      const names = packs.map((pack) => `“${say(PACK_NAMES[pack])}”`).join(portuguese ? " e " : " and ");
+      return portuguese
+        ? `O modelo quis ${wanted}, o que está desligado nesta tarefa. Para permitir: ${names}.`
+        : `The model wanted to ${wanted}, which is off in this task. To allow it: ${names}.`;
+    }
     if (operation === "shell") {
-      return [portuguese
-        ? `O modelo tentou executar um comando que não está autorizado${what}. Peça um resultado que não dependa de comandos ou marque “Executar comandos” em Configurações > Permissões > Execução autônoma e atualize as permissões da tarefa. Só rodam os comandos da lista liberada, um por chamada.`
-        : `The model tried to run a command that is not authorized${what}. Ask for a result that does not need commands, or check “Run shell commands” in Settings > Permissions > Autonomous execution and update the permissions of the task. Only commands in the allowed list run, one per call.`];
+      const reason = FAULTS[fault];
+      return portuguese
+        ? `O modelo quis ${wanted}${what}, mas o comando ${reason?.[0] ?? "não está autorizado"}. Peça no prompt outro caminho para o resultado.`
+        : `The model wanted to ${wanted}${what}, but ${reason?.[1] ?? "the command is not authorized"}. Ask in the prompt for another way to the result.`;
     }
     if (operation === "write") {
-      return [portuguese
+      return portuguese
         ? `O modelo tentou gravar fora da pasta de resultados deste arquivo${what}. Peça no prompt que ele grave somente nessa pasta.`
-        : `The model tried to write outside this file's result folder${what}. Ask it in the prompt to write only in that folder.`];
-    }
-    if (operation === "web" || operation === "browser") {
-      return [portuguese
-        ? "O modelo tentou usar o navegador ou a internet, que estão desligados neste lote. Se forem necessários, edite a tarefa e marque “Permitir navegador e internet”."
-        : "The model tried to use the browser or the internet, which are off in this batch. If they are needed, edit the task and check “Allow browser and internet”."];
+        : `The model tried to write outside this file's result folder${what}. Ask it in the prompt to write only in that folder.`;
     }
     if (operation === "external_directory" || operation === "read") {
-      return [portuguese
+      return portuguese
         ? `O modelo tentou acessar uma pasta que não está autorizada${what}. Se ela for necessária, autorize-a em Configurações > Permissões.`
-        : `The model tried to reach a folder that is not authorized${what}. If it is needed, authorize it in Settings > Permissions.`];
+        : `The model tried to reach a folder that is not authorized${what}. If it is needed, authorize it in Settings > Permissions.`;
     }
-    return [portuguese
-      ? `O modelo tentou usar algo que não está autorizado: ${operation}${what}. Veja Configurações > Permissões > Execução autônoma.`
-      : `The model tried to use something that is not authorized: ${operation}${what}. See Settings > Permissions > Autonomous execution.`];
+    return portuguese
+      ? `O modelo tentou usar algo que não está autorizado: ${operation}${what}. Veja Configurações > Permissões.`
+      : `The model tried to use something that is not authorized: ${operation}${what}. See Settings > Permissions.`;
   });
-  return sentences.join(" ") || (portuguese ? "A operação pedida não foi autorizada." : "The requested operation was not authorized.");
+  return [...new Set(sentences)].slice(0, 3).join(" ")
+    || (portuguese ? "A operação pedida não foi autorizada." : "The requested operation was not authorized.");
 }
 
 const FILE_VARIABLE = /\{\{\s*arquivo\s*(?:[:|][^{}]*)?\}\}/gi;
@@ -351,7 +386,10 @@ export function batchPrompt(input: {
   editOriginals: boolean;
   /** Patterns of the authorized commands; null when none may run. */
   commands: string[] | null;
+  /** What the command packs of the task allow. */
+  packs: string[];
   web: boolean;
+  connectors: boolean;
   /** False when nobody is there to answer. */
   attended: boolean;
   portuguese: boolean;
@@ -371,12 +409,12 @@ export function batchPrompt(input: {
           ? "Você pode alterar o arquivo original."
           : "O arquivo original é somente leitura: não tente alterá-lo, movê-lo nem apagá-lo.",
         `Para ler, use as ferramentas read, glob e grep.${input.output === "answer" ? "" : " Para gravar, use write e edit."}`,
-        commands
-          ? `Comandos de terminal autorizados, um por chamada e sem encadear com &&, ; ou |: ${commands}`
-          : "Comandos de terminal não estão autorizados.",
+        ...input.packs,
+        ...(commands ? [`${input.packs.length ? "Também estão autorizados estes comandos" : "Comandos de terminal autorizados"}, um por chamada e sem encadear com &&, ; ou |: ${commands}`] : []),
+        ...(commands || input.packs.length ? [] : ["Comandos de terminal não estão autorizados."]),
         input.web
           ? "Navegador e internet estão autorizados. Só envie o conteúdo do arquivo a um site se o pedido exigir."
-          : "Navegador, internet e serviços externos não estão autorizados: não leve o conteúdo do arquivo para fora deste computador.",
+          : `${input.connectors ? "Navegador e internet" : "Navegador, internet e serviços externos"} não estão autorizados: não leve o conteúdo do arquivo para fora deste computador.`,
         "Se algo for recusado, não tente contornar. Termine o que for possível e diga na resposta o que ficou de fora.",
         ...(input.attended ? [] : ["Ninguém responderá perguntas. Decida com o que tiver e termine com a resposta final em texto."]),
       ]
@@ -391,12 +429,12 @@ export function batchPrompt(input: {
           ? "You may change the original file."
           : "The original file is read-only: do not try to change, move or delete it.",
         `To read, use the read, glob and grep tools.${input.output === "answer" ? "" : " To save, use write and edit."}`,
-        commands
-          ? `Authorized terminal commands, one per call and not chained with &&, ; or |: ${commands}`
-          : "Terminal commands are not authorized.",
+        ...input.packs,
+        ...(commands ? [`${input.packs.length ? "These commands are authorized too" : "Authorized terminal commands"}, one per call and not chained with &&, ; or |: ${commands}`] : []),
+        ...(commands || input.packs.length ? [] : ["Terminal commands are not authorized."]),
         input.web
           ? "The browser and the internet are authorized. Send the content of the file to a site only if the request needs it."
-          : "The browser, the internet and external services are not authorized: do not take the content of the file out of this computer.",
+          : `${input.connectors ? "The browser and the internet" : "The browser, the internet and external services"} are not authorized: do not take the content of the file out of this computer.`,
         "If something is refused, do not try to work around it. Finish what is possible and say in the answer what was left out.",
         ...(input.attended ? [] : ["Nobody will answer questions. Decide with what you have and end with the final answer as text."]),
       ];

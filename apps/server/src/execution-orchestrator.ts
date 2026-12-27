@@ -261,6 +261,7 @@ export class ExecutionOrchestrator {
       onUnauthorized: input.onUnauthorized ?? (input.mode === "fully" ? "block" : "ask"),
       allowQuestions: input.allowQuestions ?? (input.operations ?? defaultPolicy.operations).includes("question"),
       allowedCommands: input.allowedCommands ?? [],
+      ...(input.packs ? { packs: input.packs } : {}),
       maxAttempts: Math.min(5, Math.max(1, input.maxAttempts ?? defaultPolicy.maxAttempts)),
       maxConcurrency: Math.min(4, Math.max(1, input.maxConcurrency ?? defaultPolicy.maxConcurrency)),
       skills: [],
