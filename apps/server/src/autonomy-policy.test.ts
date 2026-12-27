@@ -10,6 +10,7 @@ import {
   autonomyInternalDirectories,
   autonomyPolicyFromConfig,
   autonomyTempDirectories,
+  isWritableByPolicy,
   defaultAutonomyAllowedCommands,
   defaultAutonomyConfig,
   defaultAutonomyPolicy,
@@ -33,6 +34,18 @@ async function workspace() {
 
 afterEach(async () => {
   while (roots.length) await rm(roots.pop()!, { recursive: true, force: true });
+});
+
+describe("writable paths", () => {
+  test("a batch kept in the temporary directory is protected too", () => {
+    const [temporary] = autonomyTempDirectories();
+    const input = join(temporary!, "rocket-lote");
+    const output = join(input, "Resultados", "a.txt");
+    const policy = { writablePaths: [output], protectedPaths: [input] };
+    expect(isWritableByPolicy(policy, join(input, "a.txt"))).toBe(false);
+    expect(isWritableByPolicy(policy, join(output, "a.md"))).toBe(true);
+    expect(isWritableByPolicy(policy, join(temporary!, "rascunho.txt"))).toBe(true);
+  });
 });
 
 describe("autonomy policy modes", () => {

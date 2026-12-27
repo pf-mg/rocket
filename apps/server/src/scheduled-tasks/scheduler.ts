@@ -250,7 +250,7 @@ export class ScheduledTaskScheduler {
       .map((entry) => ({
         name: entry.task.name,
         nextRunAt: this.nextRunAt(entry),
-        running: Boolean(this.activeRun(entry)),
+        running: ((status) => status !== undefined && status !== "paused")(this.activeRun(entry)?.status),
       }))
       .filter((task) => task.running || task.nextRunAt !== null)
       .sort((left, right) => (left.nextRunAt ?? 0) - (right.nextRunAt ?? 0));

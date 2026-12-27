@@ -1,5 +1,7 @@
 import type { ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
+import { isRunning } from "./task-schedule";
+
 const ACTIVE_POLL_MS = 1_000;
 const IDLE_POLL_MS = 8_000;
 /** The server starts a run some milliseconds after its time. */
@@ -26,7 +28,7 @@ export function nextPollDelay(input: {
   dueAt: number | null;
   now: number;
 }): number {
-  if (!input.connected || input.tasks.some((task) => task.activeRun)) return ACTIVE_POLL_MS;
+  if (!input.connected || input.tasks.some(isRunning)) return ACTIVE_POLL_MS;
   if (input.dueAt === null) return IDLE_POLL_MS;
   const wait = input.dueAt - input.now;
   if (wait > 0) return Math.min(IDLE_POLL_MS, wait + START_MARGIN_MS);

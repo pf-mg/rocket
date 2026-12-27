@@ -196,7 +196,7 @@ describe("batch of files", () => {
       const generated = item.files.find((file) => file.path.endsWith("saida.csv"))!;
       expect(await readFile(generated.path, "utf8")).toBe(item.name);
       const session = h.engine.created.find((candidate) => candidate.id === item.sessionId)!;
-      expect(session.title).toBe(item.name);
+      expect(session.title).toBe(`Resuma {{arquivo}} · ${item.name}`);
     }
   });
 

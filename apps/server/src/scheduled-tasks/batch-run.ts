@@ -410,7 +410,8 @@ export class BatchRun {
         engine: options.engine,
         workspaceRoot: options.workspaceRoot,
         parentSessionId: task.sessionId,
-        sessionTitle: item.name,
+        // Starts like every run of the task: that is how the app knows whose it is.
+        sessionTitle: `${task.name} · ${item.name}`,
         sessionId: item.sessionId,
         sessionRules: ITEM_RULES,
         model,

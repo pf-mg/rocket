@@ -525,10 +525,12 @@ function realTarget(path: string): string {
 }
 
 /** A link inside a writable directory must not lead a write out of it. */
-export function isWritableByPolicy(policy: Pick<AutonomyPolicy, "writablePaths">, path: string): boolean {
+export function isWritableByPolicy(policy: Pick<AutonomyPolicy, "writablePaths" | "protectedPaths">, path: string): boolean {
   if (!policy.writablePaths) return true;
   const target = realTarget(path);
-  return [...policy.writablePaths, ...autonomyTempDirectories()].some((root) => isPathInside(realTarget(root), target));
+  const inside = (roots: string[]) => roots.some((root) => isPathInside(realTarget(root), target));
+  // The temporary directory is free, except for what the person keeps in it.
+  return inside(policy.writablePaths) || (inside(autonomyTempDirectories()) && !inside(policy.protectedPaths ?? []));
 }
 
 const READ_ONLY_TOOL = /^(?:read|glob|grep|list|ls|codesearch|websearch|webfetch|skill|question|todo\w*)$|(?:^|_)(?:read|inspect|search|query|context|list|get|view)$/i;

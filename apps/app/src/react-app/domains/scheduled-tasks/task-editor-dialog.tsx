@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, X } from "lucide-react";
 import type {
+  ScheduledTaskBatchPreview,
   ScheduledTaskMode,
   ScheduledTaskModel,
   ScheduledTaskNotifications,
@@ -15,7 +16,6 @@ import { deleteNativeSession, getNativeSession, renameNativeSession } from "@/ap
 import { resolveWorkspaceEndpoint } from "@/app/lib/workspace-endpoint";
 import type { ModelOption, ModelRef } from "@/app/types";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,12 +24,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { ModelPickerModal } from "@/react-app/domains/session/modals/model-picker-modal";
+import { AuthorizeFolder, BatchOutputFields, BatchSourceFields, BatchTargetField, CheckRow, SELECT_CLASS } from "./batch-fields";
+import { batchToForm, formToBatch, movesProcessed, type BatchForm } from "./batch-form";
 import {
   changeScheduledTasks,
   useScheduledTasksStore,
   type TaskEditorRequest,
 } from "./scheduled-tasks-store";
-import { describeModel, describeOperation, describeTaskError, formatTaskTime, originLabel, weekdayName } from "./task-format";
+import { describeModel, describeOperation, describeTaskError, formatBytes, formatCount, formatTaskTime, originLabel, weekdayName } from "./task-format";
 import {
   defaultScheduleForm,
   formToSchedule,
@@ -37,15 +39,14 @@ import {
   scheduleToForm,
   taskNameFromPrompt,
   type ScheduleForm,
-  type ScheduleKind,
 } from "./task-schedule";
 import { sessionTitleAfterSave, taskSessionTitle } from "./task-session-title";
 import { useTaskModels, type TaskWorkspace } from "./use-task-models";
 
-const KINDS: ScheduleKind[] = ["once", "daily", "weekly"];
+const TEST_FILES = 3;
+const KINDS: ScheduleForm["kind"][] = ["now", "once", "daily", "weekly"];
 /** Monday first. */
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
-const SELECT_CLASS = "h-9 w-full rounded-lg border border-border bg-background px-3 text-sm";
 
 /** Names the session after its task. The task is already saved, so a failure here only keeps the old name. */
 async function nameSessionAfterTask(
@@ -63,6 +64,15 @@ async function nameSessionAfterTask(
     console.warn("[scheduled-tasks] could not name the session", error);
   }
 }
+
+/** A batch meant to run now keeps the time it started, which is already past. */
+function taskScheduleForm(task: ScheduledTaskView, now: number): ScheduleForm {
+  const form = scheduleToForm(task.schedule, now);
+  return task.batch && task.schedule.kind === "once" && task.schedule.at <= now ? { ...form, kind: "now" } : form;
+}
+
+/** What external consent covers besides the model. */
+const sourceKey = (form: BatchForm) => JSON.stringify(formToBatch(form, false)?.source ?? null);
 
 const modelKey = (model: ScheduledTaskModel | null) => model ? `${model.providerID}/${model.modelID}` : "";
 
@@ -112,7 +122,8 @@ function TaskEditor({ request, onClose, onOpenSession }: {
   const [name, setName] = useState(task?.name ?? "");
   const [prompt, setPrompt] = useState(task?.prompt ?? request.prompt ?? "");
   const [form, setForm] = useState<ScheduleForm>(() =>
-    task ? scheduleToForm(task.schedule, Date.now()) : defaultScheduleForm(Date.now()));
+    task ? taskScheduleForm(task, Date.now()) : defaultScheduleForm(Date.now()));
+  const [batchForm, setBatchForm] = useState<BatchForm>(() => batchToForm(task?.batch ?? null));
   const [model, setModel] = useState<ScheduledTaskModel | null>(() => {
     const initial = task?.model ?? request.model;
     return initial?.providerID && initial.modelID ? { ...initial } : null;
@@ -123,11 +134,14 @@ function TaskEditor({ request, onClose, onOpenSession }: {
   const [runLate, setRunLate] = useState(task?.runLateWithoutAsking ?? false);
   const [usesBrowser, setUsesBrowser] = useState(task?.usesBrowser ?? false);
   const [notifications, setNotifications] = useState<ScheduledTaskNotifications>(task?.notifications ?? "all");
-  // Confirmations are tied to the model on screen: another model asks again.
-  const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(() => new Set(task?.externalConsent ?? []));
+  // Confirmations are tied to the model and to the files on screen: others ask again.
+  const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(() => {
+    const source = sourceKey(batchForm);
+    return new Set(task?.externalConsent.map((model) => `${model}|${source}`) ?? []);
+  });
   const [picker, setPicker] = useState<"model" | "fallback" | null>(null);
   const [query, setQuery] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<"save" | "test" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -136,8 +150,15 @@ function TaskEditor({ request, onClose, onOpenSession }: {
 
   const options = useTaskModels(workspace, [model, fallback]);
   const schedule = formToSchedule(form);
-  const previewInput = schedule && model && workspaceId
-    ? { schedule, model, fallbackModel: fallback, mode }
+  const startNow = form.kind === "now";
+  const repeats = form.kind === "daily" || form.kind === "weekly";
+  const overFiles = batchForm.target === "files";
+  const batch = formToBatch(batchForm, repeats);
+  // Now, with the prompt alone, is what the send button already does.
+  const plainSend = startNow && !overFiles;
+  // The files are counted even before a model is chosen.
+  const previewInput = schedule && workspaceId && !plainSend && (overFiles ? batch : model)
+    ? { schedule, startNow, batch, model, fallbackModel: fallback, mode }
     : null;
   const preview = useQuery({
     queryKey: ["scheduled-task-preview", workspaceId, previewInput],
@@ -149,13 +170,18 @@ function TaskEditor({ request, onClose, onOpenSession }: {
   const summary = previewInput && !preview.isError ? preview.data ?? null : null;
   const fresh = summary !== null && !preview.isPlaceholderData;
 
+  const files = batch ? summary?.batch ?? null : null;
+  const unauthorizedPath = fresh ? files?.unauthorizedPath ?? null : null;
+  const filesReady = !overFiles || Boolean(files && !files.unauthorizedPath && !files.issue && (files.total > 0 || repeats));
+
+  const consentKey = (value: ScheduledTaskModel | null) => `${modelKey(value)}|${sourceKey(batchForm)}`;
   const consentMissing = Boolean(
-    (summary?.requiresModelConsent && !confirmed.has(modelKey(model)))
-    || (summary?.requiresFallbackConsent && !confirmed.has(modelKey(fallback))));
+    (summary?.requiresModelConsent && !confirmed.has(consentKey(model)))
+    || (summary?.requiresFallbackConsent && !confirmed.has(consentKey(fallback))));
   const sameFallback = fallback !== null && modelKey(fallback) === modelKey(model);
   const externalBlocked = Boolean(summary && !summary.externalAllowed
     && (summary.model?.origin === "external" || summary.fallbackModel?.origin === "external"));
-  const canSave = fresh && summary.occurrences.length > 0 && prompt.trim().length > 0
+  const canSave = fresh && model !== null && filesReady && (startNow || summary.occurrences.length > 0) && prompt.trim().length > 0
     && !consentMissing && !sameFallback && !externalBlocked && !saving;
 
   const toggleConsent = (key: string, value: boolean) => setConfirmed((current) => {
@@ -165,14 +191,20 @@ function TaskEditor({ request, onClose, onOpenSession }: {
     return next;
   });
 
-  const save = async () => {
+  // With three files or fewer the test would be the batch itself.
+  const canTest = canSave && (files?.total ?? 0) > TEST_FILES;
+
+  const save = async (testFirst = false) => {
     if (!canSave || !schedule || !model || !connection) return;
-    setSaving(true);
+    setSaving(testFirst ? "test" : "save");
     setError(null);
     const taskName = name.trim() || taskNameFromPrompt(prompt);
     const input = {
       name: taskName,
       prompt: prompt.trim(),
+      batch,
+      startNow,
+      testFirst,
       schedule,
       model,
       fallbackModel: fallback,
@@ -182,8 +214,8 @@ function TaskEditor({ request, onClose, onOpenSession }: {
       notifications,
       runLateWithoutAsking: runLate,
       usesBrowser,
-      confirmExternalModel: confirmed.has(modelKey(model)),
-      confirmExternalFallback: confirmed.has(modelKey(fallback)),
+      confirmExternalModel: confirmed.has(consentKey(model)),
+      confirmExternalFallback: confirmed.has(consentKey(fallback)),
     };
     // A session created only for this task leaves with it when saving fails.
     let discardSession: (() => Promise<unknown>) | null = null;
@@ -209,7 +241,7 @@ function TaskEditor({ request, onClose, onOpenSession }: {
         saved = (await changeScheduledTasks((client) => client.createScheduledTask(workspaceId, { ...input, sessionId: id }))).task;
         if (request.sessionId) await nameSessionAfterTask(connection, saved);
       }
-      toast.success(t(task ? "scheduled.updated" : "scheduled.created"), {
+      toast.success(t(testFirst ? "scheduled.batch_testing" : startNow ? "scheduled.batch_started" : task ? "scheduled.updated" : "scheduled.created"), {
         description: saved.nextRunAt ? t("scheduled.next_run", { time: formatTaskTime(saved.nextRunAt) }) : undefined,
       });
       request.onCreated?.(saved);
@@ -218,11 +250,17 @@ function TaskEditor({ request, onClose, onOpenSession }: {
     } catch (cause) {
       await discardSession?.().catch(() => undefined);
       setError(describeTaskError(cause));
-      setSaving(false);
+      setSaving(null);
     }
   };
 
   const updateForm = (change: Partial<ScheduleForm>) => setForm((current) => ({ ...current, ...change }));
+  const updateBatch = (change: Partial<BatchForm>) => {
+    setBatchForm((current) => ({ ...current, ...change }));
+    // Files are usually processed right away, and the prompt alone cannot be.
+    if (change.target === "files" && !task && form.kind === "daily") updateForm({ kind: "now" });
+    if (change.target === "prompt" && form.kind === "now") updateForm({ kind: "daily" });
+  };
   const pickerModel = picker === "fallback" ? fallback : model;
   const applyPicked = (next: ModelRef, variant: string | null) => {
     const value = { providerID: next.providerID, modelID: next.modelID, variant };
@@ -271,6 +309,22 @@ function TaskEditor({ request, onClose, onOpenSession }: {
             </p>
           ) : null}
         </div>
+
+        <BatchTargetField form={batchForm} onChange={updateBatch} />
+        {overFiles ? (
+          <>
+            <BatchSourceFields form={batchForm} onChange={updateBatch} preview={files} loading={preview.isFetching && batch !== null} />
+            {unauthorizedPath && connection ? (
+              <AuthorizeFolder
+                client={connection.client}
+                workspaceId={workspaceId}
+                path={unauthorizedPath}
+                onAuthorized={() => void preview.refetch()}
+              />
+            ) : null}
+            <p className="text-xs text-muted-foreground">{t("scheduled.batch_prompt_hint", { variable: "{{arquivo}}" })}</p>
+          </>
+        ) : null}
 
         <div className="space-y-2">
           <Label htmlFor="scheduled-task-name">{t("scheduled.name")}</Label>
@@ -330,6 +384,8 @@ function TaskEditor({ request, onClose, onOpenSession }: {
               value={form.at}
               onChange={(event) => updateForm({ at: event.currentTarget.value })}
             />
+          ) : form.kind === "now" ? (
+            <p className="text-xs text-muted-foreground">{t(overFiles ? "scheduled.now_hint" : "scheduled.now_plain_hint")}</p>
           ) : (
             <Input
               type="time"
@@ -339,7 +395,7 @@ function TaskEditor({ request, onClose, onOpenSession }: {
               onChange={(event) => updateForm({ time: event.currentTarget.value })}
             />
           )}
-          {form.kind !== "once" && form.timezone !== localTimezone() ? (
+          {repeats && form.timezone !== localTimezone() ? (
             <p className="text-xs text-muted-foreground">
               {t("scheduled.other_timezone", { timezone: form.timezone })}{" "}
               <button type="button" className="font-medium text-foreground underline underline-offset-3" onClick={() => updateForm({ timezone: localTimezone() })}>
@@ -348,6 +404,10 @@ function TaskEditor({ request, onClose, onOpenSession }: {
             </p>
           ) : null}
         </fieldset>
+
+        {overFiles ? (
+          <BatchOutputFields form={batchForm} onChange={updateBatch} repeats={repeats} processedFolder={files?.processedDirectory ?? null} />
+        ) : null}
 
         <div className="grid gap-4 md:grid-cols-2">
           <ModelField
@@ -390,8 +450,8 @@ function TaskEditor({ request, onClose, onOpenSession }: {
         </div>
 
         <div className="space-y-2.5">
-          <CheckRow checked={includeLastResult} onChange={setIncludeLastResult} label={t("scheduled.include_last")} />
-          <CheckRow checked={runLate} onChange={setRunLate} label={t("scheduled.run_late")} />
+          {overFiles ? null : <CheckRow checked={includeLastResult} onChange={setIncludeLastResult} label={t("scheduled.include_last")} />}
+          {startNow ? null : <CheckRow checked={runLate} onChange={setRunLate} label={t("scheduled.run_late")} />}
           <CheckRow checked={usesBrowser} onChange={setUsesBrowser} label={t("scheduled.uses_browser")} />
         </div>
 
@@ -399,6 +459,10 @@ function TaskEditor({ request, onClose, onOpenSession }: {
           preview={summary}
           error={preview.isError ? describeTaskError(preview.error) : null}
           timezone={form.timezone}
+          startNow={startNow}
+          batch={files && !files.unauthorizedPath && !files.issue ? files : null}
+          moves={overFiles && movesProcessed(batchForm, repeats)}
+          edits={overFiles && batchForm.editOriginals}
           model={model ? modelLabel(model, options) : null}
           fallback={fallback ? modelLabel(fallback, options) : null}
         />
@@ -406,16 +470,20 @@ function TaskEditor({ request, onClose, onOpenSession }: {
         {externalBlocked ? <Warning>{t("scheduled.error_scheduled_task_external_blocked")}</Warning> : null}
         {summary?.requiresModelConsent && model && !externalBlocked ? (
           <ConsentRow
-            checked={confirmed.has(modelKey(model))}
-            onChange={(value) => toggleConsent(modelKey(model), value)}
-            label={t("scheduled.consent_model", { model: modelLabel(model, options) })}
+            checked={confirmed.has(consentKey(model))}
+            onChange={(value) => toggleConsent(consentKey(model), value)}
+            label={overFiles
+              ? t(repeats ? "scheduled.consent_batch_repeats" : "scheduled.consent_batch", { model: modelLabel(model, options), count: formatCount(files?.total ?? 0) })
+              : t("scheduled.consent_model", { model: modelLabel(model, options) })}
           />
         ) : null}
         {summary?.requiresFallbackConsent && fallback && !externalBlocked ? (
           <ConsentRow
-            checked={confirmed.has(modelKey(fallback))}
-            onChange={(value) => toggleConsent(modelKey(fallback), value)}
-            label={t("scheduled.consent_fallback", { model: modelLabel(fallback, options) })}
+            checked={confirmed.has(consentKey(fallback))}
+            onChange={(value) => toggleConsent(consentKey(fallback), value)}
+            label={overFiles
+              ? t("scheduled.consent_batch_fallback", { model: modelLabel(fallback, options), count: formatCount(files?.total ?? 0) })
+              : t("scheduled.consent_fallback", { model: modelLabel(fallback, options) })}
           />
         ) : null}
         {error ? <p role="alert" className="text-sm text-red-11">{error}</p> : null}
@@ -425,10 +493,17 @@ function TaskEditor({ request, onClose, onOpenSession }: {
         {consentMissing && !externalBlocked ? (
           <p className="mr-auto self-center text-xs text-amber-11">{t("scheduled.consent_pending")}</p>
         ) : null}
-        <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{t("common.cancel")}</Button>
-        <Button type="submit" form="scheduled-task-form" disabled={!canSave}>
-          {t(saving ? "scheduled.saving" : task ? "common.save" : "scheduled.create")}
+        <Button type="button" variant="outline" disabled={saving !== null} onClick={onClose}>{t("common.cancel")}</Button>
+        <Button type="submit" form="scheduled-task-form" variant={canTest ? "outline" : "default"} disabled={!canSave}>
+          {saving === "save" ? t("scheduled.saving")
+            : startNow && overFiles ? t("scheduled.batch_run_all", { count: formatCount(files?.total ?? 0) })
+              : t(task ? "common.save" : "scheduled.create")}
         </Button>
+        {overFiles && (files?.total ?? 0) > TEST_FILES ? (
+          <Button type="button" disabled={!canTest} data-batch-test onClick={() => void save(true)}>
+            {saving === "test" ? t("scheduled.saving") : t("scheduled.batch_test", { count: TEST_FILES })}
+          </Button>
+        ) : null}
       </DialogFooter>
 
       <ModelPickerModal
@@ -476,15 +551,6 @@ function ModelField({ id, label, value, onOpen, onClear }: {
   );
 }
 
-function CheckRow({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
-  return (
-    <label className="flex items-start gap-2.5 text-sm">
-      <Checkbox className="mt-0.5" checked={checked} onCheckedChange={(value) => onChange(value === true)} />
-      <span>{label}</span>
-    </label>
-  );
-}
-
 function ConsentRow(props: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
   return (
     <div className="rounded-xl border border-amber-7/50 bg-amber-2/40 p-3" data-task-external-consent>
@@ -502,10 +568,14 @@ function Warning({ children }: { children: string }) {
   );
 }
 
-function TaskSummary({ preview, error, timezone, model, fallback }: {
+function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, model, fallback }: {
   preview: ScheduledTaskPreview | null;
   error: string | null;
   timezone: string;
+  startNow: boolean;
+  batch: ScheduledTaskBatchPreview | null;
+  moves: boolean;
+  edits: boolean;
   model: string | null;
   fallback: string | null;
 }) {
@@ -517,18 +587,32 @@ function TaskSummary({ preview, error, timezone, model, fallback }: {
     <section className="space-y-2 rounded-xl border border-border bg-muted/30 p-3 text-sm" aria-label={t("scheduled.summary")} data-task-summary>
       <h3 className="font-medium">{t("scheduled.summary")}</h3>
       {error ? <p className="text-red-11">{error}</p> : !preview ? (
-        <p className="text-muted-foreground">{t("scheduled.summary_empty")}</p>
+        <p className="text-muted-foreground">{t(startNow ? "scheduled.summary_empty_batch" : "scheduled.summary_empty")}</p>
       ) : (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-muted-foreground [&_dd]:min-w-0 [&_dd]:text-foreground [&_dd]:wrap-anywhere">
+          {batch ? (
+            <>
+              <dt>{t("scheduled.files_label")}</dt>
+              <dd data-summary-files>
+                {t(batch.total === 1 ? "scheduled.batch_found_one" : "scheduled.batch_found", { count: formatCount(batch.total), size: formatBytes(batch.bytes) })}
+              </dd>
+              <dt>{t("scheduled.batch_results")}</dt>
+              <dd>{batch.outputDirectory}</dd>
+              <dt>{t("scheduled.batch_originals")}</dt>
+              <dd className={cn((moves || edits) && "text-amber-11")} data-summary-originals>
+                {edits ? `${t("scheduled.batch_originals_edited")} ` : ""}
+                {moves ? t("scheduled.batch_originals_moved", { folder: batch.processedDirectory ?? "" }) : edits ? "" : t("scheduled.batch_originals_kept")}
+              </dd>
+            </>
+          ) : null}
           <dt>{t("scheduled.next_runs")}</dt>
           <dd>
-            {preview.occurrences.length === 0 ? t("scheduled.error_scheduled_task_in_the_past") : (
+            {startNow ? t("scheduled.now_summary") : preview.occurrences.length === 0 ? t("scheduled.error_scheduled_task_in_the_past") : (
               <ul>{preview.occurrences.map((time) => <li key={time}>{formatTaskTime(time, timezone)}</li>)}</ul>
             )}
             {preview.warnings.length > 0 ? <p className="mt-1 text-xs text-amber-11">{t("scheduled.dst_warning")}</p> : null}
           </dd>
-          <dt>{t("scheduled.timezone")}</dt>
-          <dd>{timezone}</dd>
+          {startNow ? null : <><dt>{t("scheduled.timezone")}</dt><dd>{timezone}</dd></>}
           <dt>{t("scheduled.model")}</dt>
           <dd>{describe(model, preview.model)}</dd>
           <dt>{t("scheduled.fallback")}</dt>
@@ -539,7 +623,7 @@ function TaskSummary({ preview, error, timezone, model, fallback }: {
           <dd>{preview.policy.operations.map(describeOperation).join(", ") || t("scheduled.none")}</dd>
         </dl>
       )}
-      <p className="text-xs text-muted-foreground">{t("scheduled.keep_open")}</p>
+      <p className="text-xs text-muted-foreground">{t(startNow ? "scheduled.keep_open_batch" : "scheduled.keep_open")}</p>
     </section>
   );
 }

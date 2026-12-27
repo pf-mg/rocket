@@ -10,9 +10,11 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { openTargetFromLocalFilePath, type OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
 import { changeScheduledTasks, useScheduledTasksStore } from "./scheduled-tasks-store";
+import { BatchCard } from "./batch-card";
 import { DeleteTaskModal, PendingActions, pendingText, useTaskAction } from "./task-actions";
 import { TaskClock } from "./task-clock";
 import {
+  batchProgressText,
   describeIssue,
   describeModel,
   describeSchedule,
@@ -20,17 +22,33 @@ import {
   formatTaskTime,
   indicatorLabel,
   runStatusLabel,
+  RUN_STATUS_CLASS,
 } from "./task-format";
+import { isRunning } from "./task-schedule";
 
 const RUNS_SHOWN = 10;
 const FINISHED = new Set(["succeeded", "warnings", "failed", "blocked", "interrupted", "cancelled"]);
 
 /** Line under the task name: what happens next. */
 export function taskNextText(task: ScheduledTaskView): string {
-  if (task.activeRun) return runStatusLabel(task.activeRun.status);
+  if (task.activeRun) {
+    const status = runStatusLabel(task.activeRun.status);
+    return task.activeRun.batch ? `${status} · ${batchProgressText(task.activeRun.batch)}` : status;
+  }
+  if (awaitsApproval(task)) return t("scheduled.batch_tested");
   if (task.state === "paused") return t("scheduled.status_task_paused");
   if (task.nextRunAt !== null) return t("scheduled.next_run", { time: formatTaskTime(task.nextRunAt) });
   return t(task.state === "completed" ? "scheduled.status_task_completed" : "scheduled.no_next_run");
+}
+
+/** Saved to be tried with a few files, and not started for real yet. */
+export function awaitsApproval(task: ScheduledTaskView): boolean {
+  return task.state === "paused" && !task.activeRun && task.lastRun?.batch?.test === true;
+}
+
+/** A batch meant to run once, now, has no time ahead to go back to. */
+export function canResume(task: ScheduledTaskView): boolean {
+  return task.state === "paused" && !(task.batch && task.schedule.kind === "once" && task.schedule.at <= Date.now());
 }
 
 /** Strip at the top of a session that has a scheduled task. */
@@ -40,7 +58,11 @@ export function SessionTaskStrip({ task, onOpenRun }: { task: ScheduledTaskView;
   const [deleting, setDeleting] = useState(false);
   const act = (action: "pause" | "resume" | "run" | "cancel") =>
     void run((client) => client.scheduledTaskAction(task.workspaceId, task.id, action));
-  const asking = task.pending && task.pending.postponedUntil === null && !task.activeRun;
+  const asking = task.pending && task.pending.postponedUntil === null && !isRunning(task);
+  const batch = task.activeRun?.batch ? task.activeRun : null;
+  const actBatch = (action: "pause" | "continue") => {
+    if (batch) void run((client) => client.scheduledBatchAction(task.workspaceId, task.id, batch.id, action));
+  };
 
   return (
     <section
@@ -62,15 +84,20 @@ export function SessionTaskStrip({ task, onOpenRun }: { task: ScheduledTaskView;
               {task.activeRun.status === "waiting" && task.activeRun.sessionId && onOpenRun ? (
                 <Button size="sm" variant="outline" onClick={() => onOpenRun(task.activeRun!.sessionId!)}>{t("scheduled.answer")}</Button>
               ) : null}
-              <StripButton label={t("scheduled.cancel_run")} disabled={busy} onClick={() => act("cancel")}><Square /></StripButton>
+              {batch && !asking ? batch.status === "paused" ? (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => actBatch("continue")}>{t("scheduled.batch_continue")}</Button>
+              ) : (
+                <StripButton label={t("scheduled.batch_pause")} disabled={busy} onClick={() => actBatch("pause")}><Pause /></StripButton>
+              ) : null}
+              <StripButton label={t(batch ? "scheduled.batch_cancel" : "scheduled.cancel_run")} disabled={busy} onClick={() => act("cancel")}><Square /></StripButton>
             </>
           ) : asking ? null : (
             <StripButton label={t("scheduled.run_now")} disabled={busy} onClick={() => act("run")}><Play /></StripButton>
           )}
-          {task.state === "paused" ? (
+          {canResume(task) ? (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => act("resume")}>{t("scheduled.resume")}</Button>
-          ) : task.state === "active" ? (
-            <StripButton label={t("scheduled.pause")} disabled={busy} onClick={() => act("pause")}><Pause /></StripButton>
+          ) : task.state === "active" && !(batch && task.nextRunAt === null) ? (
+            <StripButton label={t(batch ? "scheduled.pause_schedule" : "scheduled.pause")} disabled={busy} onClick={() => act("pause")}><Pause /></StripButton>
           ) : null}
           <StripButton label={t("scheduled.edit")} disabled={busy} onClick={() => openEditor({ task })}><Pencil /></StripButton>
           <StripButton label={t("scheduled.delete")} disabled={busy} onClick={() => setDeleting(true)}><Trash2 /></StripButton>
@@ -81,7 +108,7 @@ export function SessionTaskStrip({ task, onOpenRun }: { task: ScheduledTaskView;
           <p className="min-w-0 flex-1 basis-60 text-amber-11">{pendingText(task)}</p>
           <PendingActions task={task} />
         </div>
-      ) : task.attention && !task.activeRun ? (
+      ) : task.attention && !isRunning(task) ? (
         <p className="mx-auto mt-1.5 w-full max-w-[800px] text-xs text-amber-11">{describeIssue(task.attention)}</p>
       ) : null}
       <DeleteTaskModal task={deleting ? task : null} onClose={() => setDeleting(false)} />
@@ -125,6 +152,7 @@ export function SessionTaskRuns({ task, onOpenRun, onOpenFile }: {
   if (runs.length === 0) return null;
 
   const visible = [...runs].sort((left, right) => left.createdAt - right.createdAt).slice(showAll ? 0 : -RUNS_SHOWN);
+  const latest = visible.findLast((run) => run.batch?.total !== 0);
   return (
     <section className="mt-6 space-y-2.5" aria-label={t("scheduled.runs")} data-session-task-runs>
       <div className="flex items-center justify-between gap-2">
@@ -133,7 +161,14 @@ export function SessionTaskRuns({ task, onOpenRun, onOpenFile }: {
           <Button size="xs" variant="ghost" onClick={() => setShowAll(true)}>{t("scheduled.show_older")}</Button>
         ) : null}
       </div>
-      {visible.map((run) => <RunCard key={run.id} run={run} onOpenRun={onOpenRun} onOpenFile={onOpenFile} />)}
+      {visible.map((stored) => {
+        // The task is read more often than its history.
+        const run = [task.activeRun, task.lastRun].find((fresh) => fresh?.id === stored.id) ?? stored;
+        // Until its files are listed, a batch has nothing but its status to show.
+        return run.batch ? (
+          <BatchCard key={run.id} task={task} run={run} defaultOpen={run.id === latest?.id} onOpenRun={onOpenRun} onOpenFile={onOpenFile} />
+        ) : <RunCard key={run.id} run={run} onOpenRun={onOpenRun} onOpenFile={onOpenFile} />;
+      })}
     </section>
   );
 }
@@ -161,15 +196,6 @@ function useMarkResultSeen(task: ScheduledTaskView) {
   }, [task.id, task.workspaceId, unseen]);
 }
 
-const STATUS_CLASS: Partial<Record<ScheduledTaskRun["status"], string>> = {
-  succeeded: "bg-green-3 text-green-11",
-  warnings: "bg-amber-3 text-amber-11",
-  waiting: "bg-amber-3 text-amber-11",
-  blocked: "bg-amber-3 text-amber-11",
-  interrupted: "bg-amber-3 text-amber-11",
-  failed: "bg-red-3 text-red-11",
-};
-
 export function RunCard({ run, onOpenRun, onOpenFile }: {
   run: ScheduledTaskRun;
   onOpenRun?: (sessionId: string) => void;
@@ -182,7 +208,7 @@ export function RunCard({ run, onOpenRun, onOpenFile }: {
     <article className="rounded-2xl border border-border bg-card p-3.5 text-sm" data-task-run={run.id} data-task-run-status={run.status}>
       <header className="flex flex-wrap items-center gap-2">
         <time className="font-medium">{formatTaskTime(run.scheduledFor ?? run.createdAt)}</time>
-        <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_CLASS[run.status] ?? "bg-muted text-muted-foreground")}>
+        <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium", RUN_STATUS_CLASS[run.status] ?? "bg-muted text-muted-foreground")}>
           {active && run.status !== "waiting" ? <Loader2 aria-hidden="true" className="size-3 animate-spin" /> : null}
           {runStatusLabel(run.status)}
         </span>

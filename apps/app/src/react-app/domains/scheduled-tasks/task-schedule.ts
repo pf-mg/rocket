@@ -1,4 +1,4 @@
-import type { ScheduledTaskSchedule, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
+import type { ScheduledTaskRun, ScheduledTaskSchedule, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
 const HOUR_MS = 60 * 60 * 1000;
 const TONIGHT_HOUR = 20;
@@ -7,7 +7,8 @@ export type ScheduleKind = ScheduledTaskSchedule["kind"];
 
 /** What the person fills in the "When?" step. */
 export type ScheduleForm = {
-  kind: ScheduleKind;
+  /** `now` starts on saving and exists only for batches of files. */
+  kind: ScheduleKind | "now";
   /** `datetime-local` value, in this computer's timezone. */
   at: string;
   /** `time` value, in `timezone`. */
@@ -57,6 +58,7 @@ export function scheduleToForm(schedule: ScheduledTaskSchedule, now: number): Sc
 
 /** Null while the form cannot produce a valid schedule. */
 export function formToSchedule(form: ScheduleForm): ScheduledTaskSchedule | null {
+  if (form.kind === "now") return { kind: "once", timezone: localTimezone(), at: 0 };
   if (form.kind === "once") {
     const at = fromDateTimeInput(form.at);
     return at === null ? null : { kind: "once", timezone: form.timezone, at };
@@ -85,10 +87,15 @@ export function pendingKey(task: Pick<ScheduledTaskView, "id" | "pending">): str
   return `${task.id}:${task.pending?.scheduledFor ?? 0}:${task.pending?.kind ?? ""}`;
 }
 
+/** A paused batch is not running: it waits for the person like a missed time. */
+export function isRunning(task: { activeRun: Pick<ScheduledTaskRun, "status"> | null }): boolean {
+  return task.activeRun !== null && task.activeRun.status !== "paused";
+}
+
 /** Tasks waiting for the person to decide about a time that did not run. */
 export function tasksAwaitingDecision<T extends Pick<ScheduledTaskView, "pending" | "state" | "activeRun">>(tasks: readonly T[]): T[] {
   return tasks
-    .filter((task) => task.pending && task.pending.postponedUntil === null && !task.activeRun)
+    .filter((task) => task.pending && task.pending.postponedUntil === null && !isRunning(task))
     .sort((left, right) => left.pending!.scheduledFor - right.pending!.scheduledFor);
 }
 

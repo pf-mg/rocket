@@ -12,6 +12,7 @@ import { t } from "@/i18n";
 import { getReactQueryClient } from "@/react-app/infra/query-client";
 import { useQueryCacheArrayState, useQueryCacheState } from "@/react-app/infra/query-cache-state";
 import { describeRouteError } from "@/react-app/shell/route-workspaces";
+import { isScheduledRunSession } from "../../scheduled-tasks/scheduled-tasks-store";
 import { useSessionActivityStore } from "../status/session-activity-store";
 import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
 import {
@@ -25,6 +26,29 @@ import {
 const emptyPendingPermissions: PendingPermission[] = [];
 const emptyPendingQuestions: PendingQuestion[] = [];
 const emptyTodos: TodoItem[] = [];
+
+/** Rocket answers the requests of a scheduled run by its policy, in well under a second. */
+const SCHEDULED_RUN_GRACE_MS = 3_000;
+
+/** Whether the person should be asked now, and otherwise when to look again. */
+export function permissionWait(permission: Pick<PendingPermission, "sessionID" | "receivedAt">, now: number): number {
+  if (!isScheduledRunSession(permission.sessionID)) return 0;
+  return Math.max(0, permission.receivedAt + SCHEDULED_RUN_GRACE_MS - now);
+}
+
+/** First request that is really waiting for the person, not for the policy. */
+function useAnswerablePermission(permissions: readonly PendingPermission[]): PendingPermission | null {
+  const [, lookAgain] = useState(0);
+  const now = Date.now();
+  const active = permissions.find((permission) => permissionWait(permission, now) === 0) ?? null;
+  const wait = active ? 0 : Math.min(...permissions.map((permission) => permissionWait(permission, now)));
+  useEffect(() => {
+    if (!wait || !Number.isFinite(wait)) return;
+    const timer = setTimeout(() => lookAgain((value) => value + 1), wait);
+    return () => clearTimeout(timer);
+  }, [wait]);
+  return active;
+}
 
 export type UseSessionInteractionsInput = {
   client: Client | null;
@@ -145,7 +169,7 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
     };
   }, [client, sessionId, workspaceId, workspaceRoot]);
 
-  const activePermission = pendingPermissions[0] ?? null;
+  const activePermission = useAnswerablePermission(pendingPermissions);
   const respondPermission = useCallback(
     async (requestID: string, reply: "once" | "always" | "reject") => {
       if (!client || !workspaceId || !sessionId) return;

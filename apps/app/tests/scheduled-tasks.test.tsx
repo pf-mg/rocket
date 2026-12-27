@@ -1,9 +1,13 @@
 /** @jsxImportSource react */
 import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ScheduledTaskRun, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
+import type { ScheduledTaskBatchItem, ScheduledTaskBatchRun, ScheduledTaskRun, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
 import { setLocale } from "../src/i18n";
+import { applyPromptVariables, isBatchFileVariable, parsePromptVariables } from "../src/react-app/domains/prompts/prompt-library";
+import { BatchCard } from "../src/react-app/domains/scheduled-tasks/batch-card";
+import { batchToForm, formToBatch } from "../src/react-app/domains/scheduled-tasks/batch-form";
+import { matchesFilter, mergeBatchItems } from "../src/react-app/domains/scheduled-tasks/batch-items";
 import {
   isScheduledRunSession,
   noteCreatedSession,
@@ -24,6 +28,7 @@ import {
 import { isGeneratedSessionTitle } from "../src/app/lib/session-title";
 import { nextPollDelay, trackDueTime } from "../src/react-app/domains/scheduled-tasks/task-polling";
 import { sessionTitleAfterSave, taskSessionTitle } from "../src/react-app/domains/scheduled-tasks/task-session-title";
+import { permissionWait } from "../src/react-app/domains/session/sync/use-session-interactions";
 import { loadRelatedRouteSessions, type RouteSession } from "../src/react-app/shell/route-workspaces";
 import { expandComposerTokens } from "../src/react-app/domains/session/surface/composer/expand-composer-tokens";
 
@@ -34,7 +39,7 @@ function run(change: Partial<ScheduledTaskRun> = {}): ScheduledTaskRun {
     id: "run_1", taskId: "task_1", trigger: "scheduled", scheduledFor: NOW, status: "succeeded",
     createdAt: NOW, startedAt: NOW, finishedAt: NOW + 90_000, sessionId: "ses_run", executionId: "exec_1",
     model: { providerID: "ollama", modelID: "qwen3" }, fallback: null, attempts: 1, summary: "Resumo pronto.",
-    files: [], blockedOperations: [], warnings: [], error: null, seen: false, ...change,
+    files: [], blockedOperations: [], warnings: [], error: null, seen: false, batch: null, ...change,
   };
 }
 
@@ -45,7 +50,7 @@ function task(change: Partial<ScheduledTaskView> = {}): ScheduledTaskView {
     model: { providerID: "ollama", modelID: "qwen3" }, fallbackModel: null, mode: "fully",
     policy: { operations: [], allowedDirectories: [], artifactTypes: [], allowedCommands: [], allowQuestions: false },
     includeLastResult: false, notifications: "all", runLateWithoutAsking: false, usesBrowser: false, externalConsent: [],
-    state: "active", createdAt: NOW, updatedAt: NOW, pending: null, attention: null,
+    batch: null, state: "active", createdAt: NOW, updatedAt: NOW, pending: null, attention: null,
     nextRunAt: NOW, indicator: "scheduled", activeRun: null, lastRun: null, lastDurationMs: null, ...change,
   };
 }
@@ -228,6 +233,90 @@ describe("conversations of runs", () => {
     noteCreatedSession({ id: "ses_sub", parentID: "ses_new_run", title: "Explore" });
     noteCreatedSession({ id: "ses_chat_sub", parentID: "ses_task", title: "Explore" });
     expect(["ses_new_run", "ses_sub", "ses_chat_sub", "ses_task"].map(isScheduledRunSession)).toEqual([true, true, false, false]);
+  });
+});
+
+function batchRun(change: Partial<ScheduledTaskBatchRun> = {}): ScheduledTaskBatchRun {
+  return {
+    total: 1000, done: 300, failed: 10, blocked: 2, running: 4, remaining: 684, test: false, found: 1000,
+    outputDirectory: "/tmp/Resultados/1", csvPath: null, model: null, averageMs: null, estimateMs: null, pause: null,
+    moved: 0, returned: 0, ...change,
+  };
+}
+
+describe("batches", () => {
+  test("the move is on by default only when the folder is read again", () => {
+    const form = { ...batchToForm(null), target: "files" as const, folder: "/tmp/entrada" };
+    expect(formToBatch(form, true)?.moveProcessed).toBe(true);
+    expect(formToBatch(form, false)).toMatchObject({ moveProcessed: false, editOriginals: false, output: "answer" });
+    expect(formToBatch({ ...form, moveProcessed: false }, true)?.moveProcessed).toBe(false);
+    expect(formToBatch({ ...form, folder: " " }, false)).toBeNull();
+    expect(formToBatch({ ...form, target: "prompt" }, false)).toBeNull();
+  });
+
+  test("the clock tells how many files are ready", () => {
+    setLocale("pt-BR");
+    const quiet = { needsAttention: false, unread: false };
+    const running = task({ indicator: "running", activeRun: run({ status: "running", batch: batchRun() }) });
+    expect(sessionClock(running, quiet)?.label).toBe("312 de 1.000 arquivos");
+    const paused = task({ indicator: "attention", activeRun: run({ status: "paused", batch: batchRun() }) });
+    expect(sessionClock(paused, quiet)?.label).toEndWith("312 de 1.000 arquivos");
+  });
+
+  test("a paused batch waits for the person and does not keep a fast pace", () => {
+    const paused = task({ pending: pending(NOW), nextRunAt: null, activeRun: run({ status: "paused", batch: batchRun() }) });
+    expect(tasksAwaitingDecision([paused])).toHaveLength(1);
+    expect(nextPollDelay({ connected: true, tasks: [paused], dueAt: null, now: NOW })).toBeGreaterThan(1_000);
+  });
+
+  test("the card offers what fits the state", () => {
+    setLocale("pt-BR");
+    const card = (status: ScheduledTaskRun["status"], batch: Partial<ScheduledTaskBatchRun>, active = true) => {
+      const current = run({ status, batch: batchRun(batch) });
+      return renderToStaticMarkup(<BatchCard task={task({ activeRun: active ? current : null })} run={current} defaultOpen={false} />);
+    };
+    const running = card("running", {});
+    expect(running).toContain('aria-valuenow="312"');
+    expect(running).toContain("Pausar lote");
+    expect(running).not.toContain("Repetir só");
+    const paused = card("paused", {});
+    for (const text of ["Continuar", "Cancelar lote"]) expect(paused).toContain(text);
+    const finished = card("warnings", { done: 990, remaining: 0, running: 0, failed: 8, moved: 990 }, false);
+    for (const text of ["Repetir só os que falharam (10)", "Devolver à pasta de entrada (990)"]) expect(finished).toContain(text);
+    expect(finished).not.toContain("Continuar");
+  });
+
+  test("news replace only the files that changed", () => {
+    const item = (index: number, status: ScheduledTaskBatchItem["status"]) => ({ index, status }) as ScheduledTaskBatchItem;
+    const items = [item(0, "done"), item(1, "running"), item(2, "pending")];
+    const next = mergeBatchItems(items, [item(1, "failed")]);
+    expect(next[0]).toBe(items[0]!);
+    expect(next.map((entry) => entry.status)).toEqual(["done", "failed", "pending"]);
+    expect(mergeBatchItems(items, [])).toBe(items);
+    expect(items.filter((entry) => matchesFilter(entry, "remaining")).map((entry) => entry.index)).toEqual([1, 2]);
+  });
+
+  test("the conversation of each file is a run's, even before the task is known", () => {
+    useScheduledTasksStore.setState({ tasks: [] });
+    noteCreatedSession({ id: "ses_item", parentID: "ses_task", title: "Resumo diário · nota.txt" });
+    expect(isScheduledRunSession("ses_item")).toBe(false);
+    useScheduledTasksStore.setState({ tasks: [task()] });
+    expect(isScheduledRunSession("ses_item")).toBe(true);
+  });
+
+  test("a request the policy will answer is not shown to the person", () => {
+    useScheduledTasksStore.setState({ tasks: [task()] });
+    noteCreatedSession({ id: "ses_asking", parentID: "ses_task", title: "Resumo diário · nota.txt" });
+    expect(permissionWait({ sessionID: "ses_asking", receivedAt: NOW }, NOW + 500)).toBe(2_500);
+    expect(permissionWait({ sessionID: "ses_asking", receivedAt: NOW }, NOW + 5_000)).toBe(0);
+    expect(permissionWait({ sessionID: "ses_chat", receivedAt: NOW }, NOW)).toBe(0);
+  });
+
+  test("a saved prompt can leave the file for the batch or fill it in", () => {
+    const [variable] = parsePromptVariables("Resuma {{arquivo}}");
+    expect(isBatchFileVariable(variable!)).toBe(true);
+    expect(applyPromptVariables("Resuma {{arquivo}}", {})).toBe("Resuma {{arquivo}}");
+    expect(applyPromptVariables("Resuma {{arquivo}}", { arquivo: "a.txt" })).toBe("Resuma a.txt");
   });
 });
 

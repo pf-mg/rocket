@@ -1,4 +1,5 @@
 import type {
+  ScheduledTaskBatchItems,
   ScheduledTaskDetail,
   ScheduledTaskInput,
   ScheduledTaskList,
@@ -2067,7 +2068,7 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
       ),
     previewScheduledTask: (
       workspaceId: string,
-      input: Pick<ScheduledTaskInput, "schedule" | "model" | "fallbackModel" | "mode">,
+      input: Pick<ScheduledTaskInput, "schedule" | "fallbackModel" | "mode" | "batch" | "startNow"> & { model: ScheduledTaskInput["model"] | null },
     ) =>
       requestJson<ScheduledTaskPreview>(
         baseUrl,
@@ -2108,6 +2109,30 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         baseUrl,
         `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/${action}`,
         { token, hostToken, method: "POST", body, timeoutMs: timeouts.config },
+      ),
+    listScheduledBatchItems: (workspaceId: string, taskId: string, runId: string, since: number) =>
+      requestJson<ScheduledTaskBatchItems>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/batches/${encodeURIComponent(runId)}/items?since=${since}`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    scheduledBatchAction: (
+      workspaceId: string,
+      taskId: string,
+      runId: string,
+      action: "pause" | "continue" | "retry-failed",
+    ) =>
+      requestJson<{ task: ScheduledTaskView }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/batches/${encodeURIComponent(runId)}/${action}`,
+        { token, hostToken, method: "POST", body: {}, timeoutMs: timeouts.config },
+      ),
+    returnScheduledBatchFiles: (workspaceId: string, taskId: string, runId: string) =>
+      requestJson<{ returned: number; failed: number }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/batches/${encodeURIComponent(runId)}/return`,
+        // Between volumes every file is copied and compared.
+        { token, hostToken, method: "POST", body: {}, timeoutMs: 10 * 60_000 },
       ),
     getDiskSpace: () =>
       requestJson<OpenworkDiskSpaceReport>(

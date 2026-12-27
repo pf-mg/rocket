@@ -286,7 +286,7 @@ export async function promptAttachment(file: Pick<BatchFile, "path" | "bytes">):
   return mime ? { url: pathToFileURL(file.path).href, mime, filename: basename(file.path) } : null;
 }
 
-const FILE_VARIABLE = /\{\{\s*arquivo\s*\}\}/gi;
+const FILE_VARIABLE = /\{\{\s*arquivo\s*(?:[:|][^{}]*)?\}\}/gi;
 
 export function batchPrompt(input: {
   prompt: string;

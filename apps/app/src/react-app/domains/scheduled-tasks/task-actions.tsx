@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { t } from "@/i18n";
 import { ConfirmModal } from "@/react-app/design-system/modals/confirm-modal";
 import { changeScheduledTasks } from "./scheduled-tasks-store";
-import { describeTaskError, formatDuration, formatTaskTime } from "./task-format";
+import { batchProgressText, describeTaskError, formatDuration, formatTaskTime } from "./task-format";
 import { fromDateTimeInput, postponeInOneHour, postponeTonight, toDateTimeInput } from "./task-schedule";
 
 /** Runs one change at a time and explains a refusal. */
@@ -35,6 +35,7 @@ export function pendingText(task: ScheduledTaskView): string {
   const pending = task.pending;
   if (!pending) return "";
   const time = formatTaskTime(pending.scheduledFor);
+  if (task.activeRun?.batch) return t("scheduled.pending_batch", { progress: batchProgressText(task.activeRun.batch) });
   const parts = [t(pending.kind === "interrupted" ? "scheduled.pending_interrupted" : "scheduled.pending_missed", { time })];
   if (pending.missedCount > 1) parts.push(t("scheduled.pending_others", { count: pending.missedCount - 1 }));
   if (task.lastDurationMs) parts.push(t("scheduled.last_duration", { duration: formatDuration(task.lastDurationMs) }));
@@ -44,6 +45,7 @@ export function pendingText(task: ScheduledTaskView): string {
 /** Run, postpone or skip a time that was missed or interrupted. */
 export function PendingActions({ task }: { task: ScheduledTaskView }) {
   const { busy, run } = useTaskAction();
+  const batch = Boolean(task.activeRun?.batch);
   const [customTime, setCustomTime] = useState<string | null>(null);
   const resolve = (resolution: ScheduledTaskResolution) =>
     run((client) => client.scheduledTaskAction(task.workspaceId, task.id, "resolve", resolution));
@@ -74,7 +76,7 @@ export function PendingActions({ task }: { task: ScheduledTaskView }) {
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Button size="sm" disabled={busy} onClick={() => void resolve({ action: "run" })}>{t("scheduled.run_now")}</Button>
+      <Button size="sm" disabled={busy} onClick={() => void resolve({ action: "run" })}>{t(batch ? "scheduled.batch_continue" : "scheduled.run_now")}</Button>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={busy} />}>{t("scheduled.postpone")}</DropdownMenuTrigger>
         <DropdownMenuContent className="w-auto">
@@ -91,7 +93,7 @@ export function PendingActions({ task }: { task: ScheduledTaskView }) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void resolve({ action: "skip" })}>{t("scheduled.skip")}</Button>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void resolve({ action: "skip" })}>{t(batch ? "scheduled.batch_cancel" : "scheduled.skip")}</Button>
     </div>
   );
 }
@@ -102,7 +104,7 @@ export function DeleteTaskModal({ task, onClose }: { task: ScheduledTaskView | n
     <ConfirmModal
       open={task !== null}
       title={t("scheduled.delete_title")}
-      message={t("scheduled.delete_message", { name: task?.name ?? "" })}
+      message={t(task?.batch ? "scheduled.delete_batch_message" : "scheduled.delete_message", { name: task?.name ?? "" })}
       confirmLabel={t("scheduled.delete")}
       cancelLabel={t("common.cancel")}
       variant="danger"

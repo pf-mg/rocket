@@ -135,6 +135,8 @@ export async function followSessionChange(sessionId: string, change: "archived" 
 }
 
 const scheduledRunSessionIds = new Set<string>();
+/** Children created since the app opened: id to parent and title. */
+const childSessions = new Map<string, { parentID: string; title: string }>();
 
 /**
  * Conversations opened by a scheduled run, and their sub-agents. The task has
@@ -142,14 +144,26 @@ const scheduledRunSessionIds = new Set<string>();
  */
 export function noteCreatedSession(session: { id?: string; parentID?: string | null; title?: string | null }): void {
   if (!session.id || !session.parentID) return;
-  const parent = scheduledTaskForSession(session.parentID);
-  if (scheduledRunSessionIds.has(session.parentID) || (parent && session.title?.startsWith(`${parent.name} · `))) {
-    scheduledRunSessionIds.add(session.id);
-  }
+  childSessions.set(session.id, { parentID: session.parentID, title: session.title ?? "" });
+  belongsToRun(session.id);
+}
+
+/**
+ * Asked again whenever it matters: a run started while its task is being saved
+ * creates conversations before this app has read the task.
+ */
+function belongsToRun(sessionId: string): boolean {
+  if (scheduledRunSessionIds.has(sessionId)) return true;
+  const child = childSessions.get(sessionId);
+  if (!child) return false;
+  const parent = scheduledTaskForSession(child.parentID);
+  if (!belongsToRun(child.parentID) && !(parent && child.title.startsWith(`${parent.name} · `))) return false;
+  scheduledRunSessionIds.add(sessionId);
+  return true;
 }
 
 export function isScheduledRunSession(sessionId: string): boolean {
-  return scheduledRunSessionIds.has(sessionId)
+  return belongsToRun(sessionId)
     || useScheduledTasksStore.getState().tasks.some((task) =>
       task.activeRun?.sessionId === sessionId || task.lastRun?.sessionId === sessionId);
 }
