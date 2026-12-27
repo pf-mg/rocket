@@ -52,7 +52,7 @@ Avoid authorizing broad folders such as your entire home directory or the system
 
 ## Permission packs
 
-In **Settings → Permissions → Autonomous execution**, the packs say what the model may do without asking in the **Semi-autonomous** and **Fully autonomous** modes. There are six, and only the first one is on in a new workspace:
+In **Settings → Permissions → Autonomous execution**, the packs say what the model may do on its own. They are the starting point of scheduled and batch tasks, which check every command. In **Semi-autonomous** or **Fully autonomous** conversations, they answer the permission requests of the engine: what it already allows without asking, such as commands inside the workspace in the default configuration, does not go through the packs. There are six. In a new workspace, **Look at files**, **Search the web** and **Use the browser** are on and the others are off. Batch tasks always start without the web and the browser:
 
 | Pack | What it allows |
 |---|---|
@@ -63,7 +63,7 @@ In **Settings → Permissions → Autonomous execution**, the packs say what the
 | **Use the browser** | Open pages, click, fill in and download. The content of the files may be sent to sites. |
 | **Run scripts** | Python, Node and PowerShell. |
 
-The first three work only in the authorized folders. Rocket checks each command before running it, combined ones included, and refuses what it cannot check safely. Deleting files and administrator privileges stay out of every pack.
+The first three work only in the authorized folders. Rocket checks the whole command, combined ones included, and refuses what it cannot check safely. Deleting files and administrator privileges stay out of every pack.
 
 > **Warning:** a script can do anything on the computer, including changing or deleting original files and using the internet. With **Run scripts** on, Rocket does not guarantee the protection of the originals.
 

@@ -6,6 +6,7 @@ import {
   autoQuestionAnswers,
   autonomyPolicyFromConfig,
   autonomyStoragePath,
+  autonomyDenialFeedback,
   evaluateAutonomyPermission,
   isAutonomyMode,
   readAutonomyConfig,
@@ -265,6 +266,8 @@ export function registerAutonomyRoutes(options: RegisterAutonomyRoutesOptions): 
       operation: decision.operation,
       paths: decision.paths,
       requestId: ctx.params.requestId,
+      // For the model to go on without it, and for the conversation to explain it.
+      ...(decision.action === "deny" ? { feedback: autonomyDenialFeedback(decision) } : {}),
     });
   });
 

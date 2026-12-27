@@ -52,7 +52,7 @@ Evite autorizar pastas amplas como a pasta pessoal inteira ou a raiz do sistema.
 
 ## Pacotes de permissão
 
-Em **Configurações → Permissões → Execução autônoma**, os pacotes dizem o que o modelo pode fazer sem perguntar nos modos **Semiautônomo** e **Totalmente autônomo**. São seis, e só o primeiro vem ligado em um workspace novo:
+Em **Configurações → Permissões → Execução autônoma**, os pacotes dizem o que o modelo pode fazer sozinho. Eles são o ponto de partida das tarefas agendadas e em lote, que conferem todos os comandos. Nas conversas em modo **Semiautônomo** ou **Totalmente autônomo**, respondem aos pedidos de permissão do motor: o que ele já libera sem pedir, como comandos dentro do workspace na configuração padrão, não passa pelos pacotes. São seis. Em um workspace novo, vêm ligados **Consultar arquivos**, **Pesquisar na web** e **Usar o navegador**; os demais, desligados. Tarefas em lote sempre começam sem a web e sem o navegador:
 
 | Pacote | O que libera |
 |---|---|
@@ -63,7 +63,7 @@ Em **Configurações → Permissões → Execução autônoma**, os pacotes dize
 | **Usar o navegador** | Abrir páginas, clicar, preencher e baixar. O conteúdo dos arquivos pode ser enviado a sites. |
 | **Executar scripts** | Python, Node e PowerShell. |
 
-Os três primeiros só funcionam nas pastas autorizadas. O Rocket confere cada comando antes de executar, inclusive os combinados, e recusa o que não consegue conferir com segurança. Apagar arquivos e usar privilégios de administrador ficam fora de todos os pacotes.
+Os três primeiros só funcionam nas pastas autorizadas. O Rocket confere o comando inteiro, inclusive os combinados, e recusa o que não consegue conferir com segurança. Apagar arquivos e usar privilégios de administrador ficam fora de todos os pacotes.
 
 > **Atenção:** um script pode fazer qualquer coisa no computador, inclusive alterar ou apagar arquivos originais e usar a internet. Com **Executar scripts** ligado, o Rocket não garante a proteção dos originais.
 

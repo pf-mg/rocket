@@ -238,7 +238,7 @@ export function TaskPacksField({ packs, onChange, preview, connectors }: {
   connectors: { checked: boolean; onChange: (value: boolean) => void } | null;
 }) {
   return (
-    <fieldset className="space-y-2.5">
+    <fieldset className="min-w-0 space-y-2.5">
       <legend className="mb-1 text-sm font-medium">{t("scheduled.packs_title")}</legend>
       <p className="text-xs text-muted-foreground">{t("scheduled.packs_hint")}</p>
       {preview && !preview.packs ? <p className="text-xs text-amber-11">{t("scheduled.packs_restart")}</p> : null}

@@ -598,6 +598,8 @@ export type OpenworkAutonomyPermissionDecision = {
   operation?: string;
   paths?: string[];
   requestId?: string;
+  /** What to tell the model about a refusal. */
+  feedback?: string;
 };
 
 export type OpenworkAutonomySessionResponse = {

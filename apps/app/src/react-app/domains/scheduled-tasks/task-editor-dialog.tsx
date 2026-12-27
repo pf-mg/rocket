@@ -625,7 +625,7 @@ function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, 
               <dt>{t("scheduled.batch_originals")}</dt>
               <dd className={cn((moves || edits) && "text-amber-11")} data-summary-originals>
                 {edits ? `${t("scheduled.batch_originals_edited")} ` : ""}
-                {moves ? t("scheduled.batch_originals_moved", { folder: batch.processedDirectory ?? "" }) : edits ? "" : t("scheduled.batch_originals_kept")}
+                {moves ? t("scheduled.batch_originals_moved", { folder: batch.processedDirectory ?? "" }) : edits ? "" : t(packs.includes("scripts") ? "scheduled.batch_originals_scripts" : "scheduled.batch_originals_kept")}
               </dd>
             </>
           ) : null}
