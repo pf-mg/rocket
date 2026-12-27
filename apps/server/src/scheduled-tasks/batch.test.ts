@@ -598,6 +598,28 @@ describe("batch of files", () => {
     expect(seen).toEqual([["off", "off", "on"], ["on", "on", "on"]]);
   });
 
+  test("turning the internet off in a paused batch holds for the files that remain", async () => {
+    const h = await harness();
+    await h.files(20);
+    h.engine.reply = async (prompt) => { await Bun.sleep(5); return `Resposta de ${prompt.file}`; };
+    const scheduler = await h.open();
+    const input = h.task({ allowWeb: true });
+    const created = await scheduler.create(h.workspace, input);
+    const running = await until(scheduler, created.id, (task) => (task.activeRun?.batch?.done ?? 0) >= 4);
+    const runId = running.activeRun!.id;
+    await scheduler.pauseBatch("ws_1", created.id, runId);
+    await until(scheduler, created.id, paused);
+    const before = h.engine.created.length;
+    const changed = await scheduler.update(h.workspace, created.id, { batch: { ...input.batch!, allowWeb: false } });
+    expect(changed.activeRun).toMatchObject({ id: runId, status: "paused" });
+    await scheduler.continueBatch("ws_1", created.id, runId);
+    const task = await until(scheduler, created.id, ended);
+    expect(task.lastRun!.batch).toMatchObject({ done: 20, failed: 0 });
+    const offline = h.engine.created.map(({ rules }) => rules!.some((rule) => rule.action === "deny" && rule.permission === "webfetch"));
+    expect(before).toBeLessThan(20);
+    expect(offline).toEqual(offline.map((_, index) => index >= before));
+  });
+
   test("shows new permissions and gives them only after the person confirms", async () => {
     const h = await harness();
     await h.files(1);

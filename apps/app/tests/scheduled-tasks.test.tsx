@@ -340,6 +340,7 @@ describe("batches", () => {
     expect(keepsOldWebAccess(task({ batch: { ...old, allowWeb: false }, policy }))).toBe(false);
     expect(keepsOldWebAccess(task({ batch: { ...old, allowWeb: true }, policy }))).toBe(false);
     expect(keepsOldWebAccess(task({ policy }))).toBe(false);
+    expect(renderToStaticMarkup(<SessionTaskStrip task={task({ batch: old, policy })} />)).toContain("Desligar</button>");
   });
 
   test("the strip offers the permissions that changed", () => {

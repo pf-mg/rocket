@@ -64,7 +64,7 @@ In **Fully autonomous**, nobody answers the model's questions during the batch. 
 
 In batches, the browser and the internet are off, and so are the connectors (MCP). To turn them on, check **Allow browser and internet** when you create or edit the task. With the option checked, the content of the files may be sent to sites and external services.
 
-Batches created before this option keep the browser and internet access they had, and the task session says so. To turn it off, edit the task and uncheck the option.
+Batches created before this option keep the browser and internet access they had, and the task session says so. To turn it off, click **Turn off** in the notice.
 
 Terminal commands run only if **Run shell commands** is checked in **Settings > Permissions > Autonomous execution** and if the command is in the allowed list. The default list only has commands that look things up, such as `ls` and `cat`, one per call.
 

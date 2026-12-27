@@ -6,6 +6,7 @@ import type { ScheduledTaskRun, ScheduledTaskView } from "@openwork/types/schedu
 
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { toast } from "@/components/ui/sonner";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { openTargetFromLocalFilePath, type OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
@@ -71,6 +72,14 @@ export function SessionTaskStrip({ task, onOpenRun }: { task: ScheduledTaskView;
   const actBatch = (action: "pause" | "continue") => {
     if (batch) void run((client) => client.scheduledBatchAction(task.workspaceId, task.id, batch.id, action));
   };
+  // Works for a paused batch too, which the editor could only start over.
+  const turnWebOff = () => {
+    if (!task.batch) return;
+    const { source, output, editOriginals, moveProcessed, onlyChanged } = task.batch;
+    void run((client) => client.updateScheduledTask(task.workspaceId, task.id, {
+      batch: { source, output, editOriginals, moveProcessed, onlyChanged, allowWeb: false },
+    })).then((done) => { if (done) toast.success(t("scheduled.batch_web_turned_off")); });
+  };
 
   return (
     <section
@@ -121,7 +130,12 @@ export function SessionTaskStrip({ task, onOpenRun }: { task: ScheduledTaskView;
       ) : null}
       {task.policyChange || keepsOldWebAccess(task) ? (
         <div className="mx-auto mt-1.5 w-full max-w-[800px] space-y-1.5">
-          {keepsOldWebAccess(task) ? <p className="text-xs text-amber-11" data-batch-old-web>{t("scheduled.batch_web_notice")}</p> : null}
+          {keepsOldWebAccess(task) ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs" data-batch-old-web>
+              <p className="min-w-0 flex-1 basis-60 text-amber-11">{t("scheduled.batch_web_notice")}</p>
+              <Button size="xs" variant="outline" disabled={busy} onClick={turnWebOff}>{t("scheduled.batch_web_turn_off")}</Button>
+            </div>
+          ) : null}
           <PolicyChangeNotice task={task} />
         </div>
       ) : null}

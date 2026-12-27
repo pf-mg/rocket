@@ -64,7 +64,7 @@ Em **Totalmente autônoma**, ninguém responde às perguntas do modelo durante o
 
 Nos lotes, o navegador e a internet ficam desligados, e os conectores (MCP) também. Para ligá-los, marque **Permitir navegador e internet** ao criar ou editar a tarefa. Com a opção marcada, o conteúdo dos arquivos pode ser enviado a sites e serviços externos.
 
-Lotes criados antes dessa opção continuam com o navegador e a internet que tinham, e a sessão da tarefa avisa. Para desligar, edite a tarefa e desmarque a opção.
+Lotes criados antes dessa opção continuam com o navegador e a internet que tinham, e a sessão da tarefa avisa. Para desligar, clique em **Desligar** no aviso.
 
 Comandos de terminal só rodam se **Executar comandos** estiver marcado em **Configurações > Permissões > Execução autônoma** e se o comando fizer parte da lista liberada. A lista padrão só tem comandos de consulta, como `ls` e `cat`, um por chamada.
 
