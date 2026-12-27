@@ -6,7 +6,10 @@ import type { ScheduledTaskBatchItem, ScheduledTaskBatchRun, ScheduledTaskRun, S
 import { setLocale } from "../src/i18n";
 import { applyPromptVariables, isBatchFileVariable, parsePromptVariables } from "../src/react-app/domains/prompts/prompt-library";
 import { BatchCard } from "../src/react-app/domains/scheduled-tasks/batch-card";
-import { batchToForm, formToBatch } from "../src/react-app/domains/scheduled-tasks/batch-form";
+import { batchToForm, initialPacks, taskPacks, formToBatch } from "../src/react-app/domains/scheduled-tasks/batch-form";
+import { PackRequests } from "../src/react-app/domains/scheduled-tasks/pack-requests";
+import { packRequests } from "../src/app/lib/permission-packs";
+import { PermissionNotice } from "../src/components/chat/permission-notice";
 import { matchesFilter, mergeBatchItems } from "../src/react-app/domains/scheduled-tasks/batch-items";
 import {
   isBatchItemSession,
@@ -332,15 +335,54 @@ describe("batches", () => {
 
   test("the internet is off in new batches and older ones say they have it", () => {
     setLocale("pt-BR");
-    expect(batchToForm(null).allowWeb).toBe(false);
+    expect(initialPacks(["organize", "web", "browser", "scripts"], true)).toEqual(["consult", "organize"]);
+    expect(initialPacks(["web"], false)).toEqual(["consult", "web"]);
+    expect(batchToForm(null).allowConnectors).toBe(false);
     const policy = { ...task().policy, operations: ["read", "web", "browser"] };
     const old = { source: { kind: "folder", path: "/tmp/entrada", extensions: [], recursive: false } } as unknown as NonNullable<ScheduledTaskView["batch"]>;
-    expect(batchToForm(old).allowWeb).toBe(true);
+    expect(batchToForm(old).allowConnectors).toBe(true);
+    expect(batchToForm(old, ["consult"]).allowConnectors).toBe(false);
+    expect(taskPacks(task({ batch: old, policy }))).toEqual(["web", "browser"]);
+    expect(taskPacks(task({ batch: { ...old, allowWeb: false }, policy }))).toEqual([]);
+    expect(taskPacks(task({ batch: old, policy, packs: ["consult"] }))).toEqual(["consult"]);
     expect(keepsOldWebAccess(task({ batch: old, policy }))).toBe(true);
+    expect(keepsOldWebAccess(task({ batch: old, policy, packs: ["web"] }))).toBe(false);
     expect(keepsOldWebAccess(task({ batch: { ...old, allowWeb: false }, policy }))).toBe(false);
-    expect(keepsOldWebAccess(task({ batch: { ...old, allowWeb: true }, policy }))).toBe(false);
     expect(keepsOldWebAccess(task({ policy }))).toBe(false);
     expect(renderToStaticMarkup(<SessionTaskStrip task={task({ batch: old, policy })} />)).toContain("Desligar</button>");
+  });
+
+  test("offers what was refused, once for each set of packs", () => {
+    setLocale("pt-BR");
+    const denials = [
+      { action: "list", packs: ["consult" as const], files: 3, done: 0 },
+      { action: "read", packs: ["consult" as const], files: 2, done: 1 },
+      { action: "run_script", packs: ["scripts" as const], files: 1, done: 0 },
+      { action: "read", packs: [], files: 1, done: 0 },
+    ];
+    expect(packRequests(task(), denials)).toEqual([
+      { packs: ["consult"], actions: ["list", "read"], files: 3, done: 1 },
+      { packs: ["scripts"], actions: ["run_script"], files: 1, done: 0 },
+    ]);
+    expect(packRequests(task({ packs: ["consult"], keptBlocked: ["scripts"] }), denials)).toEqual([]);
+    const markup = renderToStaticMarkup(<PackRequests task={task()} run={run()} denials={denials.slice(0, 1)} />);
+    expect(markup).toContain("O modelo quis listar a pasta (3 arquivos).");
+    expect(markup).toContain("“Consultar arquivos”");
+    expect(markup).toContain("Permitir e repetir");
+    expect(markup).toContain("Manter bloqueado");
+    // A refusal of another run is history, not a question.
+    const denied = run({ denials: [{ operation: "shell", action: "list", target: "ls", packs: ["consult"], fault: "pack" }] });
+    expect(renderToStaticMarkup(<RunCard task={task()} run={denied} />)).toContain("data-pack-request");
+    expect(renderToStaticMarkup(<RunCard run={denied} />)).not.toContain("data-pack-request");
+  });
+
+  test("the conversation explains a refusal in plain words", () => {
+    setLocale("pt-BR");
+    const refused = (tag: string) => `The user rejected permission: Blocked by the autonomy policy: no. [permission ${tag}] Nobody is available.`;
+    const show = (tag: string) => renderToStaticMarkup(<PermissionNotice errors={[null, refused(tag)]} />);
+    expect(show("packs=consult,organize action=copy fault=pack")).toContain("O modelo quis copiar arquivos, o que está desligado neste workspace: “Consultar arquivos” e “Organizar arquivos”.");
+    expect(show("packs=none action=read fault=outside")).toContain("envolve uma pasta que não está autorizada");
+    expect(renderToStaticMarkup(<PermissionNotice errors={["command not found"]} />)).toBe("");
   });
 
   test("the strip offers the permissions that changed", () => {

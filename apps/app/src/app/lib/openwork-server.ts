@@ -3,6 +3,7 @@ import type {
   ScheduledTaskDetail,
   ScheduledTaskInput,
   ScheduledTaskList,
+  ScheduledTaskPackDecision,
   ScheduledTaskPreview,
   ScheduledTaskPolicy,
   ScheduledTaskResolution,
@@ -503,6 +504,8 @@ export type OpenworkAutonomyConfig = {
   onUnauthorized: OpenworkAutonomyUnauthorizedBehavior;
   allowQuestions: boolean;
   allowedCommands: string[];
+  /** Command packs. Absent on a server from before them. */
+  packs?: string[];
   maxAttempts: number;
   maxConcurrency: number;
   retentionDays: number;
@@ -579,6 +582,8 @@ export type OpenworkAutonomyResponse = {
   config: OpenworkAutonomyConfig;
   workspaceId: string;
   storagePath: string;
+  /** Programs of each pack found on the computer. */
+  programs?: Record<string, string[]>;
 };
 
 export type OpenworkAutonomyQuestionAnswer = {
@@ -2100,6 +2105,13 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         baseUrl,
         `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/policy`,
         { token, hostToken, method: "POST", body: { policy }, timeoutMs: timeouts.config },
+      ),
+    /** Answers a refusal: allows the packs in this task or keeps them blocked. */
+    decideScheduledTaskPacks: (workspaceId: string, taskId: string, decision: ScheduledTaskPackDecision) =>
+      requestJson<{ task: ScheduledTaskView }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/packs`,
+        { token, hostToken, method: "POST", body: decision, timeoutMs: timeouts.config },
       ),
     deleteScheduledTask: (workspaceId: string, taskId: string) =>
       requestJson<{ ok: boolean }>(

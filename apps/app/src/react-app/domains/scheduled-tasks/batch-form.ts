@@ -1,4 +1,12 @@
-import type { ScheduledTaskBatch, ScheduledTaskBatchInput, ScheduledTaskBatchOutput } from "@openwork/types/scheduled-tasks";
+import type {
+  ScheduledTaskBatch,
+  ScheduledTaskBatchInput,
+  ScheduledTaskBatchOutput,
+  ScheduledTaskPack,
+  ScheduledTaskView,
+} from "@openwork/types/scheduled-tasks";
+
+import { sortPacks, WEB_PACKS } from "@/app/lib/permission-packs";
 
 /** What the person fills in the "Run type" step. */
 export type BatchForm = {
@@ -14,10 +22,10 @@ export type BatchForm = {
   /** Null follows the schedule until the person chooses. */
   moveProcessed: boolean | null;
   onlyChanged: boolean;
-  allowWeb: boolean;
+  allowConnectors: boolean;
 };
 
-export function batchToForm(batch: ScheduledTaskBatch | null): BatchForm {
+export function batchToForm(batch: ScheduledTaskBatch | null, packs?: ScheduledTaskPack[]): BatchForm {
   const source = batch?.source;
   return {
     target: batch ? "files" : "prompt",
@@ -30,9 +38,24 @@ export function batchToForm(batch: ScheduledTaskBatch | null): BatchForm {
     editOriginals: batch?.editOriginals ?? false,
     moveProcessed: batch?.moveProcessed ?? null,
     onlyChanged: batch?.onlyChanged ?? true,
-    // Batches from before the option keep what they had.
-    allowWeb: batch ? batch.allowWeb !== false : false,
+    allowConnectors: batch ? batchConnectors(batch, packs) : false,
   };
+}
+
+/** Batches from before the option keep what they had. */
+export function batchConnectors(batch: ScheduledTaskBatch, packs?: ScheduledTaskPack[]): boolean {
+  return batch.allowConnectors ?? (packs ? false : batch.allowWeb !== false);
+}
+
+/** The packs that describe what a task from before them can do. */
+export function taskPacks(task: Pick<ScheduledTaskView, "packs" | "policy" | "batch">): ScheduledTaskPack[] {
+  if (task.packs) return task.packs;
+  return task.batch?.allowWeb === false ? [] : WEB_PACKS.filter((pack) => task.policy.operations.includes(pack));
+}
+
+/** What a new task starts with. The internet is a choice in batches; scripts, always. */
+export function initialPacks(workspace: ScheduledTaskPack[] | undefined, overFiles: boolean): ScheduledTaskPack[] {
+  return sortPacks(["consult", ...(workspace ?? []).filter((pack) => pack !== "scripts" && !(overFiles && WEB_PACKS.includes(pack)))]);
 }
 
 /** Files leave the folder by default only when it will be read again. */
@@ -53,6 +76,6 @@ export function formToBatch(form: BatchForm, repeats: boolean): ScheduledTaskBat
     editOriginals: form.editOriginals,
     moveProcessed: movesProcessed(form, repeats),
     onlyChanged: form.onlyChanged,
-    allowWeb: form.allowWeb,
+    allowConnectors: form.allowConnectors,
   };
 }

@@ -188,6 +188,7 @@ const KNOWN_ERRORS = new Set([
   "scheduled_task_batch_missing",
   "scheduled_task_batch_finished",
   "scheduled_task_batch_no_failures",
+  "scheduled_task_scripts_unconfirmed",
 ]);
 
 export function describeTaskError(error: unknown): string {

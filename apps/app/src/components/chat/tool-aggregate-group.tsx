@@ -3,6 +3,7 @@
 import { Fragment, useState } from "react"
 import { AlertTriangle, Check, ChevronUp, CircleHelp, CirclePause, Copy, MoreHorizontal } from "lucide-react"
 
+import { PermissionNotice } from "@/components/chat/permission-notice"
 import { FileChip } from "@/components/chat/file-chip"
 import { ShellCommandText } from "@/components/chat/shell-command-text"
 import { ReasoningBlock } from "@/components/chat/reasoning-block"
@@ -315,6 +316,7 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
         {failure ? (
           <div className="mt-1.5">{detailBox("error", soloRow.part.toolCallId, failure)}</div>
         ) : null}
+        <PermissionNotice errors={[failure]} />
       </div>
     )
   }
@@ -386,6 +388,8 @@ export function ToolAggregateGroup({ parts, thoughts = [], className }: ToolAggr
           </span>
         </div>
       ) : null}
+
+      <PermissionNotice errors={parts.map(failureText)} />
 
       {thinkingNow ? (
         <div data-tool-aggregate-thinking className="mt-1 min-w-0 text-sm text-muted-foreground">

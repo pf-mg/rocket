@@ -13,6 +13,7 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { openTargetFromLocalFilePath, type OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
 import { matchesFilter, useBatchItems, type BatchFilter } from "./batch-items";
+import { PackRequests } from "./pack-requests";
 import { useTaskAction } from "./task-actions";
 import {
   batchProgressText,
@@ -128,6 +129,8 @@ export function BatchCard({ task, run, defaultOpen, onOpenRun, onOpenFile }: {
       {run.warnings.map((warning) => (
         <p key={warning} className="mt-1.5 text-xs text-amber-11">{describeIssue({ code: warning, message: warning })}</p>
       ))}
+
+      {defaultOpen && !others ? <PackRequests task={task} run={run} denials={batch.denied ?? []} /> : null}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5" data-batch-actions>
         {running ? (

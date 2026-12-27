@@ -14,6 +14,7 @@ import {
   type ToolErrorAttribution,
 } from "@/components/tools/error-attribution"
 import { useChatToolReconnect } from "@/components/tools/use-chat-tool-reconnect"
+import { PermissionNotice } from "@/components/chat/permission-notice"
 import { t } from "@/i18n"
 import { getToolActivityLabel, isToolPartInFlight } from "@/lib/tool-activity"
 import { cn } from "@/lib/utils"
@@ -277,6 +278,7 @@ const Tool = ({
           </Button>
         ) : null}
       </div>
+      {isError ? <PermissionNotice errors={[toolPart.errorText]} /> : null}
       {reconnectError ? (
         <p className="mt-1 text-xs text-destructive" role="alert">{reconnectError}</p>
       ) : null}

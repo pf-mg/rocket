@@ -7,11 +7,13 @@ import type {
   ScheduledTaskMode,
   ScheduledTaskModel,
   ScheduledTaskNotifications,
+  ScheduledTaskPack,
   ScheduledTaskPolicyChange,
   ScheduledTaskPreview,
   ScheduledTaskView,
 } from "@openwork/types/scheduled-tasks";
 
+import { WEB_PACKS } from "@/app/lib/permission-packs";
 import { createClient, unwrap } from "@/app/lib/opencode";
 import { deleteNativeSession, getNativeSession, renameNativeSession } from "@/app/lib/opencode-session-native";
 import { resolveWorkspaceEndpoint } from "@/app/lib/workspace-endpoint";
@@ -25,8 +27,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { ModelPickerModal } from "@/react-app/domains/session/modals/model-picker-modal";
-import { AuthorizeFolder, BatchOutputFields, BatchSourceFields, BatchTargetField, CheckRow, SELECT_CLASS } from "./batch-fields";
-import { batchToForm, formToBatch, movesProcessed, type BatchForm } from "./batch-form";
+import { AuthorizeFolder, BatchOutputFields, BatchSourceFields, BatchTargetField, CheckRow, SELECT_CLASS, TaskPacksField } from "./batch-fields";
+import { batchToForm, formToBatch, initialPacks, movesProcessed, taskPacks, type BatchForm } from "./batch-form";
 import {
   changeScheduledTasks,
   useScheduledTasksStore,
@@ -125,7 +127,9 @@ function TaskEditor({ request, onClose, onOpenSession }: {
   const [prompt, setPrompt] = useState(task?.prompt ?? request.prompt ?? "");
   const [form, setForm] = useState<ScheduleForm>(() =>
     task ? taskScheduleForm(task, Date.now()) : defaultScheduleForm(Date.now()));
-  const [batchForm, setBatchForm] = useState<BatchForm>(() => batchToForm(task?.batch ?? null));
+  const [batchForm, setBatchForm] = useState<BatchForm>(() => batchToForm(task?.batch ?? null, task?.packs));
+  /** Null follows the workspace until the person chooses. */
+  const [chosenPacks, setChosenPacks] = useState<ScheduledTaskPack[] | null>(() => (task ? taskPacks(task) : null));
   const [model, setModel] = useState<ScheduledTaskModel | null>(() => {
     const initial = task?.model ?? request.model;
     return initial?.providerID && initial.modelID ? { ...initial } : null;
@@ -134,7 +138,6 @@ function TaskEditor({ request, onClose, onOpenSession }: {
   const [mode, setMode] = useState<ScheduledTaskMode>(task?.mode ?? "fully");
   const [includeLastResult, setIncludeLastResult] = useState(task?.includeLastResult ?? false);
   const [runLate, setRunLate] = useState(task?.runLateWithoutAsking ?? false);
-  const [usesBrowser, setUsesBrowser] = useState(task?.usesBrowser ?? false);
   const [notifications, setNotifications] = useState<ScheduledTaskNotifications>(task?.notifications ?? "all");
   // Confirmations are tied to the model and to the files on screen: others ask again.
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(() => {
@@ -156,6 +159,8 @@ function TaskEditor({ request, onClose, onOpenSession }: {
   const repeats = form.kind === "daily" || form.kind === "weekly";
   const overFiles = batchForm.target === "files";
   const batch = formToBatch(batchForm, repeats);
+  // The files that are left may still be waiting for a change here.
+  const pausedBatch = task?.activeRun?.batch && task.activeRun.status === "paused" ? task.activeRun.batch : null;
   // Now, with the prompt alone, is what the send button already does.
   const plainSend = startNow && !overFiles;
   // The files are counted even before a model is chosen.
@@ -170,6 +175,7 @@ function TaskEditor({ request, onClose, onOpenSession }: {
     queryFn: () => connection!.client.previewScheduledTask(workspaceId, previewInput!),
   });
   const summary = previewInput && !preview.isError ? preview.data ?? null : null;
+  const packs = chosenPacks ?? initialPacks(summary?.packs, overFiles);
   const fresh = summary !== null && !preview.isPlaceholderData;
 
   const files = batch ? summary?.batch ?? null : null;
@@ -194,7 +200,7 @@ function TaskEditor({ request, onClose, onOpenSession }: {
   });
 
   // With three files or fewer the test would be the batch itself.
-  const canTest = canSave && (files?.total ?? 0) > TEST_FILES;
+  const canTest = canSave && !pausedBatch && (files?.total ?? 0) > TEST_FILES;
 
   const save = async (testFirst = false) => {
     if (!canSave || !schedule || !model || !connection) return;
@@ -204,10 +210,10 @@ function TaskEditor({ request, onClose, onOpenSession }: {
     const input = {
       name: taskName,
       prompt: prompt.trim(),
-      batch,
-      startNow,
+      batch: batch && { ...batch, allowWeb: packs.some((pack) => WEB_PACKS.includes(pack)) },
+      startNow: startNow && !pausedBatch,
       testFirst,
-      schedule,
+      ...(pausedBatch && startNow ? {} : { schedule }),
       model,
       fallbackModel: fallback,
       mode,
@@ -215,7 +221,9 @@ function TaskEditor({ request, onClose, onOpenSession }: {
       includeLastResult,
       notifications,
       runLateWithoutAsking: runLate,
-      usesBrowser,
+      packs,
+      confirmScripts: packs.includes("scripts"),
+      usesBrowser: packs.includes("browser"),
       confirmExternalModel: confirmed.has(consentKey(model)),
       confirmExternalFallback: confirmed.has(consentKey(fallback)),
     };
@@ -240,10 +248,10 @@ function TaskEditor({ request, onClose, onOpenSession }: {
           discardSession = () => deleteNativeSession(endpoint, session.id);
         }
         const id = sessionId;
-        saved = (await changeScheduledTasks((client) => client.createScheduledTask(workspaceId, { ...input, sessionId: id }))).task;
+        saved = (await changeScheduledTasks((client) => client.createScheduledTask(workspaceId, { ...input, schedule, sessionId: id }))).task;
         if (request.sessionId) await nameSessionAfterTask(connection, saved);
       }
-      toast.success(t(testFirst ? "scheduled.batch_testing" : startNow ? "scheduled.batch_started" : task ? "scheduled.updated" : "scheduled.created"), {
+      toast.success(t(testFirst ? "scheduled.batch_testing" : pausedBatch ? "scheduled.updated" : startNow ? "scheduled.batch_started" : task ? "scheduled.updated" : "scheduled.created"), {
         description: saved.nextRunAt ? t("scheduled.next_run", { time: formatTaskTime(saved.nextRunAt) }) : undefined,
       });
       request.onCreated?.(saved);
@@ -411,6 +419,13 @@ function TaskEditor({ request, onClose, onOpenSession }: {
           <BatchOutputFields form={batchForm} onChange={updateBatch} repeats={repeats} processedFolder={files?.processedDirectory ?? null} />
         ) : null}
 
+        <TaskPacksField
+          packs={packs}
+          onChange={setChosenPacks}
+          preview={summary}
+          connectors={overFiles ? { checked: batchForm.allowConnectors, onChange: (allowConnectors) => updateBatch({ allowConnectors }) } : null}
+        />
+
         <div className="grid gap-4 md:grid-cols-2">
           <ModelField
             id="scheduled-task-model"
@@ -454,7 +469,6 @@ function TaskEditor({ request, onClose, onOpenSession }: {
         <div className="space-y-2.5">
           {overFiles ? null : <CheckRow checked={includeLastResult} onChange={setIncludeLastResult} label={t("scheduled.include_last")} />}
           {startNow ? null : <CheckRow checked={runLate} onChange={setRunLate} label={t("scheduled.run_late")} />}
-          {overFiles && !batchForm.allowWeb ? null : <CheckRow checked={usesBrowser} onChange={setUsesBrowser} label={t("scheduled.uses_browser")} />}
         </div>
 
         <TaskSummary
@@ -465,7 +479,8 @@ function TaskEditor({ request, onClose, onOpenSession }: {
           batch={files && !files.unauthorizedPath && !files.issue ? files : null}
           moves={overFiles && movesProcessed(batchForm, repeats)}
           edits={overFiles && batchForm.editOriginals}
-          web={overFiles ? batchForm.allowWeb : null}
+          packs={packs}
+          connectors={overFiles ? batchForm.allowConnectors : null}
           policyChange={task?.policyChange ?? null}
           model={model ? modelLabel(model, options) : null}
           fallback={fallback ? modelLabel(fallback, options) : null}
@@ -494,16 +509,17 @@ function TaskEditor({ request, onClose, onOpenSession }: {
       </form>
 
       <DialogFooter>
+        {pausedBatch ? <p className="mr-auto self-center text-xs text-muted-foreground">{t("scheduled.batch_save_changes_hint")}</p> : null}
         {consentMissing && !externalBlocked ? (
           <p className="mr-auto self-center text-xs text-amber-11">{t("scheduled.consent_pending")}</p>
         ) : null}
         <Button type="button" variant="outline" disabled={saving !== null} onClick={onClose}>{t("common.cancel")}</Button>
         <Button type="submit" form="scheduled-task-form" variant={canTest ? "outline" : "default"} disabled={!canSave}>
           {saving === "save" ? t("scheduled.saving")
-            : startNow && overFiles ? t("scheduled.batch_run_all", { count: formatCount(files?.total ?? 0) })
+            : pausedBatch ? t("scheduled.batch_save_changes") : startNow && overFiles ? t("scheduled.batch_run_all", { count: formatCount(files?.total ?? 0) })
               : t(task ? "common.save" : "scheduled.create")}
         </Button>
-        {overFiles && (files?.total ?? 0) > TEST_FILES ? (
+        {overFiles && !pausedBatch && (files?.total ?? 0) > TEST_FILES ? (
           <Button type="button" disabled={!canTest} data-batch-test onClick={() => void save(true)}>
             {saving === "test" ? t("scheduled.saving") : t("scheduled.batch_test", { count: TEST_FILES })}
           </Button>
@@ -572,7 +588,7 @@ function Warning({ children }: { children: string }) {
   );
 }
 
-function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, web, policyChange, model, fallback }: {
+function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, packs, connectors, policyChange, model, fallback }: {
   preview: ScheduledTaskPreview | null;
   error: string | null;
   timezone: string;
@@ -580,8 +596,9 @@ function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, 
   batch: ScheduledTaskBatchPreview | null;
   moves: boolean;
   edits: boolean;
+  packs: ScheduledTaskPack[];
   /** Null when the task is not a batch. */
-  web: boolean | null;
+  connectors: boolean | null;
   policyChange: ScheduledTaskPolicyChange | null;
   model: string | null;
   fallback: string | null;
@@ -629,13 +646,19 @@ function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, 
           <dt>{t("scheduled.operations")}</dt>
           <dd>
             {preview.policy.operations
-              .filter((operation) => web !== false || (operation !== "web" && operation !== "browser"))
+              .filter((operation) => operation !== "web" && operation !== "browser")
               .map(describeOperation).join(", ") || t("scheduled.none")}
           </dd>
-          {web === null ? null : (
+          <dt>{t("scheduled.packs_title")}</dt>
+          <dd data-summary-packs={packs.join(",")}>
+            {packs.map((pack) => t(`packs.${pack}`)).join(", ") || t("scheduled.none")}
+            {packs.some((pack) => WEB_PACKS.includes(pack)) ? <p className="mt-0.5 text-xs text-amber-11">{t("packs.web_warning")}</p> : null}
+            {packs.includes("scripts") ? <p className="mt-0.5 text-xs text-amber-11">{t("packs.scripts_warning")}</p> : null}
+          </dd>
+          {connectors === null ? null : (
             <>
-              <dt>{t("scheduled.batch_web")}</dt>
-              <dd className={cn(web && "text-amber-11")} data-summary-web={web}>{t(web ? "scheduled.batch_web_on" : "scheduled.batch_web_off")}</dd>
+              <dt>{t("scheduled.connectors")}</dt>
+              <dd className={cn(connectors && "text-amber-11")}>{t(connectors ? "scheduled.batch_connectors_on" : "scheduled.connectors_off")}</dd>
             </>
           )}
         </dl>

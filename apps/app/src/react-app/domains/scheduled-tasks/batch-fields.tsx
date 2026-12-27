@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from "react";
 import { FileText, FolderOpen, Loader2, ShieldAlert } from "lucide-react";
-import type { ScheduledTaskBatchPreview } from "@openwork/types/scheduled-tasks";
+import type { ScheduledTaskBatchPreview, ScheduledTaskPack, ScheduledTaskPreview } from "@openwork/types/scheduled-tasks";
 
 import { pickDirectory, pickFile } from "@/app/lib/desktop";
 import type { OpenworkServerClient } from "@/app/lib/openwork-server";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { PermissionPacksField } from "@/react-app/design-system/permission-packs-field";
 import { movesProcessed, type BatchForm } from "./batch-form";
 import { describeIssue, describeTaskError, formatBytes, formatCount } from "./task-format";
 
@@ -223,14 +224,34 @@ export function BatchOutputFields({ form, onChange, repeats, processedFolder }: 
         />
         {repeats ? <CheckRow checked={form.onlyChanged} onChange={(onlyChanged) => onChange({ onlyChanged })} label={t("scheduled.batch_only_changed")} /> : null}
         <CheckRow checked={form.editOriginals} onChange={(editOriginals) => onChange({ editOriginals })} label={t("scheduled.batch_edit_originals")} />
-        <div>
-          <CheckRow checked={form.allowWeb} onChange={(allowWeb) => onChange({ allowWeb })} label={t("scheduled.batch_allow_web")} />
-          <p className={cn("ml-6.5 mt-0.5 text-xs", form.allowWeb ? "text-amber-11" : "text-muted-foreground")} data-batch-web={form.allowWeb}>
-            {t(form.allowWeb ? "scheduled.batch_allow_web_on" : "scheduled.batch_allow_web_off")}
-          </p>
-        </div>
       </div>
     </div>
+  );
+}
+
+/** What the model may use in this task. */
+export function TaskPacksField({ packs, onChange, preview, connectors }: {
+  packs: ScheduledTaskPack[];
+  onChange: (packs: ScheduledTaskPack[]) => void;
+  preview: ScheduledTaskPreview | null;
+  /** Null when the task is not a batch. */
+  connectors: { checked: boolean; onChange: (value: boolean) => void } | null;
+}) {
+  return (
+    <fieldset className="space-y-2.5">
+      <legend className="mb-1 text-sm font-medium">{t("scheduled.packs_title")}</legend>
+      <p className="text-xs text-muted-foreground">{t("scheduled.packs_hint")}</p>
+      {preview && !preview.packs ? <p className="text-xs text-amber-11">{t("scheduled.packs_restart")}</p> : null}
+      <PermissionPacksField packs={packs} onChange={onChange} programs={preview?.programs} />
+      {connectors ? (
+        <div>
+          <CheckRow checked={connectors.checked} onChange={connectors.onChange} label={t("scheduled.batch_connectors")} />
+          <p className={cn("ml-6.5 mt-0.5 text-xs", connectors.checked ? "text-amber-11" : "text-muted-foreground")} data-batch-connectors={connectors.checked}>
+            {t(connectors.checked ? "scheduled.batch_connectors_on" : "scheduled.batch_connectors_off")}
+          </p>
+        </div>
+      ) : null}
+    </fieldset>
   );
 }
 

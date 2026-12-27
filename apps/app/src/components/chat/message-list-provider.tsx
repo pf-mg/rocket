@@ -77,7 +77,7 @@ interface MessageListProviderProps {
 export interface DispatchAction {
   target: "settings"
   action: "open"
-  section: "commands" | "skills" | "mcps" | "plugins" | "providers"
+  section: "commands" | "skills" | "mcps" | "plugins" | "providers" | "permissions"
 }
 
 export function MessageListProvider({
@@ -218,6 +218,11 @@ export function MessageListProvider({
       {children}
     </MessageListContext.Provider>
   )
+}
+
+/** For parts that are also drawn outside a conversation. */
+export function useOptionalMessageList() {
+  return React.useContext(MessageListContext)
 }
 
 export function useMessageList() {

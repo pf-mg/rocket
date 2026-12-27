@@ -18,11 +18,14 @@ import type {
   OpenworkServerStatus,
 } from "../../../../app/lib/openwork-server";
 import { pickDirectory } from "../../../../app/lib/desktop";
+import type { ScheduledTaskPack } from "@openwork/types/scheduled-tasks";
+import { sortPacks, WEB_PACKS } from "../../../../app/lib/permission-packs";
 import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
+import { PermissionPacksField } from "@/react-app/design-system/permission-packs-field";
 import { SettingsNotice } from "../settings-section";
 import {
   LayoutSection,
@@ -40,9 +43,6 @@ const MODES: Array<{ id: OpenworkAutonomyMode; titleKey: string; bodyKey: string
 const OPERATIONS = [
   { id: "read", labelKey: "autonomy.op_read" },
   { id: "write", labelKey: "autonomy.op_write" },
-  { id: "web", labelKey: "autonomy.op_web" },
-  { id: "browser", labelKey: "autonomy.op_browser" },
-  { id: "shell", labelKey: "autonomy.op_shell" },
   { id: "external_directory", labelKey: "autonomy.op_external" },
   { id: "question", labelKey: "autonomy.op_question" },
 ];
@@ -63,6 +63,8 @@ type FormState = {
   operations: string[];
   artifactTypes: string[];
   allowedCommands: string;
+  /** Null on a server from before the packs. */
+  packs: string[] | null;
 };
 
 function splitLines(value: string): string[] {
@@ -76,6 +78,7 @@ function formFromConfig(config: OpenworkAutonomyConfig): FormState {
     operations: config.operations,
     artifactTypes: config.artifactTypes,
     allowedCommands: config.allowedCommands.join("\n"),
+    packs: config.packs ?? null,
   };
 }
 
@@ -94,6 +97,7 @@ function buildAutonomyUpdate(
     allowedDirectories: directories,
     artifactTypes: form.artifactTypes,
     allowedCommands: splitLines(form.allowedCommands),
+    ...(form.packs ? { packs: form.packs } : {}),
     maxAttempts: config?.maxAttempts ?? 2,
     maxConcurrency: config?.maxConcurrency ?? 1,
     onUnauthorized: form.mode === "fully" ? "block" : "ask",
@@ -107,6 +111,7 @@ function autonomyUpdateSignature(update: Partial<OpenworkAutonomyConfig>): strin
     allowedDirectories: [...(update.allowedDirectories ?? [])].map(normalizeDirectory),
     artifactTypes: [...(update.artifactTypes ?? [])].sort(),
     allowedCommands: [...(update.allowedCommands ?? [])].sort(),
+    packs: update.packs ? [...update.packs].sort() : undefined,
   });
 }
 
@@ -214,6 +219,19 @@ export function AutonomyPanel({
         [key]: values.includes(value) ? values.filter((entry) => entry !== value) : [...values, value],
       };
     });
+  };
+
+  /** Internet and browser are operations; the other packs check commands. */
+  const changePacks = (next: ScheduledTaskPack[]) => {
+    markDirty();
+    setForm((current) => current ? {
+      ...current,
+      operations: [
+        ...current.operations.filter((entry) => !(WEB_PACKS as readonly string[]).includes(entry)),
+        ...next.filter((pack) => WEB_PACKS.includes(pack)),
+      ],
+      packs: current.packs && next.filter((pack) => !WEB_PACKS.includes(pack)),
+    } : current);
   };
 
   const directories = useMemo(() => {
@@ -470,6 +488,49 @@ export function AutonomyPanel({
                   </details>
                 </div>
               </div>
+            </section>
+
+            <section className="flex flex-col gap-3 rounded-3xl border border-dls-border bg-dls-card p-5">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-sm font-semibold text-dls-text">{t("packs.title")}</h3>
+                <p className="text-xs text-muted-foreground">{t("packs.settings_hint")}</p>
+              </div>
+              {form.packs ? null : <SettingsNotice>{t("scheduled.packs_restart")}</SettingsNotice>}
+              <PermissionPacksField
+                packs={sortPacks([...(form.packs ?? []), ...form.operations])}
+                shown={form.packs ? undefined : WEB_PACKS}
+                programs={autonomy?.programs}
+                onChange={changePacks}
+              />
+              <details open={form.operations.includes("shell") || undefined} data-autonomy-advanced>
+                <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-dls-text">
+                  {t("autonomy.advanced_commands")}
+                </summary>
+                <div className="mt-3 flex flex-col gap-2.5">
+                  <label className="flex items-start gap-2.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={form.operations.includes("shell")}
+                      onChange={() => toggleList("operations", "shell")}
+                      className="mt-0.5 size-3.5 shrink-0"
+                    />
+                    <span>
+                      {t("autonomy.op_shell")}
+                      <span className="block text-xs text-amber-11">{t("autonomy.advanced_warning")}</span>
+                    </span>
+                  </label>
+                  <label className="text-xs font-medium" htmlFor="autonomy-allowed-commands">{t("autonomy.allowed_commands")}</label>
+                  <Textarea
+                    id="autonomy-allowed-commands"
+                    value={form.allowedCommands}
+                    disabled={!form.operations.includes("shell")}
+                    onChange={(event) => updateForm("allowedCommands", event.currentTarget.value)}
+                    className="max-h-60 min-h-28 font-mono text-xs"
+                    spellCheck={false}
+                  />
+                  <p className="text-xs text-muted-foreground">{t("autonomy.allowed_commands_hint")}</p>
+                </div>
+              </details>
             </section>
 
             <section className="grid gap-5 @xl/settings:grid-cols-2">

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText, Loader2, MessageSquareText, Pause, Pencil, Play, Square, Trash2 } from "lucide-react";
 import type { ScheduledTaskRun, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
+import { WEB_PACKS } from "@/app/lib/permission-packs";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "@/components/ui/sonner";
@@ -13,6 +14,8 @@ import { openTargetFromLocalFilePath, type OpenTarget } from "@/react-app/domain
 import { changeScheduledTasks, useScheduledTasksStore } from "./scheduled-tasks-store";
 import { BatchCard } from "./batch-card";
 import { DeleteTaskModal, PendingActions, pendingText, PolicyChangeNotice, useTaskAction } from "./task-actions";
+import { taskPacks } from "./batch-form";
+import { PackRequests } from "./pack-requests";
 import { TaskClock } from "./task-clock";
 import {
   batchProgressText,
@@ -56,7 +59,7 @@ export function canResume(task: ScheduledTaskView): boolean {
 
 /** Batches from before the option still have what the person never chose. */
 export function keepsOldWebAccess(task: ScheduledTaskView): boolean {
-  return task.batch !== null && task.batch.allowWeb === undefined
+  return task.batch !== null && !task.packs && task.batch.allowWeb === undefined
     && task.policy.operations.some((operation) => operation === "web" || operation === "browser");
 }
 
@@ -77,7 +80,8 @@ export function SessionTaskStrip({ task, onOpenRun }: { task: ScheduledTaskView;
     if (!task.batch) return;
     const { source, output, editOriginals, moveProcessed, onlyChanged } = task.batch;
     void run((client) => client.updateScheduledTask(task.workspaceId, task.id, {
-      batch: { source, output, editOriginals, moveProcessed, onlyChanged, allowWeb: false },
+      batch: { source, output, editOriginals, moveProcessed, onlyChanged, allowWeb: false, allowConnectors: false },
+      packs: taskPacks(task).filter((pack) => !WEB_PACKS.includes(pack)),
     })).then((done) => { if (done) toast.success(t("scheduled.batch_web_turned_off")); });
   };
 
@@ -195,7 +199,7 @@ export function SessionTaskRuns({ task, onOpenRun, onOpenFile }: {
         // Until its files are listed, a batch has nothing but its status to show.
         return run.batch ? (
           <BatchCard key={run.id} task={task} run={run} defaultOpen={run.id === latest?.id} onOpenRun={onOpenRun} onOpenFile={onOpenFile} />
-        ) : <RunCard key={run.id} run={run} onOpenRun={onOpenRun} onOpenFile={onOpenFile} />;
+        ) : <RunCard key={run.id} task={run.id === latest?.id ? task : undefined} run={run} onOpenRun={onOpenRun} onOpenFile={onOpenFile} />;
       })}
     </section>
   );
@@ -224,7 +228,9 @@ function useMarkResultSeen(task: ScheduledTaskView) {
   }, [task.id, task.workspaceId, unseen]);
 }
 
-export function RunCard({ run, onOpenRun, onOpenFile }: {
+export function RunCard({ task, run, onOpenRun, onOpenFile }: {
+  /** Only the latest run may change the task. */
+  task?: ScheduledTaskView;
   run: ScheduledTaskRun;
   onOpenRun?: (sessionId: string) => void;
   onOpenFile?: (target: OpenTarget) => void;
@@ -256,6 +262,7 @@ export function RunCard({ run, onOpenRun, onOpenFile }: {
       ) : null}
       {run.error ? <p className="mt-1.5 text-[13px] text-muted-foreground wrap-anywhere">{describeIssue(run.error)}</p> : null}
       {run.summary ? <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-[13px] leading-5 wrap-anywhere">{run.summary}</p> : null}
+      {task && !active ? <PackRequests task={task} run={run} denials={run.denials ?? []} /> : null}
       {run.blockedOperations.length > 0 ? (
         <details className="mt-2 text-xs text-muted-foreground">
           <summary className="cursor-pointer">{deniedCount(run.blockedOperations.length)}</summary>
