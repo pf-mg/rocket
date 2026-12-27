@@ -8,6 +8,7 @@ import { ExecutionJournal } from "./execution-journal.js";
 import {
   OpenCodeExecutionPlanner,
   OpenCodeTaskExecutor,
+  runAutonomyTurn,
   type AutonomyEngine,
 } from "./execution-runner.js";
 import type { ExecutionRecord, ExecutionTaskRecord } from "./execution-types.js";
@@ -32,7 +33,7 @@ function assistant(text: string, id = "msg_1") {
 }
 
 class FakeEngine implements AutonomyEngine {
-  readonly prompts: Array<{ sessionId: string; text: string }> = [];
+  readonly prompts: Array<{ sessionId: string; text: string; model?: unknown }> = [];
   private next = 0;
   private readonly messagesById = new Map<string, unknown[]>();
   private readonly statusById = new Map<string, unknown>();
@@ -49,8 +50,8 @@ class FakeEngine implements AutonomyEngine {
     return id;
   }
 
-  async prompt(input: { sessionId: string; text: string }): Promise<void> {
-    this.prompts.push({ sessionId: input.sessionId, text: input.text });
+  async prompt(input: { sessionId: string; text: string; model?: unknown }): Promise<void> {
+    this.prompts.push({ sessionId: input.sessionId, text: input.text, ...(input.model ? { model: input.model } : {}) });
     const text = await this.onPrompt(input);
     const messages = this.messagesById.get(input.sessionId) ?? [];
     messages.push(assistant(text));
@@ -221,6 +222,55 @@ describe("OpenCode execution runner", () => {
       signal: new AbortController().signal,
       journal: new ExecutionJournal(root, record.id),
     })).rejects.toThrow(/não autorizada|permission/i);
+  });
+
+  test("forwards the selected model to the planner and to the task", async () => {
+    const root = await workspace();
+    const model = { providerID: "ollama", modelID: "qwen3", variant: "high" };
+    const engine = new FakeEngine(async () => "Concluído.");
+    const record = execution(root, { model });
+    const signal = new AbortController().signal;
+    const journal = new ExecutionJournal(root, record.id);
+    const options = { engine, workspaceRoot: root, pollIntervalMs: 1, turnTimeoutMs: 1_000, idleTimeoutMs: 1_000 };
+    const [planned] = await new OpenCodeExecutionPlanner(options).plan({ execution: record, signal, journal });
+    await new OpenCodeTaskExecutor(options).execute({
+      execution: record,
+      task: {
+        id: "task-1",
+        title: planned!.title,
+        prompt: planned!.prompt,
+        dependsOn: [],
+        expectedArtifacts: [],
+        status: "running",
+        attempts: 1,
+        startedAt: Date.now(),
+        warnings: [],
+        artifacts: [],
+      },
+      signal,
+      journal,
+    });
+    expect(engine.prompts.map((prompt) => prompt.model)).toEqual([model, model]);
+  });
+
+  test("gives up on a provider the engine keeps retrying", async () => {
+    let aborted = false;
+    const engine: AutonomyEngine = {
+      createSession: async () => "ses_retry",
+      prompt: async () => undefined,
+      status: async () => ({ ses_retry: { type: "retry", attempt: 4, message: "Usage limit reached", next: 1 } }),
+      messages: async () => [],
+      abort: async () => { aborted = true; },
+    };
+    const turn = await runAutonomyTurn(engine, {
+      sessionId: "ses_retry",
+      text: "Olá",
+      signal: new AbortController().signal,
+      pollIntervalMs: 1,
+      retryTimeoutMs: 20,
+    });
+    expect(aborted).toBe(true);
+    expect(turn.errorDetail).toMatchObject({ name: "ProviderRetryTimeout", message: "Usage limit reached" });
   });
 
   test("policy for a task keeps the engine deny untouched", () => {

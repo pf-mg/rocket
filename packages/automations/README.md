@@ -9,8 +9,12 @@ recovery, and repository conformance helpers.
 
 It deliberately has no runtime adapter. Den supplies MySQL persistence, leases,
 membership and model checks, Connect access, and the model execution adapter.
-The OpenWork desktop is only a Den client and is never an Automation scheduler
-or execution host.
+For these hosted Automations, the desktop is only a Den client and is never a
+scheduler or execution host.
+
+The local scheduled tasks of `apps/server` are a separate feature. They reuse
+only the schedule calculation, through the `@openwork/automations/schedule`
+entry.
 
 ## Hosted engine lifecycle
 

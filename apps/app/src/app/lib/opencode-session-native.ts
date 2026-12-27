@@ -84,6 +84,11 @@ export async function getNativeSession(
   return unwrapSessionResult(result, "session_not_found");
 }
 
+export async function listNativeSessionChildren(endpoint: NativeSessionEndpoint, sessionId: string) {
+  const client = createClient(endpoint.opencodeBaseUrl, undefined, { mode: "openwork", token: endpoint.token });
+  return unwrapSessionResult(await client.session.children({ sessionID: sessionId }), "session_not_found");
+}
+
 export async function getNativeSessionMessages(
   endpoint: NativeSessionEndpoint,
   sessionId: string,

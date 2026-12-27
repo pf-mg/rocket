@@ -209,6 +209,12 @@ export async function discoverArtifacts(
   return found;
 }
 
+/**
+ * Executions running in this process, across orchestrator instances: reading a
+ * record through another instance must not mistake it for an interrupted one.
+ */
+const processActiveExecutions = new Set<string>();
+
 export class ExecutionOrchestrator {
   private readonly store: ExecutionStore;
   private readonly active = new Map<string, ActiveExecution>();
@@ -285,8 +291,10 @@ export class ExecutionOrchestrator {
     const controller = new AbortController();
     const active: ActiveExecution = { controller, promise: Promise.resolve(record) };
     this.active.set(executionId, active);
+    processActiveExecutions.add(executionId);
     const promise = this.run(record, controller.signal).finally(() => {
       this.active.delete(executionId);
+      processActiveExecutions.delete(executionId);
     });
     active.promise = promise;
     return await promise;
@@ -763,6 +771,8 @@ export class ExecutionOrchestrator {
     if (validations.length === 0) {
       if (task.expectedArtifacts.length > 0) {
         issues.push({ severity: "error", code: "no_artifacts", message: "A tarefa terminou sem produzir artefatos." });
+      } else if (result.artifactsOptional) {
+        return { status: "validated", artifacts: [], issues };
       } else {
         task.warnings.push("A tarefa não declarou artefatos esperados e nenhum arquivo novo foi encontrado.");
         return { status: "completed_with_warnings", artifacts: [], issues };
@@ -823,7 +833,7 @@ export class ExecutionOrchestrator {
   }
 
   private async recover(record: ExecutionRecord): Promise<void> {
-    if (this.active.has(record.id)) return;
+    if (this.active.has(record.id) || processActiveExecutions.has(record.id)) return;
     if (!["planning", "running", "pending"].includes(record.status)) return;
     if (record.startedAt === undefined) return;
     record.interrupted = true;

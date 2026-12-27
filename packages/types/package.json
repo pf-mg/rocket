@@ -35,6 +35,11 @@
       "development": "./src/automations.ts",
       "default": "./src/automations.ts"
     },
+    "./scheduled-tasks": {
+      "types": "./src/scheduled-tasks.ts",
+      "development": "./src/scheduled-tasks.ts",
+      "default": "./src/scheduled-tasks.ts"
+    },
     "./workflows": {
       "types": "./src/workflows.ts",
       "development": "./src/workflows.ts",

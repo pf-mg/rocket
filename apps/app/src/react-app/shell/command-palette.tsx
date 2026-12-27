@@ -104,6 +104,7 @@ export type CommandPaletteProps = {
   onOpenExtensions: (section?: string) => void;
   onToggleSidebar?: () => void;
   onOpenAutomations?: () => void;
+  onOpenScheduledTasks?: () => void;
   onOpenDashboard?: () => void;
   onCreateWorkspace?: () => void;
   /** Optional: open the full default-model picker. */
@@ -407,6 +408,18 @@ export function CommandPalette(props: CommandPaletteProps) {
           action: () => {
             props.onClose();
             props.onToggleSidebar?.();
+          },
+        }]
+      : []),
+    ...(props.onOpenScheduledTasks
+      ? [{
+          id: "scheduled-tasks.open",
+          title: t("scheduled.page_title"),
+          keywords: ["schedule", "scheduled", "recurring", "daily", "weekly", "agendar", "agendadas", "tarefas"],
+          group: ACTIONS_GROUP,
+          action: () => {
+            props.onClose();
+            props.onOpenScheduledTasks?.();
           },
         }]
       : []),

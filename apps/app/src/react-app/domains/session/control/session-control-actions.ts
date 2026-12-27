@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import { unwrap, type createClient } from "../../../../app/lib/opencode";
 import type { OpenworkServerClient, OpenworkWorkspaceInfo } from "../../../../app/lib/openwork-server";
 import { deleteNativeSession, renameNativeSession } from "../../../../app/lib/opencode-session-native";
+import { followSessionChange } from "../../scheduled-tasks/scheduled-tasks-store";
 import { setSessionArchived } from "../../../../app/lib/opencode-session";
 import type { ResolvedWorkspaceEndpoint } from "../../../../app/lib/workspace-endpoint";
 import { getDisplaySessionTitle } from "../../../../app/lib/session-title";
@@ -226,6 +227,7 @@ export function useSessionControlActions(input: UseSessionControlActionsInput) {
       if (!targetWorkspace) return { ok: false, error: "Session was not found in the current session list" };
       const endpoint = endpointForWorkspace(targetWorkspace);
       if (!endpoint) return { ok: false, error: "Workspace runtime is not connected" };
+      await followSessionChange(sessionId, "deleted");
       await deleteNativeSession(endpoint, sessionId);
       if (selectedSessionId === sessionId) {
         navigateToSessionRoot();
@@ -304,6 +306,7 @@ export function useSessionControlActions(input: UseSessionControlActionsInput) {
       if (!sessionId) return { ok: false, error: "sessionId is required" };
       if (!opencodeClient) return { ok: false, error: "OpenCode client is not connected" };
       const targetWorkspace = findSessionWorkspace(workspaces, sessionsByWorkspaceId, sessionId);
+      if (archived) await followSessionChange(sessionId, "archived");
       await setSessionArchived(opencodeClient, sessionId, archived, targetWorkspace?.path || selectedWorkspaceRoot || undefined);
       await refreshRouteState();
       return { ok: true, sessionId, archived };

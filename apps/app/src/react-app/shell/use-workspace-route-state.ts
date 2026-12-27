@@ -66,6 +66,7 @@ import {
   stabilizeRouteWorkspaceOrder,
   type RouteSession,
   type RouteWorkspace,
+  loadRelatedRouteSessions,
 } from "./route-workspaces";
 import {
   readActiveWorkspaceId,
@@ -80,6 +81,7 @@ import {
   removeWorkspaceRouteSession,
   sessionIdForLegacyWorkspaceInference,
   automationsRoute,
+  scheduledTasksRoute,
   dashboardRoute,
   workspaceExtensionsRoute,
   workspaceSessionRoute,
@@ -87,7 +89,7 @@ import {
 
 export type UseWorkspaceRouteStateInput = {
   developerMode: boolean;
-  workspaceRoute?: "session" | "automations" | "dashboard" | "apps";
+  workspaceRoute?: "session" | "automations" | "tasks" | "dashboard" | "apps";
   /** Invoked when the openwork-server settings-changed event fires (the route bumps its settings version). */
   onServerSettingsChanged: () => void;
   /** Receives the local openwork-server host info discovered during refresh. */
@@ -161,6 +163,11 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
     if (workspaceRoute === "automations") {
       if (/^\/automations(?:\/|$)/.test(location.pathname)) return;
       navigate(automationsRoute(), options);
+      return;
+    }
+    if (workspaceRoute === "tasks") {
+      if (/^\/tasks(?:\/|$)/.test(location.pathname)) return;
+      navigate(scheduledTasksRoute(), options);
       return;
     }
     if (workspaceRoute === "apps") {
@@ -297,6 +304,11 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
 
       if (preserved.length > 0) merged = [...preserved, ...fetched];
     }
+
+    // The list has only root sessions; known children leave when deleted.
+    const mergedIds = new Set(merged.map((session) => session.id));
+    const children = current.filter((session) => session.parentID && !mergedIds.has(session.id));
+    if (children.length > 0) merged = [...merged, ...children];
 
     const hydratedSessionId = hydratedRouteSessionIdsRef.current[workspaceId];
     if (hydratedSessionId && fetched.some((session) => session.id === hydratedSessionId)) {
@@ -1115,6 +1127,28 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
       cancelled = true;
     };
   }, [modernRouteSessionLoadKey, selectedSessionId, selectedSessionKnown, selectedWorkspaceId]);
+  const relativesEndpointRef = useRef(selectedWorkspaceEndpoint);
+  relativesEndpointRef.current = selectedWorkspaceEndpoint;
+  useEffect(() => {
+    const endpoint = relativesEndpointRef.current;
+    if (!endpoint || !selectedSessionId || !selectedSessionKnown) return;
+    let cancelled = false;
+    void loadRelatedRouteSessions(endpoint, selectedSessionId).then((related) => {
+      if (cancelled || related.length === 0) return;
+      setSessionsByWorkspaceId((current) => {
+        const list = current[selectedWorkspaceId] ?? [];
+        const known = new Set(list.map((session) => session.id));
+        const added = related.filter((session) => !known.has(session.id));
+        if (added.length === 0) return current;
+        const next = { ...current, [selectedWorkspaceId]: [...list, ...added] };
+        sessionsByWorkspaceIdRef.current = next;
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSessionId, selectedSessionKnown, selectedWorkspaceEndpoint?.baseUrl, selectedWorkspaceEndpoint?.token, selectedWorkspaceId]);
   const routeNotFoundMessage = (() => {
     if (loading) return null;
     if (routeWorkspaceId && !selectedWorkspace) {

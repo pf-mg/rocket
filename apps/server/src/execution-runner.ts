@@ -41,7 +41,8 @@ export interface AutonomyEngine {
     system?: string;
     model?: { providerID: string; modelID: string; variant?: string | null } | null;
   }): Promise<void>;
-  status(): Promise<Record<string, unknown>>;
+  /** With a session id, asks the engine generation that owns the session. */
+  status(sessionId?: string): Promise<Record<string, unknown>>;
   messages(sessionId: string): Promise<unknown[]>;
   abort(sessionId: string): Promise<void>;
 }
@@ -53,7 +54,16 @@ type ParsedMessage = {
   text: string;
   finishReason: string | null;
   error: string | null;
+  errorDetail: AutonomyTurnErrorDetail | null;
   tools: number;
+};
+
+/** Structured engine error, used to tell an unavailable model from other failures. */
+export type AutonomyTurnErrorDetail = {
+  name: string | null;
+  statusCode: number | null;
+  message: string;
+  body: string | null;
 };
 
 export type AutonomyTurnResult = {
@@ -61,6 +71,7 @@ export type AutonomyTurnResult = {
   text: string;
   finishReason: string | null;
   error: string | null;
+  errorDetail: AutonomyTurnErrorDetail | null;
   aborted: boolean;
   timedOut: boolean;
 };
@@ -75,6 +86,12 @@ export type AutonomyTurnOptions = {
   timeoutMs?: number;
   idleTimeoutMs?: number;
   pollIntervalMs?: number;
+  /** Give up when the engine keeps retrying the provider for this long. */
+  retryTimeoutMs?: number;
+  /** Give up when the engine never starts answering. */
+  startTimeoutMs?: number;
+  /** Called on every poll. Returning `true` means the turn waits for a person. */
+  onPoll?: () => Promise<boolean>;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -112,6 +129,27 @@ function readMessageError(value: unknown): string | null {
     : message;
 }
 
+function readErrorDetail(value: unknown): AutonomyTurnErrorDetail | null {
+  const message = readMessageError(value);
+  if (!message) return null;
+  const record = isRecord(value) ? value : null;
+  const data = isRecord(record?.data) ? record.data : null;
+  const statusCode = data?.statusCode ?? data?.status ?? record?.statusCode;
+  return {
+    name: readString(record?.name),
+    statusCode: typeof statusCode === "number" ? statusCode : null,
+    message,
+    body: (readString(data?.responseBody) ?? readString(record?.responseBody))?.slice(0, 4_000) ?? null,
+  };
+}
+
+/** Message of an ongoing provider retry, or null when the engine is not retrying. */
+function retryMessage(statuses: Record<string, unknown> | null, sessionId: string): string | null {
+  const value = statuses?.[sessionId];
+  if (!isRecord(value) || value.type !== "retry") return null;
+  return readString(value.message)?.trim() || "O provedor do modelo não respondeu.";
+}
+
 function parseMessages(value: unknown[]): ParsedMessage[] {
   return value.flatMap((entry) => {
     if (!isRecord(entry)) return [];
@@ -139,6 +177,7 @@ function parseMessages(value: unknown[]): ParsedMessage[] {
       text: texts.join("\n"),
       finishReason,
       error: readMessageError(info.error),
+      errorDetail: readErrorDetail(info.error),
       tools,
     }];
   });
@@ -179,7 +218,8 @@ export async function runAutonomyTurn(
   const timeoutMs = options.timeoutMs ?? 30 * 60 * 1000;
   const idleTimeoutMs = options.idleTimeoutMs ?? 10 * 60 * 1000;
   const pollIntervalMs = options.pollIntervalMs ?? 750;
-  const deadline = Date.now() + timeoutMs;
+  let deadline = Date.now() + timeoutMs;
+  let lastPollAt = Date.now();
   const before = parseMessages(await engine.messages(options.sessionId).catch(() => []));
   let lastProgressAt = Date.now();
   let lastSignature = "";
@@ -188,6 +228,9 @@ export async function runAutonomyTurn(
   let text = "";
   let aborted = false;
   let timedOut = false;
+  let givenUp: AutonomyTurnErrorDetail | null = null;
+  let retryingSince: number | null = null;
+  const startedAt = Date.now();
 
   try {
     await engine.prompt({
@@ -198,24 +241,35 @@ export async function runAutonomyTurn(
       ...(options.model ? { model: options.model } : {}),
     });
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     return {
       sessionId: options.sessionId,
       text: "",
       finishReason: null,
-      error: error instanceof Error ? error.message : String(error),
+      error: message,
+      errorDetail: { name: "EnginePromptError", statusCode: null, message, body: null },
       aborted: false,
       timedOut: false,
     };
   }
 
   while (Date.now() < deadline) {
+    // A long gap between polls means the computer slept. Sleeping time is not
+    // time the model spent stuck.
+    const gap = Date.now() - lastPollAt;
+    if (gap > pollIntervalMs + 60_000) {
+      deadline += gap;
+      lastProgressAt += gap;
+      if (retryingSince !== null) retryingSince += gap;
+    }
+    lastPollAt = Date.now();
     if (options.signal.aborted) {
       aborted = true;
       await engine.abort(options.sessionId).catch(() => undefined);
       break;
     }
     const [statusResult, messagesResult] = await Promise.allSettled([
-      engine.status(),
+      engine.status(options.sessionId),
       engine.messages(options.sessionId),
     ]);
     const statuses = statusResult.status === "fulfilled" ? statusResult.value : null;
@@ -242,9 +296,36 @@ export async function runAutonomyTurn(
     }
     const running = statuses ? isRunningStatus(statuses, options.sessionId) : null;
     const stable = current !== null && signature === lastSignature;
-    if (rawMessages && current && stable && running !== true) {
+    // Without a status entry only a finished message proves the turn is over.
+    const settled = running === false || (running === null && Boolean(current?.completed || current?.error));
+    if (rawMessages && current && stable && settled) {
       idlePolls += 1;
       if (idlePolls >= 5) break;
+    }
+    const retrying = retryMessage(statuses, options.sessionId);
+    if (!retrying) {
+      retryingSince = null;
+    } else {
+      retryingSince ??= Date.now();
+      if (options.retryTimeoutMs !== undefined && Date.now() - retryingSince >= options.retryTimeoutMs) {
+        givenUp = { name: "ProviderRetryTimeout", statusCode: null, message: retrying, body: null };
+        await engine.abort(options.sessionId).catch(() => undefined);
+        break;
+      }
+    }
+    if (
+      options.startTimeoutMs !== undefined
+      && !current
+      && running !== true
+      && Date.now() - startedAt >= options.startTimeoutMs
+    ) {
+      givenUp = { name: "EngineNotStarted", statusCode: null, message: "O motor não iniciou a resposta.", body: null };
+      await engine.abort(options.sessionId).catch(() => undefined);
+      break;
+    }
+    if (options.onPoll && await options.onPoll().catch(() => false)) {
+      lastProgressAt = Date.now();
+      idlePolls = 0;
     }
     if (Date.now() - lastProgressAt > idleTimeoutMs) {
       timedOut = true;
@@ -258,17 +339,18 @@ export async function runAutonomyTurn(
       break;
     }
   }
-  if (Date.now() >= deadline) {
+  if (!givenUp && !aborted && Date.now() >= deadline) {
     timedOut = true;
     await engine.abort(options.sessionId).catch(() => undefined);
   }
 
-  const error = assistant?.error ?? (timedOut ? "O turno excedeu o tempo limite." : null);
+  const error = givenUp?.message ?? assistant?.error ?? (timedOut ? "O turno excedeu o tempo limite." : null);
   return {
     sessionId: options.sessionId,
     text: assistant?.text ?? text,
     finishReason: assistant?.finishReason ?? null,
     error,
+    errorDetail: givenUp ?? assistant?.errorDetail ?? null,
     aborted,
     timedOut,
   };
@@ -451,6 +533,7 @@ export class OpenCodeExecutionPlanner implements ExecutionPlanner {
         sessionId,
         text: prompt,
         system,
+        model: execution.model,
         signal,
         timeoutMs: this.options.turnTimeoutMs ?? 5 * 60 * 1000,
         idleTimeoutMs: this.options.idleTimeoutMs ?? 2 * 60 * 1000,
@@ -493,6 +576,7 @@ export class OpenCodeTaskExecutor implements ExecutionTaskExecutor {
       const turn = await runAutonomyTurn(this.options.engine, {
         sessionId,
         text: prompt,
+        model: execution.model,
         signal,
         timeoutMs: this.options.turnTimeoutMs,
         idleTimeoutMs: this.options.idleTimeoutMs,

@@ -99,6 +99,10 @@ import { serveStaticUi } from "./static-ui.js";
 import { externalFetch, loopbackFetch } from "./server-fetch.js";
 import { registerCoreRoutes } from "./routes/core.js";
 import { registerAutonomyRoutes } from "./routes/autonomy.js";
+import { registerScheduledTaskRoutes } from "./routes/scheduled-tasks.js";
+import type { AutonomyEngine } from "./execution-runner.js";
+import type { ScheduledTaskScheduler } from "./scheduled-tasks/scheduler.js";
+import { createScheduledTaskEngine, createScheduledTasksForConfig } from "./scheduled-tasks/server.js";
 import { registerRagRoutes } from "./routes/rag.js";
 import { WorkspaceRagService } from "./workspace-rag/service.js";
 import { registerFileRoutes } from "./routes/files.js";
@@ -1033,6 +1037,15 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
     traceFilePath: join(runtimeStorageDir(config), "rag-traces.json"),
     modelCacheDir: join(runtimeStorageDir(config), "rag-models"),
   });
+  const scheduledTasks = createScheduledTasksForConfig(config, {
+    engineReady: (workspace) => Boolean(resolveWorkspaceOpencodeConnection(config, workspace).baseUrl?.trim()),
+    engineFor: (workspace) => {
+      const client = (sessionId?: string) =>
+        createWorkspaceOpencodeClient(config, workspace, sessionId ? { sessionId } : undefined);
+      return createScheduledTaskEngine(createAutonomyEngine(client), client, unwrapOpencodeResult);
+    },
+    log: (level, message, details) => logger.log(level, message, details),
+  });
   const routes = createRoutes(
     config,
     approvals,
@@ -1043,6 +1056,7 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
     logger,
     cloudProviderSync,
     workspaceRagService,
+    scheduledTasks,
   );
 
   const serverOptions: {
@@ -1290,6 +1304,7 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
   return {
     ...server,
     stop: async () => {
+      await scheduledTasks.stop().catch(() => undefined);
       cloudProviderSync.stop();      engineInstanceReaper.close();
       clearEngineInstanceReaperForConfig(config);
       invalidateEngineMcpServerState(config, engineMcpServerState);
@@ -1418,6 +1433,61 @@ export function unwrapOpencodeResult<T, E>(result: OpencodeClientResult<T, E>, p
     body: result.error,
     path,
   });
+}
+
+/**
+ * Engine calls used by autonomous executions. `client` receives the session of
+ * the call, so a running conversation keeps talking to the engine generation
+ * that owns it while another one takes over.
+ */
+function createAutonomyEngine(
+  client: (sessionId?: string) => ReturnType<typeof createWorkspaceOpencodeClient>,
+): AutonomyEngine {
+  return {
+    createSession: async (title, parentID) => {
+      const session = unwrapOpencodeResult(
+        await client().session.create({ title, ...(parentID ? { parentID } : {}) }),
+        "/session",
+      );
+      return session.id;
+    },
+    prompt: async (input) => {
+      const result = await client(input.sessionId).session.promptAsync({
+        sessionID: input.sessionId,
+        parts: [{ type: "text", text: input.text }],
+        ...(input.agent ? { agent: input.agent } : {}),
+        ...(input.system ? { system: input.system } : {}),
+        ...(input.model
+          ? {
+              model: { providerID: input.model.providerID, modelID: input.model.modelID },
+              ...(input.model.variant ? { variant: input.model.variant } : {}),
+            }
+          : {}),
+      });
+      if (result.error !== undefined) {
+        throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
+          path: "/session/prompt_async",
+          status: result.response?.status,
+          body: result.error,
+        });
+      }
+    },
+    status: async (sessionId) => unwrapOpencodeResult(await client(sessionId).session.status(), "/session/status") as Record<string, unknown>,
+    messages: async (sessionId) => unwrapOpencodeResult(
+      await client(sessionId).session.messages({ sessionID: sessionId }),
+      "/session/message",
+    ) as unknown[],
+    abort: async (sessionId) => {
+      const result = await client(sessionId).session.abort({ sessionID: sessionId });
+      if (result.error !== undefined) {
+        throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
+          path: "/session/abort",
+          status: result.response?.status,
+          body: result.error,
+        });
+      }
+    },
+  };
 }
 
 export async function proxyOpencodeRequest(input: {
@@ -2221,6 +2291,7 @@ function createRoutes(
   logger: ServerLogger,
   cloudProviderSync: CloudProviderSync,
   workspaceRagService: WorkspaceRagService,
+  scheduledTasks: ScheduledTaskScheduler,
 ): Route[] {
   const routes: Route[] = [];
   // A rollover-capable pool can apply this immediately without disposing
@@ -3255,54 +3326,19 @@ function createRoutes(
     ensureWritable,
     requireClientScope,
     resolveWorkspace,
-    createEngine: (workspace) => {
-      const opencode = createWorkspaceOpencodeClient(config, workspace);
-      return {
-        createSession: async (title, parentID) => {
-          const session = unwrapOpencodeResult(
-            await opencode.session.create({ title, ...(parentID ? { parentID } : {}) }),
-            "/session",
-          );
-          return session.id;
-        },
-        prompt: async (input) => {
-          const result = await opencode.session.promptAsync({
-            sessionID: input.sessionId,
-            parts: [{ type: "text", text: input.text }],
-            ...(input.agent ? { agent: input.agent } : {}),
-            ...(input.system ? { system: input.system } : {}),
-            ...(input.model
-              ? {
-                  model: { providerID: input.model.providerID, modelID: input.model.modelID },
-                  ...(input.model.variant ? { variant: input.model.variant } : {}),
-                }
-              : {}),
-          });
-          if (result.error !== undefined) {
-            throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
-              path: "/session/prompt_async",
-              status: result.response?.status,
-              body: result.error,
-            });
-          }
-        },
-        status: async () => unwrapOpencodeResult(await opencode.session.status(), "/session/status") as Record<string, unknown>,
-        messages: async (sessionId) => unwrapOpencodeResult(
-          await opencode.session.messages({ sessionID: sessionId }),
-          "/session/message",
-        ) as unknown[],
-        abort: async (sessionId) => {
-          const result = await opencode.session.abort({ sessionID: sessionId });
-          if (result.error !== undefined) {
-            throw new ApiError(502, "opencode_request_failed", "OpenCode request failed", {
-              path: "/session/abort",
-              status: result.response?.status,
-              body: result.error,
-            });
-          }
-        },
-      };
-    },
+    createEngine: (workspace) => createAutonomyEngine(() => createWorkspaceOpencodeClient(config, workspace)),
+    isScheduledRunSession: (sessionId) => scheduledTasks.isActiveRunSession(sessionId),
+  });
+
+  registerScheduledTaskRoutes({
+    routes,
+    config,
+    scheduler: scheduledTasks,
+    jsonResponse,
+    readJsonBody,
+    ensureWritable,
+    requireClientScope,
+    resolveWorkspace,
   });
 
   registerTranscribeRoutes({

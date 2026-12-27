@@ -58,6 +58,7 @@ import { decodeComposerMentionValue, encodeComposerMentionValue, type ComposerMe
 import { desktopBridge, openDesktopUrl } from "@/app/lib/desktop";
 import { parseSlashCommandInvocation } from "./composer/slash-command";
 import { connectSkillPrompt, parseConnectSkillToken } from "./composer/connect-skill-token";
+import { expandComposerTokens } from "./composer/expand-composer-tokens";
 import { documentTemplatePrompt, parseDocumentTemplateToken } from "./composer/document-template-token";
 import { createPastedTextChip, resolvePastedTextPlaceholders } from "./composer/pasted-text";
 import {
@@ -88,6 +89,8 @@ import { deriveSessionRenderModel } from "@/react-app/domains/session/sync/trans
 import { setQueuedSendContext } from "@/react-app/domains/session/sync/queued-send-context";
 import { useSessionScrollController } from "./scroll-controller";
 import { SessionScrollOverlay } from "./scroll-overlay";
+import { useScheduledTaskForSession, useScheduledTasksStore } from "@/react-app/domains/scheduled-tasks/scheduled-tasks-store";
+import { SessionTaskRuns, SessionTaskStrip } from "@/react-app/domains/scheduled-tasks/session-task";
 import { SessionFindBar } from "./find-bar";
 import { useSessionFindStore } from "./find-store";
 import { getSessionActivityStatusLabel, useSessionActivityStore, type SessionActivityStatus } from "@/react-app/domains/session/status/session-activity-store";
@@ -1829,17 +1832,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
     });
     // Expand paste placeholders in resolvedText so the model receives
     // the actual pasted content instead of "[pasted text <label>]".
-    let resolved = resolvePastedTextPlaceholders(text, pasteParts);
-    resolved = resolved.replace(/\[attachment [^\]]+\]/g, "");
-    resolved = resolved.replace(/\[connect-skill [^\]]+\]/g, (match) => {
-      const token = parseConnectSkillToken(match);
-      return token ? connectSkillPrompt(token) : match;
-    });
-    resolved = resolved.replace(/\[document-template [^\]]+\]/g, (match) => {
-      const token = parseDocumentTemplateToken(match);
-      return token ? documentTemplatePrompt(token) : match;
-    });
-    resolved = resolved.replace(/\[skill ([^\]]+)\]/g, (_match, name: string) => `the \"${name}\" skill`);
+    let resolved = expandComposerTokens(resolvePastedTextPlaceholders(text, pasteParts));
     for (const value of Object.keys(mentions)) {
       resolved = resolved.replaceAll(`@${encodeComposerMentionValue(value)}`, `@${value}`);
     }
@@ -1904,6 +1897,30 @@ export function SessionSurface(props: SessionSurfaceProps) {
     clearComposerSession(props.sessionId);
     props.onDraftChange(buildDraft("", []));
   }, [buildDraft, clearComposerSession, props.onDraftChange, props.sessionId]);
+
+  const scheduledTask = useScheduledTaskForSession(props.sessionId);
+  const openTaskEditor = useScheduledTasksStore((state) => state.openEditor);
+  const tasksAvailable = useScheduledTasksStore((state) => state.connection !== null);
+  // A run or sub-agent conversation belongs to another session.
+  const canScheduleTask = tasksAvailable && !props.isRemoteWorkspace && Boolean(snapshot) && !snapshot?.session.parentID;
+  const handleScheduleTask = () => {
+    if (scheduledTask) {
+      openTaskEditor({ task: scheduledTask });
+      return;
+    }
+    const sentAttachments = attachments;
+    openTaskEditor({
+      workspaceId: props.workspaceId,
+      sessionId: props.sessionId,
+      prompt: buildDraft(draft.trim(), []).resolvedText?.trim() ?? "",
+      model: { ...sessionModel.selectedModel, variant: sessionModel.modelVariant },
+      droppedAttachments: sentAttachments.length > 0,
+      onCreated: () => {
+        clearComposer();
+        sentAttachments.forEach(revokeAttachmentPreview);
+      },
+    });
+  };
 
   // Initial send (agent idle) and explicit "Steer" follow-up (agent busy)
   // share the same immediate path.
@@ -2943,6 +2960,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
   // transcript. Anchor them to the bottom of the scroll area so they sit next
   // to the composer instead of floating alone at the top of the pane.
   const showStarterSuggestions =
+    !scheduledTask &&
     renderedMessages.length === 0 &&
     effectiveActivityStatus === "idle" &&
     !pendingSessionLoad &&
@@ -2965,6 +2983,8 @@ export function SessionSurface(props: SessionSurfaceProps) {
           </div>
         </div>
       ) : null}
+
+      {scheduledTask ? <SessionTaskStrip task={scheduledTask} onOpenRun={props.onOpenSubagentSession} /> : null}
 
       <div className="relative min-h-0 flex-1">
         <div
@@ -3093,6 +3113,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                         retryStatus={liveStatus.type === "retry" ? liveStatus : null}
                         syncHealth={runSyncHealth}
                         ragSourcesByMessage={ragSourcesByMessage}
+                        hideSuggestions={scheduledTask !== null}
                       />
                     </MessageListProvider>
                   </EnvironmentVariableProvider>
@@ -3105,6 +3126,9 @@ export function SessionSurface(props: SessionSurfaceProps) {
                 resuming={resuming}
                 onResume={handleResumeUnknownOutcome}
               />
+            ) : null}
+            {scheduledTask ? (
+              <SessionTaskRuns task={scheduledTask} onOpenRun={props.onOpenSubagentSession} onOpenFile={handleOpenTarget} />
             ) : null}
           </div>
         </div>
@@ -3213,6 +3237,8 @@ export function SessionSurface(props: SessionSurfaceProps) {
         pastedText={pasteParts}
         onExpandPastedText={handleExpandPastedText}
         onRemovePastedText={handleRemovePastedText}
+        onScheduleTask={canScheduleTask ? handleScheduleTask : undefined}
+        hasScheduledTask={scheduledTask !== null}
         isRemoteWorkspace={props.isRemoteWorkspace}
           isSandboxWorkspace={props.isSandboxWorkspace}
           contextUsage={contextUsage}

@@ -26,6 +26,7 @@ import { resolveRemoteDebugPort } from "./remote-debug-port.mjs";
 import { createRuntimeManager, createSystemCaCertificateVerifyProc, rocketAppRootFor } from "./runtime.mjs";
 import { createPleiadesTlsStore, createPleiadesVerifyProc } from "./pleiades-tls.mjs";
 import { registerUpdaterIpc } from "./updater.mjs";
+import { confirmQuitWithTasks } from "./scheduled-tasks.mjs";
 import { registerEngineConfigIpc } from "./engine-config-error.mjs";
 import {
   checkComputerUsePermissions,
@@ -102,6 +103,7 @@ const APP_ROOT = path.resolve(__dirname, "../../..");
 // safeStorage. Loading through CommonJS keeps safeStorage lazy so isolated demo
 // profiles do not show macOS's native keychain dialog before our switches run.
 const {
+  autoUpdater,
   BrowserWindow,
   dialog,
   ipcMain,
@@ -1377,6 +1379,11 @@ const runtimeManager = createRuntimeManager({
   desktopRoot: path.resolve(__dirname, ".."),
   listLocalWorkspacePaths: () => workspaceStore.listLocalWorkspacePaths(),
   engineSystemProxyEnv,
+  onScheduledTaskNotification: (notification) => {
+    // With the window in front, the session clock already shows it.
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) return;
+    showDesktopNotification(notification);
+  },
   // When OPENWORK_ENCRYPTION_KEY is set, skip the safeStorage provider so it does not shadow the documented env override used by CI/headless/enterprise.
   localManagedMcpVaultKey: process.env.OPENWORK_ENCRYPTION_KEY?.trim()
     ? undefined
@@ -1420,6 +1427,40 @@ const wakeAutomationRunner = (wakeEvent) => {
 };
 powerMonitor.on("resume", () => wakeAutomationRunner("resume"));
 powerMonitor.on("unlock-screen", () => wakeAutomationRunner("unlock-screen"));
+powerMonitor.on("resume", () => runtimeManager.wakeScheduledTasks());
+powerMonitor.on("unlock-screen", () => runtimeManager.wakeScheduledTasks());
+
+// Quits that nobody is there to confirm: an update restart, a shutdown of the
+// computer, or an internal relaunch.
+let quitConfirmed = false;
+let quitQuestionOpen = false;
+const skipQuitQuestion = () => {
+  quitConfirmed = true;
+};
+autoUpdater.on("before-quit-for-update", skipQuitQuestion);
+powerMonitor.on("shutdown", skipQuitQuestion);
+
+function askBeforeQuit() {
+  if (quitQuestionOpen) return;
+  quitQuestionOpen = true;
+  runDetachedTask("confirm quit with scheduled tasks", async () => {
+    const quit = await confirmQuitWithTasks({
+      readSummary: () => runtimeManager.scheduledTasksQuitSummary(),
+      ask: (options) => mainWindow && !mainWindow.isDestroyed()
+        ? dialog.showMessageBox(mainWindow, options)
+        : dialog.showMessageBox(options),
+    }).finally(() => {
+      quitQuestionOpen = false;
+    });
+    if (quit) {
+      quitConfirmed = true;
+      app.quit();
+      return;
+    }
+    // Outside macOS, closing the last window is what started the quit.
+    if (!mainWindow || mainWindow.isDestroyed()) await createMainWindow();
+  });
+}
 
 let runtimeDisposedForQuit = false;
 let runtimeDisposeInProgress = false;
@@ -2107,6 +2148,7 @@ const desktopCommandHandlers = {
       });
   },
   "nukeOpenworkAndOpencodeConfigAndExit": async (event, ...args) => {
+      skipQuitQuestion();
       return executeNukeFreshStart({
         app,
         session,
@@ -2605,6 +2647,7 @@ if (isDevMode) {
     }
     setTimeout(() => {
       app.relaunch();
+      skipQuitQuestion();
       // Graceful quit (not app.exit) so before-quit teardown runs and managed
       // sidecars are stopped — a hard exit orphans them and they can hold
       // ports (e.g. the CDP debug port) the relaunched instance needs.
@@ -2860,6 +2903,7 @@ ipcMain.handle("openwork:shell:openExternal", async (_event, url) => {
   return openExternalUrl(url.trim());
 });
 ipcMain.handle("openwork:shell:relaunch", async () => {
+  skipQuitQuestion();
   app.relaunch();
   app.quit();
 });
@@ -2958,6 +3002,10 @@ or use: pnpm dev:worktree`);
     if (runtimeDisposedForQuit) return;
     event.preventDefault();
     if (runtimeDisposeInProgress) return;
+    if (!quitConfirmed) {
+      askBeforeQuit();
+      return;
+    }
     keepAwake.releaseAll();
     showShutdownScreen();
     desktopAutomationRunner.stop();

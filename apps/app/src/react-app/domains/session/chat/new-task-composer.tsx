@@ -8,6 +8,8 @@ import type { OpenworkServerClient } from "@/app/lib/openwork-server";
 import type { ComposerAttachment, McpServerEntry, McpStatusMap, ModelOption, ModelRef, SkillCard, SlashCommandOption } from "@/app/types";
 import { t } from "@/i18n";
 import type { ComposerSettingsSection } from "@/react-app/domains/settings/library";
+import { useScheduledTasksStore } from "@/react-app/domains/scheduled-tasks/scheduled-tasks-store";
+import { expandComposerTokens } from "@/react-app/domains/session/surface/composer/expand-composer-tokens";
 import { ReactSessionComposer } from "@/react-app/domains/session/surface/composer/composer";
 import { encodeComposerMentionValue, type ComposerMentionKind } from "@/react-app/domains/session/surface/composer/mention-encoding";
 import {
@@ -250,6 +252,20 @@ export function NewTaskComposer(props: NewTaskComposerProps) {
     props.onRunTask(resolvePastedTextPlaceholders(props.draft, pastedText), attachments);
   };
 
+  const tasksAvailable = useScheduledTasksStore((state) => state.connection !== null);
+  const openTaskEditor = useScheduledTasksStore((state) => state.openEditor);
+  const handleScheduleTask = () => {
+    openTaskEditor({
+      workspaceId: workspaceId ?? undefined,
+      prompt: expandComposerTokens(resolvePastedTextPlaceholders(props.draft, pastedText)),
+      model: context?.selectedModel.modelID
+        ? { ...context.selectedModel, variant: context.modelVariant }
+        : null,
+      droppedAttachments: attachments.length > 0,
+      onCreated: () => handleDraftChange(""),
+    });
+  };
+
   const handleUnsupportedFileLinks = (links: string[]) => {
     if (!links.length) return;
     props.onDraftChange(`${props.draft}${props.draft && !props.draft.endsWith("\n") ? "\n" : ""}${links.join("\n")}`);
@@ -314,6 +330,7 @@ export function NewTaskComposer(props: NewTaskComposerProps) {
       pastedText={pastedText}
       onExpandPastedText={handleExpandPastedText}
       onRemovePastedText={handleRemovePastedText}
+      onScheduleTask={tasksAvailable && !context?.isRemoteWorkspace ? handleScheduleTask : undefined}
       isRemoteWorkspace={context?.isRemoteWorkspace ?? false}
       isSandboxWorkspace={context?.isSandboxWorkspace ?? false}
       onUploadInboxFiles={null}

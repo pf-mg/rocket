@@ -87,6 +87,14 @@ function resolveLocalOccurrence(
   const targetKey = Date.UTC(date.year, date.month - 1, date.day, hour, minute)
   let shifted: number | null = null
 
+  // Fast path: try the offsets in force on either side of the target. The
+  // minute scan below is only needed when the wall-clock time does not exist
+  // (daylight-saving gap); otherwise the earliest match is one of these two.
+  const exact = [start, end]
+    .map((reference) => nominal - (localKey(localDateTime(reference, timezone)) - reference))
+    .filter((candidate) => localKey(localDateTime(candidate, timezone)) === targetKey)
+  if (exact.length > 0) return { timestamp: Math.min(...exact), shifted: false }
+
   for (let candidate = start; candidate <= end; candidate += 60_000) {
     const local = localDateTime(candidate, timezone)
     if (!sameLocalDate(local, date)) continue
@@ -191,14 +199,48 @@ export function previewAutomationSchedule(
   }
 }
 
+/**
+ * Occurrences in the half-open window `(after, now]`, oldest first. The search
+ * walks backwards from `now`, so a long gap never hides the latest occurrence;
+ * `limit` keeps the most recent ones.
+ */
+export function missedAutomationOccurrences(
+  input: AutomationSchedule,
+  options: { after: number; now: number; limit?: number },
+): number[] {
+  const schedule = automationScheduleSchema.parse(input)
+  assertAutomationTimezone(schedule.timezone)
+  const limit = Math.max(0, Math.floor(options.limit ?? 31))
+  const after = Math.floor(options.after)
+  const now = Math.floor(options.now)
+  if (limit === 0 || now <= after) return []
+
+  if (schedule.kind === "once") {
+    return schedule.at > after && schedule.at <= now ? [schedule.at] : []
+  }
+
+  const today = localDateTime(now, schedule.timezone)
+  const first = localDateTime(after, schedule.timezone)
+  const firstDay = Date.UTC(first.year, first.month - 1, first.day)
+  const found: number[] = []
+  for (let offset = 0; found.length < limit; offset += 1) {
+    const date = addLocalDays(today, -offset)
+    const day = Date.UTC(date.year, date.month - 1, date.day)
+    if (day < firstDay) break
+    if (!isScheduledDay(schedule, new Date(day).getUTCDay())) continue
+    const resolved = resolveLocalOccurrence(date, schedule.hour, schedule.minute, schedule.timezone)
+    if (!resolved || resolved.timestamp <= after || resolved.timestamp > now) continue
+    found.push(resolved.timestamp)
+  }
+  return found.reverse()
+}
+
 /** Returns at most the latest missed occurrence; older backlog is never replayed. */
 export function recoverableAutomationOccurrence(
   schedule: AutomationSchedule,
   input: { after: number; now: number },
 ): number | null {
-  const occurrences = automationOccurrences(schedule, { after: input.after, count: 5 }).occurrences
-    .filter((occurrence) => occurrence <= input.now)
-  return occurrences.at(-1) ?? null
+  return missedAutomationOccurrences(schedule, { ...input, limit: 1 })[0] ?? null
 }
 
 export const AUTOMATION_DAY_MS = DAY_MS

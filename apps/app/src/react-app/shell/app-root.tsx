@@ -46,6 +46,7 @@ import { HelpRoute } from "../domains/help/help-route";
 import { HelpFeedbackHost } from "../domains/help/help-feedback-host";
 import { ProductTour } from "../domains/help/product-tour";
 import { WelcomeDialog } from "../domains/onboarding/welcome-dialog";
+import { ScheduledTasksHost } from "../domains/scheduled-tasks/scheduled-tasks-host";
 import { DesktopUpdaterProvider } from "../domains/settings/state/desktop-updater-provider";
 import { SettingsRoute } from "./settings-route";
 import { ShellConfigProvider } from "./shell-config";
@@ -485,6 +486,7 @@ export function AppRoot() {
                   </DevProfiler>
                 }
               />
+              <Route path="/tasks" element={<DevProfiler id="ScheduledTasksRoute"><SessionRoute /></DevProfiler>} />
               <Route path="/apps" element={<DevProfiler id="AppsRoute"><SessionRoute /></DevProfiler>} />
               <Route path="/dashboard/apps/:appId" element={<DevProfiler id="DashboardAppRoute"><SessionRoute /></DevProfiler>} />
               <Route path="/apps/:appId" element={<DevProfiler id="AppPreviewRoute"><SessionRoute /></DevProfiler>} />
@@ -538,6 +540,7 @@ export function AppRoot() {
                   <HelpFeedbackHost />
                   <WelcomeDialog />
                   <GlobalProductTour />
+                  <ScheduledTasksHost />
                 </CloudWorkspaceStatusProvider>
               </OpenWorkWebAccessGate>
             </DenSigninGate>

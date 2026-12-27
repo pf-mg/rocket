@@ -165,6 +165,9 @@ importers:
       '@openwork/install-config':
         specifier: workspace:*
         version: link:../../packages/install-config
+      '@openwork/provider-origin':
+        specifier: workspace:*
+        version: link:../../packages/provider-origin
       '@openwork/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -346,6 +349,9 @@ importers:
       '@opencode-ai/sdk':
         specifier: ^1.18.15
         version: 1.18.18
+      '@openwork/automations':
+        specifier: workspace:*
+        version: link:../../packages/automations
       '@openwork/browser-tabs':
         specifier: workspace:*
         version: link:../../packages/browser-tabs
@@ -361,6 +367,9 @@ importers:
       '@openwork/paths':
         specifier: workspace:*
         version: link:../../packages/paths
+      '@openwork/provider-origin':
+        specifier: workspace:*
+        version: link:../../packages/provider-origin
       '@openwork/workbook':
         specifier: workspace:*
         version: link:../../packages/workbook
@@ -443,12 +452,18 @@ importers:
       '@opencode-ai/sdk':
         specifier: ^1.18.15
         version: 1.18.18
+      '@openwork/automations':
+        specifier: workspace:*
+        version: link:../../packages/automations
       '@openwork/document-templates':
         specifier: workspace:*
         version: link:../../packages/document-templates
       '@openwork/enterprise-mcp-client':
         specifier: workspace:*
         version: link:../../packages/enterprise-mcp-client
+      '@openwork/provider-origin':
+        specifier: workspace:*
+        version: link:../../packages/provider-origin
       '@openwork/workbook':
         specifier: workspace:*
         version: link:../../packages/workbook
@@ -785,6 +800,8 @@ importers:
       typescript:
         specifier: ^5.6.3
         version: 5.9.3
+
+  packages/provider-origin: {}
 
   packages/sdk:
     devDependencies:
