@@ -14,9 +14,10 @@ Rocket must be open and the computer on at the scheduled time. If they are not, 
 
 1. Write the prompt in the conversation.
 2. On the arrow beside the send button, choose **Create task…**. You can also use **New task** on the **Tasks** screen.
-3. Under **When?**, choose a date and time, every day or days of the week.
-4. Choose the main model and, if you like, a fallback model.
-5. Check the summary, with the next runs, the timezone, where the models run, the folders and the authorized operations, and click **Create task**.
+3. Under **About what?**, keep **The prompt alone** or choose **The prompt for each file**, explained in [Tasks with several files](doc:trabalhar/tarefas-em-lote).
+4. Under **When?**, choose a date and time, every day or days of the week. **Now** is for tasks with files; to run only the prompt right away, send the message as usual.
+5. Choose the main model and, if you like, a fallback model.
+6. Check the summary, with the next runs, the timezone, where the models run, the folders and the authorized operations, and click **Create task**.
 
 Each session has at most one task. If the session still has its default name, it becomes **Task: name of the task**. Attachments do not go with the task: keep the files in the workspace folder and mention their names in the prompt.
 
