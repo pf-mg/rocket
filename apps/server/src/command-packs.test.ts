@@ -50,7 +50,7 @@ describe("command packs on macOS and Linux", () => {
       "find entrada \\( -name '*.xml' -o -name '*.txt' \\) -size +1k",
       "mkdir -p saida/novo/mais", "cp entrada/a.xml saida/", "cp entrada/*.xml saida/", "cp -r entrada/sub saida/", "mv saida/pronto.txt saida/outro.txt",
       "textutil -convert txt -noload -output saida/a.txt entrada/a.xml", "sips -s format png entrada/a.xml --out saida/a.png",
-      "sqlite3 -safe saida/dou.db \"create table a(t); insert into a values('R\\$ 10')\"", "sqlite3 -safe -readonly entrada/a.db .tables",
+      "sqlite3 -safe saida/dados.db \"create table a(t); insert into a values('R\\$ 10')\"", "sqlite3 -safe -readonly entrada/a.db .tables",
       "pandoc --sandbox -f docx -t markdown -o saida/a.md entrada/a.xml", "pdftotext entrada/a.xml -", "pdftotext entrada/a.xml saida/a.txt",
       "xmllint --nonet --xpath '//a/text()' entrada/a.xml", "jq -r '.a[] | .b' entrada/a.xml",
     ];
