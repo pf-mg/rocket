@@ -29,7 +29,7 @@ export const MAX_BATCH_FILES = 10_000;
 /** Larger files are only cited: the engine keeps a copy of every attachment. */
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const MAX_DEPTH = 32;
-/** Never read, in any language and for any task. */
+/** Never read, in any language, for any task and at any depth: a batch over a subfolder leaves its own there. */
 export const RESERVED_FOLDERS = ["Resultados", "Processados", "Results", "Processed"];
 const SYSTEM_FILES = new Set(["thumbs.db", "desktop.ini"]);
 
@@ -87,8 +87,9 @@ export async function scanBatchFiles(
   } else {
     const wanted = source.extensions.length ? new Set(source.extensions) : null;
     const realBase = await realpath(base);
-    const excluded = [...RESERVED_FOLDERS.map((name) => join(base, name)), ...(options.exclude ?? []).map((path) => resolve(path))];
-    const isExcluded = (path: string) => excluded.some((folder) => isPathInside(folder, path));
+    const excluded = (options.exclude ?? []).map((path) => resolve(path));
+    const isExcluded = (path: string) => excluded.some((folder) => isPathInside(folder, path))
+      || toName(base, dirname(path)).split("/").some((name) => RESERVED_FOLDERS.includes(name));
     const visit = async (folder: string, depth: number): Promise<void> => {
       const entries = await readdir(folder, { withFileTypes: true });
       for (const entry of entries) {
@@ -96,6 +97,7 @@ export async function scanBatchFiles(
         const path = join(folder, entry.name);
         if (isExcluded(path)) continue;
         if (entry.isDirectory()) {
+          if (RESERVED_FOLDERS.includes(entry.name)) continue;
           if (source.recursive && depth < MAX_DEPTH) await visit(path, depth + 1).catch(() => undefined);
         } else if (entry.isFile()) {
           await add(path, wanted);

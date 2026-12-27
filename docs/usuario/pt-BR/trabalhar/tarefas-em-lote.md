@@ -18,7 +18,7 @@ O Rocket precisa ficar aberto até o fim. Se ele fechar, o que já terminou fica
 4. Em **Quando?**, escolha **Agora** ou um horário, que pode se repetir.
 5. Confira o resumo e clique em **Testar com 3 arquivos**.
 
-Se a pasta estiver fora do workspace, o Rocket pede para autorizá-la. Ela entra na lista de pastas autorizadas do workspace e vale também para as conversas. Arquivos ocultos e atalhos que apontam para fora da pasta são ignorados.
+Se a pasta estiver fora do workspace, o Rocket pede para autorizá-la. Ela entra na lista de pastas autorizadas do workspace e vale também para as conversas. Arquivos ocultos, atalhos que apontam para fora da pasta e pastas chamadas **Resultados** ou **Processados**, em qualquer nível, são ignorados. Por isso, a própria pasta do workspace pode ser a entrada.
 
 ### O prompt
 

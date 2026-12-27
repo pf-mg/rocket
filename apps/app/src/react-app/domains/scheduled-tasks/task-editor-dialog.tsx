@@ -323,7 +323,7 @@ function TaskEditor({ request, onClose, onOpenSession }: {
         <BatchTargetField form={batchForm} onChange={updateBatch} />
         {overFiles ? (
           <>
-            <BatchSourceFields form={batchForm} onChange={updateBatch} preview={files} loading={preview.isFetching && batch !== null} />
+            <BatchSourceFields form={batchForm} onChange={updateBatch} preview={files} loading={preview.isFetching && batch !== null} workspacePath={workspace?.path} />
             {unauthorizedPath && connection ? (
               <AuthorizeFolder
                 client={connection.client}

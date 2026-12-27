@@ -58,6 +58,13 @@ export function initialPacks(workspace: ScheduledTaskPack[] | undefined, overFil
   return sortPacks(["consult", ...(workspace ?? []).filter((pack) => pack !== "scripts" && !(overFiles && WEB_PACKS.includes(pack)))]);
 }
 
+/** Where the system pickers open: the chosen folder while it exists, or the workspace. */
+export function pickerFolder(folder: string, issue: string | undefined, workspacePath: string | undefined): string | undefined {
+  const path = folder && issue !== "source_unavailable" ? folder : workspacePath;
+  // The Windows dialog ignores a path with forward slashes.
+  return path && /^(?:[a-z]:|\/\/)/i.test(path) ? path.replaceAll("/", "\\") : path || undefined;
+}
+
 /** Files leave the folder by default only when it will be read again. */
 export function movesProcessed(form: BatchForm, repeats: boolean): boolean {
   return form.moveProcessed ?? repeats;

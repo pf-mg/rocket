@@ -18,7 +18,7 @@ Rocket must stay open until the end. If it closes, whatever has finished is kept
 4. Under **When?**, choose **Now** or a time, which can repeat.
 5. Check the summary and click **Test with 3 files**.
 
-If the folder is outside the workspace, Rocket asks you to authorize it. It joins the workspace's authorized folders and is also available to conversations. Hidden files and links that lead out of the folder are ignored.
+If the folder is outside the workspace, Rocket asks you to authorize it. It joins the workspace's authorized folders and is also available to conversations. Hidden files, shortcuts that point outside the folder and folders named **Results** or **Processed** (or their Portuguese names), at any level, are ignored. So the workspace folder itself can be the source.
 
 ### The prompt
 

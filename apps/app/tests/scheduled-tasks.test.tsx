@@ -6,7 +6,7 @@ import type { ScheduledTaskBatchItem, ScheduledTaskBatchRun, ScheduledTaskRun, S
 import { setLocale } from "../src/i18n";
 import { applyPromptVariables, isBatchFileVariable, parsePromptVariables } from "../src/react-app/domains/prompts/prompt-library";
 import { BatchCard } from "../src/react-app/domains/scheduled-tasks/batch-card";
-import { batchToForm, initialPacks, taskPacks, formToBatch } from "../src/react-app/domains/scheduled-tasks/batch-form";
+import { batchToForm, initialPacks, pickerFolder, taskPacks, formToBatch } from "../src/react-app/domains/scheduled-tasks/batch-form";
 import { PackRequests } from "../src/react-app/domains/scheduled-tasks/pack-requests";
 import { packRequests } from "../src/app/lib/permission-packs";
 import { PermissionNotice } from "../src/components/chat/permission-notice";
@@ -350,6 +350,15 @@ describe("batches", () => {
     expect(keepsOldWebAccess(task({ batch: { ...old, allowWeb: false }, policy }))).toBe(false);
     expect(keepsOldWebAccess(task({ policy }))).toBe(false);
     expect(renderToStaticMarkup(<SessionTaskStrip task={task({ batch: old, policy })} />)).toContain("Desligar</button>");
+  });
+
+  test("the pickers open in the chosen folder or in the workspace", () => {
+    expect(pickerFolder("", undefined, "/Users/p/projeto")).toBe("/Users/p/projeto");
+    expect(pickerFolder("/Users/p/projeto/entrada", undefined, "/Users/p/projeto")).toBe("/Users/p/projeto/entrada");
+    expect(pickerFolder("/Users/p/sumiu", "source_unavailable", "/Users/p/projeto")).toBe("/Users/p/projeto");
+    expect(pickerFolder("", undefined, "C:/Users/p/projeto")).toBe("C:\\Users\\p\\projeto");
+    expect(pickerFolder("", undefined, "//servidor/pasta")).toBe("\\\\servidor\\pasta");
+    expect(pickerFolder("", undefined, undefined)).toBeUndefined();
   });
 
   test("offers what was refused, once for each set of packs", () => {

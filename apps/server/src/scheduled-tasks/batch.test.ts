@@ -425,6 +425,42 @@ describe("batch of files", () => {
     expect((await scheduler.detail("ws_1", task.id)).task.lastRun!.batch).toMatchObject({ moved: 0, returned: 3 });
   });
 
+  test("takes the workspace folder itself as the source", async () => {
+    const h = await harness();
+    for (const path of [
+      "a.txt", "sub/b.txt", ".segredo.txt", ".git/config.txt", ".rocket/estado.txt", "sub/.git/x.txt",
+      "Resultados/r.txt", "Processados/p.txt", "entrada/Resultados/lote/r.txt", "entrada/Processados/p.txt",
+    ]) {
+      await mkdir(dirname(join(h.root, path)), { recursive: true });
+      await writeFile(join(h.root, path), path);
+    }
+    const before = await tree(join(h.root, ".git"));
+    let writes: string[] = [];
+    h.engine.reply = async (prompt) => {
+      const policy = (await readAutonomySessionPolicy(h.root, prompt.sessionId))!;
+      const output = /só deste arquivo: (.+)/.exec(prompt.text)![1]!;
+      const write = (path: string) => evaluateAutonomyPermission(policy, { type: "edit", metadata: { filepath: path } }, h.root).action;
+      writes = [join(output, "x.json"), join(h.root, "a.txt"), join(h.root, "novo.txt"), join(h.root, ".rocket", "estado.txt")].map(write);
+      return "ok";
+    };
+    const source = { kind: "folder" as const, path: h.root, extensions: [], recursive: true };
+    const scheduler = await h.open();
+    const created = await scheduler.create(h.workspace, h.task({ source, output: "both", moveProcessed: true }));
+    const task = await until(scheduler, created.id, ended);
+    expect(h.engine.prompts.map((prompt) => prompt.file).sort()).toEqual(["a.txt", "b.txt"]);
+    expect(writes).toEqual(["allow", "deny", "deny", "deny"]);
+    expect(task.lastRun!.batch).toMatchObject({ total: 2, done: 2, moved: 2 });
+    expect(await readFile(join(h.root, "Processados", "sub", "b.txt"), "utf8")).toBe("sub/b.txt");
+    expect((await tree(join(h.root, "Resultados"))).some((name) => name.endsWith("a.md"))).toBe(true);
+    expect(await tree(join(h.root, ".git"))).toEqual(before);
+    // What the batch itself left behind is not a new file.
+    const again = await scheduler.preview(h.workspace, { schedule: null, startNow: true, batch: { source }, model: LOCAL, fallbackModel: null, mode: "fully" });
+    expect(again.batch).toMatchObject({ total: 0, unauthorizedPath: null });
+    expect(await scheduler.returnBatchFiles("ws_1", task.id, task.lastRun!.id)).toEqual({ returned: 2, failed: 0 });
+    expect(await readFile(join(h.root, "a.txt"), "utf8")).toBe("a.txt");
+    expect(await readFile(join(h.root, "sub", "b.txt"), "utf8")).toBe("sub/b.txt");
+  });
+
   test("asks for authorization before reading a folder outside the workspace", async () => {
     const outside = await mkdtempOutsideOsTemp("rocket-batch-outside-");
     cleanups.push(() => rm(outside, { recursive: true, force: true }));

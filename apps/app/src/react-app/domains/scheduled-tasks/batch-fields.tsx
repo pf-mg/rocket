@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { PermissionPacksField } from "@/react-app/design-system/permission-packs-field";
-import { movesProcessed, type BatchForm } from "./batch-form";
+import { movesProcessed, pickerFolder, type BatchForm } from "./batch-form";
 import { describeIssue, describeTaskError, formatBytes, formatCount } from "./task-format";
 
 export const SELECT_CLASS = "h-9 w-full rounded-lg border border-border bg-background px-3 text-sm";
@@ -50,11 +50,13 @@ export function BatchTargetField({ form, onChange }: { form: BatchForm; onChange
   );
 }
 
-export function BatchSourceFields({ form, onChange, preview, loading }: {
+export function BatchSourceFields({ form, onChange, preview, loading, workspacePath }: {
   form: BatchForm;
   onChange: (change: Partial<BatchForm>) => void;
   preview: ScheduledTaskBatchPreview | null;
   loading: boolean;
+  /** Where the pickers open until a folder is chosen. */
+  workspacePath?: string;
 }) {
   const desktop = isDesktopRuntime();
   const [folderDraft, setFolderDraft] = useState<string | null>(null);
@@ -62,15 +64,16 @@ export function BatchSourceFields({ form, onChange, preview, loading }: {
     if (folderDraft !== null && folderDraft.trim() !== form.folder) onChange({ folder: folderDraft.trim(), extensions: [] });
     setFolderDraft(null);
   };
+  const startFolder = pickerFolder(form.folder, preview?.issue?.code, workspacePath);
   const chooseFolder = async () => {
-    const path = firstPath(await pickDirectory({ title: t("scheduled.batch_choose_folder") }));
+    const path = firstPath(await pickDirectory({ title: t("scheduled.batch_choose_folder"), defaultPath: startFolder }));
     if (path) {
       setFolderDraft(null);
       onChange({ sourceKind: "folder", folder: path, extensions: [] });
     }
   };
   const chooseFiles = async () => {
-    const selection = await pickFile({ title: t("scheduled.batch_choose_files"), multiple: true });
+    const selection = await pickFile({ title: t("scheduled.batch_choose_files"), multiple: true, defaultPath: startFolder });
     const paths = (Array.isArray(selection) ? selection : [selection]).flatMap((path) => (path ? [path] : []));
     if (paths.length) onChange({ sourceKind: "files", paths });
   };
