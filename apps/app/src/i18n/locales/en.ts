@@ -3857,6 +3857,7 @@ export default {
   "scheduled.saving": "Saving…",
   "scheduled.create": "Create task",
   "scheduled.created": "Task created",
+  "scheduled.session_prefix": "Task",
   "scheduled.updated": "Task updated",
   "scheduled.once_at": "Once, {time}",
   "scheduled.daily_at": "Every day at {time}",

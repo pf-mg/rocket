@@ -3857,6 +3857,7 @@ export default {
   "scheduled.saving": "Salvando…",
   "scheduled.create": "Criar tarefa",
   "scheduled.created": "Tarefa criada",
+  "scheduled.session_prefix": "Tarefa",
   "scheduled.updated": "Tarefa atualizada",
   "scheduled.once_at": "Uma vez, {time}",
   "scheduled.daily_at": "Todo dia às {time}",

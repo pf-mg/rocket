@@ -11,7 +11,7 @@ import type {
 } from "@openwork/types/scheduled-tasks";
 
 import { createClient, unwrap } from "@/app/lib/opencode";
-import { deleteNativeSession } from "@/app/lib/opencode-session-native";
+import { deleteNativeSession, getNativeSession, renameNativeSession } from "@/app/lib/opencode-session-native";
 import { resolveWorkspaceEndpoint } from "@/app/lib/workspace-endpoint";
 import type { ModelOption, ModelRef } from "@/app/types";
 import { Button } from "@/components/ui/button";
@@ -39,12 +39,30 @@ import {
   type ScheduleForm,
   type ScheduleKind,
 } from "./task-schedule";
+import { sessionTitleAfterSave, taskSessionTitle } from "./task-session-title";
 import { useTaskModels, type TaskWorkspace } from "./use-task-models";
 
 const KINDS: ScheduleKind[] = ["once", "daily", "weekly"];
 /** Monday first. */
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
 const SELECT_CLASS = "h-9 w-full rounded-lg border border-border bg-background px-3 text-sm";
+
+/** Names the session after its task. The task is already saved, so a failure here only keeps the old name. */
+async function nameSessionAfterTask(
+  connection: { baseUrl: string; token: string },
+  saved: ScheduledTaskView,
+  previousTaskName?: string,
+): Promise<void> {
+  const endpoint = resolveWorkspaceEndpoint({ id: saved.workspaceId, workspaceType: "local" }, connection);
+  if (!endpoint) return;
+  try {
+    const session = await getNativeSession(endpoint, saved.sessionId);
+    const title = sessionTitleAfterSave({ current: session.title, taskName: saved.name, previousTaskName });
+    if (title) await renameNativeSession(endpoint, saved.sessionId, title, session.directory);
+  } catch (error) {
+    console.warn("[scheduled-tasks] could not name the session", error);
+  }
+}
 
 const modelKey = (model: ScheduledTaskModel | null) => model ? `${model.providerID}/${model.modelID}` : "";
 
@@ -173,6 +191,7 @@ function TaskEditor({ request, onClose, onOpenSession }: {
       let saved: ScheduledTaskView;
       if (task) {
         saved = (await changeScheduledTasks((client) => client.updateScheduledTask(task.workspaceId, task.id, input))).task;
+        await nameSessionAfterTask(connection, saved, task.name);
       } else {
         let sessionId = request.sessionId ?? null;
         if (!sessionId) {
@@ -182,12 +201,13 @@ function TaskEditor({ request, onClose, onOpenSession }: {
           );
           if (!endpoint) throw new Error(t("app.error_connect_first"));
           const session = unwrap(await createClient(endpoint.opencodeBaseUrl, undefined, { mode: "openwork", token: endpoint.token })
-            .session.create({ directory: workspace?.path || undefined, title: taskName }));
+            .session.create({ directory: workspace?.path || undefined, title: taskSessionTitle(taskName) }));
           sessionId = session.id;
           discardSession = () => deleteNativeSession(endpoint, session.id);
         }
         const id = sessionId;
         saved = (await changeScheduledTasks((client) => client.createScheduledTask(workspaceId, { ...input, sessionId: id }))).task;
+        if (request.sessionId) await nameSessionAfterTask(connection, saved);
       }
       toast.success(t(task ? "scheduled.updated" : "scheduled.created"), {
         description: saved.nextRunAt ? t("scheduled.next_run", { time: formatTaskTime(saved.nextRunAt) }) : undefined,

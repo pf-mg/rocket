@@ -18,7 +18,7 @@ Rocket must be open and the computer on at the scheduled time. If they are not, 
 4. Choose the main model and, if you like, a fallback model.
 5. Check the summary, with the next runs, the timezone, where the models run, the folders and the authorized operations, and click **Create task**.
 
-Each session has at most one task. Attachments do not go with the task: keep the files in the workspace folder and mention their names in the prompt.
+Each session has at most one task. If the session still has its default name, it becomes **Task: name of the task**. Attachments do not go with the task: keep the files in the workspace folder and mention their names in the prompt.
 
 ### Options
 

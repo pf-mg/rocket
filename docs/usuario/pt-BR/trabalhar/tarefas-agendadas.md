@@ -18,7 +18,7 @@ O Rocket precisa estar aberto e o computador ligado na hora marcada. Se não est
 4. Escolha o modelo principal e, se quiser, um modelo reserva.
 5. Confira o resumo, com as próximas execuções, o fuso horário, a origem dos modelos, as pastas e as operações autorizadas, e clique em **Criar tarefa**.
 
-Cada sessão tem no máximo uma tarefa. Anexos não vão com a tarefa: deixe os arquivos na pasta do workspace e cite os nomes no prompt.
+Cada sessão tem no máximo uma tarefa. Se a sessão ainda tiver o nome padrão, ela passa a se chamar **Tarefa: nome da tarefa**. Anexos não vão com a tarefa: deixe os arquivos na pasta do workspace e cite os nomes no prompt.
 
 ### Opções
 

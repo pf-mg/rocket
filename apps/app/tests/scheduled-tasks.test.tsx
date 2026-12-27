@@ -21,7 +21,9 @@ import {
   taskNameFromPrompt,
   tasksAwaitingDecision,
 } from "../src/react-app/domains/scheduled-tasks/task-schedule";
+import { isGeneratedSessionTitle } from "../src/app/lib/session-title";
 import { nextPollDelay, trackDueTime } from "../src/react-app/domains/scheduled-tasks/task-polling";
+import { sessionTitleAfterSave, taskSessionTitle } from "../src/react-app/domains/scheduled-tasks/task-session-title";
 import { loadRelatedRouteSessions, type RouteSession } from "../src/react-app/shell/route-workspaces";
 import { expandComposerTokens } from "../src/react-app/domains/session/surface/composer/expand-composer-tokens";
 
@@ -118,6 +120,44 @@ describe("noticing a run", () => {
   test("does not keep a fast pace with nothing due", () => {
     expect(nextPollDelay({ connected: true, tasks: [task({ nextRunAt: null })], dueAt: null, now: 0 })).toBe(8_000);
     expect(nextPollDelay({ connected: true, tasks: [], dueAt: 0, now: 60_000 })).toBe(8_000);
+  });
+});
+
+describe("name of the task's session", () => {
+  const byDefault = "New session - 2026-12-27T01:30:00.000Z";
+
+  test("says it is a task, once", () => {
+    expect(taskSessionTitle("Resumo do dia", "pt-BR")).toBe("Tarefa: Resumo do dia");
+    expect(taskSessionTitle("Daily summary", "en")).toBe("Task: Daily summary");
+    for (const name of ["Tarefa diária", "tarefa: notas", "TAREFA", "Tarefas da semana"]) {
+      expect(taskSessionTitle(name, "pt-BR")).toBe(name);
+    }
+    expect(taskSessionTitle("Tasks of the week", "en")).toBe("Tasks of the week");
+    expect(taskSessionTitle("Tarefazinha", "pt-BR")).toBe("Tarefa: Tarefazinha");
+    expect(taskSessionTitle("Taskforce", "en")).toBe("Task: Taskforce");
+    expect(taskSessionTitle("Custo de $& e $1", "pt-BR")).toBe("Tarefa: Custo de $& e $1");
+  });
+
+  test("replaces only the default name when the task is created", () => {
+    const expected = taskSessionTitle("Resumo");
+    expect(sessionTitleAfterSave({ current: byDefault, taskName: "Resumo" })).toBe(expected);
+    expect(sessionTitleAfterSave({ current: "", taskName: "Resumo" })).toBe(expected);
+    for (const current of ["Minha pesquisa", "New session - ideias"]) {
+      expect(sessionTitleAfterSave({ current, taskName: "Resumo" })).toBeNull();
+    }
+  });
+
+  test("follows a renamed task only while the session keeps the name it gave", () => {
+    const rename = (current: string, taskName = "Notas") =>
+      sessionTitleAfterSave({ current, taskName, previousTaskName: "Resumo" });
+    expect(rename("Tarefa: Resumo")).toBe(taskSessionTitle("Notas"));
+    expect(rename("Task: Resumo")).toBe(taskSessionTitle("Notas"));
+    for (const current of ["Resumo", "Minha pesquisa", byDefault]) expect(rename(current)).toBeNull();
+    expect(rename("Tarefa: Resumo", "Resumo")).toBeNull();
+  });
+
+  test("the engine does not take the name for one it should generate", () => {
+    expect(isGeneratedSessionTitle(taskSessionTitle("Resumo"))).toBe(false);
   });
 });
 
