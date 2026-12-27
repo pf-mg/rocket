@@ -6,6 +6,12 @@ up:
 
 Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descreve o harness no backup; as implementações do servidor e dos nodes pertencem ao futuro projeto `pleiades`.
 
+## Não lançado
+
+### Corrigido
+
+- **Painel de progresso parado.** O painel podia voltar a uma lista antiga de etapas durante a execução, e alguns modelos criavam a lista e não a atualizavam mais. Agora o painel mantém a lista mais recente, e o Rocket lembra o modelo de atualizar as etapas a cada cinco ferramentas usadas sem atualização.
+
 ## 1.0.4 - 2026-12-26
 
 O agente passa a navegar só no navegador do Rocket por padrão. A versão também corrige o menu dos arquivos citados na conversa, a abertura de novas abas e o interruptor da base de conhecimento.

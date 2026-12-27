@@ -31,6 +31,7 @@ import {
   openworkWorkspaceRagPluginPath,
   rocketShellEnvPluginPath,
   rocketCompactionGuardPluginPath,
+  rocketTodoReminderPluginPath,
   rocketWorkspaceConfigPluginPath,
 } from "./openwork-extensions-plugin-path.js";
 import type { ServerConfig } from "./types.js";
@@ -163,6 +164,8 @@ export function buildOpenworkRuntimeConfigObjectFromSnapshot(
       // Stops automatic compaction from looping when the fixed instructions
       // and tools already fill the model context.
       rocketCompactionGuardPluginPath(),
+      // Reminds the model to keep the todo list (the progress panel) current.
+      rocketTodoReminderPluginPath(),
       openworkAnthropicAdaptiveThinkingPluginPath(),
       openworkAnthropicToolSchemaPluginPath(),
       ...runtimePluginList(runtimeConfig),
