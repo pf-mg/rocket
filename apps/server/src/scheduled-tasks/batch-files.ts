@@ -286,6 +286,56 @@ export async function promptAttachment(file: Pick<BatchFile, "path" | "bytes">):
   return mime ? { url: pathToFileURL(file.path).href, mime, filename: basename(file.path) } : null;
 }
 
+/**
+ * One result folder per file. The extension is left out, because a folder
+ * called `a.xml` reads as a file, unless the name would meet another item's.
+ */
+export function itemFolderNames(names: string[]): string[] {
+  const key = (name: string) => name.toLowerCase();
+  const stem = (name: string) => name.replace(/([^/])\.[^./]*$/, "$1");
+  const taken = new Map<string, number>();
+  const count = (name: string) => taken.set(key(name), (taken.get(key(name)) ?? 0) + 1);
+  for (const name of names) {
+    count(name);
+    if (stem(name) !== name) count(stem(name));
+    // Folders of the source hold the results of the files inside them.
+    const parts = name.split("/");
+    for (let depth = 1; depth < parts.length; depth += 1) count(parts.slice(0, depth).join("/"));
+  }
+  return names.map((name) => (taken.get(key(stem(name))) === 1 ? stem(name) : name));
+}
+
+/** Says in plain words what was refused and what to do about it. */
+export function describeBlocked(operations: string[], portuguese: boolean): string {
+  const seen = new Set<string>();
+  const sentences = operations.flatMap((entry) => {
+    const [, operation = entry, target = ""] = /^([^:]+)(?:: ([\s\S]*))?$/.exec(entry) ?? [];
+    if (seen.has(operation)) return [];
+    seen.add(operation);
+    const short = target.length > 120 ? `${target.slice(0, 119)}…` : target;
+    const what = short ? ` (${short})` : "";
+    if (operation === "shell") {
+      return [portuguese
+        ? `O modelo tentou executar um comando que não está autorizado${what}. Peça um resultado que não dependa de comandos ou libere o comando em Configurações > Permissões > Execução autônoma.`
+        : `The model tried to run a command that is not authorized${what}. Ask for a result that does not need commands, or allow the command in Settings > Permissions > Autonomous execution.`];
+    }
+    if (operation === "write") {
+      return [portuguese
+        ? `O modelo tentou gravar fora da pasta de resultados deste arquivo${what}. Peça no prompt que ele grave somente nessa pasta.`
+        : `The model tried to write outside this file's result folder${what}. Ask it in the prompt to write only in that folder.`];
+    }
+    if (operation === "external_directory" || operation === "read") {
+      return [portuguese
+        ? `O modelo tentou acessar uma pasta que não está autorizada${what}. Se ela for necessária, autorize-a em Configurações > Permissões.`
+        : `The model tried to reach a folder that is not authorized${what}. If it is needed, authorize it in Settings > Permissions.`];
+    }
+    return [portuguese
+      ? `O modelo tentou usar algo que não está autorizado: ${operation}${what}. Veja Configurações > Permissões > Execução autônoma.`
+      : `The model tried to use something that is not authorized: ${operation}${what}. See Settings > Permissions > Autonomous execution.`];
+  });
+  return sentences.join(" ") || (portuguese ? "A operação pedida não foi autorizada." : "The requested operation was not authorized.");
+}
+
 const FILE_VARIABLE = /\{\{\s*arquivo\s*(?:[:|][^{}]*)?\}\}/gi;
 
 export function batchPrompt(input: {
@@ -304,7 +354,8 @@ export function batchPrompt(input: {
         "Trate somente este arquivo. Os demais do lote são tratados em outras conversas.",
         input.output === "answer"
           ? "Entregue o resultado na própria resposta, sem criar arquivos."
-          : `Grave os arquivos que gerar somente nesta pasta: ${input.outputFolder}`,
+          : `Grave os arquivos que gerar somente nesta pasta, que já existe e é só deste arquivo: ${input.outputFolder}`,
+        ...(input.output === "answer" ? [] : ["Se o pedido citar um arquivo comum a todo o lote, grave nessa pasta apenas a parte deste arquivo e avise na resposta."]),
         input.editOriginals
           ? "Você pode alterar o arquivo original."
           : "O arquivo original é somente leitura: não tente alterá-lo, movê-lo nem apagá-lo.",
@@ -314,7 +365,8 @@ export function batchPrompt(input: {
         "Work on this file only. The others in the batch are handled in other conversations.",
         input.output === "answer"
           ? "Give the result in the answer itself, without creating files."
-          : `Save the files you create only in this folder: ${input.outputFolder}`,
+          : `Save the files you create only in this folder, which already exists and belongs to this file alone: ${input.outputFolder}`,
+        ...(input.output === "answer" ? [] : ["If the request mentions a file shared by the whole batch, save only this file's part in that folder and say so in the answer."]),
         input.editOriginals
           ? "You may change the original file."
           : "The original file is read-only: do not try to change, move or delete it.",

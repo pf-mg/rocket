@@ -322,6 +322,30 @@ describe("autonomy config normalization", () => {
     expect(config.maxConcurrency).toBe(4);
   });
 
+  test("reads a file named twice by the engine as one, without trusting other relative names", async () => {
+    const root = await workspace();
+    const folder = join(root, "Resultados", "a");
+    const policy = defaultAutonomyPolicy("fully", root, {
+      operations: ["read", "write"], allowedDirectories: [root], artifactTypes: ["any"], writablePaths: [folder],
+    });
+    const edit = (filepath: string, pattern: string) =>
+      evaluateAutonomyPermission(policy, { type: "edit", pattern, metadata: { filepath, patterns: [pattern] } }, root).action;
+    const target = join(folder, "a.json");
+    // Outside Git the project is the root of the disk; inside it, the repository.
+    expect(edit(target, target.slice(parse(target).root.length))).toBe("allow");
+    expect(edit(target, "Resultados/a/a.json")).toBe("allow");
+    expect(edit(target, "outro.json")).toBe("deny");
+    expect(edit(target, "../a/a.json")).toBe("deny");
+    expect(edit(join(root, "a.xml"), "a.xml")).toBe("deny");
+  });
+
+  test("describes a refused command by the command, not as a path", async () => {
+    const root = await workspace();
+    const policy = defaultAutonomyPolicy("fully", root, { operations: ["read"] });
+    expect(evaluateAutonomyPermission(policy, { type: "bash", metadata: { patterns: ["ls -la"] } }, root))
+      .toMatchObject({ action: "deny", paths: ["ls -la"] });
+  });
+
   test("defaults are conservative", () => {
     const config = defaultAutonomyConfig();
     expect(config.defaultMode).toBe("supervised");

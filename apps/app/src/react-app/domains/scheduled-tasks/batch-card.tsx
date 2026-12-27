@@ -15,6 +15,7 @@ import { matchesFilter, useBatchItems, type BatchFilter } from "./batch-items";
 import { useTaskAction } from "./task-actions";
 import {
   batchProgressText,
+  describeDenied,
   describeIssue,
   describeModel,
   describeTaskError,
@@ -245,7 +246,11 @@ const BatchRow = memo(function BatchRow({ item, position, top, onOpenRun }: {
   onOpenRun?: (sessionId: string) => void;
 }) {
   const notes = item.warnings.map((warning) => describeIssue({ code: warning, message: warning }));
-  const text = item.error ? describeIssue(item.error) : item.preview ?? "";
+  const reason = item.error ? describeIssue(item.error) : item.preview ?? "";
+  const text = item.error?.code === "operation_blocked" && item.blockedOperations[0]
+    ? describeDenied(item.blockedOperations[0])
+    : reason;
+  const warned = item.status === "done" && item.warnings.some((warning) => warning !== "returned");
   const model = item.model ? describeModel(item.model) : "";
   const open = item.sessionId && onOpenRun ? () => onOpenRun(item.sessionId!) : null;
   return (
@@ -258,7 +263,7 @@ const BatchRow = memo(function BatchRow({ item, position, top, onOpenRun }: {
         open && "cursor-pointer hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none",
       )}
       style={{ height: ROW_HEIGHT, transform: `translateY(${top}px)` }}
-      title={[item.name, text, ...item.blockedOperations, ...notes].filter(Boolean).join("\n")}
+      title={[item.name, reason, ...item.blockedOperations, ...notes].filter(Boolean).join("\n")}
       data-batch-item={item.index}
       data-batch-item-status={item.status}
       onClick={open ?? undefined}
@@ -269,7 +274,7 @@ const BatchRow = memo(function BatchRow({ item, position, top, onOpenRun }: {
       } : undefined}
     >
       <span role="cell" className="truncate font-medium">{item.name}</span>
-      <span role="cell" className={cn("truncate", ITEM_CLASS[item.status])}>{t(`scheduled.batch_item_${item.status}`)}</span>
+      <span role="cell" className={cn("truncate", warned ? "text-amber-11" : ITEM_CLASS[item.status])}>{t(`scheduled.batch_item_${warned ? "warning" : item.status}`)}</span>
       <span role="cell" className="truncate text-muted-foreground">{model}</span>
       <span role="cell" className={cn("truncate", notes.length ? "text-amber-11" : "text-muted-foreground")}>{text || notes.join(" ")}</span>
     </div>

@@ -1701,7 +1701,7 @@ export class ScheduledTaskScheduler {
       // Before the status: whoever sees the batch ended also finds its spreadsheet.
       await this.closeBatch(run);
       const counts = batch.counts();
-      run.status = counts.done === 0 ? "failed" : counts.failed || counts.blocked ? "warnings" : "succeeded";
+      run.status = counts.done === 0 ? "failed" : counts.failed || counts.blocked || batch.hasWarnings() ? "warnings" : "succeeded";
       if (run.status === "failed") {
         run.error = batch.items.find((item) => item.error)?.error ?? { code: "execution_failed", message: "Nenhum arquivo foi concluído." };
       }

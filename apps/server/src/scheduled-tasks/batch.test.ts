@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { ScheduledTaskBatchInput, ScheduledTaskInput, ScheduledTaskModel, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
@@ -10,7 +10,7 @@ import { evaluateAutonomyPermission, forbiddenToolTarget, readAutonomySessionPol
 import type { AutonomyPromptFile, AutonomySessionRule } from "../execution-runner.js";
 import { mkdtempOutsideOsTemp } from "../test-workspace-root.js";
 import type { WorkspaceInfo } from "../types.js";
-import { batchPrompt, csvCell, moveWithoutOverwrite, scanBatchFiles } from "./batch-files.js";
+import { batchPrompt, csvCell, itemFolderNames, moveWithoutOverwrite, scanBatchFiles } from "./batch-files.js";
 import type { EnginePermission, EngineProvider, EngineQuestion, ScheduledTaskEngine } from "./executor.js";
 import { ScheduledTaskScheduler, type ScheduledTaskEvent, type ScheduledTaskSchedulerOptions } from "./scheduler.js";
 import { ExecutionSlots, isOverloadMessage, ProviderCongestion, SLOT_PRIORITY } from "./slots.js";
@@ -39,6 +39,14 @@ class FakeEngine implements ScheduledTaskEngine {
     { id: "openai", name: "OpenAI", baseUrl: null, models: ["gpt"], connected: true },
   ];
   permissions: EnginePermission[] = [];
+  readonly replies = new Map<string, (answer: { reply: string; message?: string }) => void>();
+  /** Asks like the real engine and waits for the answer. */
+  ask(sessionID: string, permission: string, patterns: string[], metadata: Record<string, unknown> = {}) {
+    const id = `per_${sessionID}_${this.asked += 1}`;
+    this.permissions = [...this.permissions, { id, sessionID, permission, patterns, metadata }];
+    return new Promise<{ reply: string; message?: string }>((resolve) => this.replies.set(id, resolve));
+  }
+  private asked = 0;
   busy: Array<{ id: string; providerID: string | null }> = [];
   running = 0;
   peak = 0;
@@ -76,7 +84,10 @@ class FakeEngine implements ScheduledTaskEngine {
   async session(id: string) { return { id, parentID: null, archived: false }; }
   async providers() { return this.catalog; }
   async pendingRequests() { return { permissions: this.permissions, questions: [] as EngineQuestion[] }; }
-  async replyPermission(_session: string, id: string) { this.permissions = this.permissions.filter((entry) => entry.id !== id); }
+  async replyPermission(_session: string, id: string, reply: string, message?: string) {
+    this.permissions = this.permissions.filter((entry) => entry.id !== id);
+    this.replies.get(id)?.({ reply, ...(message ? { message } : {}) });
+  }
   async rejectQuestion() {}
   async busySessions() { return this.busy; }
 }
@@ -162,7 +173,7 @@ describe("batch of files", () => {
 
     const { batch, id: runId } = task.lastRun!;
     expect(dirname(batch!.outputDirectory)).toBe(join(h.input, "Resultados"));
-    expect(await readFile(join(batch!.outputDirectory, "f2.txt", "f2.md"), "utf8")).toBe("Resposta de f2.txt\n");
+    expect(await readFile(join(batch!.outputDirectory, "f2", "f2.md"), "utf8")).toBe("Resposta de f2.txt\n");
     const csv = await readFile(batch!.csvPath!, "utf8");
     expect(csv.split("\r\n").slice(0, 2)).toEqual([
       '\uFEFF"Arquivo";"Situação";"Modelo";"Resposta"',
@@ -180,7 +191,7 @@ describe("batch of files", () => {
     const h = await harness();
     await h.files(40);
     h.engine.reply = async (prompt) => {
-      const folder = /somente nesta pasta: (.+)/.exec(prompt.text)![1]!;
+      const folder = /só deste arquivo: (.+)/.exec(prompt.text)![1]!;
       await Bun.sleep(Math.random() * 12);
       await writeFile(join(folder, "saida.csv"), prompt.file);
       return `Resposta de ${prompt.file}`;
@@ -449,6 +460,61 @@ describe("batch of files", () => {
     await scheduler.update(h.workspace, created.id, { startNow: true, batch: { ...h.task().batch!, editOriginals: true } });
     await until(scheduler, created.id, ended);
     expect(decisions).toEqual(["allow", "deny", "deny", "allow"]);
+  });
+
+  test("goes on after a refused command, in a folder without Git outside the workspace", async () => {
+    const outside = await mkdtempOutsideOsTemp("rocket-batch-xml-");
+    cleanups.push(() => rm(outside, { recursive: true, force: true }));
+    for (let index = 1; index <= 3; index += 1) await writeFile(join(outside, `p${index}.xml`), "<Texto>Pedido negado. Permission denied.</Texto>");
+    const h = await harness({ authorizedFolders: async () => [outside] });
+    const refusals: Array<{ reply: string; message?: string }> = [];
+    h.engine.reply = async (prompt) => {
+      refusals.push(await h.engine.ask(prompt.sessionId, "bash", ["ls -la"], { command: "ls -la" }));
+      if (!refusals.at(-1)!.message) return "";
+      const target = join(/só deste arquivo: (.+)/.exec(prompt.text)![1]!, prompt.file.replace(".xml", ".json"));
+      // Without Git, the engine names the file relative to the root of the disk.
+      const write = await h.engine.ask(prompt.sessionId, "edit", [relative("/", target)], { filepath: target });
+      if (write.reply !== "once") return "";
+      await writeFile(target, "{}");
+      return "O pedido foi negado (denied), não autorizado.";
+    };
+    const scheduler = await h.open();
+    const source = { kind: "folder" as const, path: outside, extensions: ["xml"], recursive: false };
+    const created = await scheduler.create(h.workspace, h.task({ source, output: "both" }));
+    const { lastRun } = await until(scheduler, created.id, ended);
+    expect(lastRun!.batch).toMatchObject({ done: 3, blocked: 0, failed: 0 });
+    expect(lastRun!.status).toBe("warnings");
+    expect(await readFile(lastRun!.batch!.csvPath!, "utf8")).toContain('"p1.xml";"Concluído com aviso"');
+    expect(refusals.every((entry) => entry.reply === "reject" && entry.message?.includes("autonomy policy"))).toBe(true);
+    const { items } = await scheduler.batchItems("ws_1", created.id, lastRun!.id, 0);
+    expect(items.map((item) => item.warnings)).toEqual([["operation_denied"], ["operation_denied"], ["operation_denied"]]);
+    expect(items[0]!.blockedOperations).toEqual(["shell: ls -la"]);
+    expect(items[0]!.files.map((file) => basename(file.path)).sort()).toEqual(["p1.json", "p1.md"]);
+  });
+
+  test("pauses after five files blocked in a row and says why", async () => {
+    const h = await harness();
+    await h.files(20);
+    h.engine.reply = async (prompt) => {
+      await h.engine.ask(prompt.sessionId, "bash", ["python3 x.py"], { command: "python3 x.py" });
+      return "";
+    };
+    const scheduler = await h.open();
+    const created = await scheduler.create(h.workspace, h.task({}, { fallbackModel: LOCAL }));
+    const task = await until(scheduler, created.id, paused);
+    const { batch, fallback } = task.activeRun!;
+    expect(batch!.blocked).toBeGreaterThanOrEqual(5);
+    expect(batch!.blocked).toBeLessThan(12);
+    expect(batch!.pause).toMatchObject({ code: "repeated:operation_blocked" });
+    expect(batch!.pause!.message).toContain("python3 x.py");
+    expect(fallback).toBeNull();
+    await settle();
+    expect(h.events.map((event) => event.type)).toEqual(["attention"]);
+  });
+
+  test("names the result folders after the files without mixing them", () => {
+    expect(itemFolderNames(["a.xml", "b.xml", "b.pdf", "c.txt", "c/d.txt", "e", "g.txt", "g.txt.md"]))
+      .toEqual(["a", "b.xml", "b.pdf", "c.txt", "c/d", "e", "g", "g.txt.md"]);
   });
 
   test("takes the person's refusal as final and says where to answer", async () => {

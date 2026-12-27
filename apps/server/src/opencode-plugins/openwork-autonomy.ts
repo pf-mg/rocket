@@ -11,9 +11,11 @@
  */
 import {
   appendAutonomyJournalLine,
+  autonomyDenialFeedback,
   autoQuestionAnswers,
   evaluateAutonomyPermission,
   forbiddenToolTarget,
+  MAX_DENIAL_FEEDBACK,
   readAutonomySessionPolicy,
 } from "../autonomy-policy.js";
 import { appendAgentInstructions, createInstructionSection } from "./agent-instruction-compose.js";
@@ -122,18 +124,20 @@ async function replyToV2Permission(input: {
   sessionID: string;
   requestID: string;
   reply: "once" | "always" | "reject";
+  message?: string;
   directory?: string;
 }): Promise<boolean> {
   return await postEngineJson({
     serverUrl: input.serverUrl,
     path: `/api/session/${encodeURIComponent(input.sessionID)}/permission/${encodeURIComponent(input.requestID)}/reply`,
-    body: { reply: input.reply },
+    body: { reply: input.reply, ...(input.message ? { message: input.message } : {}) },
     directory: input.directory,
   });
 }
 
 export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
   const roots = workspaceRoots(factoryInput);
+  const denials = new Map<string, number>();
 
   return {
     "permission.ask": async (
@@ -250,11 +254,20 @@ export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
           return;
         }
         if (decision.action === "ask") return;
+        // A bare refusal ends the whole turn. An execution nobody watches goes
+        // on without the operation, up to a limit.
+        let message: string | undefined;
+        if (decision.action === "deny" && policy.executionId) {
+          const count = (denials.get(sessionID) ?? 0) + 1;
+          denials.set(sessionID, count);
+          if (count <= MAX_DENIAL_FEEDBACK) message = autonomyDenialFeedback(decision);
+        }
         const replied = await replyToV2Permission({
           serverUrl: factoryInput?.serverUrl,
           sessionID,
           requestID,
           reply: decision.action === "allow" ? "once" : "reject",
+          ...(message ? { message } : {}),
           directory: root || undefined,
         });
         if (policy.executionId) {

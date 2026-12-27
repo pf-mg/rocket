@@ -14,8 +14,8 @@ O Rocket precisa estar aberto e o computador ligado na hora marcada. Se não est
 
 1. Escreva o prompt na conversa.
 2. Na seta ao lado do botão de enviar, escolha **Criar tarefa…**. Também é possível usar **Nova tarefa** na tela **Tarefas**.
-3. Em **Sobre o quê?**, deixe **Só o prompt** ou escolha **O prompt para cada arquivo**, explicado em [Tarefas com vários arquivos](doc:trabalhar/tarefas-em-lote).
-4. Em **Quando?**, escolha data e hora, todo dia ou dias da semana. **Agora** vale para tarefas com arquivos; para executar só o prompt na hora, envie a mensagem normalmente.
+3. Em **Tipo de execução**, deixe **Execução única** ou escolha **Execução em lote**, que roda o prompt uma vez para cada arquivo, como explicado em [Tarefas com vários arquivos](doc:trabalhar/tarefas-em-lote).
+4. Em **Quando?**, escolha data e hora, todo dia ou dias da semana. **Agora** vale para a execução em lote; para uma execução única na hora, envie a mensagem normalmente.
 5. Escolha o modelo principal e, se quiser, um modelo reserva.
 6. Confira o resumo, com as próximas execuções, o fuso horário, a origem dos modelos, as pastas e as operações autorizadas, e clique em **Criar tarefa**.
 

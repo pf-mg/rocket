@@ -13,7 +13,7 @@ O Rocket precisa ficar aberto até o fim. Se ele fechar, o que já terminou fica
 ## Criar
 
 1. Abra **Criar tarefa…**, na seta ao lado do botão de enviar, ou **Nova tarefa**, na tela **Tarefas**.
-2. Em **Sobre o quê?**, escolha **O prompt para cada arquivo**.
+2. Em **Tipo de execução**, escolha **Execução em lote**: o prompt roda uma vez para cada arquivo escolhido.
 3. Escolha uma pasta ou arquivos avulsos. Na pasta, é possível filtrar por tipo e incluir subpastas. O Rocket mostra quantos arquivos encontrou.
 4. Em **Quando?**, escolha **Agora** ou um horário, que pode se repetir.
 5. Confira o resumo e clique em **Testar com 3 arquivos**.
@@ -30,7 +30,9 @@ O teste processa três arquivos, mostra os resultados e estima o tempo do lote i
 
 ## Resultados
 
-Os resultados ficam em **Resultados**, dentro da pasta de entrada, com uma pasta por execução. Você escolhe guardar a resposta em texto, os arquivos que o modelo gerar ou ambos. No fim, a planilha `resultado.csv` reúne arquivo, situação, modelo e resposta, e abre direto no Excel.
+Os resultados ficam em **Resultados**, dentro da pasta de entrada, com uma pasta por execução e, dentro dela, uma por arquivo. Você escolhe guardar a resposta em texto, os arquivos que o modelo gerar ou ambos. No fim, a planilha `resultado.csv` reúne arquivo, situação, modelo e resposta, e abre direto no Excel.
+
+Cada arquivo é tratado em separado, e vários podem rodar ao mesmo tempo. Por isso, um arquivo comum a todos, como um banco de dados ou uma planilha única, não é montado durante o lote. Peça um resultado por arquivo, por exemplo um JSON, e depois junte tudo em uma conversa comum.
 
 ## Arquivos originais
 
@@ -50,9 +52,11 @@ Se o Rocket fechar no meio, o lote volta pausado e aparece no aviso de tarefas a
 
 ## Falhas e modelo indisponível
 
-Cada arquivo tem até duas tentativas, e a falha de um não para os outros. Se o provedor parar de responder em cinco arquivos seguidos, o modelo reserva assume os restantes. Sem reserva, o lote pausa e avisa você.
+Cada arquivo tem até duas tentativas, e a falha de um não para os outros. Se o provedor parar de responder em cinco arquivos seguidos, o modelo reserva assume os restantes. Sem reserva, o lote pausa e avisa você. O lote também pausa, com a explicação no cartão, quando cinco arquivos seguidos falham ou são bloqueados pelo mesmo motivo.
 
-Um arquivo aparece como **Bloqueado** quando o modelo tentou algo que não estava autorizado, como gravar fora da pasta de resultados.
+Um arquivo aparece como **Bloqueado** quando o modelo precisou de algo que não estava autorizado e não entregou o resultado. A tabela mostra o que foi negado e como resolver. Se o modelo entregou a resposta mesmo assim, o arquivo fica concluído, com um aviso.
+
+Comandos de terminal só rodam se estiverem liberados em **Configurações > Permissões > Execução autônoma**.
 
 ## Tarefas que se repetem
 

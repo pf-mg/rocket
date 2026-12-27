@@ -508,6 +508,36 @@ export function permissionPaths(permission: PermissionLike): string[] {
   return unique(paths);
 }
 
+/**
+ * Next to the absolute path of a file, the engine also names it relative to
+ * the project, which is the root of the disk for a folder without Git. Read
+ * against the workspace, that second name would point to another file. It is
+ * dropped only when an absolute path of the same request, which is checked,
+ * ends with it.
+ */
+function withoutRelativeAliases(paths: string[]): string[] {
+  const absolute = paths.map(expandHomePath).filter((path) => isAbsolute(path)).map((path) => resolve(path));
+  return paths.filter((path) => {
+    if (isAbsolute(expandHomePath(path))) return true;
+    const parts = path.split(/[\\/]+/).filter(Boolean);
+    if (parts.length === 0 || parts.includes("..") || parts.includes(".")) return true;
+    const ending = `${sep}${parts.join(sep)}`;
+    return !absolute.some((candidate) => candidate.endsWith(ending));
+  });
+}
+
+/** What the model reads when a refusal does not have to end its turn. */
+export function autonomyDenialFeedback(decision: Pick<AutonomyDecision, "reason">): string {
+  return [
+    `Blocked by the autonomy policy: ${decision.reason}.`,
+    "Nobody is available to approve it. Do not repeat it and do not try to work around it.",
+    "Continue with the tools and folders that are authorized, finish what can be done and say in the final answer what was left out.",
+  ].join(" ");
+}
+
+/** Refusals answered with feedback in one conversation; the next one ends the turn. */
+export const MAX_DENIAL_FEEDBACK = 10;
+
 /** Real location of a path that may not exist yet. */
 function realTarget(path: string): string {
   let current = resolve(path);
@@ -611,6 +641,14 @@ function unauthorizedDecision(
   return { action, operation, reason, paths };
 }
 
+function shellCommands(permission: PermissionLike): string[] {
+  const command = permission.metadata?.command;
+  if (typeof command === "string" && command.trim()) return [command.trim()];
+  const patterns = permission.metadata?.patterns ?? permission.pattern;
+  return (Array.isArray(patterns) ? patterns : [patterns])
+    .flatMap((entry) => (typeof entry === "string" && entry.trim() ? [entry.trim()] : []));
+}
+
 export function evaluateAutonomyPermission(
   policy: AutonomyPolicy,
   permission: PermissionLike,
@@ -624,7 +662,10 @@ export function evaluateAutonomyPermission(
   }
 
   const operation = operationForPermission(permission.type);
-  const paths = permissionPaths(permission).map((path) => resolvePolicyPath(workspaceRoot, path));
+  // The patterns of a command are the command itself, never a path.
+  const paths = operation === "shell"
+    ? shellCommands(permission)
+    : withoutRelativeAliases(permissionPaths(permission)).map((path) => resolvePolicyPath(workspaceRoot, path));
   const allowedOperation = policy.operations.includes(operation)
     // A write/read already constrained to allowedDirectories also satisfies the
     // engine's external_directory prompt for files inside those directories.

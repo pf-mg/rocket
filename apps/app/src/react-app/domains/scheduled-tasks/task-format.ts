@@ -105,6 +105,17 @@ export function describeOperation(operation: string): string {
   return t(`autonomy.op_${operation === "external_directory" ? "external" : operation}`);
 }
 
+/** Short form of `operation: target`, for a table row. */
+export function describeDenied(entry: string): string {
+  const cut = entry.indexOf(": ");
+  const operation = cut < 0 ? entry : entry.slice(0, cut);
+  const target = cut < 0 ? "" : entry.slice(cut + 2);
+  if (!target) return t("scheduled.denied_other", { operation: describeOperation(operation) });
+  if (operation === "shell") return t("scheduled.denied_shell", { target });
+  if (operation === "write") return t("scheduled.denied_write", { target: target.split(/[\\/]/).pop() ?? target });
+  return t("scheduled.denied_target", { operation: describeOperation(operation), target });
+}
+
 const KNOWN_ISSUES = new Set([
   "previous_running",
   "skipped_by_person",
@@ -125,7 +136,7 @@ const KNOWN_ISSUES = new Set([
   "original_changed",
   "no_files",
   "empty_answer",
-  "operation_blocked",
+  "operation_denied",
   "not_moved",
   "returned",
   "source_unavailable",
@@ -135,6 +146,9 @@ const KNOWN_ISSUES = new Set([
 
 /** Known problems are translated; the others keep the engine's own message. */
 export function describeIssue(issue: ScheduledTaskIssue): string {
+  if (issue.code.startsWith("repeated:")) {
+    return t("scheduled.issue_repeated", { reason: describeIssue({ ...issue, code: issue.code.slice("repeated:".length) }) });
+  }
   return KNOWN_ISSUES.has(issue.code) ? t(`scheduled.issue_${issue.code}`) : issue.message;
 }
 

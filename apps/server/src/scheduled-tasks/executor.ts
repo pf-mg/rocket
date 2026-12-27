@@ -10,8 +10,10 @@ import type {
 } from "@openwork/types/scheduled-tasks";
 
 import {
+  autonomyDenialFeedback,
   defaultAutonomyPolicy,
   evaluateAutonomyPermission,
+  MAX_DENIAL_FEEDBACK,
   removeAutonomySessionPolicy,
   resolvePolicyPath,
   writeAutonomySessionPolicy,
@@ -56,7 +58,8 @@ export interface ScheduledTaskEngine extends AutonomyEngine {
   session(id: string): Promise<{ id: string; parentID: string | null; archived: boolean } | null>;
   providers(): Promise<EngineProvider[]>;
   pendingRequests(sessionId: string): Promise<{ permissions: EnginePermission[]; questions: EngineQuestion[] }>;
-  replyPermission(sessionId: string, requestId: string, reply: "once" | "reject"): Promise<void>;
+  /** A refusal with `message` lets the model go on without the operation. */
+  replyPermission(sessionId: string, requestId: string, reply: "once" | "reject", message?: string): Promise<void>;
   rejectQuestion(sessionId: string, requestId: string): Promise<void>;
   /** Conversations answering right now; those waiting for the person are left out. */
   busySessions?(): Promise<Array<{ id: string; providerID: string | null }>>;
@@ -133,6 +136,7 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
   error: ScheduledRunError | null = null;
   private sessionId: string | null = null;
   private waiting = false;
+  private denials = 0;
   private readonly requestPolls = new Map<string, number>();
   private readonly parents = new Map<string, string | null>();
 
@@ -384,7 +388,16 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
       }
       // Leave the plugin the first chance to answer.
       if (polls <= REQUEST_GRACE_POLLS) continue;
-      await engine.replyPermission(runSessionId, request.id, decision.action === "allow" ? "once" : "reject");
+      if (decision.action === "allow") await engine.replyPermission(runSessionId, request.id, "once");
+      else {
+        this.denials += 1;
+        await engine.replyPermission(
+          runSessionId,
+          request.id,
+          "reject",
+          this.denials <= MAX_DENIAL_FEEDBACK ? autonomyDenialFeedback(decision) : undefined,
+        );
+      }
       await context.journal.append("permission.decision", {
         sessionID: request.sessionID,
         permission: request.permission,

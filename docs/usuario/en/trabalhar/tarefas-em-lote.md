@@ -13,7 +13,7 @@ Rocket must stay open until the end. If it closes, whatever has finished is kept
 ## Create
 
 1. Open **Create task…**, on the arrow beside the send button, or **New task**, on the **Tasks** screen.
-2. Under **About what?**, choose **The prompt for each file**.
+2. Under **Run type**, choose **Batch run**: the prompt runs once for each chosen file.
 3. Choose a folder or individual files. For a folder, you can filter by type and include subfolders. Rocket shows how many files it found.
 4. Under **When?**, choose **Now** or a time, which can repeat.
 5. Check the summary and click **Test with 3 files**.
@@ -30,7 +30,9 @@ The test processes three files, shows the results and estimates the time for the
 
 ## Results
 
-Results are kept in **Results**, inside the input folder, with one folder per run. You choose to keep the text answer, the files the model creates or both. At the end, the `results.csv` spreadsheet gathers file, status, model and answer, and opens directly in Excel.
+Results are kept in **Results**, inside the input folder, with one folder per run and, inside it, one per file. You choose to keep the text answer, the files the model creates or both. At the end, the `results.csv` spreadsheet gathers file, status, model and answer, and opens directly in Excel.
+
+Each file is handled on its own, and several can run at the same time. That is why a file shared by all of them, such as a database or a single spreadsheet, is not built during the batch. Ask for one result per file, such as a JSON, and then put them together in a regular conversation.
 
 ## Original files
 
@@ -50,9 +52,11 @@ If Rocket closes midway, the batch comes back paused and appears in the late tas
 
 ## Failures and unavailable models
 
-Each file gets up to two attempts, and one failure does not stop the others. If the provider stops answering for five files in a row, the fallback model takes over the remaining ones. Without a fallback, the batch pauses and lets you know.
+Each file gets up to two attempts, and one failure does not stop the others. If the provider stops answering for five files in a row, the fallback model takes over the remaining ones. Without a fallback, the batch pauses and lets you know. It also pauses, with the explanation on the card, when five files in a row fail or are blocked for the same reason.
 
-A file shows as **Blocked** when the model tried something that was not authorized, such as writing outside the results folder.
+A file shows as **Blocked** when the model needed something that was not authorized and did not deliver the result. The table shows what was denied and how to solve it. If the model gave its answer anyway, the file is done, with a warning.
+
+Terminal commands run only if they are allowed in **Settings > Permissions > Autonomous execution**.
 
 ## Repeating tasks
 

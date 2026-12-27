@@ -288,7 +288,8 @@ describe("autonomy question auto-answer", () => {
       expect(calls).toHaveLength(1);
       const replyUrl = new URL(calls[0]!.url);
       expect(replyUrl.pathname).toBe("/api/session/ses_p/permission/per_1/reply");
-      expect(calls[0]?.body).toEqual({ reply: "reject" });
+      // With feedback the model goes on without the operation.
+      expect(calls[0]?.body).toEqual({ reply: "reject", message: expect.stringContaining("Blocked by the autonomy policy") });
     } finally {
       globalThis.fetch = originalFetch;
     }

@@ -15,6 +15,7 @@ import {
   useScheduledTasksStore,
 } from "../src/react-app/domains/scheduled-tasks/scheduled-tasks-store";
 import { RunCard } from "../src/react-app/domains/scheduled-tasks/session-task";
+import { describeDenied, describeIssue } from "../src/react-app/domains/scheduled-tasks/task-format";
 import { TaskClock } from "../src/react-app/domains/scheduled-tasks/task-clock";
 import { sessionClock } from "../src/react-app/domains/scheduled-tasks/task-indicator";
 import {
@@ -312,6 +313,15 @@ describe("batches", () => {
     noteCreatedSession({ id: "ses_chat_child", parentID: "ses_batch", title: "Explore" });
     noteCreatedSession({ id: "ses_plain_run", parentID: "ses_task", title: "Resumo diário · 05/01 09:00" });
     expect(["ses_file", "ses_chat_child", "ses_plain_run", "ses_batch"].map(isBatchItemSession)).toEqual([true, false, false, false]);
+  });
+
+  test("says what was denied and why the batch paused", () => {
+    setLocale("pt-BR");
+    expect(describeDenied('shell: ls -la "/tmp/a: b"')).toBe('Comando não autorizado: ls -la "/tmp/a: b"');
+    expect(describeDenied("write: /tmp/saida/x.json")).toBe("Gravação não autorizada: x.json");
+    const text = describeIssue({ code: "repeated:operation_blocked", message: "O modelo tentou executar um comando." });
+    expect(text).toContain("Cinco arquivos seguidos");
+    expect(text).toContain("O modelo tentou executar um comando.");
   });
 
   test("a request the policy will answer is not shown to the person", () => {

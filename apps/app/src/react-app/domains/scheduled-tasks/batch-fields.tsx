@@ -21,24 +21,26 @@ function firstPath(selection: string | string[] | null | undefined): string | nu
   return (Array.isArray(selection) ? selection[0] : selection)?.trim() || null;
 }
 
-/** "About what?": the prompt alone, or the prompt for each file. */
+/** "Run type": the prompt once, or once for each file. */
 export function BatchTargetField({ form, onChange }: { form: BatchForm; onChange: (change: Partial<BatchForm>) => void }) {
   return (
     <fieldset>
       <legend className="mb-2 text-sm font-medium">{t("scheduled.about")}</legend>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("scheduled.about")}>
+      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t("scheduled.about")}>
         {(["prompt", "files"] as const).map((target) => (
           <Button
             key={target}
             type="button"
             size="sm"
+            className="h-auto flex-col items-start gap-0.5 whitespace-normal px-3 py-2 text-left"
             role="radio"
             aria-checked={form.target === target}
             variant={form.target === target ? "secondary" : "outline"}
             data-task-target={target}
             onClick={() => onChange({ target })}
           >
-            {t(`scheduled.about_${target}`)}
+            <span>{t(`scheduled.about_${target}`)}</span>
+            <span className="text-xs font-normal text-muted-foreground">{t(`scheduled.about_${target}_hint`)}</span>
           </Button>
         ))}
       </div>

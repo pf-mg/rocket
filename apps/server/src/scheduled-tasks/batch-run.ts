@@ -19,6 +19,8 @@ import type { ExecutionRecord, ExecutionTaskRecord } from "../execution-types.js
 import {
   batchPrompt,
   csvLines,
+  describeBlocked,
+  itemFolderNames,
   listOutputFiles,
   moveWithoutOverwrite,
   promptAttachment,
@@ -47,6 +49,8 @@ import { isOverloadMessage } from "./slots.js";
 export const MAX_ITEM_ATTEMPTS = 2;
 /** Failures in a row, for the same reason, that take a model out of the batch. */
 export const UNAVAILABLE_STREAK = 5;
+/** Files in a row that end for the same reason: the others would end the same way. */
+export const SAME_FAILURE_STREAK = 5;
 const MAX_WORKERS = 8;
 const PREVIEW_CHARS = 200;
 const MAX_CSV_PATHS = 20;
@@ -103,6 +107,8 @@ export class BatchRun {
   private intake = new AbortController();
   private useFallback = false;
   private streak: { key: string; count: number; items: Set<BatchItem> } = { key: "", count: 0, items: new Set() };
+  private sameFailure = { key: "", count: 0 };
+  private folders: string[] | null = null;
   private readonly inFlight = new Set<BatchItem>();
   private wake: Array<() => void> = [];
   private gate: Promise<void> | null = null;
@@ -129,6 +135,10 @@ export class BatchRun {
       else counts.running += 1;
     }
     return counts;
+  }
+
+  hasWarnings(): boolean {
+    return this.items.some((item) => item.status === "done" && item.warnings.includes("operation_denied"));
   }
 
   averageMs(): number | null {
@@ -218,6 +228,7 @@ export class BatchRun {
     this.paused = false;
     this.useFallback = false;
     this.resetStreak();
+    this.sameFailure = { key: "", count: 0 };
     if (this.intake.signal.aborted) this.intake = new AbortController();
     this.notify();
   }
@@ -339,6 +350,18 @@ export class BatchRun {
     return true;
   }
 
+  /** Blocks and failures that say nothing about the model being away. */
+  private countSameFailure(options: BatchRunOptions, issue: ScheduledTaskIssue): void {
+    const key = issue.code === "execution_failed" ? `${issue.code}:${issue.message}` : issue.code;
+    if (this.sameFailure.key !== key) this.sameFailure = { key, count: 0 };
+    this.sameFailure.count += 1;
+    if (this.sameFailure.count < SAME_FAILURE_STREAK || this.paused) return;
+    if (!this.items.some((item) => item.status === "pending")) return;
+    this.sameFailure = { key: "", count: 0 };
+    this.pause();
+    options.onPause({ code: `repeated:${issue.code}`, message: issue.message });
+  }
+
   /** The fallback takes what is left or, without one, the batch stops. */
   private replaceModel(
     options: BatchRunOptions,
@@ -371,8 +394,9 @@ export class BatchRun {
   // One file
   // -------------------------------------------------------------------------
 
-  outputFolder(item: Pick<BatchItem, "name">): string {
-    return join(this.manifest.outputDirectory, ...item.name.split("/"));
+  outputFolder(item: Pick<BatchItem, "index">): string {
+    this.folders ??= itemFolderNames(this.items.map((entry) => entry.name));
+    return join(this.manifest.outputDirectory, ...this.folders[item.index]!.split("/"));
   }
 
   private async process(item: BatchItem, model: ScheduledTaskModel, options: BatchRunOptions, signal: AbortSignal): Promise<void> {
@@ -382,8 +406,10 @@ export class BatchRun {
       status: "running", attempts: item.attempts + 1, model, startedAt: options.now(), finishedAt: null,
       error: null, warnings: [], blockedOperations: [],
     });
-    const fail = (issue: ScheduledTaskIssue, change: Partial<BatchItem> = {}) =>
-      this.update(item, { status: "failed", error: issue, finishedAt: options.now(), ...change }, true);
+    const fail = async (issue: ScheduledTaskIssue, change: Partial<BatchItem> = {}) => {
+      await this.update(item, { status: "failed", error: issue, finishedAt: options.now(), ...change }, true);
+      if (!change.unavailable) this.countSameFailure(options, issue);
+    };
     const retryOrFail = async (issue: ScheduledTaskIssue, change: Partial<BatchItem> = {}) => {
       if (item.attempts < MAX_ITEM_ATTEMPTS) await this.update(item, { status: "pending", error: issue, startedAt: null, ...change });
       else await fail(issue, change);
@@ -550,15 +576,14 @@ export class BatchRun {
     const result = { preview, files: outcome.files };
     await this.store.saveAnswer(item.index, text);
 
-    const deniedWrite = item.blockedOperations.some((entry) => entry.startsWith("write"));
+    // A refusal matters only for what it left undone.
+    const deniedFile = batch.output !== "answer" && outcome.files.length === 0
+      && item.blockedOperations.some((entry) => entry.startsWith("write"));
     const missing = batch.output === "files" ? outcome.files.length === 0 : !text;
-    if (deniedWrite || (missing && (item.blockedOperations.length > 0 || end.asked))) {
-      const message = item.blockedOperations.length > 0
-        ? `A política bloqueou: ${item.blockedOperations.join("; ")}`
-        : "A operação pedida não foi autorizada.";
-      return await this.update(item, {
-        ...result, status: "blocked", error: { code: "operation_blocked", message }, finishedAt: options.now(),
-      }, true);
+    if (deniedFile || (missing && (item.blockedOperations.length > 0 || end.asked))) {
+      const issue = { code: "operation_blocked", message: describeBlocked(item.blockedOperations, options.portuguese) };
+      await this.update(item, { ...result, status: "blocked", error: issue, finishedAt: options.now() }, true);
+      return this.countSameFailure(options, issue);
     }
     if (missing) {
       return await end.retryOrFail(batch.output === "files"
@@ -588,7 +613,11 @@ export class BatchRun {
         return await end.fail({ code: "output_failed", message: error instanceof Error ? error.message : String(error) }, result);
       }
     }
-    const warnings = outcome.finishReason === "length" ? ["output_limit"] : [];
+    const warnings = [
+      ...(outcome.finishReason === "length" ? ["output_limit"] : []),
+      ...(item.blockedOperations.length > 0 ? ["operation_denied"] : []),
+    ];
+    this.sameFailure = { key: "", count: 0 };
     await this.update(item, { ...result, warnings, status: "done", finishedAt: options.now() }, true);
     if (this.test) return;
     await this.registry.add(item);
@@ -658,7 +687,9 @@ export class BatchRun {
         const files = item.files.slice(0, MAX_CSV_PATHS).map((file) => file.path).join("\n");
         yield [
           item.name,
-          labels[item.status],
+          item.status === "done" && item.warnings.includes("operation_denied")
+            ? portuguese ? "Concluído com aviso" : "Done with warning"
+            : labels[item.status],
           item.model && item.status !== "pending" ? modelKey(item.model) : "",
           answer || (item.status === "done" ? files : item.error?.message ?? ""),
         ];

@@ -120,8 +120,8 @@ export function createScheduledTaskEngine(
         questions: unwrap(questions, "/question").map((request) => ({ id: request.id, sessionID: request.sessionID })),
       };
     },
-    replyPermission: async (sessionId, requestId, reply) =>
-      assertOk(await client(sessionId).permission.reply({ requestID: requestId, reply }), "/permission/reply"),
+    replyPermission: async (sessionId, requestId, reply, message) =>
+      assertOk(await client(sessionId).permission.reply({ requestID: requestId, reply, ...(message ? { message } : {}) }), "/permission/reply"),
     rejectQuestion: async (sessionId, requestId) =>
       assertOk(await client(sessionId).question.reject({ requestID: requestId }), "/question/reject"),
   };

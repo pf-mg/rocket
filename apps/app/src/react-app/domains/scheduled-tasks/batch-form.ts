@@ -1,6 +1,6 @@
 import type { ScheduledTaskBatch, ScheduledTaskBatchInput, ScheduledTaskBatchOutput } from "@openwork/types/scheduled-tasks";
 
-/** What the person fills in the "About what?" step. */
+/** What the person fills in the "Run type" step. */
 export type BatchForm = {
   target: "prompt" | "files";
   sourceKind: "folder" | "files";
