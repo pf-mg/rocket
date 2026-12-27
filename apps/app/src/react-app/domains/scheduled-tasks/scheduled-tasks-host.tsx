@@ -12,10 +12,8 @@ import { workspaceSessionRoute } from "@/react-app/shell/workspace-routes";
 import { changeScheduledTasks, refreshScheduledTasks, useScheduledTasksStore } from "./scheduled-tasks-store";
 import { PendingActions, pendingText } from "./task-actions";
 import { TaskEditorDialog } from "./task-editor-dialog";
+import { nextPollDelay, trackDueTime } from "./task-polling";
 import { pendingKey, tasksAwaitingDecision } from "./task-schedule";
-
-const ACTIVE_POLL_MS = 2_000;
-const IDLE_POLL_MS = 8_000;
 
 /** Follows the local scheduler and hosts what may appear over any screen. */
 export function ScheduledTasksHost() {
@@ -33,21 +31,37 @@ export function ScheduledTasksHost() {
 function useTaskPolling() {
   useEffect(() => {
     let stopped = false;
+    let connected = false;
+    let reading = false;
+    let dueAt: number | null = null;
     let timer: number | undefined;
-    const run = async () => {
+    const arm = () => {
       window.clearTimeout(timer);
-      // False while the local server is starting; an error may be an older server.
-      const connected = await refreshScheduledTasks().catch(() => true);
-      if (stopped) return;
-      const running = useScheduledTasksStore.getState().tasks.some((task) => task.activeRun);
-      timer = window.setTimeout(run, !connected || running ? ACTIVE_POLL_MS : IDLE_POLL_MS);
+      if (stopped || reading) return;
+      const { tasks } = useScheduledTasksStore.getState();
+      const now = Date.now();
+      dueAt = trackDueTime(tasks, dueAt, now);
+      timer = window.setTimeout(read, nextPollDelay({ connected, tasks, dueAt, now }));
     };
-    void run();
-    const onFocus = () => void run();
+    const read = async () => {
+      window.clearTimeout(timer);
+      reading = true;
+      // False while the local server is starting; an error may be an older server.
+      connected = await refreshScheduledTasks().catch(() => true);
+      reading = false;
+      arm();
+    };
+    void read();
+    // A change made elsewhere, such as "Run now", also sets the pace.
+    const unsubscribe = useScheduledTasksStore.subscribe((state, previous) => {
+      if (state.tasks !== previous.tasks) arm();
+    });
+    const onFocus = () => void read();
     window.addEventListener("focus", onFocus);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
+      unsubscribe();
       window.removeEventListener("focus", onFocus);
     };
   }, []);

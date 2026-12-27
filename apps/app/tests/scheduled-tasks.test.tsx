@@ -21,6 +21,7 @@ import {
   taskNameFromPrompt,
   tasksAwaitingDecision,
 } from "../src/react-app/domains/scheduled-tasks/task-schedule";
+import { nextPollDelay, trackDueTime } from "../src/react-app/domains/scheduled-tasks/task-polling";
 import { loadRelatedRouteSessions, type RouteSession } from "../src/react-app/shell/route-workspaces";
 import { expandComposerTokens } from "../src/react-app/domains/session/surface/composer/expand-composer-tokens";
 
@@ -76,6 +77,47 @@ describe("schedule form", () => {
   test("names the task after the first line of the prompt", () => {
     expect(taskNameFromPrompt("\n  Leia a pasta  \nE resuma")).toBe("Leia a pasta");
     expect(taskNameFromPrompt("a".repeat(90))).toHaveLength(60);
+  });
+});
+
+describe("noticing a run", () => {
+  /** Reads like the interface does and returns when the loader appears and leaves. */
+  function follow(startedAt: number, finishedAt: number, nextRunAt: number | null) {
+    let now = 0;
+    let dueAt: number | null = null;
+    let shownAt: number | null = null;
+    while (now < 60_000) {
+      const tasks = [task({
+        activeRun: now >= startedAt && now < finishedAt ? run({ status: "running" }) : null,
+        nextRunAt: nextRunAt !== null && now < nextRunAt ? nextRunAt : null,
+      })];
+      if (tasks[0]!.activeRun) shownAt ??= now;
+      else if (shownAt !== null) return { shownAt, hiddenAt: now };
+      dueAt = trackDueTime(tasks, dueAt, now);
+      now += nextPollDelay({ connected: true, tasks, dueAt, now });
+    }
+    return null;
+  }
+
+  test("a run shorter than the idle interval shows from its start to its end", () => {
+    for (let due = 8_100; due < 16_100; due += 500) {
+      for (const duration of [2_000, 7_451]) {
+        const shown = follow(due + 50, due + 50 + duration, due);
+        expect(shown).not.toBeNull();
+        expect(shown!.shownAt - due).toBeLessThanOrEqual(1_000);
+        expect(shown!.hiddenAt - (due + 50 + duration)).toBeLessThanOrEqual(1_000);
+      }
+    }
+  });
+
+  test("a run that starts late is still noticed", () => {
+    const shown = follow(24_000, 26_500, 10_000);
+    expect(shown?.shownAt).toBeLessThanOrEqual(25_000);
+  });
+
+  test("does not keep a fast pace with nothing due", () => {
+    expect(nextPollDelay({ connected: true, tasks: [task({ nextRunAt: null })], dueAt: null, now: 0 })).toBe(8_000);
+    expect(nextPollDelay({ connected: true, tasks: [], dueAt: 0, now: 60_000 })).toBe(8_000);
   });
 });
 
