@@ -1635,7 +1635,15 @@ export function seedSessionState(workspaceId: string, snapshot: OpenworkSessionS
     snapshot.session.revert?.messageID ?? null,
   ));
 
-  queryClient.setQueryData(todoKey(workspaceId, snapshot.session.id), snapshot.todos);
+  // Cached snapshots are rewritten in place by live events (session.updated,
+  // message.removed) with the todos of their original fetch. Seeding those
+  // again would take the progress panel back to an old list, so only a snapshot
+  // requested after the last known list may replace it.
+  const todosKey = todoKey(workspaceId, snapshot.session.id);
+  const todosUpdatedAt = queryClient.getQueryState(todosKey)?.dataUpdatedAt ?? 0;
+  if (todosUpdatedAt === 0 || (snapshotStartedAt ?? 0) > todosUpdatedAt) {
+    queryClient.setQueryData(todosKey, snapshot.todos, { updatedAt: snapshotStartedAt });
+  }
 }
 
 /**

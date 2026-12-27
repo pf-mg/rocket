@@ -422,7 +422,6 @@ export type PendingQuestion = QuestionRequest & {
 };
 
 export type TodoItem = {
-  id: string;
   content: string;
   status: string;
   priority: string;

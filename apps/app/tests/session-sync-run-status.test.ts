@@ -17,6 +17,7 @@ import {
   seedSessionState,
   snapshotKey,
   statusKey,
+  todoKey,
   trackWorkspaceSessionSync,
   transcriptKey,
   useWorkspaceSyncStreamStore,
@@ -179,6 +180,47 @@ afterEach(() => {
 });
 
 describe("session run status ordering", () => {
+  test("a snapshot older than the last todo update does not bring the old list back", () => {
+    const { input } = createTestSync();
+    const queryClient = getReactQueryClient();
+    const todosWith = (first: string, second: string) => [
+      { content: "Primeira etapa", status: first, priority: "high" },
+      { content: "Segunda etapa", status: second, priority: "high" },
+    ];
+    const cachedTodos = () => queryClient.getQueryData(todoKey(workspaceId, sessionId));
+
+    setSystemTime(1_000);
+    const snapshot = { ...createSnapshot({ type: "busy" }), todos: todosWith("in_progress", "pending") };
+    markSessionSnapshotFetchStart(snapshot, 1_000);
+    queryClient.setQueryData(snapshotKey(workspaceId, sessionId), snapshot);
+    seedSessionState(workspaceId, snapshot);
+    expect(cachedTodos()).toEqual(todosWith("in_progress", "pending"));
+
+    setSystemTime(2_000);
+    __applySessionSyncEventForTest(input, {
+      type: "todo.updated",
+      properties: { sessionID: sessionId, todos: todosWith("completed", "in_progress") },
+    });
+
+    // session.updated rewrites the cached snapshot, and the surface seeds from it again.
+    setSystemTime(3_000);
+    __applySessionSyncEventForTest(input, {
+      type: "session.updated",
+      properties: { sessionID: sessionId, info: { id: sessionId, title: "Partituras" } },
+    });
+    const rewritten = queryClient.getQueryData<OpenworkSessionSnapshot>(snapshotKey(workspaceId, sessionId));
+    if (!rewritten) throw new Error("snapshot missing");
+    expect(rewritten).not.toBe(snapshot);
+    seedSessionState(workspaceId, rewritten);
+    expect(cachedTodos()).toEqual(todosWith("completed", "in_progress"));
+
+    // A refetch that started after the update is the newest truth.
+    const refetched = { ...createSnapshot({ type: "idle" }), todos: todosWith("completed", "completed") };
+    markSessionSnapshotFetchStart(refetched, 3_000);
+    seedSessionState(workspaceId, refetched);
+    expect(cachedTodos()).toEqual(todosWith("completed", "completed"));
+  });
+
   test("preserves the activity snapshot when workspace seeds are unchanged", () => {
     const store = useSessionActivityStore.getState();
     store.seedWorkspaceSessions(workspaceId, [{ id: sessionId, status: { type: "idle" } }]);

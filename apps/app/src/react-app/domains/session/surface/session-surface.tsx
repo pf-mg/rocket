@@ -792,7 +792,7 @@ function TodoPanel(props: { todos: TodoItem[] }) {
               const cancelled = todo.status === "cancelled";
               const active = todo.status === "in_progress";
               return (
-                <div key={todo.id} className="flex items-start gap-2.5 pt-2.5 first:pt-2.5">
+                <div key={index} className="flex items-start gap-2.5 pt-2.5 first:pt-2.5">
                   <div className="flex items-center gap-1.5 pt-0.5">
                     <div
                       className={`flex size-4.5 items-center justify-center rounded-full border ${
