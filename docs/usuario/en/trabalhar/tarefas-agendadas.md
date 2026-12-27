@@ -27,7 +27,7 @@ Each session has at most one task. If the session still has its default name, it
 - **Include the last result in the next prompt**: useful to compare with the previous run.
 - **System notifications**: when finished and on failures, or failures only. They appear only if notifications are turned on in Settings.
 - **Run late without asking**: off by default.
-- **Uses the browser**: keeps two tasks from using the browser at the same time.
+- **What the model may use**: the [permission packs](doc:trabalhar/autonomia-e-permissoes) of this task. They start as in the workspace, except for **Run scripts**, and the choice does not change the workspace. Two tasks with **Use the browser** never run together. If something is blocked, the card of the run offers **Allow and repeat**.
 
 ## Follow the runs
 

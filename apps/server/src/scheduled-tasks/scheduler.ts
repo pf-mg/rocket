@@ -48,7 +48,7 @@ import { ExecutionOrchestrator } from "../execution-orchestrator.js";
 import type { AutonomySessionRule } from "../execution-runner.js";
 import type { WorkspaceInfo } from "../types.js";
 import { MAX_BATCH_FILES, sampleFiles, scanBatchFiles, sourceBase, type MoveOptions } from "./batch-files.js";
-import { BatchRun, taskRules } from "./batch-run.js";
+import { isUnfinished, BatchRun, taskRules } from "./batch-run.js";
 import type { ProcessedRegistry } from "./batch-store.js";
 import {
   ScheduledPromptExecutor,
@@ -1274,7 +1274,7 @@ export class ScheduledTaskScheduler {
     const batch = await this.loadBatch(run, task.id);
     if (!batch) throw new ApiError(409, "scheduled_task_batch_missing", "The state of the batch was not found");
     const packs = currentPacks(task);
-    const freed = await batch.retryFailed((item) => (item.denials ?? []).some((denial) =>
+    const freed = await batch.retryFailed((item) => isUnfinished(item) && (item.denials ?? []).some((denial) =>
       denial.packs.length > 0 && denial.packs.every((pack) => packs.includes(pack))));
     if (this.liveBatches.has(run.id) && !batch.isPaused()) return;
     if (freed > 0 || batch.counts().remaining > 0) await this.continueRun(entry, run);

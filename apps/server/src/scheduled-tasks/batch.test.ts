@@ -644,6 +644,22 @@ describe("batch of files", () => {
     expect((await readAutonomyConfig(h.root)).packs).toEqual(["consult"]);
   });
 
+  test("repeats a file that ended with a warning unless its original was moved", async () => {
+    for (const moveProcessed of [false, true]) {
+      const h = await harness();
+      await h.files(2);
+      h.engine.reply = async (prompt) => ((await command(h, prompt, "ls")) ? "depois" : "antes");
+      const scheduler = await h.open();
+      const created = await scheduler.create(h.workspace, h.task({ output: "both", moveProcessed }, { packs: [] }));
+      const first = await until(scheduler, created.id, ended);
+      expect(first.lastRun!.batch).toMatchObject({ done: 2, denied: [moveProcessed ? { files: 0, done: 2 } : { files: 2, done: 0 }] });
+      const prompts = h.engine.prompts.length;
+      await scheduler.decidePacks(h.workspace, created.id, { action: "allow", packs: ["consult"], runId: first.lastRun!.id });
+      await until(scheduler, created.id, ended);
+      expect(h.engine.prompts.length - prompts).toBe(moveProcessed ? 0 : 2);
+    }
+  });
+
   test("shows the refusal of a test and tests again once it is allowed", async () => {
     const h = await harness();
     await h.files(5);

@@ -60,13 +60,26 @@ A file shows as **Blocked** when the model needed something that was not authori
 
 In **Fully autonomous**, nobody answers the model's questions during the batch. Rocket asks it to decide with what it has and finish.
 
-## Browser, internet and permissions
+## What the model may use
 
-In batches, the browser and the internet are off, and so are the connectors (MCP). To turn them on, check **Allow browser and internet** when you create or edit the task. With the option checked, the content of the files may be sent to sites and external services.
+When you create the task, choose its [permission packs](doc:trabalhar/autonomia-e-permissoes). The choice applies to this task only and does not change the workspace. A new batch starts with the packs of the workspace, but without **Search the web**, **Use the browser** and **Run scripts**, which must be checked in each batch.
 
-Batches created before this option keep the browser and internet access they had, and the task session says so. To turn it off, click **Turn off** in the notice.
+- **Search the web** and **Use the browser**: the content of the files may be sent to sites and external services. With the browser, the batch processes one file at a time.
+- **Run scripts**: a script can change the originals and use the internet, and Rocket does not guarantee their protection.
+- **Allow connectors (MCP)**: a separate option, off in batches.
 
-Terminal commands run only if **Run shell commands** is checked in **Settings > Permissions > Autonomous execution** and if the command is in the allowed list. The default list only has commands that look things up, such as `ls` and `cat`, one per call.
+### When something is blocked
+
+The card says what the model wanted to do and which pack is missing, as early as the three-file test:
+
+- **Allow and repeat** turns the pack on in this task. In the test, the three files are done again. In the batch, the blocked files, the failed ones and those left with a warning because of the block go back. Finished files and those already moved to the processed folder are not done again.
+- **Keep blocked** closes the notice.
+
+To change the packs while the batch is paused, edit the task and click **Save changes**. The change applies to the files that are left when you continue.
+
+Batches created before the packs keep the access they had. In that case, the task session says that the browser and the internet are on, and **Turn off** removes them.
+
+### If the workspace permissions change
 
 The task keeps the permissions you approved when you created it. If they change later in Settings, the task session shows **Update permissions**, with what will apply. Nothing is extended before you confirm. What you take away in Settings stops applying on the next run or when you continue the batch. Editing and saving the task also updates its permissions, and the summary shows the difference.
 

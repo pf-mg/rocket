@@ -41,7 +41,8 @@ export function PermissionPacksField({ packs, onChange, programs, shown = PERMIS
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border" data-permission-packs>
         {shown.map((pack) => {
           const on = packs.includes(pack);
-          const found = programs?.[pack];
+          // The other packs use what every system has.
+          const found = pack === "convert" || pack === "scripts" ? programs?.[pack] : undefined;
           const warning = pack === "scripts" ? "packs.scripts_warning" : WEB_PACKS.includes(pack) ? "packs.web_warning" : null;
           return (
             <li key={pack} data-permission-pack={pack} data-on={on}>

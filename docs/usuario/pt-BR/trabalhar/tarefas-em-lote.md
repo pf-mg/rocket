@@ -60,13 +60,26 @@ Um arquivo aparece como **Bloqueado** quando o modelo precisou de algo que não 
 
 Em **Totalmente autônoma**, ninguém responde às perguntas do modelo durante o lote. O Rocket pede que ele decida com o que tem e termine.
 
-## Navegador, internet e permissões
+## O que o modelo pode usar
 
-Nos lotes, o navegador e a internet ficam desligados, e os conectores (MCP) também. Para ligá-los, marque **Permitir navegador e internet** ao criar ou editar a tarefa. Com a opção marcada, o conteúdo dos arquivos pode ser enviado a sites e serviços externos.
+Ao criar a tarefa, escolha os [pacotes de permissão](doc:trabalhar/autonomia-e-permissoes) dela. A escolha vale só para esta tarefa e não muda o workspace. Um lote novo começa com os pacotes do workspace, mas sem **Pesquisar na web**, **Usar o navegador** e **Executar scripts**, que precisam ser marcados em cada lote.
 
-Lotes criados antes dessa opção continuam com o navegador e a internet que tinham, e a sessão da tarefa avisa. Para desligar, clique em **Desligar** no aviso.
+- **Pesquisar na web** e **Usar o navegador**: o conteúdo dos arquivos pode ser enviado a sites e serviços externos. Com o navegador, o lote processa um arquivo por vez.
+- **Executar scripts**: um script pode alterar os originais e usar a internet, e o Rocket não garante a proteção deles.
+- **Permitir conectores (MCP)**: opção separada, desligada nos lotes.
 
-Comandos de terminal só rodam se **Executar comandos** estiver marcado em **Configurações > Permissões > Execução autônoma** e se o comando fizer parte da lista liberada. A lista padrão só tem comandos de consulta, como `ls` e `cat`, um por chamada.
+### Quando algo é bloqueado
+
+O cartão diz o que o modelo quis fazer e qual pacote falta, já no teste com três arquivos:
+
+- **Permitir e repetir** liga o pacote nesta tarefa. No teste, os três arquivos são refeitos. No lote, voltam os bloqueados, os que falharam e os que ficaram com aviso por causa do bloqueio. Os concluídos e os que já foram movidos para **Processados** não são refeitos.
+- **Manter bloqueado** encerra o aviso.
+
+Para mudar os pacotes com o lote pausado, edite a tarefa e clique em **Salvar alterações**. A mudança vale para os arquivos que faltam quando você continuar.
+
+Lotes criados antes dos pacotes continuam com o acesso que tinham. Se for o caso, a sessão da tarefa avisa que o navegador e a internet estão ligados, e **Desligar** os retira.
+
+### Se as permissões do workspace mudarem
 
 A tarefa guarda as permissões que você aprovou ao criá-la. Se elas mudarem depois em Configurações, a sessão da tarefa mostra **Atualizar permissões**, com o que passa a valer. Nada é ampliado antes de você confirmar. O que for retirado em Configurações deixa de valer na execução seguinte ou ao continuar o lote. Editar e salvar a tarefa também atualiza as permissões, e o resumo mostra a diferença.
 

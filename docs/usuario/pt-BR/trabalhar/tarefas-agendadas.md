@@ -27,7 +27,7 @@ Cada sessão tem no máximo uma tarefa. Se a sessão ainda tiver o nome padrão,
 - **Incluir o último resultado no próximo prompt**: útil para comparar com a execução anterior.
 - **Notificações do sistema**: ao terminar e em falhas, ou só em falhas. Elas só aparecem se as notificações estiverem ligadas nas Configurações.
 - **Executar atrasada sem perguntar**: vem desmarcada.
-- **Usa o navegador**: impede que duas tarefas usem o navegador ao mesmo tempo.
+- **O que o modelo pode usar**: os [pacotes de permissão](doc:trabalhar/autonomia-e-permissoes) desta tarefa. Começam iguais aos do workspace, menos **Executar scripts**, e a escolha não muda o workspace. Duas tarefas com **Usar o navegador** nunca rodam ao mesmo tempo. Se algo for bloqueado, o cartão da execução oferece **Permitir e repetir**.
 
 ## Acompanhar
 

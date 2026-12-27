@@ -50,6 +50,27 @@ O agente só acessa o workspace atual e pastas incluídas explicitamente. Para a
 
 Evite autorizar pastas amplas como a pasta pessoal inteira ou a raiz do sistema. Prefira a pasta do projeto.
 
+## Pacotes de permissão
+
+Em **Configurações → Permissões → Execução autônoma**, os pacotes dizem o que o modelo pode fazer sem perguntar nos modos **Semiautônomo** e **Totalmente autônomo**. São seis, e só o primeiro vem ligado em um workspace novo:
+
+| Pacote | O que libera |
+|---|---|
+| **Consultar arquivos** | Listar, ler, pesquisar e ver o tamanho dos arquivos. |
+| **Organizar arquivos** | Criar pastas, copiar, mover e renomear, sem apagar nem substituir nada. |
+| **Converter documentos e dados** | PDF, Word, planilhas, XML, JSON e SQLite, com os programas instalados no computador. A tela mostra quais foram encontrados. |
+| **Pesquisar na web** | Pesquisar e ler páginas. O conteúdo dos arquivos pode ser enviado a sites. |
+| **Usar o navegador** | Abrir páginas, clicar, preencher e baixar. O conteúdo dos arquivos pode ser enviado a sites. |
+| **Executar scripts** | Python, Node e PowerShell. |
+
+Os três primeiros só funcionam nas pastas autorizadas. O Rocket confere cada comando antes de executar, inclusive os combinados, e recusa o que não consegue conferir com segurança. Apagar arquivos e usar privilégios de administrador ficam fora de todos os pacotes.
+
+> **Atenção:** um script pode fazer qualquer coisa no computador, inclusive alterar ou apagar arquivos originais e usar a internet. Com **Executar scripts** ligado, o Rocket não garante a proteção dos originais.
+
+Quando algo é negado em uma conversa autônoma, ela explica o que o modelo quis fazer e qual pacote libera. **Abrir Permissões** leva à tela certa. Depois de ligar o pacote, peça de novo.
+
+A lista livre de comandos fica em **Avançado** e vale junto com os pacotes. Ela compara só o texto do comando, sem conferir as pastas. Quem já tinha comandos liberados continua com a mesma lista, e nenhum pacote é ligado sozinho.
+
 ## Boas práticas
 
 - Revise os pedidos de permissão antes de aprovar.

@@ -50,7 +50,28 @@ The agent only accesses the current workspace and folders you explicitly add. To
 
 Avoid authorizing broad folders such as your entire home directory or the system root. Prefer the project folder.
 
-## Best practices
+## Permission packs
+
+In **Settings → Permissions → Autonomous execution**, the packs say what the model may do without asking in the **Semi-autonomous** and **Fully autonomous** modes. There are six, and only the first one is on in a new workspace:
+
+| Pack | What it allows |
+|---|---|
+| **Look at files** | List, read, search and see the size of files. |
+| **Organize files** | Create folders, copy, move and rename, never deleting or replacing anything. |
+| **Convert documents and data** | PDF, Word, spreadsheets, XML, JSON and SQLite, with the programs installed on the computer. The screen shows which ones were found. |
+| **Search the web** | Search and read pages. The content of the files may be sent to sites. |
+| **Use the browser** | Open pages, click, fill in and download. The content of the files may be sent to sites. |
+| **Run scripts** | Python, Node and PowerShell. |
+
+The first three work only in the authorized folders. Rocket checks each command before running it, combined ones included, and refuses what it cannot check safely. Deleting files and administrator privileges stay out of every pack.
+
+> **Warning:** a script can do anything on the computer, including changing or deleting original files and using the internet. With **Run scripts** on, Rocket does not guarantee the protection of the originals.
+
+When something is refused in an autonomous conversation, it explains what the model wanted to do and which pack allows it. **Open Permissions** takes you to the right screen. After turning the pack on, ask again.
+
+The free list of commands is under **Advanced** and works together with the packs. It compares only the text of the command, without checking the folders. If you already had allowed commands, you keep the same list, and no pack is turned on by itself.
+
+## Good practices
 
 - Review permission requests before approving.
 - Use semi-autonomous mode for repetitive, known tasks.

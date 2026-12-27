@@ -109,6 +109,11 @@ function hasResultWarning(item: BatchItem): boolean {
   return item.status === "done" && item.warnings.some((warning) => RESULT_WARNINGS.has(warning));
 }
 
+/** Without the whole result, and with the original still in place to try again. */
+export function isUnfinished(item: BatchItem): boolean {
+  return item.status === "failed" || item.status === "blocked" || (hasResultWarning(item) && !item.movedTo);
+}
+
 export type BatchRunOptions = {
   engine: ScheduledTaskEngine;
   workspaceRoot: string;
@@ -249,8 +254,8 @@ export class BatchRun {
   }
 
   /** Only files that failed or were blocked go back to the queue. */
-  async retryFailed(only: (item: BatchItem) => boolean = () => true): Promise<number> {
-    const failed = this.items.filter((item) => (item.status === "failed" || item.status === "blocked") && only(item));
+  async retryFailed(only: (item: BatchItem) => boolean = ({ status }) => status === "failed" || status === "blocked"): Promise<number> {
+    const failed = this.items.filter(only);
     for (const item of failed) {
       // A new conversation: the old one carries the failure in its context.
       await this.update(item, {
@@ -273,7 +278,7 @@ export class BatchRun {
         seen.add(key);
         const group = groups.get(key) ?? { action, packs, target, files: 0, done: 0 };
         groups.set(key, group);
-        if (item.status === "done") group.done += 1;
+        if (item.status === "done" && !isUnfinished(item)) group.done += 1;
         else group.files += 1;
       }
     }
