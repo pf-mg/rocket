@@ -162,6 +162,18 @@ function belongsToRun(sessionId: string): boolean {
   return true;
 }
 
+/**
+ * Conversation of one file in a batch. There may be thousands, so the app only
+ * follows the ones the person opens: the task itself tells how the batch goes.
+ */
+export function isBatchItemSession(sessionId: string): boolean {
+  if (!childSessions.has(sessionId) || !belongsToRun(sessionId)) return false;
+  for (let id: string | undefined = sessionId; id; id = childSessions.get(id)?.parentID) {
+    if (scheduledTaskForSession(id)?.batch) return true;
+  }
+  return false;
+}
+
 export function isScheduledRunSession(sessionId: string): boolean {
   return belongsToRun(sessionId)
     || useScheduledTasksStore.getState().tasks.some((task) =>

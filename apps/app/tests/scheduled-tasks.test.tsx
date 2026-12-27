@@ -9,6 +9,7 @@ import { BatchCard } from "../src/react-app/domains/scheduled-tasks/batch-card";
 import { batchToForm, formToBatch } from "../src/react-app/domains/scheduled-tasks/batch-form";
 import { matchesFilter, mergeBatchItems } from "../src/react-app/domains/scheduled-tasks/batch-items";
 import {
+  isBatchItemSession,
   isScheduledRunSession,
   noteCreatedSession,
   useScheduledTasksStore,
@@ -302,6 +303,15 @@ describe("batches", () => {
     expect(isScheduledRunSession("ses_item")).toBe(false);
     useScheduledTasksStore.setState({ tasks: [task()] });
     expect(isScheduledRunSession("ses_item")).toBe(true);
+  });
+
+  test("only the files of a batch are left out of what the app follows", () => {
+    const batch = { source: { kind: "folder", path: "/tmp/entrada", extensions: [], recursive: false } } as unknown as ScheduledTaskView["batch"];
+    useScheduledTasksStore.setState({ tasks: [task({ id: "task_2", sessionId: "ses_batch", batch }), task()] });
+    noteCreatedSession({ id: "ses_file", parentID: "ses_batch", title: "Resumo diário · a.txt" });
+    noteCreatedSession({ id: "ses_chat_child", parentID: "ses_batch", title: "Explore" });
+    noteCreatedSession({ id: "ses_plain_run", parentID: "ses_task", title: "Resumo diário · 05/01 09:00" });
+    expect(["ses_file", "ses_chat_child", "ses_plain_run", "ses_batch"].map(isBatchItemSession)).toEqual([true, false, false, false]);
   });
 
   test("a request the policy will answer is not shown to the person", () => {

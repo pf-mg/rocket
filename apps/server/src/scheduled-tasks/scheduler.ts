@@ -1678,7 +1678,10 @@ export class ScheduledTaskScheduler {
         onWaiting: (waiting) => {
           if (this.stopping || (run.status !== "running" && run.status !== "waiting")) return;
           const status = waiting ? "waiting" : "running";
-          if (run.status === status) return;
+          // Where the person answers: the first file that asked something.
+          const asking = waiting ? batch.items.find((item) => item.status === "waiting")?.sessionId ?? null : null;
+          if (run.status === status && run.sessionId === asking) return;
+          run.sessionId = asking;
           run.status = status;
           void this.save(entry).catch(() => undefined);
           // One notice per batch, however many files ask something.

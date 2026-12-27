@@ -3,6 +3,7 @@
 // settings-route was missing the remote-workspace clobber fix in
 // mergeRouteWorkspaces and used older session-status logic. One copy now.
 
+import { scheduledTaskForSession } from "@/react-app/domains/scheduled-tasks/scheduled-tasks-store";
 import type { Session } from "@opencode-ai/sdk/v2/client";
 
 import { createClient, unwrap } from "@/app/lib/opencode";
@@ -54,6 +55,7 @@ const nativeRouteSessionList: RouteSessionListTransport = async ({ endpoint, lim
 /** Children older than this no longer have permission prompts to show. */
 const RECENT_CHILD_MS = 24 * 60 * 60 * 1000;
 const MAX_RELATIVE_DEPTH = 8;
+const MAX_RECENT_CHILDREN = 50;
 
 /**
  * The list has only root sessions. The open conversation also needs the ones it
@@ -81,8 +83,12 @@ export async function loadRelatedRouteSessions(
     }
   };
   const addDescendants = async (id: string, depth: number): Promise<void> => {
-    const recent = (await load.children(id)).filter((child) =>
-      now - (child.time?.updated ?? now) < RECENT_CHILD_MS && !related.has(child.id));
+    // The files of a batch would bring thousands; their task tells when one asks something.
+    if (scheduledTaskForSession(id)?.batch) return;
+    const recent = (await load.children(id))
+      .filter((child) => now - (child.time?.updated ?? now) < RECENT_CHILD_MS && !related.has(child.id))
+      .sort((left, right) => (right.time?.updated ?? now) - (left.time?.updated ?? now))
+      .slice(0, MAX_RECENT_CHILDREN);
     for (const child of recent) related.set(child.id, child);
     if (depth + 1 >= MAX_RELATIVE_DEPTH) return;
     await Promise.all(recent.map((child) => addDescendants(child.id, depth + 1)));

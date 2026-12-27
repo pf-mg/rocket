@@ -403,6 +403,7 @@ export class BatchRun {
     const task = options.task();
     let executor: ScheduledPromptExecutor | null = null;
     let outcome: ScheduledPromptExecutor["outcome"] = null;
+    let asked = false;
     try {
       if (batch.output !== "answer") await mkdir(outputFolder, { recursive: true });
       const attachment = await promptAttachment(item).catch(() => null);
@@ -433,6 +434,7 @@ export class BatchRun {
         onAttempt: () => undefined,
         onSession: (sessionId) => { void this.update(item, { sessionId }); },
         onWaiting: (waiting) => {
+          asked ||= waiting;
           if (item.status !== "running" && item.status !== "waiting") return;
           void this.update(item, { status: waiting ? "waiting" : "running" });
           options.onWaiting(waiting || this.items.some((candidate) => candidate.status === "waiting"));
@@ -512,7 +514,7 @@ export class BatchRun {
 
     this.resetStreak();
     options.onSuccess(model);
-    await this.conclude(item, outcome!, options, { fail, retryOrFail });
+    await this.conclude(item, outcome!, options, { fail, retryOrFail, asked });
   }
 
   private reportRetry(options: BatchRunOptions, model: ScheduledTaskModel, message: string): void {
@@ -538,6 +540,8 @@ export class BatchRun {
     end: {
       fail: (issue: ScheduledTaskIssue, change?: Partial<BatchItem>) => Promise<void>;
       retryOrFail: (issue: ScheduledTaskIssue, change?: Partial<BatchItem>) => Promise<void>;
+      /** The person was asked something: ending without a result is their refusal, not a failure to repeat. */
+      asked: boolean;
     },
   ): Promise<void> {
     const { batch } = this.manifest;
@@ -548,8 +552,10 @@ export class BatchRun {
 
     const deniedWrite = item.blockedOperations.some((entry) => entry.startsWith("write"));
     const missing = batch.output === "files" ? outcome.files.length === 0 : !text;
-    if (deniedWrite || (missing && item.blockedOperations.length > 0)) {
-      const message = `A política bloqueou: ${item.blockedOperations.join("; ")}`;
+    if (deniedWrite || (missing && (item.blockedOperations.length > 0 || end.asked))) {
+      const message = item.blockedOperations.length > 0
+        ? `A política bloqueou: ${item.blockedOperations.join("; ")}`
+        : "A operação pedida não foi autorizada.";
       return await this.update(item, {
         ...result, status: "blocked", error: { code: "operation_blocked", message }, finishedAt: options.now(),
       }, true);

@@ -29,7 +29,7 @@ import {
   useSessionActivityStore,
 } from "../status/session-activity-store";
 import { notifyDesktopEvent } from "../../../shell/desktop-notifications";
-import { isScheduledRunSession, noteCreatedSession } from "../../scheduled-tasks/scheduled-tasks-store";
+import { isBatchItemSession, isScheduledRunSession, noteCreatedSession } from "../../scheduled-tasks/scheduled-tasks-store";
 import { notifyAlert } from "../../../shell/notifications";
 import { t } from "@/i18n";
 import {
@@ -784,14 +784,30 @@ function upsertPart(messages: UIMessage[], messageId: string, partId: string, ne
   });
 }
 
+/** Session an event is about, wherever its payload names it. */
+function eventSessionId(properties: unknown): string | null {
+  if (!properties || typeof properties !== "object") return null;
+  for (const value of [properties, Reflect.get(properties, "info"), Reflect.get(properties, "part")]) {
+    const id: unknown = value && typeof value === "object" ? Reflect.get(value, "sessionID") : null;
+    if (typeof id === "string" && id) return id;
+  }
+  return null;
+}
+
 function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent) {
   const queryClient = getReactQueryClient();
   const input = entry.input;
+
+  if (event.type !== "session.created") {
+    const sessionId = eventSessionId(event.properties);
+    if (sessionId && !isTrackedSession(entry, sessionId) && isBatchItemSession(sessionId)) return;
+  }
 
   if (event.type === "session.created") {
     const session = getSessionCreatedInfo(event);
     if (!session) return;
     noteCreatedSession(session);
+    if (isBatchItemSession(session.id)) return;
     for (const listener of entry.sessionCreatedListeners.keys()) listener(session);
     return;
   }

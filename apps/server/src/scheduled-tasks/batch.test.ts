@@ -451,6 +451,26 @@ describe("batch of files", () => {
     expect(decisions).toEqual(["allow", "deny", "deny", "allow"]);
   });
 
+  test("takes the person's refusal as final and says where to answer", async () => {
+    const { files, engine, open, task, workspace } = await harness();
+    await files(2);
+    const scheduler = await open();
+    let refuse = () => {};
+    engine.reply = (prompt) => {
+      if (prompt.file !== "f1.txt") return "ok";
+      const id = `per_${engine.prompts.length}`;
+      engine.permissions.push({ id, sessionID: prompt.sessionId, permission: "bash", patterns: ["rm f1.txt"], metadata: {} } as EnginePermission);
+      return new Promise<string>((resolve) => { refuse = () => { engine.permissions = []; resolve(""); }; });
+    };
+    const created = await scheduler.create(workspace, task({}, { mode: "semi" }));
+    const waiting = await until(scheduler, created.id, (view) => view.activeRun?.status === "waiting" && view.activeRun.sessionId !== null);
+    expect(waiting.activeRun!.sessionId).toBe(engine.prompts.find((prompt) => prompt.file === "f1.txt")!.sessionId);
+    refuse();
+    const done = await until(scheduler, created.id, (view) => view.activeRun === null);
+    expect(done.lastRun!.batch).toMatchObject({ done: 1, blocked: 1, failed: 0 });
+    expect(engine.prompts.filter((prompt) => prompt.file === "f1.txt")).toHaveLength(1);
+  });
+
   test("does not trust or move a file that changed while it was processed", async () => {
     const h = await harness();
     await h.files(1);
