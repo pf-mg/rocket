@@ -1476,6 +1476,7 @@ export function createRuntimeManager({
   listLocalWorkspacePaths,
   pleiadesTls,
   localManagedMcpVaultKey,
+  onScheduledTaskNotification = undefined,
   engineSystemProxyEnv = async (_env) => ({}),
   workspaceMkdir = mkdir,
   workspacePlatform = process.platform,
@@ -2083,6 +2084,7 @@ export function createRuntimeManager({
       engineProxyEnv: options.manageOpencode && !options.opencodeBaseUrl ? await engineSystemProxyEnv(serverEnv) : {},
     });
     inProcessServer = handle;
+    if (onScheduledTaskNotification) handle.scheduledTasks?.onNotification(onScheduledTaskNotification);
     openworkServerState.managedOpencodeExecution = handle.managedOpencodeExecution ?? null;
     engineState.managedByServer = Boolean(handle.managedOpencode);
     engineState.managedPid = handle.managedOpencode?.pid ?? null;
@@ -2419,6 +2421,11 @@ export function createRuntimeManager({
     engineStop: () => withRuntimeLifecycle(() => engineStop()),
     engineRestart: (options) => withRuntimeLifecycle(() => engineRestart(options)),
     prepareFreshRuntime: () => withRuntimeLifecycle(() => prepareFreshRuntime()),
+    /** Looks for due and late tasks now instead of at the next check. */
+    wakeScheduledTasks: () => {
+      void inProcessServer?.scheduledTasks?.wake();
+    },
+    scheduledTasksQuitSummary: async () => (await inProcessServer?.scheduledTasks?.quitSummary()) ?? null,
     dispose: () => withRuntimeLifecycle(() => stopAllRuntimeChildren()),
     runtimeStatus,
     engineInfo,
