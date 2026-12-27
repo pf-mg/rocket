@@ -578,7 +578,7 @@ const SQLITE: Program = {
           throw new Refusal("option", "Only the dot commands .tables, .schema, .indexes, .headers and .mode are accepted.");
         }
       } else if (SQL_REACHES_OUT.test(text)) {
-        throw new Refusal("option", "This SQL could reach other files (ATTACH, VACUUM INTO, fsdir and similar are not accepted).");
+        throw new Refusal("option", "This SQL could reach other files (ATTACH, VACUUM, fsdir and similar are not accepted).");
       }
     }
   },
