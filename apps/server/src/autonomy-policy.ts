@@ -14,7 +14,8 @@ import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { checkCommand, commandPackList, type CommandAction, type CommandFault, type CommandPack } from "./command-packs.js";
 import { serverRocketPaths, type RocketPaths } from "./rocket-paths.js";
 
 export const AUTONOMY_MODES = ["supervised", "semi", "fully"] as const;
@@ -66,8 +67,19 @@ export interface AutonomyPolicy {
    * or the built-in read-only/doc tool set.
    */
   allowedCommands: string[];
+  /** Command packs: commands checked with their arguments, not as text. */
+  packs?: CommandPack[];
+  /** Refuses tools before the engine asks, as in batches, in other executions too. */
+  guardTools?: boolean;
   maxAttempts: number;
   maxConcurrency: number;
+  /**
+   * When present, writes are accepted only inside these files or directories
+   * (and the shared temporary directory), whatever `allowedDirectories` says.
+   */
+  writablePaths?: string[];
+  /** Files or directories no tool may change, reported by name when denied. */
+  protectedPaths?: string[];
   /** Runtime-only metadata attached to a per-session policy file. */
   executionId?: string;
   taskId?: string;
@@ -89,6 +101,7 @@ export interface AutonomyConfig {
   onUnauthorized: UnauthorizedBehavior;
   allowQuestions: boolean;
   allowedCommands: string[];
+  packs: CommandPack[];
   maxAttempts: number;
   maxConcurrency: number;
   /** Days to keep finished execution folders. 0 disables cleanup. */
@@ -109,6 +122,11 @@ export interface AutonomyDecision {
   operation: string;
   reason: string;
   paths: string[];
+  /** Permission packs that would have been enough. */
+  packs?: string[];
+  /** What the operation was for, to tell the person. */
+  wanted?: string;
+  fault?: string;
 }
 
 const MAX_ATTEMPTS = 5;
@@ -234,6 +252,7 @@ export function defaultAutonomyConfig(): AutonomyConfig {
     onUnauthorized: "ask",
     allowQuestions: false,
     allowedCommands: defaultAutonomyAllowedCommands(),
+    packs: ["consult"],
     maxAttempts: 2,
     maxConcurrency: 1,
     retentionDays: 30,
@@ -273,6 +292,8 @@ export function normalizeAutonomyConfig(
         : normalizeStringList(value.allowedCommands);
       return configured.length ? configured : defaultAutonomyAllowedCommands();
     })(),
+    // A configuration saved before the packs gains nothing by itself.
+    packs: value.packs !== undefined ? commandPackList(value.packs) : Object.keys(value).length > 0 ? [] : fallback.packs,
     maxAttempts: normalizeAttempts(value.maxAttempts, fallback.maxAttempts),
     maxConcurrency: normalizeConcurrency(value.maxConcurrency, fallback.maxConcurrency),
     retentionDays: Math.min(3650, Math.max(0, retention)),
@@ -334,6 +355,7 @@ export function autonomyPolicyFromConfig(
     onUnauthorized: mode === "fully" ? "block" : "ask",
     allowQuestions: config.operations.includes("question"),
     allowedCommands: config.allowedCommands,
+    packs: config.packs,
     maxAttempts: config.maxAttempts,
     maxConcurrency: config.maxConcurrency,
     ...overrides,
@@ -374,8 +396,16 @@ export function normalizeAutonomyPolicy(
     allowedCommands: value.allowedCommands === undefined
       ? fallback.allowedCommands
       : normalizeStringList(value.allowedCommands),
+    ...(value.packs !== undefined || fallback.packs ? { packs: value.packs === undefined ? fallback.packs : commandPackList(value.packs) } : {}),
+    ...(value.guardTools === true || fallback.guardTools ? { guardTools: true } : {}),
     maxAttempts: normalizeAttempts(value.maxAttempts, fallback.maxAttempts),
     maxConcurrency: normalizeConcurrency(value.maxConcurrency, fallback.maxConcurrency),
+    ...(value.writablePaths !== undefined || fallback.writablePaths
+      ? { writablePaths: value.writablePaths === undefined ? fallback.writablePaths : normalizeDirectoryList(value.writablePaths, workspaceRoot) }
+      : {}),
+    ...(value.protectedPaths !== undefined || fallback.protectedPaths
+      ? { protectedPaths: value.protectedPaths === undefined ? fallback.protectedPaths : normalizeDirectoryList(value.protectedPaths, workspaceRoot) }
+      : {}),
     ...(typeof value.executionId === "string" && value.executionId.trim() ? { executionId: value.executionId.trim() } : fallback.executionId ? { executionId: fallback.executionId } : {}),
     ...(typeof value.taskId === "string" && value.taskId.trim() ? { taskId: value.taskId.trim() } : fallback.taskId ? { taskId: fallback.taskId } : {}),
     createdAt: typeof value.createdAt === "number" ? value.createdAt : fallback.createdAt,
@@ -411,9 +441,16 @@ export function artifactTypeFromPath(path: string): string {
   }
 }
 
-export function artifactTypeAllowed(policy: Pick<AutonomyPolicy, "artifactTypes">, path: string): boolean {
+/** Files a pack is about: scripts to run, data to convert. */
+const PACK_ARTIFACTS: Partial<Record<CommandPack, string[]>> = {
+  scripts: ["py", "js", "mjs", "cjs", "ps1"],
+  convert: ["xml", "sql", "tsv", "yaml", "yml"],
+};
+
+export function artifactTypeAllowed(policy: Pick<AutonomyPolicy, "artifactTypes" | "packs">, path: string): boolean {
   if (policy.artifactTypes.includes("any")) return true;
-  return policy.artifactTypes.includes(artifactTypeFromPath(path));
+  const type = artifactTypeFromPath(path);
+  return policy.artifactTypes.includes(type) || (policy.packs ?? []).some((pack) => PACK_ARTIFACTS[pack]?.includes(type));
 }
 
 export function operationForPermission(type: string): string {
@@ -484,7 +521,7 @@ export function permissionPaths(permission: PermissionLike): string[] {
   if (Array.isArray(files)) {
     for (const entry of files) {
       if (!isRecord(entry)) continue;
-      for (const key of ["filepath", "filePath", "path", "relativePath", "file"]) push(entry[key]);
+      for (const key of ["filepath", "filePath", "path", "relativePath", "file", "movePath"]) push(entry[key]);
     }
   }
   const patterns = Array.isArray(permission.pattern) ? permission.pattern : permission.pattern ? [permission.pattern] : [];
@@ -493,6 +530,156 @@ export function permissionPaths(permission: PermissionLike): string[] {
     if (isAbsolute(expandHomePath(pattern)) || pattern.startsWith("~") || pattern.startsWith("$HOME")) push(pattern);
   }
   return unique(paths);
+}
+
+/**
+ * Next to the absolute path of a file, the engine also names it relative to
+ * the project, which is the root of the disk for a folder without Git. Read
+ * against the workspace, that second name would point to another file. It is
+ * dropped only when an absolute path of the same request, which is checked,
+ * ends with it.
+ */
+function withoutRelativeAliases(paths: string[]): string[] {
+  const absolute = paths.map(expandHomePath).filter((path) => isAbsolute(path)).map((path) => resolve(path));
+  return paths.filter((path) => {
+    if (isAbsolute(expandHomePath(path))) return true;
+    const parts = path.split(/[\\/]+/).filter(Boolean);
+    if (parts.length === 0 || parts.includes("..") || parts.includes(".")) return true;
+    const ending = `${sep}${parts.join(sep)}`;
+    return !absolute.some((candidate) => candidate.endsWith(ending));
+  });
+}
+
+/** What the model reads when a refusal does not have to end its turn. */
+export function autonomyDenialFeedback(decision: Pick<AutonomyDecision, "reason" | "packs" | "wanted" | "fault">): string {
+  // Read by the conversation on screen, which explains the refusal to the person.
+  const detail = decision.packs?.length || decision.wanted
+    ? ` [permission packs=${decision.packs?.join(",") || "none"} action=${decision.wanted || "other"} fault=${decision.fault || "none"}]`
+    : "";
+  return [
+    `Blocked by the autonomy policy: ${decision.reason}.${detail}`,
+    "Nobody is available to approve it. Do not repeat it and do not try to work around it.",
+    "Continue with the tools and folders that are authorized, finish what can be done and say in the final answer what was left out.",
+  ].join(" ");
+}
+
+export type ToolRefusal = Omit<AutonomyDecision, "action"> & { message: string };
+
+/**
+ * Refuses a call of a batch before the engine asks for permission. Refusing the
+ * question itself would also reject, without a reason, every other question
+ * open in the conversation, and end the turn.
+ */
+export function refusedToolCall(
+  policy: AutonomyPolicy,
+  tool: string,
+  args: unknown,
+  workspaceRoot: string,
+): ToolRefusal | null {
+  // Only batches and tasks: there the engine always asks before a command.
+  if ((!policy.writablePaths && !policy.guardTools) || policy.mode === "supervised") return null;
+  const input = isRecord(args) ? args : {};
+  const refuse = (decision: AutonomyDecision): ToolRefusal => ({ ...decision, message: autonomyDenialFeedback(decision) });
+  const outside = tool.startsWith("browser_") ? "browser" : /^(?:webfetch|websearch|codesearch)$/.test(tool) ? "web" : null;
+  if (outside) {
+    if (policy.operations.includes(outside)) return null;
+    return refuse({ action: "deny", operation: outside, reason: `operation "${outside}" is not authorized`, paths: [], packs: [outside], wanted: outside, fault: "pack" });
+  }
+  if (policy.mode !== "fully") return null;
+  if (tool === "question") {
+    const answers = policy.allowQuestions ? autoQuestionAnswers(input.questions) : [];
+    // The plugin answers only when every question has an option to take.
+    if (answers.length > 0 && Array.isArray(input.questions) && answers.length === input.questions.length) return null;
+    return {
+      operation: "question",
+      reason: "nobody answers questions in this execution",
+      paths: [],
+      message: "Nobody will answer questions in this execution. Decide with what you have. If the work is done, write the final answer as plain text now.",
+    };
+  }
+  const permission: PermissionLike | null = tool === "bash" && typeof input.command === "string"
+    ? { type: "bash", metadata: { command: input.command, workdir: input.workdir } }
+    : policy.writablePaths && (tool === "write" || tool === "edit") && typeof input.filePath === "string"
+      ? { type: "edit", metadata: { filepath: input.filePath } }
+      : null;
+  if (!permission) return null;
+  const decision = evaluateAutonomyPermission(policy, permission, workspaceRoot);
+  return decision.action === "deny" ? refuse(decision) : null;
+}
+
+/** Refusals answered with feedback in one conversation; the next one ends the turn. */
+export const MAX_DENIAL_FEEDBACK = 10;
+
+/** Real location of a path that may not exist yet. */
+function realTarget(path: string): string {
+  let current = resolve(path);
+  const missing: string[] = [];
+  while (true) {
+    try {
+      return join(realpathSync(current), ...missing);
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return resolve(path);
+      missing.unshift(basename(current));
+      current = parent;
+    }
+  }
+}
+
+/** A link inside a writable directory must not lead a write out of it. */
+export function isWritableByPolicy(policy: Pick<AutonomyPolicy, "writablePaths" | "protectedPaths">, path: string): boolean {
+  if (!policy.writablePaths) return true;
+  const target = realTarget(path);
+  const inside = (roots: string[]) => roots.some((root) => isPathInside(realTarget(root), target));
+  // The temporary directory is free, except for what the person keeps in it.
+  return inside(policy.writablePaths) || (inside(autonomyTempDirectories()) && !inside(policy.protectedPaths ?? []));
+}
+
+const READ_ONLY_TOOL = /^(?:read|glob|grep|list|ls|codesearch|websearch|webfetch|skill|question|todo\w*)$|(?:^|_)(?:read|inspect|search|query|context|list|get|view)$/i;
+const WRITING_TOOL = /write|edit|patch|create|save|export|download|move|rename|delete|remove|copy/i;
+const PATH_ARGUMENT = /path|file|dir|folder|destination|target|output|source|input/i;
+const INPUT_ARGUMENT = /^(?:input|source|from|template)/i;
+
+/**
+ * Tools of plugins and MCP servers may write without asking the engine for
+ * permission. Returns the first path such a call must not touch, or null.
+ */
+export function forbiddenToolTarget(
+  policy: Pick<AutonomyPolicy, "writablePaths" | "protectedPaths">,
+  tool: string,
+  args: unknown,
+  workspaceRoot: string,
+): string | null {
+  // Shell commands go through the permission question, matched as a whole.
+  if (!policy.writablePaths || tool === "bash" || READ_ONLY_TOOL.test(tool)) return null;
+  const writes = WRITING_TOOL.test(tool);
+  const consumes = /move|rename|delete|remove/i.test(tool);
+  const visit = (value: unknown, key: string, depth: number): string | null => {
+    if (depth > 6) return null;
+    if (typeof value === "string") {
+      if (!PATH_ARGUMENT.test(key) || !value.trim() || value.length > 4_096 || /[\n\r]|^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return null;
+      const path = resolvePolicyPath(workspaceRoot, value.trim());
+      const isInput = INPUT_ARGUMENT.test(key) && !consumes;
+      if (writes && !isInput) return isWritableByPolicy(policy, path) ? null : path;
+      if (isInput || isWritableByPolicy(policy, path)) return null;
+      return policy.protectedPaths?.some((root) => isPathInside(realTarget(root), realTarget(path))) ? path : null;
+    }
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        const found = visit(entry, key, depth + 1);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (isRecord(value)) {
+      for (const [name, entry] of Object.entries(value)) {
+        const found = visit(entry, name, depth + 1);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  return visit(args, "", 0);
 }
 
 const SHELL_CONTROL_CHARS = /[;&|<>`$\n\r()]/;
@@ -521,9 +708,57 @@ function unauthorizedDecision(
   operation: string,
   reason: string,
   paths: string[],
+  detail: Pick<AutonomyDecision, "packs" | "wanted" | "fault"> = {},
 ): AutonomyDecision {
   const action: AutonomyDecisionAction = policy.onUnauthorized === "ask" ? "ask" : "deny";
-  return { action, operation, reason, paths };
+  return { action, operation, reason, paths, ...detail };
+}
+
+/** What configures Rocket, the engine or the terminal is not a document. */
+function isConfigurationPath(root: string, path: string): boolean {
+  const parts = relative(root, path).split(sep);
+  return parts.some((part) => part.startsWith(".")) || /^(?:opencode\.jsonc?|agents\.md|claude\.md)$/i.test(parts.at(-1) ?? "");
+}
+
+/** Checks a whole command against the packs; without them, says which would do. */
+export function checkPolicyCommand(
+  policy: AutonomyPolicy,
+  command: string,
+  workspaceRoot: string,
+  workdir?: unknown,
+): { ok: true } | { ok: false; reason: string; packs: CommandPack[]; wanted: CommandAction; fault: CommandFault } {
+  // Rocket keeps settings and keys in its own folders.
+  const internal = autonomyInternalDirectories(serverRocketPaths()).map(realTarget);
+  const roots = policy.allowedDirectories.map(realTarget).filter((root) => !internal.includes(root));
+  const rootOf = (path: string) => roots.find((root) => isPathInside(root, path));
+  const canRead = (path: string) => policy.operations.includes("read") && rootOf(path) !== undefined;
+  const canWrite = (path: string) => {
+    const root = rootOf(path);
+    return root !== undefined && isWritableByPolicy(policy, path)
+      && !isConfigurationPath(root, path) && !internal.some((entry) => isPathInside(entry, path) && !isPathInside(entry, root));
+  };
+  const cwd = typeof workdir === "string" && workdir.trim() ? resolvePolicyPath(workspaceRoot, workdir.trim()) : resolve(workspaceRoot);
+  const context = {
+    packs: policy.packs ?? [],
+    cwd: realTarget(cwd),
+    canRead,
+    canWrite,
+    canCreate: (path: string) => policy.operations.includes("write") && canWrite(path) && artifactTypeAllowed(policy, path),
+    unixShell: /(?:^|[\\/])(?:ba|z|da|fi)?sh(?:\.exe)?$/i.test(process.env.SHELL?.trim() ?? ""),
+  };
+  if (!canRead(context.cwd)) {
+    return { ok: false, reason: `the command would run outside the authorized folders: ${cwd}`, packs: [], wanted: "other", fault: "outside" };
+  }
+  const result = checkCommand(command, context);
+  return result.ok ? result : { ok: false, reason: result.message.replace(/\.$/, ""), packs: result.packs, wanted: result.action, fault: result.fault };
+}
+
+function shellCommands(permission: PermissionLike): string[] {
+  const command = permission.metadata?.command;
+  if (typeof command === "string" && command.trim()) return [command.trim()];
+  const patterns = permission.metadata?.patterns ?? permission.pattern;
+  return (Array.isArray(patterns) ? patterns : [patterns])
+    .flatMap((entry) => (typeof entry === "string" && entry.trim() ? [entry.trim()] : []));
 }
 
 export function evaluateAutonomyPermission(
@@ -539,7 +774,10 @@ export function evaluateAutonomyPermission(
   }
 
   const operation = operationForPermission(permission.type);
-  const paths = permissionPaths(permission).map((path) => resolvePolicyPath(workspaceRoot, path));
+  // The patterns of a command are the command itself, never a path.
+  const paths = operation === "shell"
+    ? shellCommands(permission)
+    : withoutRelativeAliases(permissionPaths(permission)).map((path) => resolvePolicyPath(workspaceRoot, path));
   const allowedOperation = policy.operations.includes(operation)
     // A write/read already constrained to allowedDirectories also satisfies the
     // engine's external_directory prompt for files inside those directories.
@@ -558,6 +796,14 @@ export function evaluateAutonomyPermission(
       if (!policy.allowedDirectories.some((root) => isPathInside(root, path))) {
         return unauthorizedDecision(policy, operation, `target is outside allowed directories: ${path}`, paths);
       }
+      if (operation === "write" && !isWritableByPolicy(policy, path)) {
+        return {
+          action: "deny",
+          operation,
+          reason: `target is read-only in this execution: ${path}`,
+          paths: [path, ...paths.filter((entry) => entry !== path)],
+        };
+      }
       if (operation === "write" && !artifactTypeAllowed(policy, path)) {
         return unauthorizedDecision(policy, operation, `artifact type is not authorized: ${path}`, paths);
       }
@@ -569,16 +815,24 @@ export function evaluateAutonomyPermission(
   }
 
   if (operation === "shell") {
-    if (!allowedOperation) return unauthorizedDecision(policy, operation, "shell is not authorized", paths);
     const command = typeof permission.metadata?.command === "string" ? permission.metadata.command.trim() : "";
-    if (command && !matchesCommandPattern(command, policy.allowedCommands)) {
-      return unauthorizedDecision(policy, operation, "shell command does not match an authorized pattern", paths);
+    const listed = (value: string) => allowedOperation && matchesCommandPattern(value, policy.allowedCommands);
+    if (!command) {
+      // Only pieces of the command are known, so the packs cannot vouch for it.
+      if (allowedOperation && (paths.length === 0 || paths.every(listed))) return { action: "allow", operation, reason: "shell is authorized", paths };
+      return unauthorizedDecision(policy, operation, allowedOperation ? "shell command does not match an authorized pattern" : "shell is not authorized", paths);
     }
-    return { action: "allow", operation, reason: "shell is authorized", paths };
+    if (listed(command)) return { action: "allow", operation, reason: "shell is authorized", paths };
+    const checked = checkPolicyCommand(policy, command, workspaceRoot, permission.metadata?.workdir);
+    if (checked.ok) return { action: "allow", operation, reason: "the command is in an active permission pack", paths };
+    return unauthorizedDecision(policy, operation, checked.reason, paths, { packs: checked.packs, wanted: checked.wanted, fault: checked.fault });
   }
 
   if (operation === "read" || operation === "web" || operation === "browser") {
-    if (!allowedOperation) return unauthorizedDecision(policy, operation, `operation "${operation}" is not authorized`, paths);
+    if (!allowedOperation) {
+      const outside = operation === "read" ? {} : { packs: [operation], wanted: operation, fault: "pack" };
+      return unauthorizedDecision(policy, operation, `operation "${operation}" is not authorized`, paths, outside);
+    }
     if (paths.length > 0 && !paths.every((path) => policy.allowedDirectories.some((root) => isPathInside(root, path)))) {
       return unauthorizedDecision(policy, operation, "path is outside allowed directories", paths);
     }
@@ -774,7 +1028,9 @@ export async function writeAutonomyConfig(
   workspaceRoot: string,
   input: unknown,
 ): Promise<AutonomyConfig> {
-  const next = normalizeAutonomyConfig(input, workspaceRoot);
+  // A window from before the packs does not know it would turn them off.
+  const known = !isRecord(input) || input.packs !== undefined ? input : { ...input, packs: (await readAutonomyConfig(workspaceRoot)).packs };
+  const next = normalizeAutonomyConfig(known, workspaceRoot);
   await writeJsonAtomic(autonomyConfigPath(workspaceRoot), next);
   return next;
 }

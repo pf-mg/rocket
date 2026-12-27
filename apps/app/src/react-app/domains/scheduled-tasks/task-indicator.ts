@@ -1,7 +1,7 @@
 import type { ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
 import { t } from "@/i18n";
-import { formatTaskTime, indicatorLabel } from "./task-format";
+import { batchProgressText, formatTaskTime, indicatorLabel } from "./task-format";
 import type { VisibleTaskIndicator } from "./task-clock";
 
 /**
@@ -9,12 +9,14 @@ import type { VisibleTaskIndicator } from "./task-clock";
  * so it also carries what the dot would say about the conversation itself.
  */
 export function sessionClock(
-  task: Pick<ScheduledTaskView, "indicator" | "nextRunAt"> | null,
+  task: Pick<ScheduledTaskView, "indicator" | "nextRunAt" | "activeRun"> | null,
   session: { needsAttention: boolean; unread: boolean },
 ): { indicator: VisibleTaskIndicator; label: string } | null {
   if (!task?.indicator) return null;
-  const label = (indicator: VisibleTaskIndicator) =>
-    indicator === "scheduled" && task.nextRunAt !== null
+  const batch = task.activeRun?.batch;
+  const label = (indicator: VisibleTaskIndicator) => batch
+    ? [indicator === "running" ? "" : indicatorLabel(indicator), batchProgressText(batch)].filter(Boolean).join(" · ")
+    : indicator === "scheduled" && task.nextRunAt !== null
       ? t("scheduled.next_run", { time: formatTaskTime(task.nextRunAt) })
       : indicatorLabel(indicator);
   if (task.indicator === "running" || task.indicator === "attention" || task.indicator === "failed") {

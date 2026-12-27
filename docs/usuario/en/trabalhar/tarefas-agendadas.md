@@ -14,19 +14,20 @@ Rocket must be open and the computer on at the scheduled time. If they are not, 
 
 1. Write the prompt in the conversation.
 2. On the arrow beside the send button, choose **Create task…**. You can also use **New task** on the **Tasks** screen.
-3. Under **When?**, choose a date and time, every day or days of the week.
-4. Choose the main model and, if you like, a fallback model.
-5. Check the summary, with the next runs, the timezone, where the models run, the folders and the authorized operations, and click **Create task**.
+3. Under **Run type**, keep **Single run** or choose **Batch run**, which runs the prompt once for each file, as explained in [Tasks with several files](doc:trabalhar/tarefas-em-lote).
+4. Under **When?**, choose a date and time, every day or days of the week. **Now** is for batch runs; for a single run right away, send the message as usual.
+5. Choose the main model and, if you like, a fallback model.
+6. Check the summary, with the next runs, the timezone, where the models run, the folders and the authorized operations, and click **Create task**.
 
 Each session has at most one task. If the session still has its default name, it becomes **Task: name of the task**. Attachments do not go with the task: keep the files in the workspace folder and mention their names in the prompt.
 
 ### Options
 
-- **Autonomy**: in **Fully autonomous**, anything not authorized is blocked and listed in the result. In **Semi-autonomous**, the run stops and waits for your answer. The authorized folders and operations come from [Autonomy and permissions](doc:trabalhar/autonomia-e-permissoes), and the stricter rule always applies.
+- **Autonomy**: in **Fully autonomous**, anything not authorized is blocked and listed in the result. In **Semi-autonomous**, the run stops and waits for your answer. The authorized folders and operations come from [Autonomy and permissions](doc:trabalhar/autonomia-e-permissoes), and the stricter rule always applies. If you allow something after creating the task, use **Update permissions**, at the top of the task session.
 - **Include the last result in the next prompt**: useful to compare with the previous run.
 - **System notifications**: when finished and on failures, or failures only. They appear only if notifications are turned on in Settings.
 - **Run late without asking**: off by default.
-- **Uses the browser**: keeps two tasks from using the browser at the same time.
+- **What the model may use**: the [permission packs](doc:trabalhar/autonomia-e-permissoes) of this task. They start as in the workspace, except for **Run scripts**, and the choice does not change the workspace. Two tasks with **Use the browser** never run together. If something is blocked, the card of the run offers **Allow and repeat**.
 
 ## Follow the runs
 

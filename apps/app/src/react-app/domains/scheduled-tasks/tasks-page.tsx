@@ -11,11 +11,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { t } from "@/i18n";
-import { taskNextText } from "./session-task";
+import { canResume, taskNextText } from "./session-task";
 import { useScheduledTasksStore } from "./scheduled-tasks-store";
 import { DeleteTaskModal, PendingActions, pendingText, useTaskAction } from "./task-actions";
 import { TaskClock } from "./task-clock";
-import { describeSchedule, formatTaskTime, indicatorLabel, originLabel, runStatusLabel } from "./task-format";
+import { describeBatchSource, describeSchedule, formatTaskTime, indicatorLabel, originLabel, runStatusLabel } from "./task-format";
+import { isRunning } from "./task-schedule";
 
 const MAX_CONCURRENCY = 8;
 
@@ -67,7 +68,7 @@ function TaskRow({ task, onOpenSession, onDelete }: {
   const openEditor = useScheduledTasksStore((state) => state.openEditor);
   const act = (action: "pause" | "resume" | "run") =>
     void run((client) => client.scheduledTaskAction(task.workspaceId, task.id, action));
-  const asking = task.pending && task.pending.postponedUntil === null && !task.activeRun;
+  const asking = task.pending && task.pending.postponedUntil === null && !isRunning(task);
   const openSession = () => onOpenSession(task.workspaceId, task.sessionId);
 
   return (
@@ -79,7 +80,7 @@ function TaskRow({ task, onOpenSession, onDelete }: {
         <button type="button" className="min-w-0 flex-1 text-left" onClick={openSession}>
           <span className="block truncate text-sm font-medium">{task.name}</span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
-            {task.workspaceName} · {describeSchedule(task.schedule)}
+            {[task.workspaceName, describeSchedule(task.schedule), task.batch ? describeBatchSource(task.batch.source) : null].filter(Boolean).join(" · ")}
           </span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
             {taskNextText(task)}
@@ -100,7 +101,7 @@ function TaskRow({ task, onOpenSession, onDelete }: {
             <DropdownMenuContent align="end" className="w-auto">
               {task.state === "active" ? (
                 <DropdownMenuItem onClick={() => act("pause")}><Pause className="size-4" />{t("scheduled.pause")}</DropdownMenuItem>
-              ) : task.state === "paused" ? (
+              ) : canResume(task) ? (
                 <DropdownMenuItem onClick={() => act("resume")}><Play className="size-4" />{t("scheduled.resume")}</DropdownMenuItem>
               ) : null}
               <DropdownMenuItem onClick={() => {

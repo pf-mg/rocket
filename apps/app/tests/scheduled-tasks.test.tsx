@@ -1,15 +1,24 @@
 /** @jsxImportSource react */
 import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ScheduledTaskRun, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
+import type { ScheduledTaskBatchItem, ScheduledTaskBatchRun, ScheduledTaskRun, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
 import { setLocale } from "../src/i18n";
+import { applyPromptVariables, isBatchFileVariable, parsePromptVariables } from "../src/react-app/domains/prompts/prompt-library";
+import { BatchCard } from "../src/react-app/domains/scheduled-tasks/batch-card";
+import { batchToForm, initialPacks, pickerFolder, taskPacks, formToBatch } from "../src/react-app/domains/scheduled-tasks/batch-form";
+import { PackRequests } from "../src/react-app/domains/scheduled-tasks/pack-requests";
+import { packRequests } from "../src/app/lib/permission-packs";
+import { PermissionNotice } from "../src/components/chat/permission-notice";
+import { matchesFilter, mergeBatchItems } from "../src/react-app/domains/scheduled-tasks/batch-items";
 import {
+  isBatchItemSession,
   isScheduledRunSession,
   noteCreatedSession,
   useScheduledTasksStore,
 } from "../src/react-app/domains/scheduled-tasks/scheduled-tasks-store";
-import { RunCard } from "../src/react-app/domains/scheduled-tasks/session-task";
+import { keepsOldWebAccess, RunCard, SessionTaskStrip } from "../src/react-app/domains/scheduled-tasks/session-task";
+import { deniedCount, describeDenied, describeIssue, describePolicyDelta, resultWarnings } from "../src/react-app/domains/scheduled-tasks/task-format";
 import { TaskClock } from "../src/react-app/domains/scheduled-tasks/task-clock";
 import { sessionClock } from "../src/react-app/domains/scheduled-tasks/task-indicator";
 import {
@@ -24,6 +33,7 @@ import {
 import { isGeneratedSessionTitle } from "../src/app/lib/session-title";
 import { nextPollDelay, trackDueTime } from "../src/react-app/domains/scheduled-tasks/task-polling";
 import { sessionTitleAfterSave, taskSessionTitle } from "../src/react-app/domains/scheduled-tasks/task-session-title";
+import { permissionWait } from "../src/react-app/domains/session/sync/use-session-interactions";
 import { loadRelatedRouteSessions, type RouteSession } from "../src/react-app/shell/route-workspaces";
 import { expandComposerTokens } from "../src/react-app/domains/session/surface/composer/expand-composer-tokens";
 
@@ -34,7 +44,7 @@ function run(change: Partial<ScheduledTaskRun> = {}): ScheduledTaskRun {
     id: "run_1", taskId: "task_1", trigger: "scheduled", scheduledFor: NOW, status: "succeeded",
     createdAt: NOW, startedAt: NOW, finishedAt: NOW + 90_000, sessionId: "ses_run", executionId: "exec_1",
     model: { providerID: "ollama", modelID: "qwen3" }, fallback: null, attempts: 1, summary: "Resumo pronto.",
-    files: [], blockedOperations: [], warnings: [], error: null, seen: false, ...change,
+    files: [], blockedOperations: [], warnings: [], error: null, seen: false, batch: null, ...change,
   };
 }
 
@@ -45,8 +55,8 @@ function task(change: Partial<ScheduledTaskView> = {}): ScheduledTaskView {
     model: { providerID: "ollama", modelID: "qwen3" }, fallbackModel: null, mode: "fully",
     policy: { operations: [], allowedDirectories: [], artifactTypes: [], allowedCommands: [], allowQuestions: false },
     includeLastResult: false, notifications: "all", runLateWithoutAsking: false, usesBrowser: false, externalConsent: [],
-    state: "active", createdAt: NOW, updatedAt: NOW, pending: null, attention: null,
-    nextRunAt: NOW, indicator: "scheduled", activeRun: null, lastRun: null, lastDurationMs: null, ...change,
+    batch: null, state: "active", createdAt: NOW, updatedAt: NOW, pending: null, attention: null,
+    policyChange: null, nextRunAt: NOW, indicator: "scheduled", activeRun: null, lastRun: null, lastDurationMs: null, ...change,
   };
 }
 
@@ -214,7 +224,7 @@ describe("run card", () => {
         onOpenRun={() => {}}
       />,
     );
-    for (const text of ["Concluída", "ollama/qwen3", "2 min", "Resumo pronto.", "relatorio.docx", "O provedor do modelo não respondeu.", "Operações bloqueadas: 1", "Abrir conversa"]) {
+    for (const text of ["Concluída", "ollama/qwen3", "2 min", "Resumo pronto.", "relatorio.docx", "O provedor do modelo não respondeu.", "1 ação negada", "Comando não autorizado: rm", "Abrir conversa"]) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain("ECONNREFUSED");
@@ -228,6 +238,185 @@ describe("conversations of runs", () => {
     noteCreatedSession({ id: "ses_sub", parentID: "ses_new_run", title: "Explore" });
     noteCreatedSession({ id: "ses_chat_sub", parentID: "ses_task", title: "Explore" });
     expect(["ses_new_run", "ses_sub", "ses_chat_sub", "ses_task"].map(isScheduledRunSession)).toEqual([true, true, false, false]);
+  });
+});
+
+function batchRun(change: Partial<ScheduledTaskBatchRun> = {}): ScheduledTaskBatchRun {
+  return {
+    total: 1000, done: 300, failed: 10, blocked: 2, running: 4, remaining: 684, test: false, found: 1000,
+    outputDirectory: "/tmp/Resultados/1", csvPath: null, model: null, averageMs: null, estimateMs: null, pause: null,
+    moved: 0, returned: 0, ...change,
+  };
+}
+
+describe("batches", () => {
+  test("the move is on by default only when the folder is read again", () => {
+    const form = { ...batchToForm(null), target: "files" as const, folder: "/tmp/entrada" };
+    expect(formToBatch(form, true)?.moveProcessed).toBe(true);
+    expect(formToBatch(form, false)).toMatchObject({ moveProcessed: false, editOriginals: false, output: "answer" });
+    expect(formToBatch({ ...form, moveProcessed: false }, true)?.moveProcessed).toBe(false);
+    expect(formToBatch({ ...form, folder: " " }, false)).toBeNull();
+    expect(formToBatch({ ...form, target: "prompt" }, false)).toBeNull();
+  });
+
+  test("the clock tells how many files are ready", () => {
+    setLocale("pt-BR");
+    const quiet = { needsAttention: false, unread: false };
+    const running = task({ indicator: "running", activeRun: run({ status: "running", batch: batchRun() }) });
+    expect(sessionClock(running, quiet)?.label).toBe("312 de 1.000 arquivos");
+    const paused = task({ indicator: "attention", activeRun: run({ status: "paused", batch: batchRun() }) });
+    expect(sessionClock(paused, quiet)?.label).toEndWith("312 de 1.000 arquivos");
+  });
+
+  test("a paused batch waits for the person and does not keep a fast pace", () => {
+    const paused = task({ pending: pending(NOW), nextRunAt: null, activeRun: run({ status: "paused", batch: batchRun() }) });
+    expect(tasksAwaitingDecision([paused])).toHaveLength(1);
+    expect(nextPollDelay({ connected: true, tasks: [paused], dueAt: null, now: NOW })).toBeGreaterThan(1_000);
+  });
+
+  test("the card offers what fits the state", () => {
+    setLocale("pt-BR");
+    const card = (status: ScheduledTaskRun["status"], batch: Partial<ScheduledTaskBatchRun>, active = true) => {
+      const current = run({ status, batch: batchRun(batch) });
+      return renderToStaticMarkup(<BatchCard task={task({ activeRun: active ? current : null })} run={current} defaultOpen={false} />);
+    };
+    const running = card("running", {});
+    expect(running).toContain('aria-valuenow="312"');
+    expect(running).toContain("Pausar lote");
+    expect(running).not.toContain("Repetir só");
+    const paused = card("paused", {});
+    for (const text of ["Continuar", "Cancelar lote"]) expect(paused).toContain(text);
+    const finished = card("warnings", { done: 990, remaining: 0, running: 0, failed: 8, moved: 990 }, false);
+    for (const text of ["Repetir só os que falharam (10)", "Devolver à pasta de entrada (990)"]) expect(finished).toContain(text);
+    expect(finished).not.toContain("Continuar");
+  });
+
+  test("news replace only the files that changed", () => {
+    const item = (index: number, status: ScheduledTaskBatchItem["status"]) => ({ index, status }) as ScheduledTaskBatchItem;
+    const items = [item(0, "done"), item(1, "running"), item(2, "pending")];
+    const next = mergeBatchItems(items, [item(1, "failed")]);
+    expect(next[0]).toBe(items[0]!);
+    expect(next.map((entry) => entry.status)).toEqual(["done", "failed", "pending"]);
+    expect(mergeBatchItems(items, [])).toBe(items);
+    expect(items.filter((entry) => matchesFilter(entry, "remaining")).map((entry) => entry.index)).toEqual([1, 2]);
+  });
+
+  test("the conversation of each file is a run's, even before the task is known", () => {
+    useScheduledTasksStore.setState({ tasks: [] });
+    noteCreatedSession({ id: "ses_item", parentID: "ses_task", title: "Resumo diário · nota.txt" });
+    expect(isScheduledRunSession("ses_item")).toBe(false);
+    useScheduledTasksStore.setState({ tasks: [task()] });
+    expect(isScheduledRunSession("ses_item")).toBe(true);
+  });
+
+  test("only the files of a batch are left out of what the app follows", () => {
+    const batch = { source: { kind: "folder", path: "/tmp/entrada", extensions: [], recursive: false } } as unknown as ScheduledTaskView["batch"];
+    useScheduledTasksStore.setState({ tasks: [task({ id: "task_2", sessionId: "ses_batch", batch }), task()] });
+    noteCreatedSession({ id: "ses_file", parentID: "ses_batch", title: "Resumo diário · a.txt" });
+    noteCreatedSession({ id: "ses_chat_child", parentID: "ses_batch", title: "Explore" });
+    noteCreatedSession({ id: "ses_plain_run", parentID: "ses_task", title: "Resumo diário · 05/01 09:00" });
+    expect(["ses_file", "ses_chat_child", "ses_plain_run", "ses_batch"].map(isBatchItemSession)).toEqual([true, false, false, false]);
+  });
+
+  test("says what was denied and why the batch paused", () => {
+    setLocale("pt-BR");
+    expect(describeDenied('shell: ls -la "/tmp/a: b"')).toBe('Comando não autorizado: ls -la "/tmp/a: b"');
+    expect(describeDenied("write: /tmp/saida/x.json")).toBe("Gravação não autorizada: x.json");
+    const text = describeIssue({ code: "repeated:operation_blocked", message: "O modelo tentou executar um comando." });
+    expect(text).toContain("Cinco arquivos seguidos");
+    expect(text).toContain("O modelo tentou executar um comando.");
+  });
+
+  test("a refused action is a detail, not a warning", () => {
+    setLocale("pt-BR");
+    expect([deniedCount(1), deniedCount(3)]).toEqual(["1 ação negada", "3 ações negadas"]);
+    expect(resultWarnings(["operation_denied", "output_limit"])).toEqual(["output_limit"]);
+  });
+
+  test("the internet is off in new batches and older ones say they have it", () => {
+    setLocale("pt-BR");
+    expect(initialPacks(["organize", "web", "browser", "scripts"], true)).toEqual(["consult", "organize"]);
+    expect(initialPacks(["web"], false)).toEqual(["consult", "web"]);
+    expect(batchToForm(null).allowConnectors).toBe(false);
+    const policy = { ...task().policy, operations: ["read", "web", "browser"] };
+    const old = { source: { kind: "folder", path: "/tmp/entrada", extensions: [], recursive: false } } as unknown as NonNullable<ScheduledTaskView["batch"]>;
+    expect(batchToForm(old).allowConnectors).toBe(true);
+    expect(batchToForm(old, ["consult"]).allowConnectors).toBe(false);
+    expect(taskPacks(task({ batch: old, policy }))).toEqual(["web", "browser"]);
+    expect(taskPacks(task({ batch: { ...old, allowWeb: false }, policy }))).toEqual([]);
+    expect(taskPacks(task({ batch: old, policy, packs: ["consult"] }))).toEqual(["consult"]);
+    expect(keepsOldWebAccess(task({ batch: old, policy }))).toBe(true);
+    expect(keepsOldWebAccess(task({ batch: old, policy, packs: ["web"] }))).toBe(false);
+    expect(keepsOldWebAccess(task({ batch: { ...old, allowWeb: false }, policy }))).toBe(false);
+    expect(keepsOldWebAccess(task({ policy }))).toBe(false);
+    expect(renderToStaticMarkup(<SessionTaskStrip task={task({ batch: old, policy })} />)).toContain("Desligar</button>");
+  });
+
+  test("the pickers open in the chosen folder or in the workspace", () => {
+    expect(pickerFolder("", undefined, "/Users/p/projeto")).toBe("/Users/p/projeto");
+    expect(pickerFolder("/Users/p/projeto/entrada", undefined, "/Users/p/projeto")).toBe("/Users/p/projeto/entrada");
+    expect(pickerFolder("/Users/p/sumiu", "source_unavailable", "/Users/p/projeto")).toBe("/Users/p/projeto");
+    expect(pickerFolder("", undefined, "C:/Users/p/projeto")).toBe("C:\\Users\\p\\projeto");
+    expect(pickerFolder("", undefined, "//servidor/pasta")).toBe("\\\\servidor\\pasta");
+    expect(pickerFolder("", undefined, undefined)).toBeUndefined();
+  });
+
+  test("offers what was refused, once for each set of packs", () => {
+    setLocale("pt-BR");
+    const denials = [
+      { action: "list", packs: ["consult" as const], files: 3, done: 0 },
+      { action: "read", packs: ["consult" as const], files: 2, done: 1 },
+      { action: "run_script", packs: ["scripts" as const], files: 1, done: 0 },
+      { action: "read", packs: [], files: 1, done: 0 },
+    ];
+    expect(packRequests(task(), denials)).toEqual([
+      { packs: ["consult"], actions: ["list", "read"], files: 3, done: 1 },
+      { packs: ["scripts"], actions: ["run_script"], files: 1, done: 0 },
+    ]);
+    expect(packRequests(task({ packs: ["consult"], keptBlocked: ["scripts"] }), denials)).toEqual([]);
+    const markup = renderToStaticMarkup(<PackRequests task={task()} run={run()} denials={denials.slice(0, 1)} />);
+    expect(markup).toContain("O modelo quis listar a pasta (3 arquivos).");
+    expect(markup).toContain("“Consultar arquivos”");
+    expect(markup).toContain("Permitir e repetir");
+    expect(markup).toContain("Manter bloqueado");
+    // A refusal of another run is history, not a question.
+    const denied = run({ denials: [{ operation: "shell", action: "list", target: "ls", packs: ["consult"], fault: "pack" }] });
+    expect(renderToStaticMarkup(<RunCard task={task()} run={denied} />)).toContain("data-pack-request");
+    expect(renderToStaticMarkup(<RunCard run={denied} />)).not.toContain("data-pack-request");
+  });
+
+  test("the conversation explains a refusal in plain words", () => {
+    setLocale("pt-BR");
+    const refused = (tag: string) => `The user rejected permission: Blocked by the autonomy policy: no. [permission ${tag}] Nobody is available.`;
+    const show = (tag: string) => renderToStaticMarkup(<PermissionNotice errors={[null, refused(tag)]} />);
+    expect(show("packs=consult,organize action=copy fault=pack")).toContain("O modelo quis copiar arquivos, o que está desligado neste workspace: “Consultar arquivos” e “Organizar arquivos”.");
+    expect(show("packs=none action=read fault=outside")).toContain("envolve uma pasta que não está autorizada");
+    expect(renderToStaticMarkup(<PermissionNotice errors={["command not found"]} />)).toBe("");
+  });
+
+  test("the strip offers the permissions that changed", () => {
+    setLocale("pt-BR");
+    const none = { operations: [], allowedDirectories: [], artifactTypes: [], allowedCommands: [] };
+    const added = { ...none, operations: ["shell"], allowedCommands: ["ls *", "cat *"] };
+    expect(describePolicyDelta(added)).toEqual(["Executar comandos", "Comandos: ls *, cat *"]);
+    const strip = (change: Partial<ScheduledTaskView>) => renderToStaticMarkup(<SessionTaskStrip task={task(change)} />);
+    expect(strip({ policyChange: { current: task().policy, added, removed: none } })).toContain("Atualizar permissões");
+    expect(strip({})).not.toContain("Atualizar permissões");
+  });
+
+  test("a request the policy will answer is not shown to the person", () => {
+    useScheduledTasksStore.setState({ tasks: [task()] });
+    noteCreatedSession({ id: "ses_asking", parentID: "ses_task", title: "Resumo diário · nota.txt" });
+    expect(permissionWait({ sessionID: "ses_asking", receivedAt: NOW }, NOW + 500)).toBe(2_500);
+    expect(permissionWait({ sessionID: "ses_asking", receivedAt: NOW }, NOW + 5_000)).toBe(0);
+    expect(permissionWait({ sessionID: "ses_chat", receivedAt: NOW }, NOW)).toBe(0);
+  });
+
+  test("a saved prompt can leave the file for the batch or fill it in", () => {
+    const [variable] = parsePromptVariables("Resuma {{arquivo}}");
+    expect(isBatchFileVariable(variable!)).toBe(true);
+    expect(applyPromptVariables("Resuma {{arquivo}}", {})).toBe("Resuma {{arquivo}}");
+    expect(applyPromptVariables("Resuma {{arquivo}}", { arquivo: "a.txt" })).toBe("Resuma a.txt");
   });
 });
 

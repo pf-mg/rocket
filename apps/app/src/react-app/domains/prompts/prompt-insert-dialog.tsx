@@ -17,6 +17,7 @@ import { t } from "@/i18n";
 
 import {
   applyPromptVariables,
+  isBatchFileVariable,
   resolvePromptVariables,
   type SavedPrompt,
 } from "./prompt-library";
@@ -45,9 +46,11 @@ export function PromptInsertDialog({
   }, [prompt?.id, variables]);
 
   const canInsert = Boolean(prompt) && variables.every(
-    (variable) => !variable.required || values[variable.name]?.trim(),
+    (variable) => !variable.required || isBatchFileVariable(variable) || values[variable.name]?.trim(),
   );
-  const preview = prompt ? applyPromptVariables(prompt.content, values) : "";
+  // Left empty, the file variable stays in the text for the batch to fill in.
+  const filled = Object.fromEntries(Object.entries(values).filter(([name, value]) => value.trim() || !isBatchFileVariable({ name })));
+  const preview = prompt ? applyPromptVariables(prompt.content, filled) : "";
 
   const submit = () => {
     if (!prompt || !canInsert) return;
@@ -84,7 +87,7 @@ export function PromptInsertDialog({
               <div key={variable.name} className="grid gap-1.5">
                 <Label htmlFor={id}>
                   {variable.label || variable.name}
-                  {variable.required ? <span className="text-destructive">*</span> : null}
+                  {variable.required && !isBatchFileVariable(variable) ? <span className="text-destructive">*</span> : null}
                 </Label>
                 {variable.type === "textarea" ? (
                   <Textarea
@@ -117,6 +120,7 @@ export function PromptInsertDialog({
                     autoFocus={index === 0}
                   />
                 )}
+                {isBatchFileVariable(variable) ? <p className="text-xs text-muted-foreground">{t("prompts.batch_file_hint")}</p> : null}
               </div>
             );
           })}

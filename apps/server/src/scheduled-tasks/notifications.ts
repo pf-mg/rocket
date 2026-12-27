@@ -18,5 +18,12 @@ export function scheduledTaskNotification(
     : event.type === "failed"
       ? portuguese ? "A tarefa falhou" : "Task failed"
       : portuguese ? "A tarefa precisa de você" : "Task needs you";
-  return { title, body: event.task.name };
+  const { batch } = event.run;
+  if (!batch) return { title, body: event.task.name };
+  const number = new Intl.NumberFormat(settings.locale);
+  const missed = batch.failed + batch.blocked;
+  const progress = portuguese
+    ? `${number.format(batch.done)} de ${number.format(batch.total)} arquivos${missed ? `, ${number.format(missed)} sem resultado` : ""}`
+    : `${number.format(batch.done)} of ${number.format(batch.total)} files${missed ? `, ${number.format(missed)} without a result` : ""}`;
+  return { title, body: `${event.task.name}: ${progress}` };
 }

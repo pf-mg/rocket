@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useCallback, useState } from "react";
-import type { ScheduledTaskResolution, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
+import type { ScheduledTaskPolicyChange, ScheduledTaskResolution, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
 import { toast } from "@/components/ui/sonner";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { t } from "@/i18n";
 import { ConfirmModal } from "@/react-app/design-system/modals/confirm-modal";
 import { changeScheduledTasks } from "./scheduled-tasks-store";
-import { describeTaskError, formatDuration, formatTaskTime } from "./task-format";
+import { batchProgressText, describePolicyDelta, describeTaskError, formatDuration, formatTaskTime } from "./task-format";
 import { fromDateTimeInput, postponeInOneHour, postponeTonight, toDateTimeInput } from "./task-schedule";
 
 /** Runs one change at a time and explains a refusal. */
@@ -35,6 +35,7 @@ export function pendingText(task: ScheduledTaskView): string {
   const pending = task.pending;
   if (!pending) return "";
   const time = formatTaskTime(pending.scheduledFor);
+  if (task.activeRun?.batch) return t("scheduled.pending_batch", { progress: batchProgressText(task.activeRun.batch) });
   const parts = [t(pending.kind === "interrupted" ? "scheduled.pending_interrupted" : "scheduled.pending_missed", { time })];
   if (pending.missedCount > 1) parts.push(t("scheduled.pending_others", { count: pending.missedCount - 1 }));
   if (task.lastDurationMs) parts.push(t("scheduled.last_duration", { duration: formatDuration(task.lastDurationMs) }));
@@ -44,6 +45,7 @@ export function pendingText(task: ScheduledTaskView): string {
 /** Run, postpone or skip a time that was missed or interrupted. */
 export function PendingActions({ task }: { task: ScheduledTaskView }) {
   const { busy, run } = useTaskAction();
+  const batch = Boolean(task.activeRun?.batch);
   const [customTime, setCustomTime] = useState<string | null>(null);
   const resolve = (resolution: ScheduledTaskResolution) =>
     run((client) => client.scheduledTaskAction(task.workspaceId, task.id, "resolve", resolution));
@@ -74,7 +76,7 @@ export function PendingActions({ task }: { task: ScheduledTaskView }) {
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Button size="sm" disabled={busy} onClick={() => void resolve({ action: "run" })}>{t("scheduled.run_now")}</Button>
+      <Button size="sm" disabled={busy} onClick={() => void resolve({ action: "run" })}>{t(batch ? "scheduled.batch_continue" : "scheduled.run_now")}</Button>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={busy} />}>{t("scheduled.postpone")}</DropdownMenuTrigger>
         <DropdownMenuContent className="w-auto">
@@ -91,7 +93,57 @@ export function PendingActions({ task }: { task: ScheduledTaskView }) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void resolve({ action: "skip" })}>{t("scheduled.skip")}</Button>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void resolve({ action: "skip" })}>{t(batch ? "scheduled.batch_cancel" : "scheduled.skip")}</Button>
+    </div>
+  );
+}
+
+export function PolicyChangeList({ change }: { change: ScheduledTaskPolicyChange }) {
+  return (
+    <span className="block space-y-2" data-policy-change>
+      {(["added", "removed"] as const).map((kind) => {
+        const lines = describePolicyDelta(change[kind]);
+        return lines.length ? (
+          <span key={kind} className="block" data-policy-change-kind={kind}>
+            <span className="block font-medium text-foreground">{t(`scheduled.policy_${kind}`)}</span>
+            {lines.map((line) => <span key={line} className="block wrap-anywhere">{line}</span>)}
+          </span>
+        ) : null;
+      })}
+    </span>
+  );
+}
+
+/** The task keeps what was approved until the person says otherwise. */
+export function PolicyChangeNotice({ task }: { task: ScheduledTaskView }) {
+  const { busy, run } = useTaskAction();
+  // Kept as it was when the person opened it: that is what gets confirmed.
+  const [asking, setAsking] = useState<ScheduledTaskPolicyChange | null>(null);
+  if (!task.policyChange && !asking) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs" data-policy-changed>
+      <p className="min-w-0 flex-1 basis-60 text-amber-11">{t("scheduled.policy_changed")}</p>
+      <Button size="xs" variant="outline" disabled={busy || !task.policyChange} onClick={() => setAsking(task.policyChange)}>{t("scheduled.policy_update")}</Button>
+      <ConfirmModal
+        open={asking !== null}
+        title={t("scheduled.policy_update_title")}
+        message={asking ? (
+          <span className="block space-y-3">
+            <PolicyChangeList change={asking} />
+            <span className="block">{t("scheduled.policy_update_hint")}</span>
+          </span>
+        ) : ""}
+        confirmLabel={t("scheduled.policy_update")}
+        cancelLabel={t("common.cancel")}
+        onConfirm={() => {
+          const policy = asking?.current;
+          setAsking(null);
+          if (!policy) return;
+          void run((client) => client.updateScheduledTaskPolicy(task.workspaceId, task.id, policy))
+            .then((done) => { if (done) toast.success(t("scheduled.policy_updated")); });
+        }}
+        onCancel={() => setAsking(null)}
+      />
     </div>
   );
 }
@@ -102,7 +154,7 @@ export function DeleteTaskModal({ task, onClose }: { task: ScheduledTaskView | n
     <ConfirmModal
       open={task !== null}
       title={t("scheduled.delete_title")}
-      message={t("scheduled.delete_message", { name: task?.name ?? "" })}
+      message={t(task?.batch ? "scheduled.delete_batch_message" : "scheduled.delete_message", { name: task?.name ?? "" })}
       confirmLabel={t("scheduled.delete")}
       cancelLabel={t("common.cancel")}
       variant="danger"

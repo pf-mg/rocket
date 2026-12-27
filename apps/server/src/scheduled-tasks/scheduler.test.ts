@@ -133,7 +133,11 @@ async function harness() {
   const idle = async (scheduler: ScheduledTaskScheduler, id: string) => {
     for (let index = 0; index < 1_000; index += 1) {
       const detail = await scheduler.detail("ws_1", id);
-      if (!detail.task.activeRun) return detail;
+      if (!detail.task.activeRun) {
+        // The run is shown as finished just before its notice goes out.
+        await Bun.sleep(10);
+        return detail;
+      }
       await Bun.sleep(2);
     }
     throw new Error("The run did not finish");
@@ -560,7 +564,7 @@ describe("scheduled task policy", () => {
     finish("Não gravei o arquivo.");
     const { runs } = await h.idle(scheduler, task.id);
     expect(h.engine.replies).toEqual([{ id: "per_1", reply: "reject" }]);
-    expect(runs[0]).toMatchObject({ status: "warnings", blockedOperations: [`write: ${join(h.root, "a.md")}`] });
+    expect(runs[0]).toMatchObject({ status: "succeeded", blockedOperations: [`write: ${join(h.root, "a.md")}`] });
   });
 
   test("waits for the person in semi mode", async () => {

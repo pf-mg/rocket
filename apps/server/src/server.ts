@@ -1044,6 +1044,13 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
         createWorkspaceOpencodeClient(config, workspace, sessionId ? { sessionId } : undefined);
       return createScheduledTaskEngine(createAutonomyEngine(client), client, unwrapOpencodeResult);
     },
+    authorizedFolders: async (workspace) => readAuthorizedFoldersFromOpencodeConfig(
+      mergeOpencodeConfigs(
+        await readOpencodeConfig(workspace.path),
+        await readEffectiveRuntimeOpencodeConfig(config, workspace.id),
+      ),
+      workspace.path,
+    ).folders,
     log: (level, message, details) => logger.log(level, message, details),
   });
   const routes = createRoutes(
@@ -1444,9 +1451,13 @@ function createAutonomyEngine(
   client: (sessionId?: string) => ReturnType<typeof createWorkspaceOpencodeClient>,
 ): AutonomyEngine {
   return {
-    createSession: async (title, parentID) => {
+    createSession: async (title, parentID, permission) => {
       const session = unwrapOpencodeResult(
-        await client().session.create({ title, ...(parentID ? { parentID } : {}) }),
+        await client().session.create({
+          title,
+          ...(parentID ? { parentID } : {}),
+          ...(permission?.length ? { permission } : {}),
+        }),
         "/session",
       );
       return session.id;
@@ -1454,7 +1465,10 @@ function createAutonomyEngine(
     prompt: async (input) => {
       const result = await client(input.sessionId).session.promptAsync({
         sessionID: input.sessionId,
-        parts: [{ type: "text", text: input.text }],
+        parts: [
+          { type: "text", text: input.text },
+          ...(input.files ?? []).map((file) => ({ type: "file" as const, ...file })),
+        ],
         ...(input.agent ? { agent: input.agent } : {}),
         ...(input.system ? { system: input.system } : {}),
         ...(input.model

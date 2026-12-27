@@ -10,15 +10,22 @@ import type {
 } from "@openwork/types/scheduled-tasks";
 
 import {
+  autonomyDenialFeedback,
   defaultAutonomyPolicy,
   evaluateAutonomyPermission,
+  MAX_DENIAL_FEEDBACK,
   removeAutonomySessionPolicy,
   resolvePolicyPath,
   writeAutonomySessionPolicy,
   type AutonomyPolicy,
 } from "../autonomy-policy.js";
 import { discoverArtifacts } from "../execution-orchestrator.js";
-import { runAutonomyTurn, type AutonomyEngine } from "../execution-runner.js";
+import {
+  runAutonomyTurn,
+  type AutonomyEngine,
+  type AutonomyPromptFile,
+  type AutonomySessionRule,
+} from "../execution-runner.js";
 import type {
   ExecutionRunnerContext,
   ExecutionTaskExecutor,
@@ -41,6 +48,8 @@ export type EnginePermission = {
   permission: string;
   patterns: string[];
   metadata: Record<string, unknown>;
+  /** The tool call that asked. */
+  callID?: string;
 };
 
 export type EngineQuestion = { id: string; sessionID: string };
@@ -51,8 +60,15 @@ export interface ScheduledTaskEngine extends AutonomyEngine {
   session(id: string): Promise<{ id: string; parentID: string | null; archived: boolean } | null>;
   providers(): Promise<EngineProvider[]>;
   pendingRequests(sessionId: string): Promise<{ permissions: EnginePermission[]; questions: EngineQuestion[] }>;
-  replyPermission(sessionId: string, requestId: string, reply: "once" | "reject"): Promise<void>;
+  /** A refusal with `message` lets the model go on without the operation. */
+  replyPermission(sessionId: string, requestId: string, reply: "once" | "reject", message?: string): Promise<void>;
   rejectQuestion(sessionId: string, requestId: string): Promise<void>;
+  /** Names of the MCP servers, whose tools may reach the outside. */
+  connectors?(): Promise<string[]>;
+  /** What the engine configuration says about tools, in its own order. */
+  toolRules?(): Promise<AutonomySessionRule[]>;
+  /** Conversations answering right now; those waiting for the person are left out. */
+  busySessions?(): Promise<Array<{ id: string; providerID: string | null }>>;
 }
 
 /** Verdict given right before anything is sent to a model. */
@@ -63,7 +79,12 @@ export type ModelInspection =
   | { kind: "engine_error"; message: string };
 
 export class ScheduledRunError extends Error {
-  constructor(readonly kind: "blocked" | "failed", readonly issue: ScheduledTaskIssue) {
+  constructor(
+    readonly kind: "blocked" | "failed",
+    readonly issue: ScheduledTaskIssue,
+    /** What was away, when the failure says nothing about the prompt. */
+    readonly unavailable: "model" | "engine" | null = null,
+  ) {
     super(issue.message);
     this.name = "ScheduledRunError";
   }
@@ -92,6 +113,19 @@ export type ScheduledPromptExecutorOptions = {
   onAttempt: () => void;
   onSession: (sessionId: string) => void;
   onWaiting: (waiting: boolean) => void;
+  /** Continues a conversation instead of creating one. */
+  sessionId?: string | null;
+  sessionRules?: AutonomySessionRule[];
+  files?: AutonomyPromptFile[];
+  writablePaths?: string[];
+  protectedPaths?: string[];
+  /** Refuses tools before the engine asks, so one refusal does not take the others. */
+  guardTools?: boolean;
+  /** Replaces the search for files the conversation mentions. */
+  listFiles?: () => Promise<ScheduledTaskFile[]>;
+  settledPolls?: number;
+  portuguese?: boolean;
+  onProviderRetry?: (message: string) => void;
   turnTimeoutMs?: number;
   idleTimeoutMs?: number;
   pollIntervalMs?: number;
@@ -100,6 +134,15 @@ export type ScheduledPromptExecutorOptions = {
 };
 
 const REQUEST_GRACE_POLLS = 2;
+/** Times a conversation cut short by a refusal is asked to finish. */
+const MAX_CONTINUATIONS = 3;
+
+/** A refusal can end the turn and take other requests made with it. */
+function continuationPrompt(portuguese: boolean): string {
+  return portuguese
+    ? "Uma operação foi recusada e a resposta parou no meio. Ninguém vai autorizá-la nem responder perguntas. Outros pedidos feitos ao mesmo tempo podem ter sido recusados junto: repita somente os autorizados. Não tente contornar a recusa. Termine o que for possível e escreva a resposta final em texto, dizendo o que ficou de fora."
+    : "An operation was refused and the answer stopped halfway. Nobody will authorize it or answer questions. Other requests made at the same time may have been refused with it: repeat only the authorized ones. Do not try to work around the refusal. Finish what is possible and write the final answer as text, saying what was left out.";
+}
 
 /**
  * Runs one literal prompt in a child conversation of the task session. No LLM
@@ -111,6 +154,7 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
   error: ScheduledRunError | null = null;
   private sessionId: string | null = null;
   private waiting = false;
+  private denials = 0;
   private readonly requestPolls = new Map<string, number>();
   private readonly parents = new Map<string, string | null>();
 
@@ -145,7 +189,11 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
     const first = await this.tryModel(model, "model", context);
     if (first.kind === "done") return first.outcome;
     if (!fallbackModel || !first.fallback) {
-      throw new ScheduledRunError(first.blocked ? "blocked" : "failed", first.issue);
+      throw new ScheduledRunError(
+        first.blocked ? "blocked" : "failed",
+        first.issue,
+        first.fallback ? "model" : "engine",
+      );
     }
     this.options.onFallback(first.fallback);
     const second = await this.tryModel(fallbackModel, "fallback", context);
@@ -212,9 +260,10 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
           continue;
         }
         this.options.onModel(model);
-        const turn = await runAutonomyTurn(this.options.engine, {
+        const ask = (text: string, files: AutonomyPromptFile[]) => runAutonomyTurn(this.options.engine, {
           sessionId,
-          text: context.task.prompt,
+          text,
+          ...(files.length ? { files } : {}),
           model,
           signal,
           timeoutMs: this.options.turnTimeoutMs ?? 12 * 60 * 60 * 1000,
@@ -222,8 +271,16 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
           pollIntervalMs: this.options.pollIntervalMs ?? 1_000,
           retryTimeoutMs: this.options.retryTimeoutMs ?? 5 * 60 * 1000,
           startTimeoutMs: this.options.startTimeoutMs ?? 60 * 1000,
+          ...(this.options.settledPolls === undefined ? {} : { settledPolls: this.options.settledPolls }),
+          ...(this.options.onProviderRetry ? { onProviderRetry: this.options.onProviderRetry } : {}),
           onPoll: () => this.handleRequests(sessionId, context),
         });
+        let turn = await ask(context.task.prompt, this.options.files ?? []);
+        // Only a refusal ends a turn on a tool call. The person's own is final.
+        for (let count = 0; count < MAX_CONTINUATIONS && context.execution.mode === "fully"; count += 1) {
+          if (turn.error || turn.aborted || signal.aborted || turn.finishReason !== "tool-calls") break;
+          turn = await ask(continuationPrompt(this.options.portuguese === true), []);
+        }
         if (turn.aborted || signal.aborted) throw new Error("aborted");
         await context.journal.append("task.turn", {
           sessionId,
@@ -238,7 +295,9 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
             outcome: {
               text: turn.text,
               finishReason: turn.finishReason,
-              files: await this.collectFiles(sessionId, context.task.startedAt ?? Date.now()),
+              files: this.options.listFiles
+                ? await this.options.listFiles()
+                : await this.collectFiles(sessionId, context.task.startedAt ?? Date.now()),
             },
           };
         }
@@ -277,8 +336,12 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
       onUnauthorized: execution.onUnauthorized,
       allowQuestions: execution.allowQuestions,
       allowedCommands: execution.allowedCommands,
+      packs: execution.packs ?? [],
+      ...(this.options.guardTools ? { guardTools: true } : {}),
       maxAttempts: 1,
       maxConcurrency: 1,
+      ...(this.options.writablePaths ? { writablePaths: this.options.writablePaths } : {}),
+      ...(this.options.protectedPaths ? { protectedPaths: this.options.protectedPaths } : {}),
       executionId: execution.id,
       taskId: task.id,
       expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
@@ -288,7 +351,12 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
   /** Attempts share one conversation, so a retry sees what was already done. */
   private async ensureSession(context: ExecutionRunnerContext & { task: ExecutionTaskRecord }): Promise<string> {
     if (this.sessionId) return this.sessionId;
-    const id = await this.options.engine.createSession(this.options.sessionTitle, this.options.parentSessionId);
+    const id = this.options.sessionId
+      ?? await this.options.engine.createSession(
+        this.options.sessionTitle,
+        this.options.parentSessionId,
+        this.options.sessionRules,
+      );
     await writeAutonomySessionPolicy(this.options.workspaceRoot, id, this.policy(context), { global: true });
     this.sessionId = id;
     this.options.onSession(id);
@@ -312,6 +380,17 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
       current = this.parents.get(current) ?? null;
     }
     return false;
+  }
+
+  /** The engine asks with pieces of a command; the packs need all of it. */
+  private async commandOf(request: EnginePermission): Promise<Record<string, unknown>> {
+    if (!request.callID) return {};
+    const messages = await this.options.engine.messages(request.sessionID).catch(() => []);
+    for (const message of messages as Array<{ parts?: Array<{ callID?: unknown; state?: { input?: Record<string, unknown> } }> }>) {
+      const input = message.parts?.find((part) => part.callID === request.callID)?.state?.input;
+      if (typeof input?.command === "string") return { command: input.command, workdir: input.workdir };
+    }
+    return {};
   }
 
   /**
@@ -338,7 +417,11 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
       const decision = evaluateAutonomyPermission(policy, {
         type: request.permission,
         pattern: request.patterns,
-        metadata: { ...request.metadata, ...(request.patterns.length ? { patterns: request.patterns } : {}) },
+        metadata: {
+          ...request.metadata,
+          ...(request.patterns.length ? { patterns: request.patterns } : {}),
+          ...(request.permission === "bash" ? await this.commandOf(request) : {}),
+        },
       }, workspaceRoot);
       if (decision.action === "ask") {
         waiting = true;
@@ -346,7 +429,16 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
       }
       // Leave the plugin the first chance to answer.
       if (polls <= REQUEST_GRACE_POLLS) continue;
-      await engine.replyPermission(runSessionId, request.id, decision.action === "allow" ? "once" : "reject");
+      if (decision.action === "allow") await engine.replyPermission(runSessionId, request.id, "once");
+      else {
+        this.denials += 1;
+        await engine.replyPermission(
+          runSessionId,
+          request.id,
+          "reject",
+          this.denials <= MAX_DENIAL_FEEDBACK ? autonomyDenialFeedback(decision) : undefined,
+        );
+      }
       await context.journal.append("permission.decision", {
         sessionID: request.sessionID,
         permission: request.permission,
@@ -354,6 +446,9 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
         decision: decision.action,
         reason: decision.reason,
         paths: decision.paths,
+        ...(decision.packs?.length ? { packs: decision.packs } : {}),
+        ...(decision.wanted ? { wanted: decision.wanted } : {}),
+        ...(decision.fault ? { fault: decision.fault } : {}),
       }, context.task.id);
     }
 

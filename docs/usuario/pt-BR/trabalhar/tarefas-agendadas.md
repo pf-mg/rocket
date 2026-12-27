@@ -14,19 +14,20 @@ O Rocket precisa estar aberto e o computador ligado na hora marcada. Se não est
 
 1. Escreva o prompt na conversa.
 2. Na seta ao lado do botão de enviar, escolha **Criar tarefa…**. Também é possível usar **Nova tarefa** na tela **Tarefas**.
-3. Em **Quando?**, escolha data e hora, todo dia ou dias da semana.
-4. Escolha o modelo principal e, se quiser, um modelo reserva.
-5. Confira o resumo, com as próximas execuções, o fuso horário, a origem dos modelos, as pastas e as operações autorizadas, e clique em **Criar tarefa**.
+3. Em **Tipo de execução**, deixe **Execução única** ou escolha **Execução em lote**, que roda o prompt uma vez para cada arquivo, como explicado em [Tarefas com vários arquivos](doc:trabalhar/tarefas-em-lote).
+4. Em **Quando?**, escolha data e hora, todo dia ou dias da semana. **Agora** vale para a execução em lote; para uma execução única na hora, envie a mensagem normalmente.
+5. Escolha o modelo principal e, se quiser, um modelo reserva.
+6. Confira o resumo, com as próximas execuções, o fuso horário, a origem dos modelos, as pastas e as operações autorizadas, e clique em **Criar tarefa**.
 
 Cada sessão tem no máximo uma tarefa. Se a sessão ainda tiver o nome padrão, ela passa a se chamar **Tarefa: nome da tarefa**. Anexos não vão com a tarefa: deixe os arquivos na pasta do workspace e cite os nomes no prompt.
 
 ### Opções
 
-- **Autonomia**: em **Totalmente autônoma**, o que não estiver autorizado é bloqueado e listado no resultado. Em **Semiautônoma**, a execução para e espera a sua resposta. As pastas e operações autorizadas vêm de [Autonomia e permissões](doc:trabalhar/autonomia-e-permissoes), e vale sempre a regra mais restrita.
+- **Autonomia**: em **Totalmente autônoma**, o que não estiver autorizado é bloqueado e listado no resultado. Em **Semiautônoma**, a execução para e espera a sua resposta. As pastas e operações autorizadas vêm de [Autonomia e permissões](doc:trabalhar/autonomia-e-permissoes), e vale sempre a regra mais restrita. Se você liberar algo depois de criar a tarefa, use **Atualizar permissões**, no topo da sessão da tarefa.
 - **Incluir o último resultado no próximo prompt**: útil para comparar com a execução anterior.
 - **Notificações do sistema**: ao terminar e em falhas, ou só em falhas. Elas só aparecem se as notificações estiverem ligadas nas Configurações.
 - **Executar atrasada sem perguntar**: vem desmarcada.
-- **Usa o navegador**: impede que duas tarefas usem o navegador ao mesmo tempo.
+- **O que o modelo pode usar**: os [pacotes de permissão](doc:trabalhar/autonomia-e-permissoes) desta tarefa. Começam iguais aos do workspace, menos **Executar scripts**, e a escolha não muda o workspace. Duas tarefas com **Usar o navegador** nunca rodam ao mesmo tempo. Se algo for bloqueado, o cartão da execução oferece **Permitir e repetir**.
 
 ## Acompanhar
 

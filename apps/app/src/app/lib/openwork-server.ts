@@ -1,8 +1,11 @@
 import type {
+  ScheduledTaskBatchItems,
   ScheduledTaskDetail,
   ScheduledTaskInput,
   ScheduledTaskList,
+  ScheduledTaskPackDecision,
   ScheduledTaskPreview,
+  ScheduledTaskPolicy,
   ScheduledTaskResolution,
   ScheduledTaskSettings,
   ScheduledTaskUpdate,
@@ -501,6 +504,8 @@ export type OpenworkAutonomyConfig = {
   onUnauthorized: OpenworkAutonomyUnauthorizedBehavior;
   allowQuestions: boolean;
   allowedCommands: string[];
+  /** Command packs. Absent on a server from before them. */
+  packs?: string[];
   maxAttempts: number;
   maxConcurrency: number;
   retentionDays: number;
@@ -577,6 +582,8 @@ export type OpenworkAutonomyResponse = {
   config: OpenworkAutonomyConfig;
   workspaceId: string;
   storagePath: string;
+  /** Programs of each pack found on the computer. */
+  programs?: Record<string, string[]>;
 };
 
 export type OpenworkAutonomyQuestionAnswer = {
@@ -591,6 +598,8 @@ export type OpenworkAutonomyPermissionDecision = {
   operation?: string;
   paths?: string[];
   requestId?: string;
+  /** What to tell the model about a refusal. */
+  feedback?: string;
 };
 
 export type OpenworkAutonomySessionResponse = {
@@ -2067,7 +2076,7 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
       ),
     previewScheduledTask: (
       workspaceId: string,
-      input: Pick<ScheduledTaskInput, "schedule" | "model" | "fallbackModel" | "mode">,
+      input: Pick<ScheduledTaskInput, "schedule" | "fallbackModel" | "mode" | "batch" | "startNow"> & { model: ScheduledTaskInput["model"] | null },
     ) =>
       requestJson<ScheduledTaskPreview>(
         baseUrl,
@@ -2092,6 +2101,20 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}`,
         { token, hostToken, method: "PATCH", body: input, timeoutMs: timeouts.config },
       ),
+    /** Sends the permissions the person saw; the server never goes beyond them. */
+    updateScheduledTaskPolicy: (workspaceId: string, taskId: string, policy: ScheduledTaskPolicy) =>
+      requestJson<{ task: ScheduledTaskView }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/policy`,
+        { token, hostToken, method: "POST", body: { policy }, timeoutMs: timeouts.config },
+      ),
+    /** Answers a refusal: allows the packs in this task or keeps them blocked. */
+    decideScheduledTaskPacks: (workspaceId: string, taskId: string, decision: ScheduledTaskPackDecision) =>
+      requestJson<{ task: ScheduledTaskView }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/packs`,
+        { token, hostToken, method: "POST", body: decision, timeoutMs: timeouts.config },
+      ),
     deleteScheduledTask: (workspaceId: string, taskId: string) =>
       requestJson<{ ok: boolean }>(
         baseUrl,
@@ -2108,6 +2131,30 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         baseUrl,
         `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/${action}`,
         { token, hostToken, method: "POST", body, timeoutMs: timeouts.config },
+      ),
+    listScheduledBatchItems: (workspaceId: string, taskId: string, runId: string, since: number) =>
+      requestJson<ScheduledTaskBatchItems>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/batches/${encodeURIComponent(runId)}/items?since=${since}`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    scheduledBatchAction: (
+      workspaceId: string,
+      taskId: string,
+      runId: string,
+      action: "pause" | "continue" | "retry-failed",
+    ) =>
+      requestJson<{ task: ScheduledTaskView }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/batches/${encodeURIComponent(runId)}/${action}`,
+        { token, hostToken, method: "POST", body: {}, timeoutMs: timeouts.config },
+      ),
+    returnScheduledBatchFiles: (workspaceId: string, taskId: string, runId: string) =>
+      requestJson<{ returned: number; failed: number }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/batches/${encodeURIComponent(runId)}/return`,
+        // Between volumes every file is copied and compared.
+        { token, hostToken, method: "POST", body: {}, timeoutMs: 10 * 60_000 },
       ),
     getDiskSpace: () =>
       requestJson<OpenworkDiskSpaceReport>(

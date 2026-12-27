@@ -309,6 +309,14 @@ export function resolvePromptVariables(prompt: {
   return resolved;
 }
 
+/**
+ * `{{arquivo}}` cites the current file in a batch. A saved prompt may use the
+ * same name for a variable of its own, so filling it in stays possible.
+ */
+export function isBatchFileVariable(variable: Pick<PromptVariable, "name">): boolean {
+  return normalizeVariableText(variable.name) === "arquivo";
+}
+
 export function applyPromptVariables(content: string, values: Record<string, string>): string {
   return content.replace(new RegExp(VARIABLE_EXPRESSION_SOURCE, "g"), (match, expression: string) => {
     const parsed = parsePromptVariableExpression(expression);

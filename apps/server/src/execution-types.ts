@@ -1,3 +1,4 @@
+import type { CommandPack } from "./command-packs.js";
 import type { ArtifactExpectation, ArtifactValidation, ArtifactValidationStatus } from "./artifact-validation.js";
 import type { AutonomyMode, AutonomyOperation, AutonomyArtifactType, UnauthorizedBehavior } from "./autonomy-policy.js";
 
@@ -74,6 +75,7 @@ export interface ExecutionRecord {
   onUnauthorized: UnauthorizedBehavior;
   allowQuestions: boolean;
   allowedCommands: string[];
+  packs?: CommandPack[];
   maxAttempts: number;
   maxConcurrency: number;
   skills: ExecutionSkillRecord[];
@@ -118,6 +120,7 @@ export interface ExecutionCreateInput {
   onUnauthorized?: UnauthorizedBehavior;
   allowQuestions?: boolean;
   allowedCommands?: string[];
+  packs?: CommandPack[];
   maxAttempts?: number;
   maxConcurrency?: number;
 }

@@ -6,12 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { unwrap } from "@/app/lib/opencode";
-import type { OpenworkServerClient } from "@/app/lib/openwork-server";
+import type { OpenworkAutonomyPermissionDecision, OpenworkServerClient } from "@/app/lib/openwork-server";
 import type { Client, PendingPermission, PendingQuestion, TodoItem } from "@/app/types";
 import { t } from "@/i18n";
 import { getReactQueryClient } from "@/react-app/infra/query-client";
 import { useQueryCacheArrayState, useQueryCacheState } from "@/react-app/infra/query-cache-state";
 import { describeRouteError } from "@/react-app/shell/route-workspaces";
+import { isScheduledRunSession } from "../../scheduled-tasks/scheduled-tasks-store";
 import { useSessionActivityStore } from "../status/session-activity-store";
 import { useWorkspaceMaybe } from "@/react-app/shell/workspace-provider";
 import {
@@ -25,6 +26,31 @@ import {
 const emptyPendingPermissions: PendingPermission[] = [];
 const emptyPendingQuestions: PendingQuestion[] = [];
 const emptyTodos: TodoItem[] = [];
+const MAX_EXPLAINED_REFUSALS = 10;
+const REFUSAL_WINDOW_MS = 10 * 60_000;
+
+/** Rocket answers the requests of a scheduled run by its policy, in well under a second. */
+const SCHEDULED_RUN_GRACE_MS = 3_000;
+
+/** Whether the person should be asked now, and otherwise when to look again. */
+export function permissionWait(permission: Pick<PendingPermission, "sessionID" | "receivedAt">, now: number): number {
+  if (!isScheduledRunSession(permission.sessionID)) return 0;
+  return Math.max(0, permission.receivedAt + SCHEDULED_RUN_GRACE_MS - now);
+}
+
+/** First request that is really waiting for the person, not for the policy. */
+function useAnswerablePermission(permissions: readonly PendingPermission[]): PendingPermission | null {
+  const [, lookAgain] = useState(0);
+  const now = Date.now();
+  const active = permissions.find((permission) => permissionWait(permission, now) === 0) ?? null;
+  const wait = active ? 0 : Math.min(...permissions.map((permission) => permissionWait(permission, now)));
+  useEffect(() => {
+    if (!wait || !Number.isFinite(wait)) return;
+    const timer = setTimeout(() => lookAgain((value) => value + 1), wait);
+    return () => clearTimeout(timer);
+  }, [wait]);
+  return active;
+}
 
 export type UseSessionInteractionsInput = {
   client: Client | null;
@@ -145,9 +171,11 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
     };
   }, [client, sessionId, workspaceId, workspaceRoot]);
 
-  const activePermission = pendingPermissions[0] ?? null;
+  const activePermission = useAnswerablePermission(pendingPermissions);
+  /** When the policy refused something on its own. */
+  const refusalsRef = useRef<number[]>([]);
   const respondPermission = useCallback(
-    async (requestID: string, reply: "once" | "always" | "reject") => {
+    async (requestID: string, reply: "once" | "always" | "reject", message?: string) => {
       if (!client || !workspaceId || !sessionId) return;
       if (permissionReplyBusyRef.current) return;
       permissionReplyBusyRef.current = true;
@@ -161,6 +189,7 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
             sessionID: pendingPermission.sessionID,
             requestID,
             reply,
+            ...(message ? { message } : {}),
           });
           if (result.error !== undefined) unwrap(result);
         } else {
@@ -168,6 +197,7 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
             await client.permission.reply({
               requestID,
               reply,
+              ...(message ? { message } : {}),
               directory: workspaceRoot || undefined,
             }),
           );
@@ -205,32 +235,50 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
   // showing the approval card.
   useEffect(() => {
     if (!openworkServerClient || !workspaceId) return;
-    const candidate = pendingPermissions.find((permission) => !permission.evaluation);
-    if (!candidate) return;
+    const candidates = pendingPermissions.filter((permission) => !permission.evaluation);
+    if (candidates.length === 0) return;
     let cancelled = false;
+    const isPending = (permission: PendingPermission) => getReactQueryClient()
+      .getQueryData<PendingPermission[]>(permissionKey(workspaceId, permission.sessionID))
+      ?.some((entry) => entry.id === permission.id);
     const timer = setTimeout(() => {
       void (async () => {
-        const current = getReactQueryClient()
-          .getQueryData<PendingPermission[]>(permissionKey(workspaceId, candidate.sessionID))
-          ?.some((permission) => permission.id === candidate.id);
-        if (cancelled || !current) return;
         try {
-          const result = await openworkServerClient.decideSessionPermission(
-            workspaceId,
-            candidate.sessionID,
+          // The engine drops every open request of the session along with a
+          // refused one, so what is authorized is answered first.
+          let answer: { candidate: PendingPermission; result: OpenworkAutonomyPermissionDecision } | null = null;
+          for (const candidate of candidates) {
+            if (cancelled) return;
+            if (!isPending(candidate)) continue;
+            const result = await openworkServerClient.decideSessionPermission(
+              workspaceId,
+              candidate.sessionID,
+              candidate.id,
+              {
+                type: candidate.permission,
+                patterns: candidate.patterns,
+                metadata: candidate.metadata,
+              },
+            );
+            if (result.decision === "allow") {
+              answer = { candidate, result };
+              break;
+            }
+            if (result.decision === "deny") answer ??= { candidate, result };
+          }
+          if (!answer || !isPending(answer.candidate)) return;
+          const { candidate, result } = answer;
+          if (result.decision === "allow") return await respondPermission(candidate.id, "once");
+          // With the reason the model goes on without the operation. A bare
+          // refusal ends the turn, which stops a model that keeps insisting.
+          const now = Date.now();
+          refusalsRef.current = refusalsRef.current.filter((at) => now - at < REFUSAL_WINDOW_MS);
+          refusalsRef.current.push(now);
+          await respondPermission(
             candidate.id,
-            {
-              type: candidate.permission,
-              patterns: candidate.patterns,
-              metadata: candidate.metadata,
-            },
+            "reject",
+            refusalsRef.current.length <= MAX_EXPLAINED_REFUSALS ? result.feedback : undefined,
           );
-          if (result.decision === "ask") return;
-          const stillPending = getReactQueryClient()
-            .getQueryData<PendingPermission[]>(permissionKey(workspaceId, candidate.sessionID))
-            ?.some((permission) => permission.id === candidate.id);
-          if (!stillPending) return;
-          await respondPermission(candidate.id, result.decision === "allow" ? "once" : "reject");
         } catch {
           // Leave the card for a manual decision when the evaluation fails.
         }

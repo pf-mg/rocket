@@ -52,6 +52,7 @@ export type ComposerSettingsSection =
   | "plugins"
   | "connections"
   | "extensions"
+  | "permissions"
   | "providers";
 
 /** Fallback when Configure has no + menu section (opens the full inventory). */
@@ -190,14 +191,15 @@ export function libraryAgentsFromOpencode(
 
 export type ComposerConfigureDestination =
   | { kind: "library"; path: string }
-  | { kind: "settings"; route: "/settings/ai" | "/settings/prompts" };
+  | { kind: "settings"; route: "/settings/ai" | "/settings/prompts" | "/settings/permissions" };
 
-/** Configure from the composer opens the matching Library filter, except providers. */
+/** Configure from the composer opens the matching Library filter, except what lives in Settings. */
 export function composerConfigureDestination(
   section: ComposerSettingsSection,
 ): ComposerConfigureDestination {
   if (section === "providers") return { kind: "settings", route: "/settings/ai" };
   if (section === "prompts") return { kind: "settings", route: "/settings/prompts" };
+  if (section === "permissions") return { kind: "settings", route: "/settings/permissions" };
   return { kind: "library", path: libraryPathForSection(section) };
 }
 
