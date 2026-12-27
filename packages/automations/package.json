@@ -16,6 +16,12 @@
       "bun": "./src/testing.ts",
       "development": "./src/testing.ts",
       "default": "./dist/testing.js"
+    },
+    "./schedule": {
+      "types": "./src/schedule-entry.ts",
+      "bun": "./src/schedule-entry.ts",
+      "development": "./src/schedule-entry.ts",
+      "default": "./dist/schedule.js"
     }
   },
   "files": [
@@ -24,7 +30,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && tsup --config tsup.schedule.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun test src"
   },

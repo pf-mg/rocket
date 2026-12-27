@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { automationScheduleSchema } from "@openwork/types/automations"
 import { automationOccurrenceIdentity, automationRevisionDigest } from "./contracts.js"
-import { nextAutomationOccurrence, recoverableAutomationOccurrence } from "./schedule.js"
+import { missedAutomationOccurrences, nextAutomationOccurrence, recoverableAutomationOccurrence } from "./schedule.js"
 import { assertAutomationTransition, canTransitionAutomation, isTerminalAutomationRunStatus } from "./state.js"
 import { selectDueAutomations } from "./tick.js"
 
@@ -34,6 +34,25 @@ describe("portable Automations core", () => {
       { after: Date.UTC(2026, 0, 1), now: Date.UTC(2026, 0, 5, 12) },
     )
     expect(recovered).toBe(Date.UTC(2026, 0, 5, 9))
+  })
+
+  test("returns the latest occurrence after more than five missed ones", () => {
+    const schedule = { kind: "daily", timezone: "America/Sao_Paulo", hour: 9, minute: 0 } as const
+    const after = Date.UTC(2026, 0, 1, 12, 30)
+    const now = Date.UTC(2026, 0, 15, 20)
+    expect(recoverableAutomationOccurrence(schedule, { after, now })).toBe(Date.UTC(2026, 0, 15, 12))
+    const missed = missedAutomationOccurrences(schedule, { after, now })
+    expect(missed).toHaveLength(14)
+    expect(missed[0]).toBe(Date.UTC(2026, 0, 2, 12))
+    expect(missed.at(-1)).toBe(Date.UTC(2026, 0, 15, 12))
+    expect(missedAutomationOccurrences(schedule, { after, now, limit: 3 })).toEqual(missed.slice(-3))
+  })
+
+  test("keeps the first occurrence when the wall clock repeats", () => {
+    expect(nextAutomationOccurrence(
+      { kind: "daily", timezone: "America/New_York", hour: 1, minute: 30 },
+      Date.UTC(2026, 10, 1, 0),
+    )).toBe(Date.UTC(2026, 10, 1, 5, 30))
   })
 
   test("normalizes weekly weekdays and rejects invalid timezones", () => {

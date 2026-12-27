@@ -28,6 +28,7 @@ import { migrateOpenworkCloudMcpRuntimeConfig } from "./cloud-mcp-health.js";
 import { migrateWorkspaceRuntimeConfigToEngineGlobal } from "./runtime-opencode-config-store.js";
 import { resolveOpencodeModelsUrl } from "./opencode-models-url.js";
 import { buildEngineSpawnEnv } from "./engine-spawn-env.js";
+import { scheduledTasksForConfig } from "./scheduled-tasks/server.js";
 import { serverRocketPaths } from "./rocket-paths.js";
 import { startWorkerActivityHeartbeat } from "./worker-activity-heartbeat.js";
 import pkg from "../package.json" with { type: "json" };
@@ -165,6 +166,9 @@ if (managedOpencode) {
   });
 }
 
+const scheduledTasks = config.readOnly ? null : scheduledTasksForConfig(config);
+scheduledTasks?.start();
+
 const url = `http://${config.host}:${server.port}`;
 logger.log("info", `OpenWork server listening on ${url}`);
 
@@ -194,6 +198,7 @@ if (args.verbose) {
 
 const shutdown = async () => {
   workerActivityHeartbeat?.stop();
+  await scheduledTasks?.stop().catch(() => undefined);
   if (managedOpencodeIdentity && !enginePool) {
     clearTrustedOpencodeProcess(config, managedOpencodeIdentity);
   }

@@ -39,6 +39,9 @@ import { migrateWorkspaceRuntimeConfigToEngineGlobal } from "./runtime-opencode-
 import { resolveOpencodeModelsUrl } from "./opencode-models-url.js";
 import { buildEngineSpawnEnv } from "./engine-spawn-env.js";
 import { serverRocketPaths } from "./rocket-paths.js";
+import { scheduledTaskNotification, type ScheduledTaskNotification } from "./scheduled-tasks/notifications.js";
+import type { ScheduledTaskScheduler } from "./scheduled-tasks/scheduler.js";
+import { scheduledTasksForConfig } from "./scheduled-tasks/server.js";
 import type { ServeResult } from "./serve-node.js";
 import type { LocalManagedMcpVaultKeyProvider, ServerConfig } from "./types.js";
 
@@ -68,6 +71,14 @@ export type EmbeddedServerHandle = {
   managedOpencode: { pid: number | null; isAlive: () => boolean } | null;
   /** Current managed-engine generations for desktop diagnostics and acceptance checks. */
   managedOpencodePool: () => EnginePoolSnapshot | null;
+  /** Local task scheduler, for the desktop shell. */
+  scheduledTasks: {
+    /** Re-evaluate the schedules now: the computer woke up. */
+    wake: () => Promise<void>;
+    /** Active tasks that will not run while Rocket is closed. */
+    quitSummary: ScheduledTaskScheduler["quitSummary"];
+    onNotification: (listener: (notification: ScheduledTaskNotification) => void) => () => void;
+  } | null;
   /** Stop the HTTP server and managed OpenCode (if any). */
   stop: () => Promise<void>;
 };
@@ -92,6 +103,9 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
 
   const releaseResources = async (): Promise<void> => {
     const errors: unknown[] = [];
+
+    // Before the engine goes away: active runs are recorded as interrupted.
+    await scheduledTasksForConfig(config)?.stop().catch((error) => errors.push(error));
 
     const identity = managedOpencodeIdentity;
     managedOpencodeIdentity = null;
@@ -314,6 +328,10 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
     });
   }
 
+  // The engine is up: due tasks can run and missed ones can be reported.
+  const scheduledTasks = config.readOnly ? null : scheduledTasksForConfig(config);
+  scheduledTasks?.start();
+
   const initialManagedOpencode = managedOpencode;
   return {
     port: server.port,
@@ -329,6 +347,16 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
         }
       : null,
     managedOpencodePool: () => enginePool?.snapshot() ?? null,
+    scheduledTasks: scheduledTasks
+      ? {
+          wake: () => scheduledTasks.tick(),
+          quitSummary: () => scheduledTasks.quitSummary(),
+          onNotification: (listener) => scheduledTasks.onEvent((event) => {
+            const notification = scheduledTaskNotification(event, scheduledTasks.getSettings());
+            if (notification) listener(notification);
+          }),
+        }
+      : null,
     stop,
   };
 }

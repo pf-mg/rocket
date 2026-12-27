@@ -101,6 +101,8 @@ export interface TaskExecutionResult {
   output?: string;
   retryable?: boolean;
   blocked?: boolean;
+  /** A task without files is a normal success (a prompt that only answers). */
+  artifactsOptional?: boolean;
 }
 
 export interface ExecutionCreateInput {

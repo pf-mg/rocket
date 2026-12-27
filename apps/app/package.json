@@ -54,6 +54,7 @@
     "@openwork/browser-tabs": "workspace:*",
     "@openwork/document-templates": "workspace:*",
     "@openwork/install-config": "workspace:*",
+    "@openwork/provider-origin": "workspace:*",
     "@openwork/types": "workspace:*",
     "@openwork/ui": "workspace:*",
     "@openwork/workbook": "workspace:*",
