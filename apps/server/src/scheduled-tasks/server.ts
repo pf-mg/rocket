@@ -55,8 +55,36 @@ export function createScheduledTaskEngine(
   client: (sessionId?: string) => WorkspaceClient,
   unwrap: typeof unwrapOpencodeResult,
 ): ScheduledTaskEngine {
+  const providers = new Map<string, string | null>();
+  /** Provider of the last exchange, read once per spell of work. */
+  const providerOf = async (id: string): Promise<string | null> => {
+    const messages = unwrap(await client(id).session.messages({ sessionID: id, limit: 4 }), "/session/message") as unknown[];
+    for (const entry of [...messages].reverse()) {
+      const info = (entry as { info?: { providerID?: unknown; model?: { providerID?: unknown } } }).info;
+      const providerID = info?.providerID ?? info?.model?.providerID;
+      if (typeof providerID === "string") return providerID;
+    }
+    return null;
+  };
   return {
     ...engine,
+    busySessions: async () => {
+      const statuses = await engine.status();
+      const busy = Object.entries(statuses).flatMap(([id, status]) =>
+        (status as { type?: unknown } | null)?.type === "busy" ? [id] : []);
+      for (const id of providers.keys()) if (!busy.includes(id)) providers.delete(id);
+      if (busy.length === 0) return [];
+      const opencode = client();
+      const [permissions, questions] = await Promise.all([opencode.permission.list(), opencode.question.list()]);
+      const waiting = new Set([...unwrap(permissions, "/permission"), ...unwrap(questions, "/question")].map((request) => request.sessionID));
+      const sessions = [];
+      for (const id of busy) {
+        if (waiting.has(id)) continue;
+        if (!providers.has(id)) providers.set(id, await providerOf(id).catch(() => null));
+        sessions.push({ id, providerID: providers.get(id) ?? null });
+      }
+      return sessions;
+    },
     session: async (id) => {
       const result = await client(id).session.get({ sessionID: id });
       if (result.response?.status === 404) return null;
@@ -101,7 +129,7 @@ export function createScheduledTaskEngine(
 
 export function createScheduledTasksForConfig(
   config: ServerConfig,
-  options: Pick<ScheduledTaskSchedulerOptions, "engineFor" | "engineReady" | "log">,
+  options: Pick<ScheduledTaskSchedulerOptions, "engineFor" | "engineReady" | "authorizedFolders" | "log">,
 ): ScheduledTaskScheduler {
   const scheduler = new ScheduledTaskScheduler({
     ...options,

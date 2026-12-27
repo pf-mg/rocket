@@ -1,4 +1,6 @@
 import type {
+  ScheduledTaskBatchInput,
+  ScheduledTaskBatchSource,
   ScheduledTaskInput,
   ScheduledTaskMode,
   ScheduledTaskModel,
@@ -81,12 +83,43 @@ function readPolicy(value: unknown): ScheduledTaskPolicy {
   };
 }
 
+function readBatchSource(value: unknown): ScheduledTaskBatchSource {
+  if (!isRecord(value)) throw invalid("batch.source");
+  const strings = (entries: unknown, field: string): string[] => {
+    if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === "string" && entry.length <= 4_096)) throw invalid(field);
+    return entries as string[];
+  };
+  if (value.kind === "files") return { kind: "files", paths: strings(value.paths, "batch.source.paths") };
+  if (value.kind !== "folder" || typeof value.path !== "string") throw invalid("batch.source");
+  return {
+    kind: "folder",
+    path: value.path,
+    extensions: strings(value.extensions ?? [], "batch.source.extensions"),
+    recursive: value.recursive === true,
+  };
+}
+
+function readBatch(value: unknown): ScheduledTaskBatchInput {
+  if (!isRecord(value)) throw invalid("batch");
+  const { output } = value;
+  if (output !== undefined && output !== "answer" && output !== "files" && output !== "both") throw invalid("batch.output");
+  return {
+    source: readBatchSource(value.source),
+    ...(output ? { output } : {}),
+    // Changing or moving the originals is never assumed.
+    editOriginals: value.editOriginals === true,
+    moveProcessed: value.moveProcessed === true,
+    onlyChanged: value.onlyChanged !== false,
+  };
+}
+
 function readUpdate(body: Record<string, unknown>): ScheduledTaskUpdate {
   const update: ScheduledTaskUpdate = {};
   const name = optionalString(body, "name", 200);
   if (name !== undefined) update.name = name;
   const prompt = optionalString(body, "prompt", 100_000);
   if (prompt !== undefined) update.prompt = prompt;
+  if (body.batch !== undefined) update.batch = body.batch === null ? null : readBatch(body.batch);
   if (body.schedule !== undefined) update.schedule = body.schedule as ScheduledTaskUpdate["schedule"];
   if (body.model !== undefined) update.model = readModel(body.model, "model");
   if (body.fallbackModel !== undefined) {
@@ -102,6 +135,8 @@ function readUpdate(body: Record<string, unknown>): ScheduledTaskUpdate {
     "includeLastResult",
     "runLateWithoutAsking",
     "usesBrowser",
+    "startNow",
+    "testFirst",
     "confirmExternalModel",
     "confirmExternalFallback",
   ] as const) {
@@ -159,6 +194,8 @@ export function registerScheduledTaskRoutes(options: RegisterScheduledTaskRoutes
     const body = await options.readJsonBody(ctx.request);
     return jsonResponse(await scheduler.preview(workspace, {
       schedule: body.schedule,
+      startNow: body.startNow === true,
+      batch: body.batch ? readBatch(body.batch) : null,
       model: body.model ? readModel(body.model, "model") : null,
       fallbackModel: body.fallbackModel ? readModel(body.fallbackModel, "fallbackModel") : null,
       mode: body.mode === undefined ? "fully" : readMode(body.mode),
@@ -212,6 +249,37 @@ export function registerScheduledTaskRoutes(options: RegisterScheduledTaskRoutes
       return jsonResponse({ task });
     });
   }
+
+  const batch = `${base}/:taskId/batches/:runId`;
+
+  addRoute(routes, "GET", `${batch}/items`, "client", async (ctx) => {
+    const workspace = await options.resolveWorkspace(config, ctx.params.id);
+    const since = Number(ctx.url.searchParams.get("since") ?? 0);
+    return jsonResponse(await scheduler.batchItems(workspace.id, ctx.params.taskId, ctx.params.runId, Number.isFinite(since) ? since : 0));
+  });
+
+  const batchActions = {
+    pause: (workspace: WorkspaceInfo, taskId: string, runId: string) => scheduler.pauseBatch(workspace.id, taskId, runId),
+    continue: (workspace: WorkspaceInfo, taskId: string, runId: string) => scheduler.continueBatch(workspace.id, taskId, runId),
+    "retry-failed": (workspace: WorkspaceInfo, taskId: string, runId: string) =>
+      scheduler.retryBatchFailures(workspace.id, taskId, runId),
+  };
+  for (const [action, apply] of Object.entries(batchActions)) {
+    addRoute(routes, "POST", `${batch}/${action}`, "client", async (ctx) => {
+      const workspace = await writable(ctx);
+      const task = await apply(workspace, ctx.params.taskId, ctx.params.runId);
+      await audit(ctx, workspace, `batch_${action.replace("-", "_")}`, task.id, `Batch of task ${task.id}: ${action}`);
+      return jsonResponse({ task });
+    });
+  }
+
+  addRoute(routes, "POST", `${batch}/return`, "client", async (ctx) => {
+    const workspace = await writable(ctx);
+    const { taskId, runId } = ctx.params;
+    const result = await scheduler.returnBatchFiles(workspace.id, taskId, runId);
+    await audit(ctx, workspace, "batch_return", taskId, `Batch of task ${taskId}: ${result.returned} files returned`);
+    return jsonResponse(result);
+  });
 
   addRoute(routes, "POST", `${base}/:taskId/resolve`, "client", async (ctx) => {
     const workspace = await writable(ctx);

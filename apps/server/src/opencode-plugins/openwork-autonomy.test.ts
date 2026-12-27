@@ -114,6 +114,28 @@ describe("autonomy plugin", () => {
     expect(output.status).toBe("ask");
   });
 
+  test("stops tools that would write outside the writable paths without asking", async () => {
+    const root = await workspace();
+    const input = join(root, "entrada");
+    const output = join(input, "Resultados", "a.xlsx");
+    await writeAutonomySessionPolicy(root, "ses_1", defaultAutonomyPolicy("fully", root, {
+      executionId: "exe_block",
+      writablePaths: [output],
+      protectedPaths: [input],
+    }));
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    const run = (tool: string, args: unknown) => hooks["tool.execute.before"]({ tool, sessionID: "ses_1" }, { args });
+    await expect(run("openwork_spreadsheet_write", { path: "entrada/a.xlsx" })).rejects.toThrow("read-only");
+    await expect(run("files_move_file", { source: join(input, "a.xlsx"), destination: join(output, "a.xlsx") })).rejects.toThrow("read-only");
+    await expect(run("openwork_execute", { params: { targetPath: join(input, "a.xlsx") } })).rejects.toThrow("read-only");
+    await run("openwork_spreadsheet_write", { path: join(output, "novo.xlsx") });
+    await run("convert_and_save", { inputPath: join(input, "a.xlsx"), outputPath: join(output, "a.csv") });
+    await run("openwork_spreadsheet_read", { path: "entrada/a.xlsx" });
+    await run("read", { filePath: join(input, "a.xlsx") });
+    const raw = await readFile(join(root, ".rocket", "autonomous-executions", "exe_block", "journal.jsonl"), "utf8");
+    expect(raw.match(/"decision":"deny"/g)).toHaveLength(3);
+  });
+
   test("journals tool starts without arguments", async () => {
     const root = await workspace();
     await writeAutonomySessionPolicy(root, "ses_1", defaultAutonomyPolicy("fully", root, {

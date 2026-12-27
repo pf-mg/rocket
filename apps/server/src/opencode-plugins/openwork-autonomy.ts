@@ -13,6 +13,7 @@ import {
   appendAutonomyJournalLine,
   autoQuestionAnswers,
   evaluateAutonomyPermission,
+  forbiddenToolTarget,
   readAutonomySessionPolicy,
 } from "../autonomy-policy.js";
 import { appendAgentInstructions, createInstructionSection } from "./agent-instruction-compose.js";
@@ -202,6 +203,9 @@ export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
         lines.push("If no allowed pattern fits the command you need, do not try to work around the restriction; use another authorized approach or report the limitation.");
       }
       lines.push(`Pre-authorized directories: ${policy.allowedDirectories.join(", ") || "(none)"}.`);
+      if (policy.writablePaths) {
+        lines.push(`Files may be created or changed only in: ${policy.writablePaths.join(", ") || "(nowhere)"}. Everything else is read-only.`);
+      }
       lines.push(
         policy.allowQuestions
           ? "If a question is needed, the first/recommended option is answered automatically."
@@ -313,9 +317,30 @@ export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
     ): Promise<void> => {
       if (!input?.sessionID) return;
       const policy = await policyForSession(roots, input.sessionID);
-      if (!policy?.executionId) return;
+      if (!policy) return;
       const root = roots[0] ?? "";
       const args = output?.args;
+      const forbidden = policy.mode === "supervised" ? null : forbiddenToolTarget(policy, input.tool, args, root);
+      if (forbidden) {
+        if (policy.executionId) {
+          await appendAutonomyJournalLine(root, policy.executionId, {
+            at: Date.now(),
+            executionId: policy.executionId,
+            type: "permission.decision",
+            ...(policy.taskId ? { taskId: policy.taskId } : {}),
+            data: {
+              sessionID: input.sessionID,
+              permission: input.tool,
+              operation: "write",
+              decision: "deny",
+              reason: "target is read-only in this execution",
+              paths: [forbidden],
+            },
+          });
+        }
+        throw new Error(`Blocked by the autonomy policy: ${forbidden} is read-only in this execution. Write only in ${policy.writablePaths?.join(", ") || "(nowhere)"}.`);
+      }
+      if (!policy.executionId) return;
       const skillName = input.tool === "skill"
         && args && typeof args === "object" && !Array.isArray(args)
         && typeof (args as Record<string, unknown>).name === "string"

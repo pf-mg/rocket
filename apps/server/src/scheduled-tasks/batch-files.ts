@@ -1,0 +1,348 @@
+import { createHash } from "node:crypto";
+import { constants, createReadStream } from "node:fs";
+import { copyFile, link, lstat, mkdir, open, readdir, realpath, stat, unlink, utimes } from "node:fs/promises";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import type { ScheduledTaskBatchSource, ScheduledTaskFile } from "@openwork/types/scheduled-tasks";
+
+import { isPathInside } from "../autonomy-policy.js";
+import type { AutonomyPromptFile } from "../execution-runner.js";
+
+export type BatchFile = {
+  path: string;
+  /** Path relative to the source, with `/`. */
+  name: string;
+  bytes: number;
+  mtimeMs: number;
+};
+
+export type BatchScan = {
+  files: BatchFile[];
+  /** Files per extension before the type filter. */
+  types: Record<string, number>;
+  bytes: number;
+  truncated: boolean;
+};
+
+export const MAX_BATCH_FILES = 10_000;
+/** Larger files are only cited: the engine keeps a copy of every attachment. */
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const MAX_DEPTH = 32;
+/** Never read, in any language and for any task. */
+export const RESERVED_FOLDERS = ["Resultados", "Processados", "Results", "Processed"];
+const SYSTEM_FILES = new Set(["thumbs.db", "desktop.ini"]);
+
+function isHidden(name: string): boolean {
+  return name.startsWith(".") || name.startsWith("~$") || SYSTEM_FILES.has(name.toLowerCase());
+}
+
+export function fileExtension(path: string): string {
+  return extname(path).slice(1).toLowerCase();
+}
+
+function toName(base: string, path: string): string {
+  return relative(base, path).split(sep).join("/");
+}
+
+export function sourceBase(source: ScheduledTaskBatchSource): string {
+  if (source.kind === "folder") return resolve(source.path);
+  const folders = source.paths.map((path) => dirname(resolve(path)));
+  let base = folders[0] ?? "";
+  while (!folders.every((folder) => isPathInside(base, folder)) && dirname(base) !== base) base = dirname(base);
+  return base;
+}
+
+/**
+ * Lists the files of a batch. Hidden files are left out, links to folders are
+ * not followed and a link to a file counts only when it stays in the source.
+ */
+export async function scanBatchFiles(
+  source: ScheduledTaskBatchSource,
+  options: { exclude?: string[]; limit?: number } = {},
+): Promise<BatchScan> {
+  const limit = options.limit ?? MAX_BATCH_FILES;
+  const base = sourceBase(source);
+  const found = new Map<string, BatchFile>();
+  const scan: BatchScan = { files: [], types: {}, bytes: 0, truncated: false };
+
+  const add = async (path: string, wanted: ReadonlySet<string> | null) => {
+    const info = await stat(path).catch(() => null);
+    if (!info?.isFile() || found.has(path)) return;
+    const extension = fileExtension(path);
+    scan.types[extension] = (scan.types[extension] ?? 0) + 1;
+    if (wanted && !wanted.has(extension)) return;
+    if (found.size >= limit) {
+      scan.truncated = true;
+      return;
+    }
+    found.set(path, { path, name: toName(base, path), bytes: info.size, mtimeMs: info.mtimeMs });
+  };
+
+  if (source.kind === "files") {
+    for (const entry of source.paths) {
+      const path = resolve(entry);
+      if ((await lstat(path).catch(() => null))?.isFile()) await add(path, null);
+    }
+  } else {
+    const wanted = source.extensions.length ? new Set(source.extensions) : null;
+    const realBase = await realpath(base);
+    const excluded = [...RESERVED_FOLDERS.map((name) => join(base, name)), ...(options.exclude ?? []).map((path) => resolve(path))];
+    const isExcluded = (path: string) => excluded.some((folder) => isPathInside(folder, path));
+    const visit = async (folder: string, depth: number): Promise<void> => {
+      const entries = await readdir(folder, { withFileTypes: true });
+      for (const entry of entries) {
+        if (isHidden(entry.name)) continue;
+        const path = join(folder, entry.name);
+        if (isExcluded(path)) continue;
+        if (entry.isDirectory()) {
+          if (source.recursive && depth < MAX_DEPTH) await visit(path, depth + 1).catch(() => undefined);
+        } else if (entry.isFile()) {
+          await add(path, wanted);
+        } else if (entry.isSymbolicLink()) {
+          const target = await realpath(path).catch(() => null);
+          if (!target || !isPathInside(realBase, target)) continue;
+          // The file itself is processed (and moved), never the link.
+          const actual = join(base, relative(realBase, target));
+          if (toName(base, actual).split("/").some(isHidden) || isExcluded(actual)) continue;
+          await add(actual, wanted);
+        }
+      }
+    };
+    await visit(base, 0);
+  }
+
+  const collator = new Intl.Collator(undefined, { numeric: true });
+  scan.files = [...found.values()].sort((left, right) => collator.compare(left.name, right.name));
+  scan.bytes = scan.files.reduce((total, file) => total + file.bytes, 0);
+  return scan;
+}
+
+/** First, middle and last: a sample less uniform than the first three. */
+export function sampleFiles<T>(files: T[], size = 3): T[] {
+  if (files.length <= size) return [...files];
+  return Array.from({ length: size }, (_, index) => files[Math.round((index * (files.length - 1)) / (size - 1))]!);
+}
+
+/** Files left in the folder of one item, which no other item can write to. */
+export async function listOutputFiles(folder: string, limit = 50): Promise<ScheduledTaskFile[]> {
+  const files: ScheduledTaskFile[] = [];
+  const visit = async (current: string, depth: number): Promise<void> => {
+    const entries = await readdir(current, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (files.length >= limit) return;
+      const path = join(current, entry.name);
+      if (entry.isDirectory() && depth < 8) await visit(path, depth + 1);
+      else if (entry.isFile()) files.push({ path, bytes: (await stat(path)).size });
+    }
+  };
+  await visit(folder, 0);
+  return files;
+}
+
+// ---------------------------------------------------------------------------
+// Writing and moving without ever replacing a file
+// ---------------------------------------------------------------------------
+
+function numbered(path: string, attempt: number): string {
+  if (attempt === 1) return path;
+  const extension = extname(path);
+  return join(dirname(path), `${basename(path, extension)} (${attempt})${extension}`);
+}
+
+function errorCode(error: unknown): string | undefined {
+  return (error as NodeJS.ErrnoException | null)?.code;
+}
+
+/** Creates `path`, or the first numbered name that is free. */
+export async function writeNewFile(path: string, content: string | AsyncIterable<string>): Promise<string> {
+  await mkdir(dirname(path), { recursive: true });
+  for (let attempt = 1; ; attempt += 1) {
+    const candidate = numbered(path, attempt);
+    let handle;
+    try {
+      handle = await open(candidate, "wx");
+    } catch (error) {
+      if (errorCode(error) === "EEXIST" && attempt < 10_000) continue;
+      throw error;
+    }
+    try {
+      if (typeof content === "string") await handle.writeFile(content, "utf8");
+      else for await (const chunk of content) await handle.appendFile(chunk, "utf8");
+      await handle.sync();
+    } catch (error) {
+      await handle.close();
+      await unlink(candidate).catch(() => undefined);
+      throw error;
+    }
+    await handle.close();
+    return candidate;
+  }
+}
+
+async function digest(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+  return hash.digest("hex");
+}
+
+export type MoveOptions = {
+  /** Told the exact destination before anything happens, for crash recovery. */
+  onTarget?: (path: string) => Promise<void>;
+  /** Replaced in tests to act like another volume. */
+  linkFile?: (from: string, to: string) => Promise<void>;
+  copy?: (from: string, to: string) => Promise<void>;
+};
+
+/**
+ * Moves a file without replacing another. In the same volume the new name is
+ * created as a hard link, which fails when the name is taken. Elsewhere the
+ * copy is compared with the original before the original is removed.
+ */
+export async function moveWithoutOverwrite(from: string, wanted: string, options: MoveOptions = {}): Promise<string> {
+  const linkFile = options.linkFile ?? link;
+  const copy = options.copy ?? ((source: string, target: string) => copyFile(source, target, constants.COPYFILE_EXCL));
+  const info = await lstat(from);
+  if (!info.isFile()) throw new Error(`Not a regular file: ${from}`);
+  await mkdir(dirname(wanted), { recursive: true });
+  for (let attempt = 1; ; attempt += 1) {
+    const target = numbered(wanted, attempt);
+    if (await lstat(target).catch(() => null)) {
+      if (attempt >= 10_000) throw new Error(`No free name for ${wanted}`);
+      continue;
+    }
+    await options.onTarget?.(target);
+    try {
+      await linkFile(from, target);
+    } catch (error) {
+      const code = errorCode(error);
+      if (code === "EEXIST") continue;
+      if (!code || !["EXDEV", "EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EMLINK", "EINVAL", "UNKNOWN"].includes(code)) throw error;
+      try {
+        await copy(from, target);
+      } catch (copyError) {
+        if (errorCode(copyError) === "EEXIST") continue;
+        // The name was free a moment ago, so what is there is our partial copy.
+        await unlink(target).catch(() => undefined);
+        throw copyError;
+      }
+      const [original, copied] = await Promise.all([digest(from), digest(target)]).catch(() => ["", null] as const);
+      if (original !== copied) {
+        await unlink(target).catch(() => undefined);
+        throw new Error(`The copy of ${basename(from)} does not match the original`);
+      }
+      await utimes(target, info.atime, info.mtime).catch(() => undefined);
+    }
+    try {
+      await unlink(from);
+    } catch (error) {
+      await unlink(target).catch(() => undefined);
+      throw error;
+    }
+    return target;
+  }
+}
+
+/** Finishes or discards a move that a crash cut in half. True when it is done. */
+export async function recoverMove(from: string, to: string): Promise<boolean> {
+  const [source, target] = await Promise.all([lstat(from).catch(() => null), lstat(to).catch(() => null)]);
+  if (!target) return false;
+  if (!source) return true;
+  if (source.dev !== target.dev || source.ino !== target.ino) return false;
+  await unlink(from);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Prompt
+// ---------------------------------------------------------------------------
+
+const MIME_TYPES: Record<string, string> = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+};
+
+async function looksLikeText(path: string): Promise<boolean> {
+  const handle = await open(path, "r");
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(4_096), 0, 4_096, 0);
+    return !buffer.subarray(0, bytesRead).includes(0);
+  } finally {
+    await handle.close();
+  }
+}
+
+/** The file as a chat attachment, or null when the model gets only its path. */
+export async function promptAttachment(file: Pick<BatchFile, "path" | "bytes">): Promise<AutonomyPromptFile | null> {
+  if (file.bytes === 0 || file.bytes > MAX_ATTACHMENT_BYTES) return null;
+  const mime = MIME_TYPES[fileExtension(file.path)] ?? (await looksLikeText(file.path) ? "text/plain" : null);
+  return mime ? { url: pathToFileURL(file.path).href, mime, filename: basename(file.path) } : null;
+}
+
+const FILE_VARIABLE = /\{\{\s*arquivo\s*\}\}/gi;
+
+export function batchPrompt(input: {
+  prompt: string;
+  file: Pick<BatchFile, "name" | "path">;
+  outputFolder: string;
+  output: "answer" | "files" | "both";
+  editOriginals: boolean;
+  portuguese: boolean;
+}): string {
+  // The replacement is a function: a file name may contain `$&`.
+  const text = input.prompt.replace(FILE_VARIABLE, () => input.file.name);
+  const lines = input.portuguese
+    ? [
+        `Arquivo desta vez: ${input.file.path}`,
+        "Trate somente este arquivo. Os demais do lote são tratados em outras conversas.",
+        input.output === "answer"
+          ? "Entregue o resultado na própria resposta, sem criar arquivos."
+          : `Grave os arquivos que gerar somente nesta pasta: ${input.outputFolder}`,
+        input.editOriginals
+          ? "Você pode alterar o arquivo original."
+          : "O arquivo original é somente leitura: não tente alterá-lo, movê-lo nem apagá-lo.",
+      ]
+    : [
+        `File for this turn: ${input.file.path}`,
+        "Work on this file only. The others in the batch are handled in other conversations.",
+        input.output === "answer"
+          ? "Give the result in the answer itself, without creating files."
+          : `Save the files you create only in this folder: ${input.outputFolder}`,
+        input.editOriginals
+          ? "You may change the original file."
+          : "The original file is read-only: do not try to change, move or delete it.",
+      ];
+  return [text, "", "---", ...lines].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// CSV
+// ---------------------------------------------------------------------------
+
+/** Excel refuses longer cells. */
+const MAX_CELL_CHARS = 32_000;
+
+/** Quotes a value and keeps spreadsheets from reading it as a formula. */
+export function csvCell(value: string): string {
+  const text = value.length > MAX_CELL_CHARS ? `${value.slice(0, MAX_CELL_CHARS - 1)}…` : value;
+  const safe = /^[\s\u0000]*[=+\-@]/.test(text) || /^[\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+/** With a BOM and, in Portuguese, `;`: what Excel expects there. */
+export async function* csvLines(
+  rows: AsyncIterable<string[]>,
+  header: string[],
+  portuguese: boolean,
+): AsyncIterable<string> {
+  const separator = portuguese ? ";" : ",";
+  yield `\uFEFF${header.map(csvCell).join(separator)}\r\n`;
+  for await (const row of rows) yield `${row.map(csvCell).join(separator)}\r\n`;
+}

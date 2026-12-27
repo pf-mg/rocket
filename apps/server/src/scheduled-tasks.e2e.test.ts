@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { ScheduledTaskDetail, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
+import type { ScheduledTaskBatchItems, ScheduledTaskDetail, ScheduledTaskPreview, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
 import { startServer } from "./server.js";
 import { mkdtempOutsideOsTemp } from "./test-workspace-root.js";
@@ -133,6 +133,33 @@ test("creates, runs, answers and deletes a task through the API", async () => {
 
   expect((await call(owner, "POST", `${base}/${id}/pause`)).body).toMatchObject({ task: { state: "paused" } });
   expect((await call(owner, "POST", `${base}/${id}/resolve`, { action: "skip" })).status).toBe(409);
+
+  const folder = join(workspacePath, "entrada");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "a.txt"), "a");
+  const batch = { source: { kind: "folder", path: folder, extensions: ["txt"] }, moveProcessed: true };
+  const preview = await call<ScheduledTaskPreview>(viewer, "POST", `${base}/preview`, { startNow: true, batch, model: input.model });
+  expect(preview.body).toMatchObject({ occurrences: [], batch: { total: 1, types: { txt: 1 }, unauthorizedPath: null } });
+  const outside = await call<ScheduledTaskPreview>(viewer, "POST", `${base}/preview`, {
+    startNow: true, batch: { source: { kind: "folder", path: root } }, model: input.model,
+  });
+  expect(outside.body.batch).toMatchObject({ unauthorizedPath: root, total: 0 });
+  expect((await call(owner, "PATCH", `${base}/${id}`, { batch: { source: { kind: "zip" } } })).status).toBe(400);
+  expect((await call(viewer, "PATCH", `${base}/${id}`, { batch, startNow: true })).status).toBe(403);
+  expect((await call(owner, "PATCH", `${base}/${id}`, { batch, startNow: true })).status).toBe(200);
+  detail = null;
+  for (let index = 0; index < 400 && !(detail?.runs[0]?.batch && detail.runs[0].status === "succeeded"); index += 1) {
+    await Bun.sleep(25);
+    detail = (await call<ScheduledTaskDetail>(viewer, "GET", `${base}/${id}`)).body;
+  }
+  const runPath = `${base}/${id}/batches/${detail!.runs[0]!.id}`;
+  const items = await call<ScheduledTaskBatchItems>(viewer, "GET", `${runPath}/items?since=0`);
+  expect(items.body.items).toMatchObject([{ name: "a.txt", status: "done" }]);
+  expect(items.body.items[0]!.movedTo).toBe(join(folder, "Processed", "a.txt"));
+  expect((await call(owner, "POST", `${runPath}/retry-failed`)).status).toBe(409);
+  expect((await call(viewer, "POST", `${runPath}/return`)).status).toBe(403);
+  expect((await call(owner, "POST", `${runPath}/return`)).body).toEqual({ returned: 1, failed: 0 });
+
   const audit = await call<{ items: Array<{ action: string }> }>(owner, "GET", "/workspace/ws_1/audit");
   expect(audit.body.items.map((entry) => entry.action)).toContain("scheduled_task.pause");
   expect((await call(owner, "DELETE", `${base}/${id}`)).status).toBe(200);

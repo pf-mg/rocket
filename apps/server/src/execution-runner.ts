@@ -32,11 +32,16 @@ import {
   type TaskExecutionResult,
 } from "./execution-types.js";
 
+export type AutonomyPromptFile = { url: string; mime: string; filename: string };
+
+export type AutonomySessionRule = { permission: string; pattern: string; action: "allow" | "deny" | "ask" };
+
 export interface AutonomyEngine {
-  createSession(title: string, parentID?: string): Promise<string>;
+  createSession(title: string, parentID?: string, permission?: AutonomySessionRule[]): Promise<string>;
   prompt(input: {
     sessionId: string;
     text: string;
+    files?: AutonomyPromptFile[];
     agent?: string;
     system?: string;
     model?: { providerID: string; modelID: string; variant?: string | null } | null;
@@ -79,6 +84,7 @@ export type AutonomyTurnResult = {
 export type AutonomyTurnOptions = {
   sessionId: string;
   text: string;
+  files?: AutonomyPromptFile[];
   agent?: string;
   system?: string;
   model?: { providerID: string; modelID: string; variant?: string | null } | null;
@@ -90,6 +96,10 @@ export type AutonomyTurnOptions = {
   retryTimeoutMs?: number;
   /** Give up when the engine never starts answering. */
   startTimeoutMs?: number;
+  /** Idle polls that confirm the end of the turn. */
+  settledPolls?: number;
+  /** Called once per spell of provider retries, with the provider message. */
+  onProviderRetry?: (message: string) => void;
   /** Called on every poll. Returning `true` means the turn waits for a person. */
   onPoll?: () => Promise<boolean>;
 };
@@ -236,6 +246,7 @@ export async function runAutonomyTurn(
     await engine.prompt({
       sessionId: options.sessionId,
       text: options.text,
+      ...(options.files?.length ? { files: options.files } : {}),
       ...(options.agent ? { agent: options.agent } : {}),
       ...(options.system ? { system: options.system } : {}),
       ...(options.model ? { model: options.model } : {}),
@@ -300,12 +311,13 @@ export async function runAutonomyTurn(
     const settled = running === false || (running === null && Boolean(current?.completed || current?.error));
     if (rawMessages && current && stable && settled) {
       idlePolls += 1;
-      if (idlePolls >= 5) break;
+      if (idlePolls >= (options.settledPolls ?? 5)) break;
     }
     const retrying = retryMessage(statuses, options.sessionId);
     if (!retrying) {
       retryingSince = null;
     } else {
+      if (retryingSince === null) options.onProviderRetry?.(retrying);
       retryingSince ??= Date.now();
       if (options.retryTimeoutMs !== undefined && Date.now() - retryingSince >= options.retryTimeoutMs) {
         givenUp = { name: "ProviderRetryTimeout", statusCode: null, message: retrying, body: null };

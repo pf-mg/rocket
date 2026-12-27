@@ -18,7 +18,12 @@ import {
   type AutonomyPolicy,
 } from "../autonomy-policy.js";
 import { discoverArtifacts } from "../execution-orchestrator.js";
-import { runAutonomyTurn, type AutonomyEngine } from "../execution-runner.js";
+import {
+  runAutonomyTurn,
+  type AutonomyEngine,
+  type AutonomyPromptFile,
+  type AutonomySessionRule,
+} from "../execution-runner.js";
 import type {
   ExecutionRunnerContext,
   ExecutionTaskExecutor,
@@ -53,6 +58,8 @@ export interface ScheduledTaskEngine extends AutonomyEngine {
   pendingRequests(sessionId: string): Promise<{ permissions: EnginePermission[]; questions: EngineQuestion[] }>;
   replyPermission(sessionId: string, requestId: string, reply: "once" | "reject"): Promise<void>;
   rejectQuestion(sessionId: string, requestId: string): Promise<void>;
+  /** Conversations answering right now; those waiting for the person are left out. */
+  busySessions?(): Promise<Array<{ id: string; providerID: string | null }>>;
 }
 
 /** Verdict given right before anything is sent to a model. */
@@ -63,7 +70,12 @@ export type ModelInspection =
   | { kind: "engine_error"; message: string };
 
 export class ScheduledRunError extends Error {
-  constructor(readonly kind: "blocked" | "failed", readonly issue: ScheduledTaskIssue) {
+  constructor(
+    readonly kind: "blocked" | "failed",
+    readonly issue: ScheduledTaskIssue,
+    /** What was away, when the failure says nothing about the prompt. */
+    readonly unavailable: "model" | "engine" | null = null,
+  ) {
     super(issue.message);
     this.name = "ScheduledRunError";
   }
@@ -92,6 +104,16 @@ export type ScheduledPromptExecutorOptions = {
   onAttempt: () => void;
   onSession: (sessionId: string) => void;
   onWaiting: (waiting: boolean) => void;
+  /** Continues a conversation instead of creating one. */
+  sessionId?: string | null;
+  sessionRules?: AutonomySessionRule[];
+  files?: AutonomyPromptFile[];
+  writablePaths?: string[];
+  protectedPaths?: string[];
+  /** Replaces the search for files the conversation mentions. */
+  listFiles?: () => Promise<ScheduledTaskFile[]>;
+  settledPolls?: number;
+  onProviderRetry?: (message: string) => void;
   turnTimeoutMs?: number;
   idleTimeoutMs?: number;
   pollIntervalMs?: number;
@@ -145,7 +167,11 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
     const first = await this.tryModel(model, "model", context);
     if (first.kind === "done") return first.outcome;
     if (!fallbackModel || !first.fallback) {
-      throw new ScheduledRunError(first.blocked ? "blocked" : "failed", first.issue);
+      throw new ScheduledRunError(
+        first.blocked ? "blocked" : "failed",
+        first.issue,
+        first.fallback ? "model" : "engine",
+      );
     }
     this.options.onFallback(first.fallback);
     const second = await this.tryModel(fallbackModel, "fallback", context);
@@ -215,6 +241,7 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
         const turn = await runAutonomyTurn(this.options.engine, {
           sessionId,
           text: context.task.prompt,
+          ...(this.options.files?.length ? { files: this.options.files } : {}),
           model,
           signal,
           timeoutMs: this.options.turnTimeoutMs ?? 12 * 60 * 60 * 1000,
@@ -222,6 +249,8 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
           pollIntervalMs: this.options.pollIntervalMs ?? 1_000,
           retryTimeoutMs: this.options.retryTimeoutMs ?? 5 * 60 * 1000,
           startTimeoutMs: this.options.startTimeoutMs ?? 60 * 1000,
+          ...(this.options.settledPolls === undefined ? {} : { settledPolls: this.options.settledPolls }),
+          ...(this.options.onProviderRetry ? { onProviderRetry: this.options.onProviderRetry } : {}),
           onPoll: () => this.handleRequests(sessionId, context),
         });
         if (turn.aborted || signal.aborted) throw new Error("aborted");
@@ -238,7 +267,9 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
             outcome: {
               text: turn.text,
               finishReason: turn.finishReason,
-              files: await this.collectFiles(sessionId, context.task.startedAt ?? Date.now()),
+              files: this.options.listFiles
+                ? await this.options.listFiles()
+                : await this.collectFiles(sessionId, context.task.startedAt ?? Date.now()),
             },
           };
         }
@@ -279,6 +310,8 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
       allowedCommands: execution.allowedCommands,
       maxAttempts: 1,
       maxConcurrency: 1,
+      ...(this.options.writablePaths ? { writablePaths: this.options.writablePaths } : {}),
+      ...(this.options.protectedPaths ? { protectedPaths: this.options.protectedPaths } : {}),
       executionId: execution.id,
       taskId: task.id,
       expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
@@ -288,7 +321,12 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
   /** Attempts share one conversation, so a retry sees what was already done. */
   private async ensureSession(context: ExecutionRunnerContext & { task: ExecutionTaskRecord }): Promise<string> {
     if (this.sessionId) return this.sessionId;
-    const id = await this.options.engine.createSession(this.options.sessionTitle, this.options.parentSessionId);
+    const id = this.options.sessionId
+      ?? await this.options.engine.createSession(
+        this.options.sessionTitle,
+        this.options.parentSessionId,
+        this.options.sessionRules,
+      );
     await writeAutonomySessionPolicy(this.options.workspaceRoot, id, this.policy(context), { global: true });
     this.sessionId = id;
     this.options.onSession(id);

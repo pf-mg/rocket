@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { serverRocketPaths, type RocketPaths } from "./rocket-paths.js";
 
 export const AUTONOMY_MODES = ["supervised", "semi", "fully"] as const;
@@ -68,6 +68,13 @@ export interface AutonomyPolicy {
   allowedCommands: string[];
   maxAttempts: number;
   maxConcurrency: number;
+  /**
+   * When present, writes are accepted only inside these files or directories
+   * (and the shared temporary directory), whatever `allowedDirectories` says.
+   */
+  writablePaths?: string[];
+  /** Files or directories no tool may change, reported by name when denied. */
+  protectedPaths?: string[];
   /** Runtime-only metadata attached to a per-session policy file. */
   executionId?: string;
   taskId?: string;
@@ -376,6 +383,12 @@ export function normalizeAutonomyPolicy(
       : normalizeStringList(value.allowedCommands),
     maxAttempts: normalizeAttempts(value.maxAttempts, fallback.maxAttempts),
     maxConcurrency: normalizeConcurrency(value.maxConcurrency, fallback.maxConcurrency),
+    ...(value.writablePaths !== undefined || fallback.writablePaths
+      ? { writablePaths: value.writablePaths === undefined ? fallback.writablePaths : normalizeDirectoryList(value.writablePaths, workspaceRoot) }
+      : {}),
+    ...(value.protectedPaths !== undefined || fallback.protectedPaths
+      ? { protectedPaths: value.protectedPaths === undefined ? fallback.protectedPaths : normalizeDirectoryList(value.protectedPaths, workspaceRoot) }
+      : {}),
     ...(typeof value.executionId === "string" && value.executionId.trim() ? { executionId: value.executionId.trim() } : fallback.executionId ? { executionId: fallback.executionId } : {}),
     ...(typeof value.taskId === "string" && value.taskId.trim() ? { taskId: value.taskId.trim() } : fallback.taskId ? { taskId: fallback.taskId } : {}),
     createdAt: typeof value.createdAt === "number" ? value.createdAt : fallback.createdAt,
@@ -484,7 +497,7 @@ export function permissionPaths(permission: PermissionLike): string[] {
   if (Array.isArray(files)) {
     for (const entry of files) {
       if (!isRecord(entry)) continue;
-      for (const key of ["filepath", "filePath", "path", "relativePath", "file"]) push(entry[key]);
+      for (const key of ["filepath", "filePath", "path", "relativePath", "file", "movePath"]) push(entry[key]);
     }
   }
   const patterns = Array.isArray(permission.pattern) ? permission.pattern : permission.pattern ? [permission.pattern] : [];
@@ -493,6 +506,76 @@ export function permissionPaths(permission: PermissionLike): string[] {
     if (isAbsolute(expandHomePath(pattern)) || pattern.startsWith("~") || pattern.startsWith("$HOME")) push(pattern);
   }
   return unique(paths);
+}
+
+/** Real location of a path that may not exist yet. */
+function realTarget(path: string): string {
+  let current = resolve(path);
+  const missing: string[] = [];
+  while (true) {
+    try {
+      return join(realpathSync(current), ...missing);
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return resolve(path);
+      missing.unshift(basename(current));
+      current = parent;
+    }
+  }
+}
+
+/** A link inside a writable directory must not lead a write out of it. */
+export function isWritableByPolicy(policy: Pick<AutonomyPolicy, "writablePaths">, path: string): boolean {
+  if (!policy.writablePaths) return true;
+  const target = realTarget(path);
+  return [...policy.writablePaths, ...autonomyTempDirectories()].some((root) => isPathInside(realTarget(root), target));
+}
+
+const READ_ONLY_TOOL = /^(?:read|glob|grep|list|ls|codesearch|websearch|webfetch|skill|question|todo\w*)$|(?:^|_)(?:read|inspect|search|query|context|list|get|view)$/i;
+const WRITING_TOOL = /write|edit|patch|create|save|export|download|move|rename|delete|remove|copy/i;
+const PATH_ARGUMENT = /path|file|dir|folder|destination|target|output|source|input/i;
+const INPUT_ARGUMENT = /^(?:input|source|from|template)/i;
+
+/**
+ * Tools of plugins and MCP servers may write without asking the engine for
+ * permission. Returns the first path such a call must not touch, or null.
+ */
+export function forbiddenToolTarget(
+  policy: Pick<AutonomyPolicy, "writablePaths" | "protectedPaths">,
+  tool: string,
+  args: unknown,
+  workspaceRoot: string,
+): string | null {
+  // Shell commands go through the permission question, matched as a whole.
+  if (!policy.writablePaths || tool === "bash" || READ_ONLY_TOOL.test(tool)) return null;
+  const writes = WRITING_TOOL.test(tool);
+  const consumes = /move|rename|delete|remove/i.test(tool);
+  const visit = (value: unknown, key: string, depth: number): string | null => {
+    if (depth > 6) return null;
+    if (typeof value === "string") {
+      if (!PATH_ARGUMENT.test(key) || !value.trim() || value.length > 4_096 || /[\n\r]|^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return null;
+      const path = resolvePolicyPath(workspaceRoot, value.trim());
+      const isInput = INPUT_ARGUMENT.test(key) && !consumes;
+      if (writes && !isInput) return isWritableByPolicy(policy, path) ? null : path;
+      if (isInput || isWritableByPolicy(policy, path)) return null;
+      return policy.protectedPaths?.some((root) => isPathInside(realTarget(root), realTarget(path))) ? path : null;
+    }
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        const found = visit(entry, key, depth + 1);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (isRecord(value)) {
+      for (const [name, entry] of Object.entries(value)) {
+        const found = visit(entry, name, depth + 1);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  return visit(args, "", 0);
 }
 
 const SHELL_CONTROL_CHARS = /[;&|<>`$\n\r()]/;
@@ -557,6 +640,14 @@ export function evaluateAutonomyPermission(
     for (const path of paths) {
       if (!policy.allowedDirectories.some((root) => isPathInside(root, path))) {
         return unauthorizedDecision(policy, operation, `target is outside allowed directories: ${path}`, paths);
+      }
+      if (operation === "write" && !isWritableByPolicy(policy, path)) {
+        return {
+          action: "deny",
+          operation,
+          reason: `target is read-only in this execution: ${path}`,
+          paths: [path, ...paths.filter((entry) => entry !== path)],
+        };
       }
       if (operation === "write" && !artifactTypeAllowed(policy, path)) {
         return unauthorizedDecision(policy, operation, `artifact type is not authorized: ${path}`, paths);

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ScheduledTask, ScheduledTaskRun, ScheduledTaskSettings } from "@openwork/types/scheduled-tasks";
 
 import { sanitizeId } from "../autonomy-policy.js";
+import { batchDirectory, BatchRunStore, ProcessedRegistry, registryPath } from "./batch-store.js";
 
 export type StoredRun = ScheduledTaskRun & {
   /** Full answer, kept for "Incluir o último resultado". Never sent in lists. */
@@ -101,7 +102,11 @@ export class ScheduledTaskStore {
         const parsed: unknown = JSON.parse(await readFile(join(this.directory, "tasks", name), "utf8"));
         if (!isRecord(parsed) || parsed.version !== 1 || !isRecord(parsed.task) || !Array.isArray(parsed.runs)) continue;
         if (typeof parsed.task.id !== "string" || typeof parsed.cursor !== "number") continue;
-        tasks.push(parsed as unknown as StoredTask);
+        const entry = parsed as unknown as StoredTask;
+        // Tasks saved before batches existed.
+        entry.task.batch ??= null;
+        for (const run of entry.runs) run.batch ??= null;
+        tasks.push(entry);
       } catch {
         // An unreadable file must not take the other tasks down with it.
       }
@@ -118,6 +123,14 @@ export class ScheduledTaskStore {
   removeTask(id: string): Promise<void> {
     const path = this.taskPath(id);
     return this.enqueue(path, () => rm(path, { force: true }));
+  }
+
+  batchRun(runId: string): BatchRunStore {
+    return new BatchRunStore(batchDirectory(this.directory, runId));
+  }
+
+  processedRegistry(taskId: string): ProcessedRegistry {
+    return new ProcessedRegistry(registryPath(this.directory, taskId));
   }
 
   async loadSettings(): Promise<ScheduledTaskSettings> {
