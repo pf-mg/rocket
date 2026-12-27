@@ -3113,6 +3113,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                         retryStatus={liveStatus.type === "retry" ? liveStatus : null}
                         syncHealth={runSyncHealth}
                         ragSourcesByMessage={ragSourcesByMessage}
+                        hideSuggestions={scheduledTask !== null}
                       />
                     </MessageListProvider>
                   </EnvironmentVariableProvider>

@@ -402,6 +402,9 @@ function TaskEditor({ request, onClose, onOpenSession }: {
       </form>
 
       <DialogFooter>
+        {consentMissing && !externalBlocked ? (
+          <p className="mr-auto self-center text-xs text-amber-11">{t("scheduled.consent_pending")}</p>
+        ) : null}
         <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{t("common.cancel")}</Button>
         <Button type="submit" form="scheduled-task-form" disabled={!canSave}>
           {t(saving ? "scheduled.saving" : task ? "common.save" : "scheduled.create")}

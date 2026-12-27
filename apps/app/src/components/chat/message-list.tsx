@@ -1658,6 +1658,8 @@ interface MessageListProps {
   retryStatus?: RetryStatus | null
   syncHealth?: RunSyncHealth
   ragSourcesByMessage?: Record<string, RagSourceItem[]>
+  /** An empty session with other content, such as a scheduled task, needs no suggestions. */
+  hideSuggestions?: boolean
 }
 
 export function shouldShowMessageListLoading(
@@ -1674,7 +1676,7 @@ export function shouldShowRunReconnecting(status: ThreadStatus, syncDegraded: bo
   return status === "submitted" || status === "streaming" || status === "retrying"
 }
 
-export function MessageList({ messages, status, activityStatus, retryStatus, syncHealth, ragSourcesByMessage }: MessageListProps) {
+export function MessageList({ messages, status, activityStatus, retryStatus, syncHealth, ragSourcesByMessage, hideSuggestions }: MessageListProps) {
   const isStreaming = status === "streaming" || status === "retrying"
   const runActive = status === "submitted" || status === "streaming" || status === "retrying"
   const syncDegraded = syncHealth?.degraded === true
@@ -1752,7 +1754,7 @@ export function MessageList({ messages, status, activityStatus, retryStatus, syn
     >
       <RagSourcesContext.Provider value={ragSourcesByMessage ?? {}}>
       <div className={cn("flex flex-col gap-2 @container/message-list")}>
-        {messages.length === 0 && <TaskSuggestions className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 md:px-5 md:pb-5 grow" />}
+        {messages.length === 0 && !hideSuggestions && <TaskSuggestions className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 md:px-5 md:pb-5 grow" />}
 
         {items.map((item) => {
         if (isMessageGroup(item)) {

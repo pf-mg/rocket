@@ -3853,6 +3853,7 @@ export default {
   "scheduled.keep_open": "Rocket must be open at the scheduled time. If it is not, it asks what to do when you come back.",
   "scheduled.consent_model": "I allow this prompt and the files the task reads to be sent to {model}, an external service, in every run.",
   "scheduled.consent_fallback": "I allow the fallback model {model}, an external service, to receive this prompt and the files the task reads.",
+  "scheduled.consent_pending": "The use of the external cloud still needs your confirmation, at the end of the form.",
   "scheduled.saving": "Saving…",
   "scheduled.create": "Create task",
   "scheduled.created": "Task created",

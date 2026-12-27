@@ -3853,6 +3853,7 @@ export default {
   "scheduled.keep_open": "O Rocket precisa estar aberto na hora marcada. Se não estiver, ele pergunta o que fazer quando você voltar.",
   "scheduled.consent_model": "Autorizo enviar este prompt e os arquivos que a tarefa ler para {model}, um serviço externo, em todas as execuções.",
   "scheduled.consent_fallback": "Autorizo o modelo reserva {model}, um serviço externo, a receber este prompt e os arquivos que a tarefa ler.",
+  "scheduled.consent_pending": "Falta confirmar o uso da nuvem externa, no fim do formulário.",
   "scheduled.saving": "Salvando…",
   "scheduled.create": "Criar tarefa",
   "scheduled.created": "Tarefa criada",
