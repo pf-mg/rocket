@@ -2,9 +2,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Agent } from "@opencode-ai/sdk/v2/client";
-import { AppWindowMac, Cloud, Monitor, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, ShieldCheck, Square, Terminal, Zap } from "lucide-react";
+import { AppWindowMac, Cloud, Monitor, ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Mic, Paperclip, Plus, RefreshCw, Search, Settings, ShieldCheck, Square, Terminal, Zap } from "lucide-react";
 import fuzzysort from "fuzzysort";
 import { toast } from "@/components/ui/sonner";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CloudImportedPlugin, CloudImportedPluginFile } from "@/app/cloud/import-state";
 import type { ComposerAttachment, McpServerEntry, McpStatus, McpStatusMap, ModelOption, ModelRef, SkillCard, SlashCommandOption } from "@/app/types";
@@ -154,6 +155,9 @@ type ComposerProps = {
   /** Render inline in a page (new-task hero): no sticky dock chrome or inner max-width, aligning with sibling content. */
   flush?: boolean;
   topAccessory?: ReactNode;
+  /** Opens the scheduled task window for this draft; absent where tasks are not supported. */
+  onScheduleTask?: () => void;
+  hasScheduledTask?: boolean;
   /** Context usage of the open conversation; absent before one exists. */
   contextUsage?: ContextUsageControls;
 };
@@ -2324,6 +2328,37 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                         : t("composer.run_task")}
                   </span>
                 </button>
+                {props.onScheduleTask && !props.busy ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={(
+                        <button
+                          type="button"
+                          data-composer-send-menu
+                          aria-label={t("scheduled.send_options")}
+                          title={t("scheduled.send_options")}
+                          disabled={props.submissionPreparing}
+                          className="-ml-1 inline-flex h-9 w-6 shrink-0 items-center justify-center rounded-full text-gray-10 transition-colors hover:bg-gray-4 hover:text-gray-12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-7/60 disabled:opacity-50"
+                        />
+                      )}
+                    >
+                      <ChevronDown size={14} aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" side="top" className="w-auto">
+                      <DropdownMenuItem
+                        disabled={props.disabled || !canSend}
+                        onClick={() => runAfterCloudNotice(props.onSend)}
+                      >
+                        <ArrowUp className="size-4" />
+                        {t("scheduled.send_now")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={props.onScheduleTask}>
+                        <CalendarClock className="size-4" />
+                        {t(props.hasScheduledTask ? "scheduled.edit_task" : "scheduled.create_task")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : null}
               </div>
             </div>
           </div>

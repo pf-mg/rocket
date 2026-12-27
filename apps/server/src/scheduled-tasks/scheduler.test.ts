@@ -176,6 +176,21 @@ describe("scheduled tasks", () => {
     expect(h.engine.prompts).toHaveLength(1);
   });
 
+  test("knows which conversation a run is using, only while it runs", async () => {
+    const h = await harness();
+    const scheduler = h.open();
+    const task = await scheduler.create(h.workspace, h.input());
+    const during: boolean[] = [];
+    h.engine.reply = () => {
+      during.push(scheduler.isActiveRunSession("ses_run_1"), scheduler.isActiveRunSession("ses_task"));
+      return "Pronto.";
+    };
+    await scheduler.runNow("ws_1", task.id);
+    await h.idle(scheduler, task.id);
+    expect(during).toEqual([true, false]);
+    expect(scheduler.isActiveRunSession("ses_run_1")).toBe(false);
+  });
+
   test("asks one question after ten days closed and runs nothing before the answer", async () => {
     const h = await harness();
     const first = h.open();

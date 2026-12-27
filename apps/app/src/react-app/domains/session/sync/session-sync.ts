@@ -29,6 +29,7 @@ import {
   useSessionActivityStore,
 } from "../status/session-activity-store";
 import { notifyDesktopEvent } from "../../../shell/desktop-notifications";
+import { isScheduledRunSession, noteCreatedSession } from "../../scheduled-tasks/scheduled-tasks-store";
 import { notifyAlert } from "../../../shell/notifications";
 import { t } from "@/i18n";
 import {
@@ -790,6 +791,7 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
   if (event.type === "session.created") {
     const session = getSessionCreatedInfo(event);
     if (!session) return;
+    noteCreatedSession(session);
     for (const listener of entry.sessionCreatedListeners.keys()) listener(session);
     return;
   }
@@ -841,7 +843,7 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
         });
         trackTaskFailed(sessionId, Date.now() - runStartedAt);
       }
-      notifyDesktopEvent({ type: "task.failed", sessionId, errorText });
+      if (!isScheduledRunSession(sessionId)) notifyDesktopEvent({ type: "task.failed", sessionId, errorText });
       useSessionActivityStore.getState().setError(workspaceId, sessionId, errorText);
       stopTrackingLiveSession(entry, sessionId);
       if (isTrackedSession(entry, sessionId)) {
@@ -911,7 +913,7 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
   if (event.type === "permission.asked") {
     const permission = event.properties as PermissionRequest;
     if (!permission?.id || !permission.sessionID) return;
-    notifyDesktopEvent({
+    if (!isScheduledRunSession(permission.sessionID)) notifyDesktopEvent({
       type: "permission.asked",
       sessionId: permission.sessionID,
       detail: permissionNotificationDetail(permission),
@@ -932,7 +934,7 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
   if (event.type === "permission.v2.asked") {
     const permission = event.properties as PermissionV2Request;
     if (!permission?.id || !permission.sessionID) return;
-    notifyDesktopEvent({
+    if (!isScheduledRunSession(permission.sessionID)) notifyDesktopEvent({
       type: "permission.asked",
       sessionId: permission.sessionID,
       detail: permissionNotificationDetail(permission),
@@ -963,7 +965,7 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
   if (event.type === "question.asked") {
     const question = event.properties as QuestionSeed;
     if (!question?.id || !question.sessionID) return;
-    notifyDesktopEvent({
+    if (!isScheduledRunSession(question.sessionID)) notifyDesktopEvent({
       type: "question.asked",
       sessionId: question.sessionID,
       question: questionNotificationText(question),

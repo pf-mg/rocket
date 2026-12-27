@@ -103,6 +103,8 @@ import {
   type OpenSessionTab,
   type SessionPagePaneRuntime,
 } from "@/react-app/domains/session/chat/session-page";
+import { ScheduledTasksPage } from "@/react-app/domains/scheduled-tasks/tasks-page";
+import { followSessionChange, useScheduledTasksStore } from "@/react-app/domains/scheduled-tasks/scheduled-tasks-store";
 import { AutomationsPage } from "@/react-app/domains/automations/automations-page";
 import { AppsPage } from "@/react-app/domains/apps/apps-page";
 import { DashboardPage } from "@/react-app/domains/dashboard/dashboard-page";
@@ -251,6 +253,7 @@ import {
   legacySessionRoute,
   mergeWorkspaceRouteSession,
   automationsRoute,
+  scheduledTasksRoute,
   dashboardRoute,
   workspaceExtensionsRoute,
   workspaceSessionRoute,
@@ -366,6 +369,8 @@ export function SessionRoute() {
   const navigate = useNavigate();
   const location = useLocation();
   const appsRouteActive = /^(?:\/apps|\/dashboard\/apps)(?:\/|$)/.test(location.pathname);
+  const scheduledTasksRouteActive = /^\/tasks(?:\/|$)/.test(location.pathname);
+  const scheduledTasksAvailable = useScheduledTasksStore((state) => state.connection !== null);
   const automationsRouteRequested = /^\/automations(?:\/|$)/.test(location.pathname);
   const dashboardRouteRequested = /^\/dashboard(?:\/|$)/.test(location.pathname);
   const {
@@ -502,7 +507,7 @@ export function SessionRoute() {
     runRemoteWorkspaceConnectionCheck,
   } = useWorkspaceRouteState({
     developerMode,
-    workspaceRoute: appsRouteActive ? "apps" : automationsRouteActive ? "automations" : dashboardWorkspaceRoute ? "dashboard" : "session",
+    workspaceRoute: appsRouteActive ? "apps" : automationsRouteActive ? "automations" : scheduledTasksRouteActive ? "tasks" : dashboardWorkspaceRoute ? "dashboard" : "session",
     onServerSettingsChanged: () => setOpenworkServerSettingsVersion((value) => value + 1),
     onHostInfo: setOpenworkServerHostInfoState,
   });
@@ -3020,6 +3025,7 @@ export function SessionRoute() {
       // session.update needs the directory the session actually lives in.
       const ownerWorkspace = findWorkspaceForSessionId(workspaceSessionGroups, sessionId);
       try {
+        if (archived) await followSessionChange(sessionId, "archived");
         await setSessionArchived(
           opencodeClient,
           sessionId,
@@ -3397,11 +3403,13 @@ export function SessionRoute() {
           }}
         />
       }
-      primaryTitle={appsRouteActive ? "Dashboard" : automationsRouteActive ? "Automations" : dashboardRouteActive ? "Dashboard" : undefined}
+      primaryTitle={appsRouteActive ? "Dashboard" : automationsRouteActive ? "Automations" : scheduledTasksRouteActive ? t("scheduled.page_title") : dashboardRouteActive ? "Dashboard" : undefined}
       primarySlot={appsRouteActive ? (
         <AppsPage onNewApp={startAppConversation} />
       ) : automationsRouteActive ? (
         <AutomationsPage providerCatalog={providerCatalog} workspaceId={selectedWorkspaceId} />
+      ) : scheduledTasksRouteActive ? (
+        <ScheduledTasksPage onOpenSession={(workspaceId, sessionId) => navigateToWorkspaceSession(workspaceId, sessionId)} />
       ) : dashboardRouteActive ? (
         <WorkspaceProvider
           client={opencodeClient}
@@ -3431,6 +3439,12 @@ export function SessionRoute() {
         startupPhase: effectiveLoading ? "nativeInit" : "ready",
         automationsActive: automationsRouteActive,
         automationsNeedAttention,
+        scheduledTasksActive: scheduledTasksRouteActive,
+        onOpenScheduledTasks: scheduledTasksAvailable
+          ? () => {
+              navigate(scheduledTasksRoute());
+            }
+          : undefined,
         onOpenAutomations: automationsNavigationAvailable
           ? () => {
               navigate(automationsRoute());
@@ -3618,6 +3632,7 @@ export function SessionRoute() {
           ? async (sessionId) => {
               const endpoint = endpointForWorkspace(selectedWorkspace);
               if (!endpoint) return;
+              await followSessionChange(sessionId, "deleted");
               await deleteNativeSession(endpoint, sessionId);
               if (selectedSessionId === sessionId) {
                 navigateToWorkspaceSession(selectedWorkspaceId);
@@ -3726,6 +3741,7 @@ export function SessionRoute() {
       onOpenExtensions={(section) => handleOpenExtensions(section)}
       onToggleSidebar={toggleSidebar}
       onOpenAutomations={() => navigate(automationsRoute())}
+      onOpenScheduledTasks={scheduledTasksAvailable ? () => navigate(scheduledTasksRoute()) : undefined}
       onOpenDashboard={() => navigate(dashboardRoute())}
       onCreateWorkspace={handleOpenCreateWorkspace}
       modelOptions={modelPicker.options}

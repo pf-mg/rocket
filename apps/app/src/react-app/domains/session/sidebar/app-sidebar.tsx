@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Blocks,
+  CalendarClock,
   Clock3,
   ChevronRight,
   Columns2,
@@ -161,6 +162,9 @@ import { WorkspaceAvatarPicker } from "./workspace-avatar-picker";
 import { isSameWorkbenchSession, useWorkbenchStore } from "../chat/workbench-store";
 import { SidebarDestination } from "./sidebar-destination";
 import { SessionTitle } from "./session-title";
+import { useScheduledTaskForSession, useScheduledTasksStore } from "../../scheduled-tasks/scheduled-tasks-store";
+import { TaskClock } from "../../scheduled-tasks/task-clock";
+import { sessionClock } from "../../scheduled-tasks/task-indicator";
 
 /** Paper Desktop: unread #2FBE54, needs-action #E8933A (14px artboard → ~8px app). */
 const OUTCOME_DOT_UNREAD = "#2FBE54";
@@ -951,6 +955,8 @@ export type AppSidebarProps = {
   automationsActive?: boolean;
   automationsNeedAttention?: boolean;
   onOpenAutomations?: () => void;
+  scheduledTasksActive?: boolean;
+  onOpenScheduledTasks?: () => void;
   dashboardActive?: boolean;
   onOpenDashboard?: () => void;
   /** Opens the cross-session message search dialog (Cmd/Ctrl+Shift+F). */
@@ -975,6 +981,7 @@ function isSessionActivityStatus(status: string | undefined): status is SessionA
 }
 
 export function AppSidebar(props: AppSidebarProps) {
+  const scheduledTasksNeedAttention = useScheduledTasksStore((state) => state.tasks.some((task) => task.indicator === "attention"));
   // Lives in the UI store (not component state) so the open/closed state of
   // each workspace group survives this sidebar unmounting, e.g. while the
   // user is in Settings.
@@ -1225,6 +1232,26 @@ export function AppSidebar(props: AppSidebarProps) {
                 icon={Blocks}
                 label="Dashboard"
                 onSelect={props.onOpenDashboard}
+              />
+            ) : null}
+            {props.onOpenScheduledTasks ? (
+              <SidebarDestination
+                active={props.scheduledTasksActive === true}
+                icon={CalendarClock}
+                label={t("scheduled.page_title")}
+                labelContent={(
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="truncate">{t("scheduled.page_title")}</span>
+                    {scheduledTasksNeedAttention ? (
+                      <AlertTriangle
+                        data-scheduled-tasks-attention-indicator
+                        className="ml-auto size-3.5 shrink-0 text-warning"
+                        aria-label={t("scheduled.indicator_attention")}
+                      />
+                    ) : null}
+                  </span>
+                )}
+                onSelect={props.onOpenScheduledTasks}
               />
             ) : null}
             {props.onOpenAutomations ? (
@@ -2433,13 +2460,19 @@ function SessionMenuItem({
     },
   };
 
-  const accessibleState = resolvedActiveWork && isSessionActivityStatus(sessionActivityStatus)
+  const clock = sessionClock(useScheduledTaskForSession(session.id), {
+    needsAttention: isNeedsAttentionSessionStatus(sessionActivityStatus),
+    unread: isUnread,
+  });
+
+  const conversationState = resolvedActiveWork && isSessionActivityStatus(sessionActivityStatus)
     ? `${displayTitle}, ${getSessionActivityStatusLabel(sessionActivityStatus)}`
     : isNeedsAttentionSessionStatus(sessionActivityStatus)
       ? `${displayTitle}, ${t("workspace_list.session_needs_attention")}`
       : isUnread
         ? `${displayTitle}, ${t("workspace_list.session_unread")}`
         : itemTitle;
+  const accessibleState = clock && !resolvedActiveWork ? `${displayTitle}, ${clock.label}` : conversationState;
 
   const rowButtonClass = cn(
     // Soft pill @ 11px radius from Paper; overlay tint adapts to theme
@@ -2455,18 +2488,22 @@ function SessionMenuItem({
   // Pinned/archived rows identify their workspace via the tooltip title
   // only — no workspace color dot in these sections. Archived rows use a
   // conversation glyph so they can be told apart from archived workspaces.
-  const leading = leadingIcon ?? (
+  const leading = leadingIcon ?? (clock && !resolvedActiveWork ? (
+    <SidebarGlyphSlot>
+      <TaskClock indicator={clock.indicator} label={clock.label} />
+    </SidebarGlyphSlot>
+  ) : (
     <SessionLoadingIndicator status={sessionActivityStatus} isActiveWork={resolvedActiveWork} />
-  );
+  ));
 
   const trailing = (
     <>
-      <SessionOutcomeIndicator
+      {clock && !leadingIcon ? null : <SessionOutcomeIndicator
         className="absolute right-3 top-1/2 -translate-y-1/2 opacity-100 group-hover/menu-sub-item:opacity-0 max-lg:opacity-0 pointer-coarse:opacity-0 pointer-events-none select-none"
         status={sessionActivityStatus}
         isActiveWork={resolvedActiveWork}
         isUnread={isUnread}
-      />
+      />}
       <SessionHoverQuickActions
         sessionId={session.id}
         isPinned={isPinned}

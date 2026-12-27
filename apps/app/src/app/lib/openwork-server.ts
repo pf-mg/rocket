@@ -1,3 +1,13 @@
+import type {
+  ScheduledTaskDetail,
+  ScheduledTaskInput,
+  ScheduledTaskList,
+  ScheduledTaskPreview,
+  ScheduledTaskResolution,
+  ScheduledTaskSettings,
+  ScheduledTaskUpdate,
+  ScheduledTaskView,
+} from "@openwork/types/scheduled-tasks";
 import type { Message, Part, Session, Todo } from "@opencode-ai/sdk/v2/client";
 import type {
   TemplateCatalogItem,
@@ -2046,6 +2056,58 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
           body: config,
           timeoutMs: timeouts.config,
         },
+      ),
+    listScheduledTasks: () =>
+      requestJson<ScheduledTaskList>(baseUrl, "/scheduled-tasks", { token, hostToken, timeoutMs: timeouts.config }),
+    updateScheduledTaskSettings: (settings: Partial<ScheduledTaskSettings>) =>
+      requestJson<{ settings: ScheduledTaskSettings }>(
+        baseUrl,
+        "/scheduled-tasks/settings",
+        { token, hostToken, method: "PUT", body: settings, timeoutMs: timeouts.config },
+      ),
+    previewScheduledTask: (
+      workspaceId: string,
+      input: Pick<ScheduledTaskInput, "schedule" | "model" | "fallbackModel" | "mode">,
+    ) =>
+      requestJson<ScheduledTaskPreview>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/preview`,
+        { token, hostToken, method: "POST", body: input, timeoutMs: timeouts.config },
+      ),
+    createScheduledTask: (workspaceId: string, input: ScheduledTaskInput) =>
+      requestJson<{ task: ScheduledTaskView }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks`,
+        { token, hostToken, method: "POST", body: input, timeoutMs: timeouts.config },
+      ),
+    getScheduledTask: (workspaceId: string, taskId: string) =>
+      requestJson<ScheduledTaskDetail>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}`,
+        { token, hostToken, timeoutMs: timeouts.config },
+      ),
+    updateScheduledTask: (workspaceId: string, taskId: string, input: ScheduledTaskUpdate) =>
+      requestJson<{ task: ScheduledTaskView }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}`,
+        { token, hostToken, method: "PATCH", body: input, timeoutMs: timeouts.config },
+      ),
+    deleteScheduledTask: (workspaceId: string, taskId: string) =>
+      requestJson<{ ok: boolean }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}`,
+        { token, hostToken, method: "DELETE", timeoutMs: timeouts.config },
+      ),
+    scheduledTaskAction: (
+      workspaceId: string,
+      taskId: string,
+      action: "pause" | "resume" | "run" | "cancel" | "resolve" | "seen",
+      body: ScheduledTaskResolution | { runId?: string } = {},
+    ) =>
+      requestJson<{ task: ScheduledTaskView }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/${action}`,
+        { token, hostToken, method: "POST", body, timeoutMs: timeouts.config },
       ),
     getDiskSpace: () =>
       requestJson<OpenworkDiskSpaceReport>(

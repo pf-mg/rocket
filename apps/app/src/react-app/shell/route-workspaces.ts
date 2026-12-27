@@ -6,6 +6,7 @@
 import type { Session } from "@opencode-ai/sdk/v2/client";
 
 import { createClient, unwrap } from "@/app/lib/opencode";
+import { getNativeSession, listNativeSessionChildren } from "@/app/lib/opencode-session-native";
 import type { OpenworkWorkspaceInfo } from "@/app/lib/openwork-server";
 import type { ResolvedWorkspaceEndpoint } from "@/app/lib/workspace-endpoint";
 import type { WorkspaceInfo } from "@/app/lib/desktop-types";
@@ -45,9 +46,50 @@ const nativeRouteSessionList: RouteSessionListTransport = async ({ endpoint, lim
     mode: "openwork",
     token: endpoint.token,
   });
-  return client.session.list({ limit });
+  // Sub-agents and scheduled runs are children: they are never listed, so they
+  // must not use up the limit either.
+  return client.session.list({ limit, roots: true });
 };
 
+/** Children older than this no longer have permission prompts to show. */
+const RECENT_CHILD_MS = 24 * 60 * 60 * 1000;
+const MAX_RELATIVE_DEPTH = 8;
+
+/**
+ * The list has only root sessions. The open conversation also needs the ones it
+ * came from (link back) and its recent descendants (sub-agent permissions).
+ */
+export async function loadRelatedRouteSessions(
+  endpoint: ResolvedWorkspaceEndpoint,
+  sessionId: string,
+  load: {
+    get: (sessionId: string) => Promise<RouteSession>;
+    children: (sessionId: string) => Promise<RouteSession[]>;
+  } = {
+    get: (id) => getNativeSession(endpoint, id),
+    children: (id) => listNativeSessionChildren(endpoint, id),
+  },
+  now = Date.now(),
+): Promise<RouteSession[]> {
+  const related = new Map<string, RouteSession>();
+  const addAncestors = async () => {
+    let current = await load.get(sessionId);
+    for (let depth = 0; current.parentID && depth < MAX_RELATIVE_DEPTH; depth += 1) {
+      if (related.has(current.parentID)) return;
+      current = await load.get(current.parentID);
+      related.set(current.id, current);
+    }
+  };
+  const addDescendants = async (id: string, depth: number): Promise<void> => {
+    const recent = (await load.children(id)).filter((child) =>
+      now - (child.time?.updated ?? now) < RECENT_CHILD_MS && !related.has(child.id));
+    for (const child of recent) related.set(child.id, child);
+    if (depth + 1 >= MAX_RELATIVE_DEPTH) return;
+    await Promise.all(recent.map((child) => addDescendants(child.id, depth + 1)));
+  };
+  await Promise.allSettled([addAncestors(), addDescendants(sessionId, 0)]);
+  return [...related.values()];
+}
 
 export async function listRouteSessions(
   endpoint: ResolvedWorkspaceEndpoint,

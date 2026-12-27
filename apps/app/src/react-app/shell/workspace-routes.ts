@@ -51,6 +51,10 @@ export function automationsRoute() {
   return "/automations";
 }
 
+export function scheduledTasksRoute() {
+  return "/tasks";
+}
+
 export function dashboardRoute() {
   return "/dashboard";
 }

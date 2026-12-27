@@ -1,0 +1,174 @@
+/** @jsxImportSource react */
+import { afterEach, describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { ScheduledTaskRun, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
+
+import { setLocale } from "../src/i18n";
+import {
+  isScheduledRunSession,
+  noteCreatedSession,
+  useScheduledTasksStore,
+} from "../src/react-app/domains/scheduled-tasks/scheduled-tasks-store";
+import { RunCard } from "../src/react-app/domains/scheduled-tasks/session-task";
+import { TaskClock } from "../src/react-app/domains/scheduled-tasks/task-clock";
+import { sessionClock } from "../src/react-app/domains/scheduled-tasks/task-indicator";
+import {
+  defaultScheduleForm,
+  formToSchedule,
+  pendingKey,
+  postponeTonight,
+  scheduleToForm,
+  taskNameFromPrompt,
+  tasksAwaitingDecision,
+} from "../src/react-app/domains/scheduled-tasks/task-schedule";
+import { loadRelatedRouteSessions, type RouteSession } from "../src/react-app/shell/route-workspaces";
+import { expandComposerTokens } from "../src/react-app/domains/session/surface/composer/expand-composer-tokens";
+
+const NOW = new Date(2027, 0, 5, 10, 0).getTime();
+
+function run(change: Partial<ScheduledTaskRun> = {}): ScheduledTaskRun {
+  return {
+    id: "run_1", taskId: "task_1", trigger: "scheduled", scheduledFor: NOW, status: "succeeded",
+    createdAt: NOW, startedAt: NOW, finishedAt: NOW + 90_000, sessionId: "ses_run", executionId: "exec_1",
+    model: { providerID: "ollama", modelID: "qwen3" }, fallback: null, attempts: 1, summary: "Resumo pronto.",
+    files: [], blockedOperations: [], warnings: [], error: null, seen: false, ...change,
+  };
+}
+
+function task(change: Partial<ScheduledTaskView> = {}): ScheduledTaskView {
+  return {
+    id: "task_1", workspaceId: "ws_1", workspaceName: "Demo", sessionId: "ses_task", name: "Resumo diário", prompt: "Resuma",
+    schedule: { kind: "daily", timezone: "America/Sao_Paulo", hour: 9, minute: 0 },
+    model: { providerID: "ollama", modelID: "qwen3" }, fallbackModel: null, mode: "fully",
+    policy: { operations: [], allowedDirectories: [], artifactTypes: [], allowedCommands: [], allowQuestions: false },
+    includeLastResult: false, notifications: "all", runLateWithoutAsking: false, usesBrowser: false, externalConsent: [],
+    state: "active", createdAt: NOW, updatedAt: NOW, pending: null, attention: null,
+    nextRunAt: NOW, indicator: "scheduled", activeRun: null, lastRun: null, lastDurationMs: null, ...change,
+  };
+}
+
+const pending = (scheduledFor: number, postponedUntil: number | null = null) =>
+  ({ kind: "missed" as const, scheduledFor, missedCount: 1, runId: null, postponedUntil, createdAt: NOW });
+
+afterEach(() => useScheduledTasksStore.setState({ tasks: [] }));
+
+describe("schedule form", () => {
+  test("round-trips every kind of schedule", () => {
+    for (const schedule of [
+      { kind: "once" as const, timezone: "America/Sao_Paulo", at: NOW },
+      { kind: "daily" as const, timezone: "Asia/Tokyo", hour: 9, minute: 5 },
+      { kind: "weekly" as const, timezone: "America/Sao_Paulo", daysOfWeek: [1, 3], hour: 18, minute: 30 },
+    ]) expect(formToSchedule(scheduleToForm(schedule, NOW))).toEqual(schedule);
+  });
+
+  test("rejects a week without days, an empty time and an empty date", () => {
+    const form = defaultScheduleForm(NOW);
+    expect(formToSchedule({ ...form, kind: "weekly", daysOfWeek: [] })).toBeNull();
+    expect(formToSchedule({ ...form, time: "" })).toBeNull();
+    expect(formToSchedule({ ...form, kind: "once", at: "" })).toBeNull();
+  });
+
+  test("offers tonight only while it is ahead", () => {
+    expect(postponeTonight(NOW)).toBe(new Date(2027, 0, 5, 20, 0).getTime());
+    expect(postponeTonight(new Date(2027, 0, 5, 19, 45).getTime())).toBeNull();
+  });
+
+  test("names the task after the first line of the prompt", () => {
+    expect(taskNameFromPrompt("\n  Leia a pasta  \nE resuma")).toBe("Leia a pasta");
+    expect(taskNameFromPrompt("a".repeat(90))).toHaveLength(60);
+  });
+});
+
+describe("late tasks", () => {
+  test("lists what waits for a decision, oldest first", () => {
+    const tasks = [
+      task({ id: "b", pending: pending(NOW - 1) }),
+      task({ id: "a", pending: pending(NOW - 9) }),
+      task({ id: "postponed", pending: pending(NOW - 5, NOW + 60_000) }),
+      task({ id: "running", pending: pending(NOW - 5), activeRun: run({ status: "running" }) }),
+      task({ id: "fine" }),
+    ];
+    expect(tasksAwaitingDecision(tasks).map((entry) => entry.id)).toEqual(["a", "b"]);
+  });
+
+  test("a new missed time is a new question", () => {
+    expect(pendingKey(task({ pending: pending(1) }))).not.toBe(pendingKey(task({ pending: pending(2) })));
+  });
+});
+
+describe("session clock", () => {
+  const quiet = { needsAttention: false, unread: false };
+
+  test("follows the task and says so", () => {
+    expect(sessionClock(null, { needsAttention: true, unread: true })).toBeNull();
+    // A one-time task that finished and was read has no clock left.
+    expect(sessionClock(task({ indicator: null }), quiet)).toBeNull();
+    for (const indicator of ["scheduled", "running", "result", "attention", "failed", "paused"] as const) {
+      const clock = sessionClock(task({ indicator }), quiet);
+      expect(clock?.indicator).toBe(indicator);
+      const html = renderToStaticMarkup(<TaskClock {...clock!} />);
+      expect(html).toContain(`data-task-clock="${indicator}"`);
+      expect(html).toContain(`aria-label="${clock!.label}"`);
+    }
+  });
+
+  test("carries the conversation's own state, since it replaces the dot", () => {
+    expect(sessionClock(task(), { needsAttention: true, unread: true })?.indicator).toBe("attention");
+    expect(sessionClock(task(), { needsAttention: false, unread: true })?.indicator).toBe("result");
+    expect(sessionClock(task({ indicator: "failed" }), { needsAttention: false, unread: true })?.indicator).toBe("failed");
+  });
+});
+
+describe("run card", () => {
+  test("shows status, model, duration, files and why the fallback was used", () => {
+    setLocale("pt-BR");
+    const html = renderToStaticMarkup(
+      <RunCard
+        run={run({
+          fallback: { code: "server_unavailable", message: "ECONNREFUSED", at: NOW },
+          files: [{ path: "saida/relatorio.docx", bytes: 10 }],
+          blockedOperations: ["shell: rm"],
+        })}
+        onOpenRun={() => {}}
+      />,
+    );
+    for (const text of ["Concluída", "ollama/qwen3", "2 min", "Resumo pronto.", "relatorio.docx", "O provedor do modelo não respondeu.", "Operações bloqueadas: 1", "Abrir conversa"]) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain("ECONNREFUSED");
+  });
+});
+
+describe("conversations of runs", () => {
+  test("are recognized with their sub-agents, and other children are not", () => {
+    useScheduledTasksStore.setState({ tasks: [task()] });
+    noteCreatedSession({ id: "ses_new_run", parentID: "ses_task", title: "Resumo diário · 05/01 09:00" });
+    noteCreatedSession({ id: "ses_sub", parentID: "ses_new_run", title: "Explore" });
+    noteCreatedSession({ id: "ses_chat_sub", parentID: "ses_task", title: "Explore" });
+    expect(["ses_new_run", "ses_sub", "ses_chat_sub", "ses_task"].map(isScheduledRunSession)).toEqual([true, true, false, false]);
+  });
+});
+
+describe("relatives of the open session", () => {
+  const session = (id: string, parentID?: string, updated = NOW) => ({ id, parentID, time: { created: 0, updated } }) as RouteSession;
+  const all = [session("root"), session("child", "root"), session("grandchild", "child"), session("old", "root", NOW - 48 * 3_600_000)];
+  const load = {
+    get: async (id: string) => all.find((entry) => entry.id === id)!,
+    children: async (id: string) => all.filter((entry) => entry.parentID === id),
+  };
+  const ids = async (id: string) => (await loadRelatedRouteSessions({} as never, id, load, NOW)).map((entry) => entry.id).sort();
+
+  test("brings the parents of a child and the recent descendants of a root", async () => {
+    expect(await ids("grandchild")).toEqual(["child", "root"]);
+    expect(await ids("root")).toEqual(["child", "grandchild"]);
+  });
+
+  test("keeps what it could read when part of it fails", async () => {
+    const related = await loadRelatedRouteSessions({} as never, "child", { ...load, children: async () => { throw new Error("offline"); } }, NOW);
+    expect(related.map((entry) => entry.id)).toEqual(["root"]);
+  });
+});
+
+test("expands composer tokens into the text a task sends", () => {
+  expect(expandComposerTokens("Use [skill resumo] aqui[attachment att-1]")).toBe('Use the "resumo" skill aqui');
+});

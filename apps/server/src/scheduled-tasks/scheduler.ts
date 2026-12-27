@@ -770,6 +770,11 @@ export class ScheduledTaskScheduler {
     return entry.runs.find((run) => ACTIVE_STATUSES.has(run.status)) ?? null;
   }
 
+  /** True while a scheduled run is using the conversation. */
+  isActiveRunSession(sessionId: string): boolean {
+    return [...this.entries.values()].some((entry) => this.activeRun(entry)?.sessionId === sessionId);
+  }
+
   private lastRun(entry: StoredTask): StoredRun | null {
     return entry.runs
       .filter((run) => RESULT_STATUSES.has(run.status))

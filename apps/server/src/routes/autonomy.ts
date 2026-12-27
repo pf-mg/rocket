@@ -36,6 +36,8 @@ export interface RegisterAutonomyRoutesOptions {
   requireClientScope: (ctx: RequestContext, required: TokenScope) => void;
   resolveWorkspace: (config: ServerConfig, id: string) => Promise<WorkspaceInfo>;
   createEngine: (workspace: WorkspaceInfo) => AutonomyEngine;
+  /** Conversations whose policy belongs to a scheduled run in progress. */
+  isScheduledRunSession?: (sessionId: string) => boolean;
 }
 
 function stringArray(value: unknown): string[] | undefined {
@@ -125,6 +127,10 @@ export function registerAutonomyRoutes(options: RegisterAutonomyRoutesOptions): 
     }
     const sessionId = ctx.params.sessionId?.trim();
     if (!sessionId) throw new ApiError(400, "autonomy_session_required", "Session id is required");
+    // Opening the conversation of a run must not replace what the task allows.
+    if (options.isScheduledRunSession?.(sessionId)) {
+      throw new ApiError(409, "autonomy_scheduled_run", "A scheduled task controls this session until its run ends");
+    }
     if (body.mode === "supervised") {
       await removeAutonomySessionPolicy(workspace.path, sessionId);
       return options.jsonResponse({ mode: body.mode, sessionId });

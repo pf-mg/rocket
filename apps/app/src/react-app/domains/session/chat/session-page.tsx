@@ -67,6 +67,7 @@ import {
 import { ShareWorkspaceModal } from "../../workspace/share-workspace-modal";
 import { SessionEmptyHero } from "./session-empty-hero";
 import { WorkspaceRagStatus } from "./workspace-rag-status";
+import { scheduledTaskForSession } from "../../scheduled-tasks/scheduled-tasks-store";
 import type { NewTaskComposerContext } from "./new-task-composer";
 import type { SessionCloudMcpMaintenanceState } from "../../connections/use-session-mcp-maintenance";
 import { OwDotTicker } from "../../../shell/dot-ticker";
@@ -180,6 +181,8 @@ export type SessionPageSidebarProps = {
   automationsActive?: boolean;
   automationsNeedAttention?: boolean;
   onOpenAutomations?: () => void;
+  scheduledTasksActive?: boolean;
+  onOpenScheduledTasks?: () => void;
   dashboardActive?: boolean;
   onOpenDashboard?: () => void;
   /** Opens the cross-session message search dialog (Cmd/Ctrl+Shift+F). */
@@ -515,6 +518,7 @@ export function SessionPage(props: SessionPageProps) {
   const [renameTitle, setRenameTitle] = useState("");
   const [renameBusy, setRenameBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [archivingTaskSessionId, setArchivingTaskSessionId] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [sessionActionId, setSessionActionId] = useState<string | null>(null);
   const workbenchPrimary = useWorkbenchStore((state) => state.primary);
@@ -1509,6 +1513,10 @@ export function SessionPage(props: SessionPageProps) {
             setDeleteOpen(true);
           } : undefined}
           onArchiveSession={props.onArchiveSession ? (sessionId, archived) => {
+            if (archived && scheduledTaskForSession(sessionId)?.state === "active") {
+              setArchivingTaskSessionId(sessionId);
+              return;
+            }
             void props.onArchiveSession?.(sessionId, archived);
           } : undefined}
           onOpenCreateGroupModal={(workspaceId) => {
@@ -1530,6 +1538,8 @@ export function SessionPage(props: SessionPageProps) {
           automationsActive={props.sidebar.automationsActive}
           automationsNeedAttention={props.sidebar.automationsNeedAttention}
           onOpenAutomations={props.sidebar.onOpenAutomations}
+          scheduledTasksActive={props.sidebar.scheduledTasksActive}
+          onOpenScheduledTasks={props.sidebar.onOpenScheduledTasks}
           dashboardActive={props.sidebar.dashboardActive}
           onOpenDashboard={props.sidebar.onOpenDashboard}
           conversationHistory={{
@@ -2229,11 +2239,12 @@ export function SessionPage(props: SessionPageProps) {
         <ConfirmModal
           open={deleteOpen}
           title={t("session.delete_session_title")}
-          message={
+          message={[
             sessionActionTitle.trim()
               ? t("session.delete_named_session_message", { title: sessionActionTitle.trim() })
-              : t("session.delete_session_generic")
-          }
+              : t("session.delete_session_generic"),
+            scheduledTaskForSession(sessionActionId) ? t("scheduled.delete_session_warning") : "",
+          ].filter(Boolean).join(" ")}
           confirmLabel={deleteBusy ? t("session.deleting") : t("session.delete")}
           cancelLabel={t("common.cancel")}
           variant="danger"
@@ -2243,6 +2254,19 @@ export function SessionPage(props: SessionPageProps) {
           }}
         />
       ) : null}
+
+      <ConfirmModal
+        open={archivingTaskSessionId !== null}
+        title={t("scheduled.archive_session_title")}
+        message={t("scheduled.archive_session_warning")}
+        confirmLabel={t("scheduled.archive_session_confirm")}
+        cancelLabel={t("common.cancel")}
+        onConfirm={() => {
+          if (archivingTaskSessionId) void props.onArchiveSession?.(archivingTaskSessionId, true);
+          setArchivingTaskSessionId(null);
+        }}
+        onCancel={() => setArchivingTaskSessionId(null)}
+      />
 
       <Dialog open={createGroupOpen} onOpenChange={(open) => { if (!open) setCreateGroupOpen(false); }}>
         <DialogContent className="sm:max-w-lg">

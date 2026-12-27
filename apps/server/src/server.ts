@@ -3327,6 +3327,7 @@ function createRoutes(
     requireClientScope,
     resolveWorkspace,
     createEngine: (workspace) => createAutonomyEngine(() => createWorkspaceOpencodeClient(config, workspace)),
+    isScheduledRunSession: (sessionId) => scheduledTasks.isActiveRunSession(sessionId),
   });
 
   registerScheduledTaskRoutes({
