@@ -54,9 +54,21 @@ Se o Rocket fechar no meio, o lote volta pausado e aparece no aviso de tarefas a
 
 Cada arquivo tem até duas tentativas, e a falha de um não para os outros. Se o provedor parar de responder em cinco arquivos seguidos, o modelo reserva assume os restantes. Sem reserva, o lote pausa e avisa você. O lote também pausa, com a explicação no cartão, quando cinco arquivos seguidos falham ou são bloqueados pelo mesmo motivo.
 
-Um arquivo aparece como **Bloqueado** quando o modelo precisou de algo que não estava autorizado e não entregou o resultado. A tabela mostra o que foi negado e como resolver. Se o modelo entregou a resposta mesmo assim, o arquivo fica concluído, com um aviso.
+Um arquivo aparece como **Bloqueado** quando o modelo precisou de algo que não estava autorizado e não entregou o resultado. A tabela mostra o que foi negado e como resolver. Se o modelo entregou o resultado mesmo assim, o arquivo fica **Concluído**, com um detalhe como **1 ação negada**. Clique nele para ver o que foi.
 
-Comandos de terminal só rodam se estiverem liberados em **Configurações > Permissões > Execução autônoma**.
+**Com aviso** aparece quando o resultado pode estar incompleto: resposta cortada pelo limite de tamanho, arquivos gerados sem a resposta ou resposta sem nenhum arquivo gerado.
+
+Em **Totalmente autônoma**, ninguém responde às perguntas do modelo durante o lote. O Rocket pede que ele decida com o que tem e termine.
+
+## Navegador, internet e permissões
+
+Nos lotes, o navegador e a internet ficam desligados, e os conectores (MCP) também. Para ligá-los, marque **Permitir navegador e internet** ao criar ou editar a tarefa. Com a opção marcada, o conteúdo dos arquivos pode ser enviado a sites e serviços externos.
+
+Lotes criados antes dessa opção continuam com o navegador e a internet que tinham, e a sessão da tarefa avisa. Para desligar, edite a tarefa e desmarque a opção.
+
+Comandos de terminal só rodam se **Executar comandos** estiver marcado em **Configurações > Permissões > Execução autônoma** e se o comando fizer parte da lista liberada. A lista padrão só tem comandos de consulta, como `ls` e `cat`, um por chamada.
+
+A tarefa guarda as permissões que você aprovou ao criá-la. Se elas mudarem depois em Configurações, a sessão da tarefa mostra **Atualizar permissões**, com o que passa a valer. Nada é ampliado antes de você confirmar. O que for retirado em Configurações deixa de valer na execução seguinte ou ao continuar o lote. Editar e salvar a tarefa também atualiza as permissões, e o resumo mostra a diferença.
 
 ## Tarefas que se repetem
 

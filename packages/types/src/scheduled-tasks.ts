@@ -76,9 +76,13 @@ export type ScheduledTaskBatchInput = {
   moveProcessed?: boolean
   /** Em repetições, processa só os arquivos novos ou alterados. */
   onlyChanged?: boolean
+  /** Navegador, internet e conectores. Desligados quando não informado. */
+  allowWeb?: boolean
 }
 
-export type ScheduledTaskBatch = Required<ScheduledTaskBatchInput> & {
+export type ScheduledTaskBatch = Required<Omit<ScheduledTaskBatchInput, "allowWeb">> & {
+  /** Ausente em lotes criados antes da opção: continuam como a política permite. */
+  allowWeb?: boolean
   baseDirectory: string
   outputDirectory: string
   processedDirectory: string
@@ -233,7 +237,22 @@ export type ScheduledTask = {
   attention: (ScheduledTaskIssue & { at: number }) | null
 }
 
+export type ScheduledTaskPolicyDelta = Pick<
+  ScheduledTaskPolicy,
+  "operations" | "allowedDirectories" | "artifactTypes" | "allowedCommands"
+>
+
+/** Diferença entre o que a pessoa aprovou na tarefa e o workspace de hoje. */
+export type ScheduledTaskPolicyChange = {
+  /** Política que passa a valer se a pessoa atualizar. */
+  current: ScheduledTaskPolicy
+  added: ScheduledTaskPolicyDelta
+  /** Já não vale: a execução segue sempre a regra mais restrita. */
+  removed: ScheduledTaskPolicyDelta
+}
+
 export type ScheduledTaskView = ScheduledTask & {
+  policyChange: ScheduledTaskPolicyChange | null
   workspaceName: string
   nextRunAt: number | null
   indicator: ScheduledTaskIndicator

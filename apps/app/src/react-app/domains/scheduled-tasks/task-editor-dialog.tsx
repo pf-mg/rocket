@@ -7,6 +7,7 @@ import type {
   ScheduledTaskMode,
   ScheduledTaskModel,
   ScheduledTaskNotifications,
+  ScheduledTaskPolicyChange,
   ScheduledTaskPreview,
   ScheduledTaskView,
 } from "@openwork/types/scheduled-tasks";
@@ -31,6 +32,7 @@ import {
   useScheduledTasksStore,
   type TaskEditorRequest,
 } from "./scheduled-tasks-store";
+import { PolicyChangeList } from "./task-actions";
 import { describeModel, describeOperation, describeTaskError, formatBytes, formatCount, formatTaskTime, originLabel, weekdayName } from "./task-format";
 import {
   defaultScheduleForm,
@@ -452,7 +454,7 @@ function TaskEditor({ request, onClose, onOpenSession }: {
         <div className="space-y-2.5">
           {overFiles ? null : <CheckRow checked={includeLastResult} onChange={setIncludeLastResult} label={t("scheduled.include_last")} />}
           {startNow ? null : <CheckRow checked={runLate} onChange={setRunLate} label={t("scheduled.run_late")} />}
-          <CheckRow checked={usesBrowser} onChange={setUsesBrowser} label={t("scheduled.uses_browser")} />
+          {overFiles && !batchForm.allowWeb ? null : <CheckRow checked={usesBrowser} onChange={setUsesBrowser} label={t("scheduled.uses_browser")} />}
         </div>
 
         <TaskSummary
@@ -463,6 +465,8 @@ function TaskEditor({ request, onClose, onOpenSession }: {
           batch={files && !files.unauthorizedPath && !files.issue ? files : null}
           moves={overFiles && movesProcessed(batchForm, repeats)}
           edits={overFiles && batchForm.editOriginals}
+          web={overFiles ? batchForm.allowWeb : null}
+          policyChange={task?.policyChange ?? null}
           model={model ? modelLabel(model, options) : null}
           fallback={fallback ? modelLabel(fallback, options) : null}
         />
@@ -568,7 +572,7 @@ function Warning({ children }: { children: string }) {
   );
 }
 
-function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, model, fallback }: {
+function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, web, policyChange, model, fallback }: {
   preview: ScheduledTaskPreview | null;
   error: string | null;
   timezone: string;
@@ -576,6 +580,9 @@ function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, 
   batch: ScheduledTaskBatchPreview | null;
   moves: boolean;
   edits: boolean;
+  /** Null when the task is not a batch. */
+  web: boolean | null;
+  policyChange: ScheduledTaskPolicyChange | null;
   model: string | null;
   fallback: string | null;
 }) {
@@ -620,9 +627,25 @@ function TaskSummary({ preview, error, timezone, startNow, batch, moves, edits, 
           <dt>{t("scheduled.folders")}</dt>
           <dd>{preview.policy.allowedDirectories.join(", ") || t("scheduled.folder_workspace")}</dd>
           <dt>{t("scheduled.operations")}</dt>
-          <dd>{preview.policy.operations.map(describeOperation).join(", ") || t("scheduled.none")}</dd>
+          <dd>
+            {preview.policy.operations
+              .filter((operation) => web !== false || (operation !== "web" && operation !== "browser"))
+              .map(describeOperation).join(", ") || t("scheduled.none")}
+          </dd>
+          {web === null ? null : (
+            <>
+              <dt>{t("scheduled.batch_web")}</dt>
+              <dd className={cn(web && "text-amber-11")} data-summary-web={web}>{t(web ? "scheduled.batch_web_on" : "scheduled.batch_web_off")}</dd>
+            </>
+          )}
         </dl>
       )}
+      {policyChange ? (
+        <div className="space-y-2 rounded-lg border border-amber-7/50 bg-amber-2/40 p-2.5 text-xs text-muted-foreground" data-summary-policy>
+          <p className="text-amber-11">{t("scheduled.policy_on_save")}</p>
+          <PolicyChangeList change={policyChange} />
+        </div>
+      ) : null}
       <p className="text-xs text-muted-foreground">{t(startNow ? "scheduled.keep_open_batch" : "scheduled.keep_open")}</p>
     </section>
   );

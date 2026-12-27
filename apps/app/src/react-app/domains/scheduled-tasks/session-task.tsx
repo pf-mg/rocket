@@ -11,10 +11,12 @@ import { cn } from "@/lib/utils";
 import { openTargetFromLocalFilePath, type OpenTarget } from "@/react-app/domains/session/artifacts/open-target";
 import { changeScheduledTasks, useScheduledTasksStore } from "./scheduled-tasks-store";
 import { BatchCard } from "./batch-card";
-import { DeleteTaskModal, PendingActions, pendingText, useTaskAction } from "./task-actions";
+import { DeleteTaskModal, PendingActions, pendingText, PolicyChangeNotice, useTaskAction } from "./task-actions";
 import { TaskClock } from "./task-clock";
 import {
   batchProgressText,
+  deniedCount,
+  describeDenied,
   describeIssue,
   describeModel,
   describeSchedule,
@@ -49,6 +51,12 @@ export function awaitsApproval(task: ScheduledTaskView): boolean {
 /** A batch meant to run once, now, has no time ahead to go back to. */
 export function canResume(task: ScheduledTaskView): boolean {
   return task.state === "paused" && !(task.batch && task.schedule.kind === "once" && task.schedule.at <= Date.now());
+}
+
+/** Batches from before the option still have what the person never chose. */
+export function keepsOldWebAccess(task: ScheduledTaskView): boolean {
+  return task.batch !== null && task.batch.allowWeb === undefined
+    && task.policy.operations.some((operation) => operation === "web" || operation === "browser");
 }
 
 /** Strip at the top of a session that has a scheduled task. */
@@ -110,6 +118,12 @@ export function SessionTaskStrip({ task, onOpenRun }: { task: ScheduledTaskView;
         </div>
       ) : task.attention && !isRunning(task) ? (
         <p className="mx-auto mt-1.5 w-full max-w-[800px] text-xs text-amber-11">{describeIssue(task.attention)}</p>
+      ) : null}
+      {task.policyChange || keepsOldWebAccess(task) ? (
+        <div className="mx-auto mt-1.5 w-full max-w-[800px] space-y-1.5">
+          {keepsOldWebAccess(task) ? <p className="text-xs text-amber-11" data-batch-old-web>{t("scheduled.batch_web_notice")}</p> : null}
+          <PolicyChangeNotice task={task} />
+        </div>
       ) : null}
       <DeleteTaskModal task={deleting ? task : null} onClose={() => setDeleting(false)} />
     </section>
@@ -229,10 +243,11 @@ export function RunCard({ run, onOpenRun, onOpenFile }: {
       {run.error ? <p className="mt-1.5 text-[13px] text-muted-foreground wrap-anywhere">{describeIssue(run.error)}</p> : null}
       {run.summary ? <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-[13px] leading-5 wrap-anywhere">{run.summary}</p> : null}
       {run.blockedOperations.length > 0 ? (
-        <details className="mt-2 text-xs text-amber-11">
-          <summary className="cursor-pointer">{t("scheduled.blocked_operations", { count: run.blockedOperations.length })}</summary>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground wrap-anywhere">
-            {run.blockedOperations.map((operation) => <li key={operation}>{operation}</li>)}
+        <details className="mt-2 text-xs text-muted-foreground">
+          <summary className="cursor-pointer">{deniedCount(run.blockedOperations.length)}</summary>
+          <p className="mt-1">{t("scheduled.denied_explain_run")}</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 wrap-anywhere">
+            {run.blockedOperations.map((operation) => <li key={operation}>{describeDenied(operation)}</li>)}
           </ul>
         </details>
       ) : null}

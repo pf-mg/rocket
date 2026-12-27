@@ -4,6 +4,7 @@ import type {
   ScheduledTaskInput,
   ScheduledTaskList,
   ScheduledTaskPreview,
+  ScheduledTaskPolicy,
   ScheduledTaskResolution,
   ScheduledTaskSettings,
   ScheduledTaskUpdate,
@@ -2092,6 +2093,13 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         baseUrl,
         `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}`,
         { token, hostToken, method: "PATCH", body: input, timeoutMs: timeouts.config },
+      ),
+    /** Sends the permissions the person saw; the server never goes beyond them. */
+    updateScheduledTaskPolicy: (workspaceId: string, taskId: string, policy: ScheduledTaskPolicy) =>
+      requestJson<{ task: ScheduledTaskView }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/scheduled-tasks/${encodeURIComponent(taskId)}/policy`,
+        { token, hostToken, method: "POST", body: { policy }, timeoutMs: timeouts.config },
       ),
     deleteScheduledTask: (workspaceId: string, taskId: string) =>
       requestJson<{ ok: boolean }>(

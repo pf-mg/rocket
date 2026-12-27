@@ -12,6 +12,8 @@ export type BatchItem = ScheduledTaskBatchItem & {
   mtimeMs: number;
   /** Failed because the model or the engine was away, not because of the file. */
   unavailable: boolean;
+  /** What the conversation was created with; another access needs another one. */
+  access: string | null;
   /** Destination chosen before the move, so a crash can be sorted out. */
   movingTo: string | null;
   /** Revision of the last change, for clients that ask only for news. */
@@ -44,13 +46,14 @@ function newItem(file: BatchFile, index: number): BatchItem {
     finishedAt: null,
     movedTo: null,
     unavailable: false,
+    access: null,
     movingTo: null,
     revision: 0,
   };
 }
 
 export function publicItem(item: BatchItem): ScheduledTaskBatchItem {
-  const { path: _path, bytes: _bytes, mtimeMs: _mtime, unavailable: _unavailable, movingTo: _moving, revision: _revision, ...rest } = item;
+  const { path: _path, bytes: _bytes, mtimeMs: _mtime, unavailable: _unavailable, access: _access, movingTo: _moving, revision: _revision, ...rest } = item;
   return rest;
 }
 

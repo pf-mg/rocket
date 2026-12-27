@@ -316,13 +316,18 @@ export function describeBlocked(operations: string[], portuguese: boolean): stri
     const what = short ? ` (${short})` : "";
     if (operation === "shell") {
       return [portuguese
-        ? `O modelo tentou executar um comando que não está autorizado${what}. Peça um resultado que não dependa de comandos ou libere o comando em Configurações > Permissões > Execução autônoma.`
-        : `The model tried to run a command that is not authorized${what}. Ask for a result that does not need commands, or allow the command in Settings > Permissions > Autonomous execution.`];
+        ? `O modelo tentou executar um comando que não está autorizado${what}. Peça um resultado que não dependa de comandos ou marque “Executar comandos” em Configurações > Permissões > Execução autônoma e atualize as permissões da tarefa. Só rodam os comandos da lista liberada, um por chamada.`
+        : `The model tried to run a command that is not authorized${what}. Ask for a result that does not need commands, or check “Run shell commands” in Settings > Permissions > Autonomous execution and update the permissions of the task. Only commands in the allowed list run, one per call.`];
     }
     if (operation === "write") {
       return [portuguese
         ? `O modelo tentou gravar fora da pasta de resultados deste arquivo${what}. Peça no prompt que ele grave somente nessa pasta.`
         : `The model tried to write outside this file's result folder${what}. Ask it in the prompt to write only in that folder.`];
+    }
+    if (operation === "web" || operation === "browser") {
+      return [portuguese
+        ? "O modelo tentou usar o navegador ou a internet, que estão desligados neste lote. Se forem necessários, edite a tarefa e marque “Permitir navegador e internet”."
+        : "The model tried to use the browser or the internet, which are off in this batch. If they are needed, edit the task and check “Allow browser and internet”."];
     }
     if (operation === "external_directory" || operation === "read") {
       return [portuguese
@@ -344,10 +349,16 @@ export function batchPrompt(input: {
   outputFolder: string;
   output: "answer" | "files" | "both";
   editOriginals: boolean;
+  /** Patterns of the authorized commands; null when none may run. */
+  commands: string[] | null;
+  web: boolean;
+  /** False when nobody is there to answer. */
+  attended: boolean;
   portuguese: boolean;
 }): string {
   // The replacement is a function: a file name may contain `$&`.
   const text = input.prompt.replace(FILE_VARIABLE, () => input.file.name);
+  const commands = input.commands?.length ? input.commands.join(" | ") : null;
   const lines = input.portuguese
     ? [
         `Arquivo desta vez: ${input.file.path}`,
@@ -359,6 +370,15 @@ export function batchPrompt(input: {
         input.editOriginals
           ? "Você pode alterar o arquivo original."
           : "O arquivo original é somente leitura: não tente alterá-lo, movê-lo nem apagá-lo.",
+        `Para ler, use as ferramentas read, glob e grep.${input.output === "answer" ? "" : " Para gravar, use write e edit."}`,
+        commands
+          ? `Comandos de terminal autorizados, um por chamada e sem encadear com &&, ; ou |: ${commands}`
+          : "Comandos de terminal não estão autorizados.",
+        input.web
+          ? "Navegador e internet estão autorizados. Só envie o conteúdo do arquivo a um site se o pedido exigir."
+          : "Navegador, internet e serviços externos não estão autorizados: não leve o conteúdo do arquivo para fora deste computador.",
+        "Se algo for recusado, não tente contornar. Termine o que for possível e diga na resposta o que ficou de fora.",
+        ...(input.attended ? [] : ["Ninguém responderá perguntas. Decida com o que tiver e termine com a resposta final em texto."]),
       ]
     : [
         `File for this turn: ${input.file.path}`,
@@ -370,6 +390,15 @@ export function batchPrompt(input: {
         input.editOriginals
           ? "You may change the original file."
           : "The original file is read-only: do not try to change, move or delete it.",
+        `To read, use the read, glob and grep tools.${input.output === "answer" ? "" : " To save, use write and edit."}`,
+        commands
+          ? `Authorized terminal commands, one per call and not chained with &&, ; or |: ${commands}`
+          : "Terminal commands are not authorized.",
+        input.web
+          ? "The browser and the internet are authorized. Send the content of the file to a site only if the request needs it."
+          : "The browser, the internet and external services are not authorized: do not take the content of the file out of this computer.",
+        "If something is refused, do not try to work around it. Finish what is possible and say in the answer what was left out.",
+        ...(input.attended ? [] : ["Nobody will answer questions. Decide with what you have and end with the final answer as text."]),
       ];
   return [text, "", "---", ...lines].join("\n");
 }

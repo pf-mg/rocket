@@ -106,6 +106,7 @@ export function createScheduledTaskEngine(
         connected: connected.has(provider.id),
       }));
     },
+    connectors: async () => Object.keys(unwrap(await client().mcp.status(), "/mcp")),
     pendingRequests: async (sessionId) => {
       const opencode = client(sessionId);
       const [permissions, questions] = await Promise.all([opencode.permission.list(), opencode.question.list()]);

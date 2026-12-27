@@ -110,6 +110,7 @@ function readBatch(value: unknown): ScheduledTaskBatchInput {
     editOriginals: value.editOriginals === true,
     moveProcessed: value.moveProcessed === true,
     onlyChanged: value.onlyChanged !== false,
+    allowWeb: value.allowWeb === true,
   };
 }
 
@@ -225,6 +226,14 @@ export function registerScheduledTaskRoutes(options: RegisterScheduledTaskRoutes
     const workspace = await writable(ctx);
     const task = await scheduler.update(workspace, ctx.params.taskId, readUpdate(await options.readJsonBody(ctx.request)));
     await audit(ctx, workspace, "update", task.id, `Updated scheduled task ${task.id}`);
+    return jsonResponse({ task });
+  });
+
+  addRoute(routes, "POST", `${base}/:taskId/policy`, "client", async (ctx) => {
+    const workspace = await writable(ctx);
+    const body = await options.readJsonBody(ctx.request);
+    const task = await scheduler.updatePolicy(workspace, ctx.params.taskId, readPolicy(body.policy));
+    await audit(ctx, workspace, "update_policy", task.id, `Updated the permissions of scheduled task ${task.id}`);
     return jsonResponse({ task });
   });
 

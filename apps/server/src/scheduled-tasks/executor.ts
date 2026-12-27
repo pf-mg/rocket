@@ -61,6 +61,8 @@ export interface ScheduledTaskEngine extends AutonomyEngine {
   /** A refusal with `message` lets the model go on without the operation. */
   replyPermission(sessionId: string, requestId: string, reply: "once" | "reject", message?: string): Promise<void>;
   rejectQuestion(sessionId: string, requestId: string): Promise<void>;
+  /** Names of the MCP servers, whose tools may reach the outside. */
+  connectors?(): Promise<string[]>;
   /** Conversations answering right now; those waiting for the person are left out. */
   busySessions?(): Promise<Array<{ id: string; providerID: string | null }>>;
 }
@@ -116,6 +118,7 @@ export type ScheduledPromptExecutorOptions = {
   /** Replaces the search for files the conversation mentions. */
   listFiles?: () => Promise<ScheduledTaskFile[]>;
   settledPolls?: number;
+  portuguese?: boolean;
   onProviderRetry?: (message: string) => void;
   turnTimeoutMs?: number;
   idleTimeoutMs?: number;
@@ -125,6 +128,15 @@ export type ScheduledPromptExecutorOptions = {
 };
 
 const REQUEST_GRACE_POLLS = 2;
+/** Times a conversation cut short by a refusal is asked to finish. */
+const MAX_CONTINUATIONS = 3;
+
+/** A refusal can end the turn and take other requests made with it. */
+function continuationPrompt(portuguese: boolean): string {
+  return portuguese
+    ? "Uma operação foi recusada e a resposta parou no meio. Ninguém vai autorizá-la nem responder perguntas. Outros pedidos feitos ao mesmo tempo podem ter sido recusados junto: repita somente os autorizados. Não tente contornar a recusa. Termine o que for possível e escreva a resposta final em texto, dizendo o que ficou de fora."
+    : "An operation was refused and the answer stopped halfway. Nobody will authorize it or answer questions. Other requests made at the same time may have been refused with it: repeat only the authorized ones. Do not try to work around the refusal. Finish what is possible and write the final answer as text, saying what was left out.";
+}
 
 /**
  * Runs one literal prompt in a child conversation of the task session. No LLM
@@ -242,10 +254,10 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
           continue;
         }
         this.options.onModel(model);
-        const turn = await runAutonomyTurn(this.options.engine, {
+        const ask = (text: string, files: AutonomyPromptFile[]) => runAutonomyTurn(this.options.engine, {
           sessionId,
-          text: context.task.prompt,
-          ...(this.options.files?.length ? { files: this.options.files } : {}),
+          text,
+          ...(files.length ? { files } : {}),
           model,
           signal,
           timeoutMs: this.options.turnTimeoutMs ?? 12 * 60 * 60 * 1000,
@@ -257,6 +269,12 @@ export class ScheduledPromptExecutor implements ExecutionTaskExecutor {
           ...(this.options.onProviderRetry ? { onProviderRetry: this.options.onProviderRetry } : {}),
           onPoll: () => this.handleRequests(sessionId, context),
         });
+        let turn = await ask(context.task.prompt, this.options.files ?? []);
+        // Only a refusal ends a turn on a tool call. The person's own is final.
+        for (let count = 0; count < MAX_CONTINUATIONS && context.execution.mode === "fully"; count += 1) {
+          if (turn.error || turn.aborted || signal.aborted || turn.finishReason !== "tool-calls") break;
+          turn = await ask(continuationPrompt(this.options.portuguese === true), []);
+        }
         if (turn.aborted || signal.aborted) throw new Error("aborted");
         await context.journal.append("task.turn", {
           sessionId,

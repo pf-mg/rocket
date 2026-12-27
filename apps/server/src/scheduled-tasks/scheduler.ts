@@ -38,7 +38,7 @@ import type {
   ScheduledTaskView,
 } from "@openwork/types/scheduled-tasks";
 
-import { isPathInside, readAutonomyConfig } from "../autonomy-policy.js";
+import { isPathInside, readAutonomyConfig, type AutonomyConfig } from "../autonomy-policy.js";
 import { ApiError } from "../errors.js";
 import { ExecutionJournal, ExecutionStore } from "../execution-journal.js";
 import { ExecutionOrchestrator } from "../execution-orchestrator.js";
@@ -53,7 +53,7 @@ import {
   type ScheduledPromptExecutorOptions,
   type ScheduledTaskEngine,
 } from "./executor.js";
-import { modelKey, restrictPolicy, workspaceTaskPolicy } from "./policy.js";
+import { batchPolicy, modelKey, policyChange, restrictPolicy, workspaceTaskPolicy } from "./policy.js";
 import { ExecutionSlots, ProviderCongestion, SLOT_PRIORITY } from "./slots.js";
 import {
   DEFAULT_SCHEDULED_TASK_SETTINGS,
@@ -160,6 +160,7 @@ export class ScheduledTaskScheduler {
   private readonly batches = new Map<string, Promise<BatchRun | null>>();
   private readonly liveBatches = new Map<string, BatchRun>();
   private readonly registries = new Map<string, ProcessedRegistry>();
+  private readonly configs = new Map<string, AutonomyConfig>();
   private readonly congestion: ProviderCongestion;
   /** Conversations of the person per provider: they go ahead of every task. */
   private busyProviders = new Map<string, number>();
@@ -564,6 +565,11 @@ export class ScheduledTaskScheduler {
     return { workspace, engine, policy };
   }
 
+  /** Learned from use, but a batch without internet no longer needs the turn. */
+  private takesBrowser(task: ScheduledTask): boolean {
+    return task.usesBrowser && task.batch?.allowWeb !== false;
+  }
+
   private async acquireSlots(
     task: ScheduledTask,
     model: ScheduledTaskModel,
@@ -575,7 +581,7 @@ export class ScheduledTaskScheduler {
     this.watchBusy();
     // The browser comes first: whoever holds a provider slot never waits
     // for another resource, so runs cannot block each other in a cycle.
-    const releaseBrowser = task.usesBrowser
+    const releaseBrowser = this.takesBrowser(task)
       ? await this.slots.acquire(BROWSER_SLOT, () => 1, signal, priority)
       : null;
     try {
@@ -604,6 +610,7 @@ export class ScheduledTaskScheduler {
       model: task.model,
       fallbackModel: task.fallbackModel,
       inspectModel: (model) => this.inspectModel(engine, task, model),
+      portuguese: this.portuguese(),
       acquireSlot: async (model, origin, slotSignal) => {
         const release = await this.acquireSlots(task, model, origin, slotSignal, SLOT_PRIORITY.task);
         run.status = "running";
@@ -687,7 +694,7 @@ export class ScheduledTaskScheduler {
       run.summary = summarize(outcome.text);
       run.files = outcome.files;
       if (outcome.finishReason === "length") run.warnings.push("output_limit");
-      run.status = run.blockedOperations.length || run.warnings.length ? "warnings" : "succeeded";
+      run.status = run.warnings.length ? "warnings" : "succeeded";
       return;
     }
     if (executor.error?.kind === "blocked") {
@@ -948,8 +955,12 @@ export class ScheduledTaskScheduler {
     const measured = entry.runs
       .filter((run) => (run.status === "succeeded" || run.status === "warnings") && run.startedAt !== null && run.finishedAt !== null)
       .sort((left, right) => runTime(right) - runTime(left))[0];
+    const config = workspace && this.configs.get(workspace.path);
     return {
       ...structuredClone(entry.task),
+      policyChange: config
+        ? policyChange(entry.task.policy, workspaceTaskPolicy(config, entry.task.mode, workspace.path), entry.task.batch)
+        : null,
       workspaceName: workspace?.displayName?.trim() || workspace?.name || "",
       nextRunAt: this.nextRunAt(entry),
       indicator: this.indicator(entry),
@@ -957,6 +968,16 @@ export class ScheduledTaskScheduler {
       lastRun: last ? this.viewRun(last) : null,
       lastDurationMs: measured ? measured.finishedAt! - measured.startedAt! : null,
     };
+  }
+
+  /** Read before a view, which compares it with what each task has. */
+  private async readConfigs(workspaces: Array<WorkspaceInfo | null | undefined>): Promise<void> {
+    const paths = new Set(workspaces.flatMap((workspace) => (workspace ? [workspace.path] : [])));
+    await Promise.all([...paths].map(async (path) => {
+      const config = await readAutonomyConfig(path).catch(() => null);
+      if (config) this.configs.set(path, config);
+      else this.configs.delete(path);
+    }));
   }
 
   private viewRun(run: StoredRun): ScheduledTaskRun {
@@ -983,6 +1004,7 @@ export class ScheduledTaskScheduler {
     const entries = this.visibleEntries().filter((entry) => !workspaceId || entry.task.workspaceId === workspaceId);
     const providers = new Set(entries.flatMap(({ task }) =>
       [task.model.providerID, ...(task.fallbackModel ? [task.fallbackModel.providerID] : [])]));
+    await this.readConfigs(entries.map((entry) => this.workspace(entry)));
     return {
       tasks: entries
         .map((entry) => this.view(entry))
@@ -1012,6 +1034,7 @@ export class ScheduledTaskScheduler {
   async detail(workspaceId: string, taskId: string): Promise<ScheduledTaskDetail> {
     await this.ready();
     const entry = this.require(workspaceId, taskId);
+    await this.readConfigs([this.workspace(entry)]);
     return {
       task: this.view(entry),
       runs: [...entry.runs]
@@ -1177,6 +1200,17 @@ export class ScheduledTaskScheduler {
   ): Promise<ScheduledTaskPolicy> {
     const current = workspaceTaskPolicy(await readAutonomyConfig(workspace.path), mode, workspace.path);
     return shown ? restrictPolicy(shown, current) : current;
+  }
+
+  /** Gives the task what the person saw and confirmed, never more than the workspace. */
+  async updatePolicy(workspace: WorkspaceInfo, taskId: string, shown: ScheduledTaskPolicy): Promise<ScheduledTaskView> {
+    await this.ready();
+    const entry = this.require(workspace.id, taskId);
+    entry.task.policy = await this.approvedPolicy(workspace, entry.task.mode, shown);
+    entry.task.updatedAt = this.now();
+    await this.save(entry);
+    await this.readConfigs([workspace]);
+    return this.view(entry);
   }
 
   private assertFuture(schedule: ScheduledTaskSchedule): void {
@@ -1432,6 +1466,7 @@ export class ScheduledTaskScheduler {
       editOriginals: input.editOriginals === true,
       moveProcessed: input.moveProcessed === true,
       onlyChanged: input.onlyChanged !== false,
+      allowWeb: input.allowWeb === true,
       baseDirectory: base,
       outputDirectory: join(home, results!),
       processedDirectory: join(home, processed!),
@@ -1519,7 +1554,8 @@ export class ScheduledTaskScheduler {
     const counts = batch.counts();
     const origin = this.providerOrigins.get(run.batch.model.providerID) ?? "external";
     const left = run.batch.test ? run.batch.found : counts.remaining + counts.running;
-    const parallel = this.entries.get(run.taskId)?.task.usesBrowser
+    const task = this.entries.get(run.taskId)?.task;
+    const parallel = task && this.takesBrowser(task)
       ? 1
       : Math.max(1, Math.min(left, this.limitFor(run.batch.model.providerID, origin)));
     Object.assign(run.batch, counts, {
@@ -1608,7 +1644,8 @@ export class ScheduledTaskScheduler {
     const { task } = entry;
     const prepared = await this.prepare(entry, run);
     if (!prepared) return;
-    const { workspace, engine, policy } = prepared;
+    const { workspace, engine } = prepared;
+    const policy = batchPolicy(prepared.policy, task.batch);
     const batch = run.batch ? await this.loadBatch(run, task.id) : await this.startBatch(entry, run, workspace);
     if (!batch) {
       if (run.status === "blocked") return;
@@ -1630,6 +1667,7 @@ export class ScheduledTaskScheduler {
       await batch.moveLeftovers(move);
       let inspection: { key: string; at: number; result: Promise<ModelInspection> } | null = null;
       let warned = false;
+      let connectors: Promise<string[]> | null = null;
       const result = await batch.run({
         engine,
         workspaceRoot: workspace.path,
@@ -1637,6 +1675,14 @@ export class ScheduledTaskScheduler {
         task: () => task,
         policy,
         portuguese: this.portuguese(),
+        connectors: async () => {
+          if (task.batch?.allowWeb !== false || !engine.connectors) return null;
+          connectors ??= engine.connectors().catch((error: unknown) => {
+            connectors = null;
+            throw error;
+          });
+          return await connectors;
+        },
         inspect: (model) => {
           const key = modelKey(model);
           if (!inspection || inspection.key !== key || Date.now() - inspection.at > INSPECTION_CACHE_MS) {

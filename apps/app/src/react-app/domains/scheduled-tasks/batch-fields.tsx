@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { movesProcessed, type BatchForm } from "./batch-form";
 import { describeIssue, describeTaskError, formatBytes, formatCount } from "./task-format";
 
@@ -222,6 +223,12 @@ export function BatchOutputFields({ form, onChange, repeats, processedFolder }: 
         />
         {repeats ? <CheckRow checked={form.onlyChanged} onChange={(onlyChanged) => onChange({ onlyChanged })} label={t("scheduled.batch_only_changed")} /> : null}
         <CheckRow checked={form.editOriginals} onChange={(editOriginals) => onChange({ editOriginals })} label={t("scheduled.batch_edit_originals")} />
+        <div>
+          <CheckRow checked={form.allowWeb} onChange={(allowWeb) => onChange({ allowWeb })} label={t("scheduled.batch_allow_web")} />
+          <p className={cn("ml-6.5 mt-0.5 text-xs", form.allowWeb ? "text-amber-11" : "text-muted-foreground")} data-batch-web={form.allowWeb}>
+            {t(form.allowWeb ? "scheduled.batch_allow_web_on" : "scheduled.batch_allow_web_off")}
+          </p>
+        </div>
       </div>
     </div>
   );

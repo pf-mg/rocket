@@ -65,6 +65,30 @@ const ITEM_RULES: AutonomySessionRule[] = [
   { permission: "task", pattern: "*", action: "deny" },
 ];
 
+/** The engine does not even offer a tool denied for every pattern. */
+function itemRules(
+  policy: ScheduledTaskPolicy,
+  attended: boolean,
+  /** MCP servers left out with the internet; null when it is allowed. */
+  connectors: string[] | null,
+): AutonomySessionRule[] {
+  const denied = [
+    ...(policy.operations.includes("web") ? [] : ["webfetch", "websearch", "codesearch"]),
+    ...(policy.operations.includes("browser") ? [] : ["browser_*"]),
+    ...(connectors ? ["openwork_execute", ...connectors.map((name) => `${name.replace(/[^a-zA-Z0-9_-]/g, "_")}_*`)] : []),
+    ...(attended || policy.operations.includes("shell") ? [] : ["bash"]),
+    ...(attended || policy.allowQuestions ? [] : ["question"]),
+  ];
+  return [...ITEM_RULES, ...denied.map((permission): AutonomySessionRule => ({ permission, pattern: "*", action: "deny" }))];
+}
+
+/** Warnings about the result itself. A refused operation alone is only a detail. */
+const RESULT_WARNINGS = new Set(["output_limit", "no_answer", "no_files"]);
+
+function hasResultWarning(item: BatchItem): boolean {
+  return item.status === "done" && item.warnings.some((warning) => RESULT_WARNINGS.has(warning));
+}
+
 export type BatchRunOptions = {
   engine: ScheduledTaskEngine;
   workspaceRoot: string;
@@ -73,6 +97,8 @@ export type BatchRunOptions = {
   task: () => ScheduledTask;
   policy: ScheduledTaskPolicy;
   portuguese: boolean;
+  /** MCP servers to leave out; null when the batch may reach the internet. */
+  connectors: () => Promise<string[] | null>;
   inspect: (model: ScheduledTaskModel) => Promise<ModelInspection>;
   acquireSlot: (model: ScheduledTaskModel, origin: ScheduledTaskOrigin, signal: AbortSignal) => Promise<() => void>;
   onOverload: (model: ScheduledTaskModel) => void;
@@ -138,7 +164,7 @@ export class BatchRun {
   }
 
   hasWarnings(): boolean {
-    return this.items.some((item) => item.status === "done" && item.warnings.includes("operation_denied"));
+    return this.items.some(hasResultWarning);
   }
 
   averageMs(): number | null {
@@ -433,14 +459,23 @@ export class BatchRun {
     try {
       if (batch.output !== "answer") await mkdir(outputFolder, { recursive: true });
       const attachment = await promptAttachment(item).catch(() => null);
+      const attended = task.mode !== "fully";
+      const connectors = await options.connectors().catch((error: unknown) => {
+        throw new ScheduledRunError("failed", { code: "engine_unavailable", message: error instanceof Error ? error.message : String(error) }, "engine");
+      });
+      const rules = itemRules(policy, attended, connectors);
+      const access = JSON.stringify(rules);
+      const sessionId = item.access === access ? item.sessionId : null;
+      await this.update(item, { access });
       executor = new ScheduledPromptExecutor({
         engine: options.engine,
         workspaceRoot: options.workspaceRoot,
         parentSessionId: task.sessionId,
         // Starts like every run of the task: that is how the app knows whose it is.
         sessionTitle: `${task.name} · ${item.name}`,
-        sessionId: item.sessionId,
-        sessionRules: ITEM_RULES,
+        sessionId,
+        sessionRules: rules,
+        portuguese: options.portuguese,
         model,
         // Retries and the fallback belong to the batch, not to each file.
         fallbackModel: null,
@@ -503,6 +538,9 @@ export class BatchRun {
             outputFolder,
             output: batch.output,
             editOriginals: batch.editOriginals,
+            commands: policy.operations.includes("shell") ? policy.allowedCommands : null,
+            web: policy.operations.includes("web") || policy.operations.includes("browser"),
+            attended,
             portuguese: options.portuguese,
           }),
           startedAt: now,
@@ -550,7 +588,8 @@ export class BatchRun {
   private async collectJournal(item: BatchItem, journal: ExecutionJournal, options: BatchRunOptions): Promise<void> {
     for (const entry of await journal.read()) {
       const data = entry.data && typeof entry.data === "object" ? entry.data as Record<string, unknown> : {};
-      if (entry.type === "permission.decision" && data.decision === "deny" && typeof data.operation === "string") {
+      // A question nobody answers is no operation left undone.
+      if (entry.type === "permission.decision" && data.decision === "deny" && typeof data.operation === "string" && data.operation !== "question") {
         const target = Array.isArray(data.paths) && typeof data.paths[0] === "string" ? `: ${data.paths[0]}` : "";
         const label = `${data.operation}${target}`;
         if (!item.blockedOperations.includes(label) && item.blockedOperations.length < 10) item.blockedOperations.push(label);
@@ -579,7 +618,9 @@ export class BatchRun {
     // A refusal matters only for what it left undone.
     const deniedFile = batch.output !== "answer" && outcome.files.length === 0
       && item.blockedOperations.some((entry) => entry.startsWith("write"));
-    const missing = batch.output === "files" ? outcome.files.length === 0 : !text;
+    // Cut short after the files were ready: they are the result.
+    const filesOnly = batch.output === "both" && !text && outcome.files.length > 0 && outcome.finishReason === "tool-calls";
+    const missing = batch.output === "files" ? outcome.files.length === 0 : !text && !filesOnly;
     if (deniedFile || (missing && (item.blockedOperations.length > 0 || end.asked))) {
       const issue = { code: "operation_blocked", message: describeBlocked(item.blockedOperations, options.portuguese) };
       await this.update(item, { ...result, status: "blocked", error: issue, finishedAt: options.now() }, true);
@@ -604,7 +645,7 @@ export class BatchRun {
       if (after) Object.assign(item, { bytes: after.size, mtimeMs: after.mtimeMs });
     }
 
-    if (batch.output !== "files") {
+    if (batch.output !== "files" && text) {
       const stem = item.name.split("/").at(-1)!.replace(/(.)\.[^.]*$/, "$1");
       try {
         const path = await writeNewFile(join(this.outputFolder(item), `${stem}.md`), `${text}\n`);
@@ -615,7 +656,8 @@ export class BatchRun {
     }
     const warnings = [
       ...(outcome.finishReason === "length" ? ["output_limit"] : []),
-      ...(item.blockedOperations.length > 0 ? ["operation_denied"] : []),
+      ...(filesOnly ? ["no_answer"] : []),
+      ...(batch.output === "both" && outcome.files.length === 0 ? ["no_files"] : []),
     ];
     this.sameFailure = { key: "", count: 0 };
     await this.update(item, { ...result, warnings, status: "done", finishedAt: options.now() }, true);
@@ -687,7 +729,7 @@ export class BatchRun {
         const files = item.files.slice(0, MAX_CSV_PATHS).map((file) => file.path).join("\n");
         yield [
           item.name,
-          item.status === "done" && item.warnings.includes("operation_denied")
+          hasResultWarning(item)
             ? portuguese ? "Concluído com aviso" : "Done with warning"
             : labels[item.status],
           item.model && item.status !== "pending" ? modelKey(item.model) : "",

@@ -5,6 +5,7 @@ import type {
   ScheduledTaskIssue,
   ScheduledTaskModel,
   ScheduledTaskOrigin,
+  ScheduledTaskPolicyDelta,
   ScheduledTaskRunStatus,
   ScheduledTaskSchedule,
 } from "@openwork/types/scheduled-tasks";
@@ -105,6 +106,26 @@ export function describeOperation(operation: string): string {
   return t(`autonomy.op_${operation === "external_directory" ? "external" : operation}`);
 }
 
+/** What a change of permissions adds or takes away, one line each. */
+export function describePolicyDelta(delta: ScheduledTaskPolicyDelta): string[] {
+  const list = (key: string, entries: string[]) => (entries.length ? [t(key, { list: entries.join(", ") })] : []);
+  return [
+    ...delta.operations.map(describeOperation),
+    ...list("scheduled.policy_commands", delta.allowedCommands),
+    ...list("scheduled.policy_folders", delta.allowedDirectories),
+    ...list("scheduled.policy_types", delta.artifactTypes),
+  ];
+}
+
+export function deniedCount(count: number): string {
+  return count === 1 ? t("scheduled.denied_one") : t("scheduled.denied_many", { count: formatCount(count) });
+}
+
+/** Older batches kept refusals among the warnings; they are only a detail. */
+export function resultWarnings(warnings: string[]): string[] {
+  return warnings.filter((warning) => warning !== "operation_denied");
+}
+
 /** Short form of `operation: target`, for a table row. */
 export function describeDenied(entry: string): string {
   const cut = entry.indexOf(": ");
@@ -136,7 +157,7 @@ const KNOWN_ISSUES = new Set([
   "original_changed",
   "no_files",
   "empty_answer",
-  "operation_denied",
+  "no_answer",
   "not_moved",
   "returned",
   "source_unavailable",

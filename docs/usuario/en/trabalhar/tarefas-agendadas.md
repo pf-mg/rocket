@@ -23,7 +23,7 @@ Each session has at most one task. If the session still has its default name, it
 
 ### Options
 
-- **Autonomy**: in **Fully autonomous**, anything not authorized is blocked and listed in the result. In **Semi-autonomous**, the run stops and waits for your answer. The authorized folders and operations come from [Autonomy and permissions](doc:trabalhar/autonomia-e-permissoes), and the stricter rule always applies.
+- **Autonomy**: in **Fully autonomous**, anything not authorized is blocked and listed in the result. In **Semi-autonomous**, the run stops and waits for your answer. The authorized folders and operations come from [Autonomy and permissions](doc:trabalhar/autonomia-e-permissoes), and the stricter rule always applies. If you allow something after creating the task, use **Update permissions**, at the top of the task session.
 - **Include the last result in the next prompt**: useful to compare with the previous run.
 - **System notifications**: when finished and on failures, or failures only. They appear only if notifications are turned on in Settings.
 - **Run late without asking**: off by default.

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import type { ScheduledTaskBatchInput, ScheduledTaskInput, ScheduledTaskModel, ScheduledTaskView } from "@openwork/types/scheduled-tasks";
 
-import { evaluateAutonomyPermission, forbiddenToolTarget, readAutonomySessionPolicy } from "../autonomy-policy.js";
+import { evaluateAutonomyPermission, forbiddenToolTarget, readAutonomySessionPolicy, refusedToolCall, writeAutonomyConfig } from "../autonomy-policy.js";
 import type { AutonomyPromptFile, AutonomySessionRule } from "../execution-runner.js";
 import { mkdtempOutsideOsTemp } from "../test-workspace-root.js";
 import type { WorkspaceInfo } from "../types.js";
@@ -28,7 +28,8 @@ afterEach(async () => {
 });
 
 type Prompt = { sessionId: string; text: string; model: ScheduledTaskModel; file: string; files: AutonomyPromptFile[] };
-type Reply = string | { error: Record<string, unknown> } | Promise<string>;
+/** `stopped`: the turn ended on a refused tool call, as the engine does. */
+type Reply = string | { error: Record<string, unknown> } | { stopped: string } | Promise<string>;
 
 class FakeEngine implements ScheduledTaskEngine {
   readonly prompts: Prompt[] = [];
@@ -68,10 +69,11 @@ class FakeEngine implements ScheduledTaskEngine {
     this.peak = Math.max(this.peak, this.running);
     void Promise.resolve(this.reply(prompt)).then((reply) => {
       const messages = this.history.get(input.sessionId) ?? [];
-      const error = typeof reply === "string" ? null : (reply as { error: Record<string, unknown> }).error;
+      const error = typeof reply === "object" && "error" in reply ? reply.error : null;
+      const text = typeof reply === "string" ? reply : "stopped" in reply ? reply.stopped : null;
       messages.push({
         info: { id: `msg_${messages.length}`, role: "assistant", time: { created: 1, completed: 2 }, ...(error ? { error } : {}) },
-        parts: typeof reply === "string" ? [{ type: "text", text: reply }] : [],
+        parts: text === null ? [] : [{ type: "text", text }, { type: "step-finish", reason: typeof reply === "string" ? "stop" : "tool-calls" }],
       });
       this.history.set(input.sessionId, messages);
       this.active.delete(input.sessionId);
@@ -83,12 +85,22 @@ class FakeEngine implements ScheduledTaskEngine {
   async abort() {}
   async session(id: string) { return { id, parentID: null, archived: false }; }
   async providers() { return this.catalog; }
-  async pendingRequests() { return { permissions: this.permissions, questions: [] as EngineQuestion[] }; }
+  questions: EngineQuestion[] = [];
+  servers: string[] = [];
+  async connectors() { return this.servers; }
+  async pendingRequests() { return { permissions: this.permissions, questions: this.questions }; }
   async replyPermission(_session: string, id: string, reply: string, message?: string) {
+    const asked = this.permissions.find((entry) => entry.id === id);
     this.permissions = this.permissions.filter((entry) => entry.id !== id);
     this.replies.get(id)?.({ reply, ...(message ? { message } : {}) });
+    if (reply !== "reject") return;
+    // The engine drops the others of the same conversation, without a reason.
+    for (const other of this.permissions.filter((entry) => entry.sessionID === asked?.sessionID)) {
+      this.permissions = this.permissions.filter((entry) => entry !== other);
+      this.replies.get(other.id)?.({ reply });
+    }
   }
-  async rejectQuestion() {}
+  async rejectQuestion(_session: string, id: string) { this.questions = this.questions.filter((entry) => entry.id !== id); }
   async busySessions() { return this.busy; }
 }
 
@@ -483,11 +495,11 @@ describe("batch of files", () => {
     const created = await scheduler.create(h.workspace, h.task({ source, output: "both" }));
     const { lastRun } = await until(scheduler, created.id, ended);
     expect(lastRun!.batch).toMatchObject({ done: 3, blocked: 0, failed: 0 });
-    expect(lastRun!.status).toBe("warnings");
-    expect(await readFile(lastRun!.batch!.csvPath!, "utf8")).toContain('"p1.xml";"Concluído com aviso"');
+    expect(lastRun!.status).toBe("succeeded");
+    expect(await readFile(lastRun!.batch!.csvPath!, "utf8")).toContain('"p1.xml";"Concluído"');
     expect(refusals.every((entry) => entry.reply === "reject" && entry.message?.includes("autonomy policy"))).toBe(true);
     const { items } = await scheduler.batchItems("ws_1", created.id, lastRun!.id, 0);
-    expect(items.map((item) => item.warnings)).toEqual([["operation_denied"], ["operation_denied"], ["operation_denied"]]);
+    expect(items.map((item) => item.warnings)).toEqual([[], [], []]);
     expect(items[0]!.blockedOperations).toEqual(["shell: ls -la"]);
     expect(items[0]!.files.map((file) => basename(file.path)).sort()).toEqual(["p1.json", "p1.md"]);
   });
@@ -510,6 +522,104 @@ describe("batch of files", () => {
     expect(fallback).toBeNull();
     await settle();
     expect(h.events.map((event) => event.type)).toEqual(["attention"]);
+  });
+
+  test("finishes a file whose parallel requests fell together, keeping what is refused", async () => {
+    const h = await harness();
+    await h.files(2);
+    const answers: string[][] = [];
+    h.engine.reply = async (prompt) => {
+      const target = join(h.input, "Resultados", "x");
+      if (!prompt.file) {
+        const folder = /só deste arquivo: (.+)/.exec(h.engine.prompts.find((entry) => entry.sessionId === prompt.sessionId)!.text)![1]!;
+        const write = await h.engine.ask(prompt.sessionId, "edit", [join(folder, "a.json")], { filepath: join(folder, "a.json") });
+        if (write.reply === "once") await writeFile(join(folder, "a.json"), "{}");
+        return "Pronto";
+      }
+      const replies = await Promise.all([
+        h.engine.ask(prompt.sessionId, "bash", ["ls"], { command: "ls -la" }),
+        h.engine.ask(prompt.sessionId, "edit", [target], { filepath: target }),
+      ]);
+      answers.push(replies.map((entry) => entry.reply));
+      return { stopped: "" };
+    };
+    const scheduler = await h.open();
+    const created = await scheduler.create(h.workspace, h.task({ output: "both" }));
+    const { lastRun } = await until(scheduler, created.id, ended);
+    expect(lastRun).toMatchObject({ status: "succeeded", batch: { done: 2, blocked: 0 } });
+    expect(answers).toEqual([["reject", "reject"], ["reject", "reject"]]);
+    expect(h.engine.prompts).toHaveLength(4);
+    expect(h.engine.created).toHaveLength(2);
+    expect(existsSync(join(h.input, "Resultados", "x"))).toBe(false);
+  });
+
+  test("a question at the end does not block a file already delivered", async () => {
+    const h = await harness();
+    await h.files(1);
+    h.engine.reply = async (prompt) => {
+      const folder = /só deste arquivo: (.+)/.exec(prompt.text)?.[1];
+      if (folder) await writeFile(join(folder, "a.json"), "{}");
+      const id = `que_${h.engine.prompts.length}`;
+      h.engine.questions = [{ id, sessionID: prompt.sessionId }];
+      while (h.engine.questions.length) await Bun.sleep(1);
+      return { stopped: "" };
+    };
+    const scheduler = await h.open();
+    const created = await scheduler.create(h.workspace, h.task({ output: "both" }));
+    const { lastRun } = await until(scheduler, created.id, ended);
+    expect(lastRun!.batch).toMatchObject({ done: 1, blocked: 0, failed: 0 });
+    // The answer the person asked for is missing, so that one shows.
+    expect(lastRun!.status).toBe("warnings");
+    const { items } = await scheduler.batchItems("ws_1", created.id, lastRun!.id, 0);
+    expect(items[0]).toMatchObject({ warnings: ["no_answer"], blockedOperations: [] });
+    expect(h.engine.prompts).toHaveLength(4);
+  });
+
+  test("keeps the internet off unless the person turns it on", async () => {
+    const h = await harness();
+    await h.files(1);
+    h.engine.servers = ["meu servidor"];
+    const seen: string[][] = [];
+    h.engine.reply = async (prompt) => {
+      const policy = (await readAutonomySessionPolicy(h.root, prompt.sessionId))!;
+      seen.push(["webfetch", "browser_open", "read"].map((tool) => (refusedToolCall(policy, tool, {}, h.root) ? "off" : "on")));
+      return "ok";
+    };
+    const scheduler = await h.open();
+    const created = await scheduler.create(h.workspace, h.task());
+    expect(created.batch!.allowWeb).toBe(false);
+    await until(scheduler, created.id, ended);
+    const denied = (index: number) => h.engine.created[index]!.rules!.filter((rule) => rule.action === "deny").map((rule) => rule.permission);
+    expect(denied(0)).toEqual(["task", "webfetch", "websearch", "codesearch", "browser_*", "openwork_execute", "meu_servidor_*", "bash"]);
+    expect(h.engine.prompts[0]!.text).toContain("não leve o conteúdo do arquivo para fora");
+    await scheduler.update(h.workspace, created.id, { startNow: true, batch: { ...h.task().batch!, allowWeb: true } });
+    await until(scheduler, created.id, ended);
+    expect(denied(1)).toEqual(["task", "bash"]);
+    expect(seen).toEqual([["off", "off", "on"], ["on", "on", "on"]]);
+  });
+
+  test("shows new permissions and gives them only after the person confirms", async () => {
+    const h = await harness();
+    await h.files(1);
+    const scheduler = await h.open();
+    const created = await scheduler.create(h.workspace, h.task());
+    await until(scheduler, created.id, ended);
+    const read = async () => (await scheduler.detail("ws_1", created.id)).task;
+    expect((await read()).policyChange).toBeNull();
+    await writeAutonomyConfig(h.root, { operations: ["read", "write", "question", "shell"], allowedCommands: ["ls *"] });
+    const { policyChange, policy } = await read();
+    expect(policy.operations).not.toContain("shell");
+    // The internet is off in the batch, so losing it there changes nothing.
+    expect(policyChange).toMatchObject({
+      added: { operations: ["shell"], allowedCommands: ["ls *"], allowedDirectories: [] },
+      removed: { operations: [], allowedCommands: [] },
+    });
+    // What came after the confirmation on screen is not included.
+    await writeAutonomyConfig(h.root, { operations: ["read", "write", "question", "shell"], allowedCommands: ["ls *", "rm *"] });
+    const updated = await scheduler.updatePolicy(h.workspace, created.id, policyChange!.current);
+    expect(updated.policy).toMatchObject({ allowedCommands: ["ls *"] });
+    expect(updated.policy.operations).toContain("shell");
+    expect(updated.policyChange!.added.allowedCommands).toEqual(["rm *"]);
   });
 
   test("names the result folders after the files without mixing them", () => {
@@ -636,10 +746,13 @@ describe("batch files", () => {
   test("cites the file and leaves the variables of the prompt library alone", () => {
     const text = batchPrompt({
       prompt: "Compare {{ arquivo }} com {{cliente}}", file: { name: "$& nota.txt", path: "/x/$& nota.txt" },
-      outputFolder: "/r", output: "answer", editOriginals: false, portuguese: true,
+      outputFolder: "/r", output: "answer", editOriginals: false,
+      commands: ["ls *", "cat *"], web: false, attended: false, portuguese: true,
     });
     expect(text).toStartWith("Compare $& nota.txt com {{cliente}}\n");
     expect(text).toContain("Arquivo desta vez: /x/$& nota.txt");
+    expect(text).toContain("sem encadear com &&, ; ou |: ls * | cat *");
+    expect(text).toContain("Ninguém responderá perguntas.");
   });
 
   test("halves the parallelism under overload and raises it little by little", () => {

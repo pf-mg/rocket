@@ -17,6 +17,7 @@ import {
   forbiddenToolTarget,
   MAX_DENIAL_FEEDBACK,
   readAutonomySessionPolicy,
+  refusedToolCall,
 } from "../autonomy-policy.js";
 import { appendAgentInstructions, createInstructionSection } from "./agent-instruction-compose.js";
 
@@ -352,6 +353,26 @@ export const OpenWorkAutonomy = async (factoryInput?: PluginInputLike) => {
           });
         }
         throw new Error(`Blocked by the autonomy policy: ${forbidden} is read-only in this execution. Write only in ${policy.writablePaths?.join(", ") || "(nowhere)"}.`);
+      }
+      const refused = refusedToolCall(policy, input.tool, args, root);
+      if (refused) {
+        if (policy.executionId) {
+          await appendAutonomyJournalLine(root, policy.executionId, {
+            at: Date.now(),
+            executionId: policy.executionId,
+            type: "permission.decision",
+            ...(policy.taskId ? { taskId: policy.taskId } : {}),
+            data: {
+              sessionID: input.sessionID,
+              permission: input.tool,
+              operation: refused.operation,
+              decision: "deny",
+              reason: refused.reason,
+              paths: refused.paths,
+            },
+          });
+        }
+        throw new Error(refused.message);
       }
       if (!policy.executionId) return;
       const skillName = input.tool === "skill"

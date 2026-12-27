@@ -54,9 +54,21 @@ If Rocket closes midway, the batch comes back paused and appears in the late tas
 
 Each file gets up to two attempts, and one failure does not stop the others. If the provider stops answering for five files in a row, the fallback model takes over the remaining ones. Without a fallback, the batch pauses and lets you know. It also pauses, with the explanation on the card, when five files in a row fail or are blocked for the same reason.
 
-A file shows as **Blocked** when the model needed something that was not authorized and did not deliver the result. The table shows what was denied and how to solve it. If the model gave its answer anyway, the file is done, with a warning.
+A file shows as **Blocked** when the model needed something that was not authorized and did not deliver the result. The table shows what was denied and how to solve it. If the model delivered the result anyway, the file is **Done**, with a detail such as **1 action denied**. Click it to see what it was.
 
-Terminal commands run only if they are allowed in **Settings > Permissions > Autonomous execution**.
+**With warning** appears when the result may be incomplete: an answer cut by the size limit, files created without the answer, or an answer without any created file.
+
+In **Fully autonomous**, nobody answers the model's questions during the batch. Rocket asks it to decide with what it has and finish.
+
+## Browser, internet and permissions
+
+In batches, the browser and the internet are off, and so are the connectors (MCP). To turn them on, check **Allow browser and internet** when you create or edit the task. With the option checked, the content of the files may be sent to sites and external services.
+
+Batches created before this option keep the browser and internet access they had, and the task session says so. To turn it off, edit the task and uncheck the option.
+
+Terminal commands run only if **Run shell commands** is checked in **Settings > Permissions > Autonomous execution** and if the command is in the allowed list. The default list only has commands that look things up, such as `ls` and `cat`, one per call.
+
+The task keeps the permissions you approved when you created it. If they change later in Settings, the task session shows **Update permissions**, with what will apply. Nothing is extended before you confirm. What you take away in Settings stops applying on the next run or when you continue the batch. Editing and saving the task also updates its permissions, and the summary shows the difference.
 
 ## Repeating tasks
 

@@ -136,6 +136,30 @@ describe("autonomy plugin", () => {
     expect(raw.match(/"decision":"deny"/g)).toHaveLength(3);
   });
 
+  test("refuses calls of a batch before the engine asks for permission", async () => {
+    const root = await workspace();
+    await writeAutonomySessionPolicy(root, "ses_1", defaultAutonomyPolicy("fully", root, {
+      executionId: "exe_batch",
+      operations: ["read", "write", "shell", "question"],
+      allowQuestions: true,
+      allowedCommands: ["ls *"],
+      writablePaths: [join(root, "out")],
+    }));
+    const hooks = await OpenWorkAutonomy({ directory: root });
+    const call = (tool: string, args: unknown) => hooks["tool.execute.before"]({ tool, sessionID: "ses_1" }, { args }).then(() => "ok", (error: Error) => error.message);
+    expect(await call("bash", { command: "ls -la x" })).toBe("ok");
+    expect(await call("bash", { command: "ls x && rm y" })).toContain("authorized pattern");
+    expect(await call("write", { filePath: join(root, "out", "a.json"), content: "{}" })).toBe("ok");
+    expect(await call("write", { filePath: join(root, "a.json"), content: "{}" })).toContain("read-only");
+    expect(await call("browser_open", { url: "https://example.com" })).toContain('"browser" is not authorized');
+    expect(await call("webfetch", { url: "https://example.com" })).toContain('"web" is not authorized');
+    expect(await call("question", { questions: [{ options: [{ label: "Sim" }] }] })).toBe("ok");
+    expect(await call("question", { questions: [{ options: [{ label: "Sim" }] }, { question: "Qual?" }] })).toContain("final answer");
+    // Outside a batch the engine and the person decide as before.
+    await writeAutonomySessionPolicy(root, "ses_2", defaultAutonomyPolicy("fully", root, { executionId: "exe_other", operations: ["read"] }));
+    await hooks["tool.execute.before"]({ tool: "bash", sessionID: "ses_2" }, { args: { command: "rm x" } });
+  });
+
   test("journals tool starts without arguments", async () => {
     const root = await workspace();
     await writeAutonomySessionPolicy(root, "ses_1", defaultAutonomyPolicy("fully", root, {

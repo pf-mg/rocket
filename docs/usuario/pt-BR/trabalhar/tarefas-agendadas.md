@@ -23,7 +23,7 @@ Cada sessão tem no máximo uma tarefa. Se a sessão ainda tiver o nome padrão,
 
 ### Opções
 
-- **Autonomia**: em **Totalmente autônoma**, o que não estiver autorizado é bloqueado e listado no resultado. Em **Semiautônoma**, a execução para e espera a sua resposta. As pastas e operações autorizadas vêm de [Autonomia e permissões](doc:trabalhar/autonomia-e-permissoes), e vale sempre a regra mais restrita.
+- **Autonomia**: em **Totalmente autônoma**, o que não estiver autorizado é bloqueado e listado no resultado. Em **Semiautônoma**, a execução para e espera a sua resposta. As pastas e operações autorizadas vêm de [Autonomia e permissões](doc:trabalhar/autonomia-e-permissoes), e vale sempre a regra mais restrita. Se você liberar algo depois de criar a tarefa, use **Atualizar permissões**, no topo da sessão da tarefa.
 - **Incluir o último resultado no próximo prompt**: útil para comparar com a execução anterior.
 - **Notificações do sistema**: ao terminar e em falhas, ou só em falhas. Elas só aparecem se as notificações estiverem ligadas nas Configurações.
 - **Executar atrasada sem perguntar**: vem desmarcada.

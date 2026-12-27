@@ -7,6 +7,7 @@ import type { ScheduledTaskBatchItem, ScheduledTaskBatchRun, ScheduledTaskRun, S
 import { openDesktopPath } from "@/app/lib/desktop";
 import { isDesktopRuntime } from "@/app/lib/runtime-env";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/sonner";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,7 @@ import { matchesFilter, useBatchItems, type BatchFilter } from "./batch-items";
 import { useTaskAction } from "./task-actions";
 import {
   batchProgressText,
+  deniedCount,
   describeDenied,
   describeIssue,
   describeModel,
@@ -22,6 +24,7 @@ import {
   formatCount,
   formatDuration,
   formatTaskTime,
+  resultWarnings,
   runStatusLabel,
   RUN_STATUS_CLASS,
 } from "./task-format";
@@ -239,18 +242,39 @@ function BatchFiles({ task, run, batch, filter, onFilter, onOpenRun }: {
   );
 }
 
+/** The result is fine: what was refused is told only to who asks. */
+export function DeniedDetail({ operations }: { operations: string[] }) {
+  return (
+    // The row opens the conversation; this does not.
+    <span className="ml-auto shrink-0" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <Popover>
+        <PopoverTrigger className="rounded text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground" data-batch-denied>
+          {deniedCount(operations.length)}
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-96 max-w-[90vw] gap-2 rounded-xl p-3 text-xs">
+          <p>{t("scheduled.denied_explain")}</p>
+          <ul className="list-disc space-y-1 pl-4 text-muted-foreground wrap-anywhere">
+            {operations.map((operation) => <li key={operation}>{describeDenied(operation)}</li>)}
+          </ul>
+        </PopoverContent>
+      </Popover>
+    </span>
+  );
+}
+
 const BatchRow = memo(function BatchRow({ item, position, top, onOpenRun }: {
   item: ScheduledTaskBatchItem;
   position: number;
   top: number;
   onOpenRun?: (sessionId: string) => void;
 }) {
-  const notes = item.warnings.map((warning) => describeIssue({ code: warning, message: warning }));
+  const warnings = resultWarnings(item.warnings);
+  const notes = warnings.map((warning) => describeIssue({ code: warning, message: warning }));
   const reason = item.error ? describeIssue(item.error) : item.preview ?? "";
   const text = item.error?.code === "operation_blocked" && item.blockedOperations[0]
     ? describeDenied(item.blockedOperations[0])
     : reason;
-  const warned = item.status === "done" && item.warnings.some((warning) => warning !== "returned");
+  const warned = item.status === "done" && warnings.some((warning) => warning !== "returned");
   const model = item.model ? describeModel(item.model) : "";
   const open = item.sessionId && onOpenRun ? () => onOpenRun(item.sessionId!) : null;
   return (
@@ -276,7 +300,10 @@ const BatchRow = memo(function BatchRow({ item, position, top, onOpenRun }: {
       <span role="cell" className="truncate font-medium">{item.name}</span>
       <span role="cell" className={cn("truncate", warned ? "text-amber-11" : ITEM_CLASS[item.status])}>{t(`scheduled.batch_item_${warned ? "warning" : item.status}`)}</span>
       <span role="cell" className="truncate text-muted-foreground">{model}</span>
-      <span role="cell" className={cn("truncate", notes.length ? "text-amber-11" : "text-muted-foreground")}>{text || notes.join(" ")}</span>
+      <span role="cell" className="flex min-w-0 items-center gap-2">
+        <span className={cn("min-w-0 truncate", notes.length ? "text-amber-11" : "text-muted-foreground")}>{notes.join(" ") || text}</span>
+        {item.status === "done" && item.blockedOperations.length > 0 ? <DeniedDetail operations={item.blockedOperations} /> : null}
+      </span>
     </div>
   );
 });

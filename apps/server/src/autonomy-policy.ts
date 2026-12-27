@@ -535,6 +535,50 @@ export function autonomyDenialFeedback(decision: Pick<AutonomyDecision, "reason"
   ].join(" ");
 }
 
+export type ToolRefusal = { operation: string; reason: string; paths: string[]; message: string };
+
+/**
+ * Refuses a call of a batch before the engine asks for permission. Refusing the
+ * question itself would also reject, without a reason, every other question
+ * open in the conversation, and end the turn.
+ */
+export function refusedToolCall(
+  policy: AutonomyPolicy,
+  tool: string,
+  args: unknown,
+  workspaceRoot: string,
+): ToolRefusal | null {
+  // Only batches: there the engine always asks before a write or a command.
+  if (!policy.writablePaths || policy.mode === "supervised") return null;
+  const input = isRecord(args) ? args : {};
+  const refuse = (decision: AutonomyDecision): ToolRefusal => ({ ...decision, message: autonomyDenialFeedback(decision) });
+  const outside = tool.startsWith("browser_") ? "browser" : /^(?:webfetch|websearch|codesearch)$/.test(tool) ? "web" : null;
+  if (outside) {
+    if (policy.operations.includes(outside)) return null;
+    return refuse({ action: "deny", operation: outside, reason: `operation "${outside}" is not authorized`, paths: [] });
+  }
+  if (policy.mode !== "fully") return null;
+  if (tool === "question") {
+    const answers = policy.allowQuestions ? autoQuestionAnswers(input.questions) : [];
+    // The plugin answers only when every question has an option to take.
+    if (answers.length > 0 && Array.isArray(input.questions) && answers.length === input.questions.length) return null;
+    return {
+      operation: "question",
+      reason: "nobody answers questions in this execution",
+      paths: [],
+      message: "Nobody will answer questions in this execution. Decide with what you have. If the work is done, write the final answer as plain text now.",
+    };
+  }
+  const permission: PermissionLike | null = tool === "bash" && typeof input.command === "string"
+    ? { type: "bash", metadata: { command: input.command } }
+    : (tool === "write" || tool === "edit") && typeof input.filePath === "string"
+      ? { type: "edit", metadata: { filepath: input.filePath } }
+      : null;
+  if (!permission) return null;
+  const decision = evaluateAutonomyPermission(policy, permission, workspaceRoot);
+  return decision.action === "deny" ? refuse(decision) : null;
+}
+
 /** Refusals answered with feedback in one conversation; the next one ends the turn. */
 export const MAX_DENIAL_FEEDBACK = 10;
 

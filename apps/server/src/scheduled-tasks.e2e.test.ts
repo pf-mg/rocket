@@ -49,6 +49,7 @@ function startEngine() {
         });
       }
       if (pathname === "/permission" || pathname === "/question") return Response.json([]);
+      if (pathname === "/mcp") return Response.json({ "meu conector": { status: "connected" } });
       return Response.json({ message: "not found" }, { status: 404 });
     },
   });
@@ -155,6 +156,11 @@ test("creates, runs, answers and deletes a task through the API", async () => {
   const runPath = `${base}/${id}/batches/${detail!.runs[0]!.id}`;
   const items = await call<ScheduledTaskBatchItems>(viewer, "GET", `${runPath}/items?since=0`);
   expect(items.body.items).toMatchObject([{ name: "a.txt", status: "done" }]);
+  // The internet is off unless asked for: its tools and the connectors are not offered to the model.
+  const itemSession = JSON.stringify(engine.requests.filter((request) => request.path === "/session").at(-1)?.body);
+  for (const permission of ["webfetch", "browser_*", "meu_conector_*"]) {
+    expect(itemSession).toContain(JSON.stringify({ permission, pattern: "*", action: "deny" }));
+  }
   expect(items.body.items[0]!.movedTo).toBe(join(folder, "Processed", "a.txt"));
   expect((await call(owner, "POST", `${runPath}/retry-failed`)).status).toBe(409);
   expect((await call(viewer, "POST", `${runPath}/return`)).status).toBe(403);

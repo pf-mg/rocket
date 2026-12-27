@@ -14,8 +14,8 @@ import {
   noteCreatedSession,
   useScheduledTasksStore,
 } from "../src/react-app/domains/scheduled-tasks/scheduled-tasks-store";
-import { RunCard } from "../src/react-app/domains/scheduled-tasks/session-task";
-import { describeDenied, describeIssue } from "../src/react-app/domains/scheduled-tasks/task-format";
+import { keepsOldWebAccess, RunCard, SessionTaskStrip } from "../src/react-app/domains/scheduled-tasks/session-task";
+import { deniedCount, describeDenied, describeIssue, describePolicyDelta, resultWarnings } from "../src/react-app/domains/scheduled-tasks/task-format";
 import { TaskClock } from "../src/react-app/domains/scheduled-tasks/task-clock";
 import { sessionClock } from "../src/react-app/domains/scheduled-tasks/task-indicator";
 import {
@@ -53,7 +53,7 @@ function task(change: Partial<ScheduledTaskView> = {}): ScheduledTaskView {
     policy: { operations: [], allowedDirectories: [], artifactTypes: [], allowedCommands: [], allowQuestions: false },
     includeLastResult: false, notifications: "all", runLateWithoutAsking: false, usesBrowser: false, externalConsent: [],
     batch: null, state: "active", createdAt: NOW, updatedAt: NOW, pending: null, attention: null,
-    nextRunAt: NOW, indicator: "scheduled", activeRun: null, lastRun: null, lastDurationMs: null, ...change,
+    policyChange: null, nextRunAt: NOW, indicator: "scheduled", activeRun: null, lastRun: null, lastDurationMs: null, ...change,
   };
 }
 
@@ -221,7 +221,7 @@ describe("run card", () => {
         onOpenRun={() => {}}
       />,
     );
-    for (const text of ["Concluída", "ollama/qwen3", "2 min", "Resumo pronto.", "relatorio.docx", "O provedor do modelo não respondeu.", "Operações bloqueadas: 1", "Abrir conversa"]) {
+    for (const text of ["Concluída", "ollama/qwen3", "2 min", "Resumo pronto.", "relatorio.docx", "O provedor do modelo não respondeu.", "1 ação negada", "Comando não autorizado: rm", "Abrir conversa"]) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain("ECONNREFUSED");
@@ -322,6 +322,34 @@ describe("batches", () => {
     const text = describeIssue({ code: "repeated:operation_blocked", message: "O modelo tentou executar um comando." });
     expect(text).toContain("Cinco arquivos seguidos");
     expect(text).toContain("O modelo tentou executar um comando.");
+  });
+
+  test("a refused action is a detail, not a warning", () => {
+    setLocale("pt-BR");
+    expect([deniedCount(1), deniedCount(3)]).toEqual(["1 ação negada", "3 ações negadas"]);
+    expect(resultWarnings(["operation_denied", "output_limit"])).toEqual(["output_limit"]);
+  });
+
+  test("the internet is off in new batches and older ones say they have it", () => {
+    setLocale("pt-BR");
+    expect(batchToForm(null).allowWeb).toBe(false);
+    const policy = { ...task().policy, operations: ["read", "web", "browser"] };
+    const old = { source: { kind: "folder", path: "/tmp/entrada", extensions: [], recursive: false } } as unknown as NonNullable<ScheduledTaskView["batch"]>;
+    expect(batchToForm(old).allowWeb).toBe(true);
+    expect(keepsOldWebAccess(task({ batch: old, policy }))).toBe(true);
+    expect(keepsOldWebAccess(task({ batch: { ...old, allowWeb: false }, policy }))).toBe(false);
+    expect(keepsOldWebAccess(task({ batch: { ...old, allowWeb: true }, policy }))).toBe(false);
+    expect(keepsOldWebAccess(task({ policy }))).toBe(false);
+  });
+
+  test("the strip offers the permissions that changed", () => {
+    setLocale("pt-BR");
+    const none = { operations: [], allowedDirectories: [], artifactTypes: [], allowedCommands: [] };
+    const added = { ...none, operations: ["shell"], allowedCommands: ["ls *", "cat *"] };
+    expect(describePolicyDelta(added)).toEqual(["Executar comandos", "Comandos: ls *, cat *"]);
+    const strip = (change: Partial<ScheduledTaskView>) => renderToStaticMarkup(<SessionTaskStrip task={task(change)} />);
+    expect(strip({ policyChange: { current: task().policy, added, removed: none } })).toContain("Atualizar permissões");
+    expect(strip({})).not.toContain("Atualizar permissões");
   });
 
   test("a request the policy will answer is not shown to the person", () => {

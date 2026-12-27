@@ -14,6 +14,7 @@ export type BatchForm = {
   /** Null follows the schedule until the person chooses. */
   moveProcessed: boolean | null;
   onlyChanged: boolean;
+  allowWeb: boolean;
 };
 
 export function batchToForm(batch: ScheduledTaskBatch | null): BatchForm {
@@ -29,6 +30,8 @@ export function batchToForm(batch: ScheduledTaskBatch | null): BatchForm {
     editOriginals: batch?.editOriginals ?? false,
     moveProcessed: batch?.moveProcessed ?? null,
     onlyChanged: batch?.onlyChanged ?? true,
+    // Batches from before the option keep what they had.
+    allowWeb: batch ? batch.allowWeb !== false : false,
   };
 }
 
@@ -50,5 +53,6 @@ export function formToBatch(form: BatchForm, repeats: boolean): ScheduledTaskBat
     editOriginals: form.editOriginals,
     moveProcessed: movesProcessed(form, repeats),
     onlyChanged: form.onlyChanged,
+    allowWeb: form.allowWeb,
   };
 }

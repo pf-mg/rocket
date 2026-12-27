@@ -1,7 +1,10 @@
 import type {
+  ScheduledTaskBatch,
   ScheduledTaskFallbackCode,
   ScheduledTaskModel,
   ScheduledTaskPolicy,
+  ScheduledTaskPolicyChange,
+  ScheduledTaskPolicyDelta,
 } from "@openwork/types/scheduled-tasks";
 
 import {
@@ -58,6 +61,41 @@ export function restrictPolicy(left: ScheduledTaskPolicy, right: ScheduledTaskPo
     allowedCommands: intersect(left.allowedCommands, right.allowedCommands),
     allowQuestions: left.allowQuestions && right.allowQuestions,
   };
+}
+
+const WEB_OPERATIONS = ["web", "browser"];
+
+/** A batch reaches the internet only when the person turned that on. */
+export function batchPolicy(policy: ScheduledTaskPolicy, batch: Pick<ScheduledTaskBatch, "allowWeb"> | null): ScheduledTaskPolicy {
+  return batch?.allowWeb === false
+    ? { ...policy, operations: policy.operations.filter((entry) => !WEB_OPERATIONS.includes(entry)) }
+    : policy;
+}
+
+/** What `wider` authorizes and `narrower` does not. */
+function policyDelta(wider: ScheduledTaskPolicy, narrower: ScheduledTaskPolicy): ScheduledTaskPolicyDelta {
+  const without = (left: string[], right: string[]) => left.filter((entry) => !right.includes(entry));
+  return {
+    operations: without(wider.operations, narrower.operations),
+    allowedDirectories: wider.allowedDirectories.filter((entry) => !narrower.allowedDirectories.some((root) => isPathInside(root, entry))),
+    artifactTypes: narrower.artifactTypes.includes("any") ? [] : without(wider.artifactTypes, narrower.artifactTypes),
+    // The list means nothing while commands are not authorized.
+    allowedCommands: !wider.operations.includes("shell") ? []
+      : narrower.operations.includes("shell") ? without(wider.allowedCommands, narrower.allowedCommands) : wider.allowedCommands,
+  };
+}
+
+/** Null while the task has the permissions the workspace gives today. */
+export function policyChange(
+  approved: ScheduledTaskPolicy,
+  current: ScheduledTaskPolicy,
+  batch: Pick<ScheduledTaskBatch, "allowWeb"> | null,
+): ScheduledTaskPolicyChange | null {
+  const [before, after] = [batchPolicy(approved, batch), batchPolicy(current, batch)];
+  const added = policyDelta(after, before);
+  const removed = policyDelta(before, after);
+  const changed = [added, removed].some((delta) => Object.values(delta).some((entries) => entries.length > 0));
+  return changed ? { current, added, removed } : null;
 }
 
 const QUOTA = /quota|insufficient[_ ](?:quota|funds|balance|credits?)|billing|out of credits?|credit balance|rate.?limit|usage limit|too many requests|limit reached/i;
