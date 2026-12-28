@@ -8,6 +8,31 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 
 ## Não lançado
 
+## 1.1.0 - 2026-12-28
+
+O Rocket ganha suporte inicial a **tarefas agendadas e em lote**: um prompt pode rodar sozinho na hora marcada, uma vez ou em dias repetidos, e pode ser aplicado a cada arquivo de uma pasta. A versão traz também os pacotes de permissão e corrige o painel de progresso.
+
+### Destaque: tarefas agendadas e em lote
+
+As tarefas são criadas na seta ao lado do botão de enviar ou na nova tela **Tarefas**. Rodam no próprio computador, sem conta nem serviço de nuvem para agendar, com modelos locais, da instituição ou, com a sua confirmação, em nuvem externa.
+
+- **Tarefas agendadas.** O prompt roda em uma data e hora, todo dia ou em dias da semana. Cada execução tem conversa própria e um cartão com situação, duração, modelo usado e arquivos gerados. É possível executar na hora, pausar, editar e excluir. [Tarefas agendadas](docs/usuario/pt-BR/trabalhar/tarefas-agendadas.md).
+- **Tarefas atrasadas.** Se o Rocket estava fechado ou o computador suspenso na hora marcada, ele pergunta na volta se deve executar, adiar ou pular. Por padrão, nada roda sem essa resposta.
+- **Tarefas em lote.** O mesmo prompt roda uma vez para cada arquivo de uma pasta ou lista, até 10.000 por vez, agora ou em horário marcado. Dá para testar antes com 3 arquivos, pausar, continuar e repetir só os que falharam. No fim, a planilha `resultado.csv` reúne as respostas. [Tarefas com vários arquivos](docs/usuario/pt-BR/trabalhar/tarefas-em-lote.md).
+- **Arquivos originais.** Nos lotes, os originais são somente leitura para o modelo por padrão. Mover os concluídos para **Processados** é opcional e pode ser desfeito.
+- **Modelo reserva.** Assume quando o modelo principal fica indisponível. O cartão mostra quando e por que ele entrou.
+
+#### Limitações deste suporte inicial
+
+- O Rocket precisa estar aberto e o computador ligado na hora marcada e até o fim do lote.
+- Em Windows e Linux, os comandos das tarefas passaram só por testes simulados. O uso da web e do navegador dentro de um lote ainda não foi verificado em uso real.
+- Com **Executar scripts** ligado, a proteção dos arquivos originais não é garantida.
+
+### Adicionado
+
+- **Pacotes de permissão.** Seis opções em linguagem comum, como **Consultar arquivos** e **Pesquisar na web**, dizem o que o modelo pode fazer sozinho. Quando algo é bloqueado em uma tarefa, o cartão explica o motivo e oferece **Permitir e repetir**. A lista livre de comandos continua em **Avançado**, e quem já tinha uma configuração salva a mantém. [Autonomia e permissões](docs/usuario/pt-BR/trabalhar/autonomia-e-permissoes.md).
+- **Bloqueios explicados na conversa.** Nas conversas autônomas, uma operação negada aparece com o motivo e um atalho para as permissões.
+
 ### Corrigido
 
 - **Painel de progresso parado.** O painel podia voltar a uma lista antiga de etapas durante a execução, e alguns modelos criavam a lista e não a atualizavam mais. Agora o painel mantém a lista mais recente, e o Rocket lembra o modelo de atualizar as etapas a cada cinco ferramentas usadas sem atualização.
