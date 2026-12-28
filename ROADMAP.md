@@ -134,6 +134,31 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Critério de conclusão:** o usuário agenda uma tarefa e executa um lote de arquivos pela interface, sem usar a API, e consulta o resultado de cada execução.
 
+## ○ Ideia — Estúdio de Skills
+
+**Objetivo:** permitir que o usuário ensine o Rocket a fazer tarefas por meio de skills, conversando com a IA, sem precisar escrever um `SKILL.md`.
+
+**Situação:** ideia registrada em 2026-12-28, candidata à versão 1.2.0, ainda sem confirmação nem prazo. O Rocket já importa skills, cria skills pela conversa comum e guarda a memória operacional de cada uma; falta um lugar próprio para criar, visualizar e testar. A referência é o Estúdio de Modelo, usado nos [modelos de documentos](docs/modelos-de-documentos.md).
+
+**Fase 1: criar e entender**
+
+- ○ **Criar e editar conversando.** Uma janela própria, no estilo do Estúdio de Modelo, em que o usuário descreve a tarefa e a IA monta ou ajusta a skill.
+- ○ **Ensinar a partir de uma conversa.** Depois de uma tarefa que deu certo, um botão **Ensinar isto ao Rocket** abre o estúdio com um rascunho da skill montado a partir da conversa.
+- ○ **Skill em formato visual.** No lado direito, no lugar da pré-visualização do documento, a skill aparece de forma didática: quando é usada, o que precisa receber, quais são os passos e o que entrega.
+
+**Fase 2: testar**
+
+- ○ **Simular o uso.** Um botão mostra como o Rocket usaria a skill em um pedido de exemplo, sem alterar arquivos nem sistemas reais.
+- ○ **Testar o acionamento.** O usuário escreve alguns pedidos e vê quais ativariam a skill, para ajustar a descrição antes de salvar.
+
+**Fase 3: versões, aprendizado e edição avançada**
+
+- ○ **Histórico de versões.** Cada alteração salva gera uma versão da skill, que o usuário pode comparar com as outras e restaurar.
+- ○ **Aproveitar o aprendizado.** O estúdio mostra, em linguagem comum, o que o Rocket aprendeu ao usar a skill. O usuário revisa cada item e decide se ele entra nas instruções, o que gera uma nova versão. A interface ainda será definida.
+- ○ **Editar os arquivos manualmente.** Uma opção para usuários avançados, fora do caminho principal, abre o `SKILL.md` e os demais arquivos da skill para edição direta. O estúdio confere a skill antes de salvar, e a alteração gera uma nova versão.
+
+**Critério de conclusão:** um usuário sem conhecimento técnico cria uma skill do zero ou a partir de uma tarefa concluída, entende pela visualização o que ela faz, simula o uso, confere quais pedidos a acionam e a utiliza em uma tarefa real. Depois, incorpora um aprendizado às instruções e consegue voltar à versão anterior.
+
 ## ○ Ideia — Nuvem corporativa com o Pleiades
 
 **Objetivo:** permitir que os usuários compartilhem os objetos da Biblioteca com seus times, usando o Pleiades como nuvem corporativa.
@@ -174,6 +199,12 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 - ○ Rever a regra de isolamento de outras ferramentas, para que a importação só leia o que o usuário escolher.
 
 **Critério de conclusão:** o usuário escolhe a origem, importa as conversas e as consulta no Rocket, sem alteração dos dados originais.
+
+## ○ Lista de desejos
+
+**Objetivo:** guardar ideias para o futuro, sem versão nem prazo definidos.
+
+- ○ **Mostrar o que a skill acessa.** No Estúdio de Skills, um resumo em linguagem comum, como “lê arquivos” ou “pesquisa na web”, no estilo dos pacotes de permissões das tarefas em lote.
 
 ## Fora do escopo atual
 
