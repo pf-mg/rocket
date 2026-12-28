@@ -63,6 +63,7 @@ It is designed for **local-first**, institutional use: it can use models running
 - **Artifacts and viewers.** View PDFs, images, Markdown, JSON/XML trees and Mermaid or GraphViz diagrams; export responses and tables in different formats.
 - **Built-in browser.** Open tabs, observe and interact with pages, download files to the workspace, and use guards that protect against destructive actions on institutional systems such as SEI.
 - **Local workspace RAG.** Index workspace documents into a local SQLite database — including PDF, DOCX, XLSX, PPTX and SEI export ZIPs — and show the sources used in each answer.
+- **Scheduled and batch tasks (initial support).** Schedule a prompt for a date or for repeating days, or apply it to every file in a folder, with a trial run, progress and a results spreadsheet. Rocket must stay open while tasks run.
 - **Batch execution.** Run long tasks with dependencies, artifact validation, an execution journal and explicit resume.
 
 ## 📦 Installation for users
@@ -228,7 +229,7 @@ Runs on Windows x64 and writes the MSI installer `Rocket-win-x64-<version>.msi` 
 
 ## 📍 Status and tracking
 
-Rocket is under institutional development by UGE/SR/PF/MG. The stable `1.0.4` is the latest version; follow the [Roadmap](ROADMAP.md), the [Changelog](CHANGELOG.md) and the [Releases](https://github.com/pf-mg/rocket/releases) page.
+Rocket is under institutional development by UGE/SR/PF/MG. The stable `1.1.0` is the latest version; follow the [Roadmap](ROADMAP.md), the [Changelog](CHANGELOG.md) and the [Releases](https://github.com/pf-mg/rocket/releases) page.
 
 ## 📄 License
 

@@ -63,6 +63,7 @@ Ele foi pensado para um uso **local-first** e institucional: pode usar modelos e
 - **Artefatos e visualização.** Visualize PDFs, imagens, Markdown, JSON/XML em árvore e diagramas Mermaid ou GraphViz; exporte respostas e tabelas em diferentes formatos.
 - **Navegador integrado.** Abra abas, observe e interaja com páginas, baixe arquivos para o workspace e use guardas de proteção contra ações destrutivas em sistemas institucionais, como o SEI.
 - **RAG local do workspace.** Indexe os documentos do workspace em um banco SQLite local, incluindo PDF, DOCX, XLSX, PPTX e ZIPs de exportação do SEI, e mostre as fontes usadas em cada resposta.
+- **Tarefas agendadas e em lote (suporte inicial).** Programe um prompt para uma data ou para dias repetidos, ou aplique-o a cada arquivo de uma pasta, com teste prévio, progresso e planilha de resultados. O Rocket precisa estar aberto durante a execução.
 - **Execução em lote.** Execute tarefas prolongadas com dependências, validação de artefatos, diário de execução e retomada explícita.
 
 ## 📦 Instalação para usuários
@@ -240,7 +241,7 @@ Roda no Windows x64 e gera em `apps/desktop/dist-rocket-win` o instalador MSI `R
 
 ## 📍 Status e acompanhamento
 
-O Rocket está em desenvolvimento institucional pela UGE/SR/PF/MG. A versão estável `1.0.4` é a mais recente; acompanhe o [Roadmap](ROADMAP.md), o [Changelog](CHANGELOG.md) e a página de [Releases](https://github.com/pf-mg/rocket/releases).
+O Rocket está em desenvolvimento institucional pela UGE/SR/PF/MG. A versão estável `1.1.0` é a mais recente; acompanhe o [Roadmap](ROADMAP.md), o [Changelog](CHANGELOG.md) e a página de [Releases](https://github.com/pf-mg/rocket/releases).
 
 ## 📄 Licença
 

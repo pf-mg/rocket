@@ -8,7 +8,7 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Legenda:** ○ Não iniciado · ◐ Em andamento · ● Concluído · ! Bloqueado
 
-**Situação em 2026-12-27:** a versão estável mais recente é a [1.0.4](https://github.com/pf-mg/rocket/releases/tag/v1.0.4), publicada em 2026-12-26 para Windows x64 e macOS Apple Silicon. A numeração dos releases seguiu à frente dos marcos abaixo: a publicação da 1.0 não encerra os marcos v0.1, v0.2 e v1.0, que continuam com pendências de integração com o Pleiades, aceite e piloto. O detalhe de cada versão está no [CHANGELOG](CHANGELOG.md).
+**Situação em 2026-12-28:** a versão estável mais recente é a [1.1.0](https://github.com/pf-mg/rocket/releases/tag/v1.1.0), publicada em 2026-12-28 para Windows x64 e macOS Apple Silicon, com o suporte inicial a [tarefas agendadas e em lote](#-tarefas-agendadas-e-em-lote). A numeração dos releases seguiu à frente dos marcos abaixo: a publicação da 1.0 não encerra os marcos v0.1, v0.2 e v1.0, que continuam com pendências de integração com o Pleiades, aceite e piloto. O detalhe de cada versão está no [CHANGELOG](CHANGELOG.md).
 
 ## ● Preparação documental
 
@@ -124,13 +124,13 @@ Macroentregas da migração e da validação do **harness Rocket**. O código fo
 
 **Objetivo:** permitir que o usuário programe tarefas e aplique um mesmo prompt a vários arquivos, sem repetir o trabalho à mão.
 
-**Situação:** ideia registrada em 2026-12-25 e concluída na `main` em 2026-12-27, com publicação prevista na 1.1.0. As tarefas são criadas pela conversa ou pela tela **Tarefas** e rodam no próprio computador, sem conta nem serviço de nuvem para agendar. Em português e inglês, com testes e documentação: [Tarefas agendadas](docs/usuario/pt-BR/trabalhar/tarefas-agendadas.md) e [Tarefas em lote](docs/usuario/pt-BR/trabalhar/tarefas-em-lote.md). As limitações conhecidas estão em cada item.
+**Situação:** ideia registrada em 2026-12-25 e publicada na [1.1.0](https://github.com/pf-mg/rocket/releases/tag/v1.1.0), de 2026-12-28, como suporte inicial. As tarefas são criadas pela conversa ou pela tela **Tarefas** e rodam no próprio computador, sem conta nem serviço de nuvem para agendar. Em português e inglês, com testes e documentação: [Tarefas agendadas](docs/usuario/pt-BR/trabalhar/tarefas-agendadas.md) e [Tarefas em lote](docs/usuario/pt-BR/trabalhar/tarefas-em-lote.md). As limitações conhecidas estão em cada item.
 
 - ● **Agendar tarefas.** Um prompt roda em uma data e hora, todo dia ou em dias da semana, e o resultado aparece na sessão da tarefa. É possível consultar, editar, pausar e excluir os agendamentos e escolher um modelo reserva para quando o principal estiver indisponível. O Rocket precisa estar aberto na hora marcada ([#65](https://github.com/pf-mg/rocket/pull/65)).
 - ● **Tarefas atrasadas.** Se o computador estava desligado, em repouso ou com o Rocket fechado na hora marcada, o Rocket pergunta ao voltar se deve executar, adiar ou pular. Por padrão, nada roda sem essa resposta ([#65](https://github.com/pf-mg/rocket/pull/65)).
 - ● **Executar em lote.** O mesmo prompt roda uma vez para cada arquivo escolhido, com teste em 3 arquivos, progresso, resultado por arquivo, planilha final e nova tentativa só dos que falharam. Os originais concluídos podem ser movidos para uma pasta de processados. O limite é de 10.000 arquivos por lote ([#66](https://github.com/pf-mg/rocket/pull/66)).
 - ● **Autonomia e nuvem externa.** As tarefas seguem a política de autonomia e pedem confirmação antes de enviar conteúdo a um modelo em nuvem externa. Se a política bloquear a nuvem, nada é enviado ([#65](https://github.com/pf-mg/rocket/pull/65), [#66](https://github.com/pf-mg/rocket/pull/66)).
-- ● **Pacotes de permissões.** Seis opções em linguagem comum, como **Consultar arquivos** e **Pesquisar na web**, substituem a lista de comandos, que fica em **Avançado**. Com **Executar scripts** ligado, a proteção dos arquivos originais não é garantida. Os comandos para Windows e Linux passaram só por testes simulados ([#66](https://github.com/pf-mg/rocket/pull/66)).
+- ● **Pacotes de permissões.** Seis opções em linguagem comum, como **Consultar arquivos** e **Pesquisar na web**, substituem a lista de comandos, que fica em **Avançado**. Com **Executar scripts** ligado, a proteção dos arquivos originais não é garantida. Os comandos para Windows e Linux passaram só por testes simulados, e o uso da web e do navegador dentro de um lote ainda não foi verificado em uso real ([#66](https://github.com/pf-mg/rocket/pull/66)).
 
 **Critério de conclusão:** o usuário agenda uma tarefa e executa um lote de arquivos pela interface, sem usar a API, e consulta o resultado de cada execução.
 
