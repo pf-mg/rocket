@@ -322,6 +322,9 @@ importers:
       cross-env:
         specifier: ^7.0.3
         version: 7.0.3
+      fast-check:
+        specifier: ^5.0.1
+        version: 5.0.1
       htmlparser2:
         specifier: 8.0.2
         version: 8.0.2
