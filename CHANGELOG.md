@@ -8,6 +8,14 @@ Registro das mudanças do Rocket. O [histórico](docs/historico/README.md) descr
 
 ## Não lançado
 
+### Idiomas
+
+- **Quatro idiomas.** O app passa a oferecer inglês (Estados Unidos), português (Brasil), espanhol (Espanha) e chinês simplificado. Japonês, vietnamita, tailandês, francês, catalão e russo foram removidos.
+- **Primeira abertura pelo idioma do sistema.** Se o idioma do sistema não for um dos quatro, o app abre em inglês (`en-US`). Quem tinha um idioma removido guardado volta ao idioma do sistema.
+- **Só a diferença é guardada.** A escolha de idioma só fica gravada quando difere do idioma do sistema; escolher o idioma do sistema apaga a preferência.
+- **Seletor com bandeiras.** A configuração de idioma mostra bandeira, sigla (`EN-US`, `PT-BR`, `ES-ES`, `ZH-CN`) e o nome na própria língua. Datas e números seguem o idioma escolhido e o atributo `lang` do documento passa a usar a etiqueta completa.
+- **Modelo "Auto".** O modelo automático aparece como "Auto" nas listas e no seletor da caixa de mensagem. O identificador `auto` não muda.
+
 ## 1.1.0 - 2026-12-28
 
 O Rocket ganha suporte inicial a **tarefas agendadas e em lote**: um prompt pode rodar sozinho na hora marcada, uma vez ou em dias repetidos, e pode ser aplicado a cada arquivo de uma pasta. A versão traz também os pacotes de permissão e corrige o painel de progresso.
