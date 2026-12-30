@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { applyEdits, modify, parse } from "jsonc-parser";
@@ -2064,8 +2065,8 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
         const provider = providers.find((item) => item.id === local.prefs.defaultModel?.providerID);
         const model = provider?.models?.[local.prefs.defaultModel.modelID];
         const providerLabel = provider?.name ?? resolveProviderDisplayName(local.prefs.defaultModel.providerID);
-        const modelLabel = model?.name ?? resolveModelDisplayName(local.prefs.defaultModel.modelID);
-        return `${providerLabel} - ${modelLabel}`;
+        const modelText = labelForModel({ id: local.prefs.defaultModel.modelID, name: model?.name ?? resolveModelDisplayName(local.prefs.defaultModel.modelID) });
+        return `${providerLabel} - ${modelText}`;
       })()
     : t("session.default_model");
   const defaultModelRef = local.prefs.defaultModel

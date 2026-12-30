@@ -3,6 +3,7 @@
 // toast, and org-restriction filtering. Extracted verbatim from
 // session-route.tsx; settings-route carries a sibling copy that should adopt
 // this hook next.
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Client, ModelOption } from "@/app/types";
 import { getModelBehaviorSummary } from "@/app/lib/model-behavior";
@@ -142,7 +143,7 @@ export function useModelPicker(input: UseModelPickerInput) {
         next.push({
           providerID: provider.id,
           modelID: id,
-          title: model.name || id,
+          title: labelForModel({ id, name: model.name }),
           description: provider.name,
           behaviorTitle: summary.title,
           behaviorLabel: summary.label,

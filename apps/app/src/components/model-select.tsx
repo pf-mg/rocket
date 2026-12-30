@@ -1,5 +1,6 @@
 "use client";
 
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import * as React from "react";
 import {
   Building2,
@@ -135,7 +136,7 @@ function useModelOptions(
           return {
             providerID: provider.id,
             modelID: id,
-            title: model.name,
+            title: labelForModel({ id, name: model.name }),
             description: provider.name,
             behaviorTitle: summary.title,
             behaviorLabel: summary.label,
