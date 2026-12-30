@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 
+import { currentLanguageTag } from "@/i18n";
 import type { ConnectLinkClaims, ConnectLinkTransport, ConnectLinkVerifyErrorCode } from "@openwork/types/connect-link";
 
 import { t } from "../../../i18n";
@@ -125,7 +126,7 @@ export function ConnectConfirmDialog({
               </div>
               <div className="mt-1 flex justify-between gap-4">
                 <span className="text-muted-foreground">{t("connect.confirm_expires_label")}</span>
-                <span>{new Date(claims.exp * 1000).toLocaleString()}</span>
+                <span>{new Date(claims.exp * 1000).toLocaleString(currentLanguageTag())}</span>
               </div>
             </div>
             <p className="text-xs text-muted-foreground">{t("connect.confirm_signin_note")}</p>

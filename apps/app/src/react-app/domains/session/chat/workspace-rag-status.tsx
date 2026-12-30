@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { currentLanguageTag } from "@/i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pause, Play, RefreshCw } from "lucide-react";
 
@@ -21,14 +22,14 @@ type WorkspaceRagStatusProps = {
 function formatLastIndexed(value: number | null): string {
   if (!value) return "ainda não indexado";
   try {
-    return new Intl.DateTimeFormat("pt-BR", {
+    return new Intl.DateTimeFormat(currentLanguageTag(), {
       day: "2-digit",
       month: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date(value));
   } catch {
-    return new Date(value).toLocaleString();
+    return new Date(value).toLocaleString(currentLanguageTag());
   }
 }
 

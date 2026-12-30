@@ -1,3 +1,4 @@
+import { currentLanguageTag } from "@/i18n";
 import type { AutomationSchedule } from "@openwork/types/automations";
 
 const SUNDAY_UTC = Date.UTC(2024, 0, 7);
@@ -14,7 +15,7 @@ export function formatAutomationWeekdays(daysOfWeek: number[], locales?: Intl.Lo
 }
 
 export function formatAutomationTime(value: number | null | undefined) {
-  return typeof value === "number" ? new Date(value).toLocaleString() : "—";
+  return typeof value === "number" ? new Date(value).toLocaleString(currentLanguageTag()) : "—";
 }
 
 export function formatAutomationSchedule(schedule: AutomationSchedule) {
