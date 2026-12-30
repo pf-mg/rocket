@@ -18,7 +18,7 @@ test("lists the affected tasks in the app language, and cancels by default", () 
   assert.equal(warning.defaultId, 1);
   assert.equal(warning.cancelId, 1);
 
-  const many = quitWarning({ locale: "fr", tasks: Array.from({ length: 8 }, (_, index) => task(`T${index}`)) });
+  const many = quitWarning({ locale: "de", tasks: Array.from({ length: 8 }, (_, index) => task(`T${index}`)) });
   assert.equal(many.message, "Quit Rocket?");
   assert.match(many.detail, /and 3 more/);
   assert.doesNotMatch(many.detail, /T5/);

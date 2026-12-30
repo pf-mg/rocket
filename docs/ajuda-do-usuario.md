@@ -52,7 +52,7 @@ docs/usuario/
 
 Cada artigo é Markdown com frontmatter (`title`, `description`, `sidebar.order`, `tags`) e o mesmo slug nos dois idiomas. Imagens ficam em `docs/usuario/imagens/` e são referenciadas pelo mesmo caminho relativo nos dois idiomas.
 
-`docs/usuario/locales.json` define os idiomas habilitados, rótulos, direção (`ltr`/`rtl`) e ordem das seções. pt-BR e inglês estão habilitados; espanhol, francês, chinês, japonês e árabe (RTL) já estão declarados com `enabled: false` para tradução futura sem reorganizar a estrutura.
+`docs/usuario/locales.json` define os idiomas habilitados, rótulos, direção (`ltr`/`rtl`) e ordem das seções. pt-BR e inglês estão habilitados; espanhol, chinês e árabe (RTL) já estão declarados com `enabled: false` para tradução futura sem reorganizar a estrutura.
 
 ### Artigos iniciais
 
@@ -223,7 +223,7 @@ Chaves versionadas e isoladas da configuração do app, por exemplo `rocket.help
 - ● Grounding do agente nas docs do Rocket: prompt próprio, ferramentas `rocket_docs_search`/`rocket_docs_read`, docs empacotadas em `Resources/rocket-docs` e testes.
 - ● Tours opcionais por recurso (modelos de documentos, prompts e RAG) e ampliação do checklist.
 - ○ Mais tutoriais e revisão editorial.
-- ◐ Estrutura para novos idiomas (espanhol, francês, chinês, japonês, árabe com RTL): metadados em `locales.json`, fallback para inglês e direção RTL suportada na ajuda; traduções ainda não habilitadas.
+- ◐ Estrutura para novos idiomas (espanhol, chinês, árabe com RTL): metadados em `locales.json`, fallback para inglês e direção RTL suportada na ajuda; traduções ainda não habilitadas.
 
 ## Critérios de aceite da Fase 1
 

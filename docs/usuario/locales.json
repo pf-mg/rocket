@@ -41,25 +41,9 @@
       "sections": {}
     },
     {
-      "id": "fr",
-      "label": "Français",
-      "shortLabel": "FR",
-      "dir": "ltr",
-      "enabled": false,
-      "sections": {}
-    },
-    {
       "id": "zh",
       "label": "中文",
       "shortLabel": "ZH",
-      "dir": "ltr",
-      "enabled": false,
-      "sections": {}
-    },
-    {
-      "id": "ja",
-      "label": "日本語",
-      "shortLabel": "JA",
       "dir": "ltr",
       "enabled": false,
       "sections": {}

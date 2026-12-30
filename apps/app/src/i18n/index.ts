@@ -1,43 +1,41 @@
 import en from "./locales/en";
-import ja from "./locales/ja";
 import zh from "./locales/zh";
-import vi from "./locales/vi";
 import ptBR from "./locales/pt-BR";
-import th from "./locales/th";
-import fr from "./locales/fr";
-import ca from "./locales/ca";
 import es from "./locales/es";
-import ru from "./locales/ru";
+import {
+  CODE_BY_TAG,
+  TAG_BY_CODE,
+  languageToStore,
+  resolveLanguage,
+  sanitizeStored,
+} from "./resolve";
 export const LANGUAGE_PREF_KEY = "openwork.language";
 
 /**
- * Supported languages
+ * Supported languages (internal codes). The shared tags are `en-US`, `pt-BR`,
+ * `es-ES` and `zh-CN`; see `./resolve`.
  */
-export type Language = "en" | "ja" | "zh" | "vi" | "pt-BR" | "th" | "fr" | "ca" | "es" | "ru";
+export type Language = "en" | "zh" | "pt-BR" | "es";
 export type Locale = Language;
 
 /**
  * All supported languages - single source of truth
  */
-export const LANGUAGES: Language[] = ["en", "ja", "zh", "vi", "pt-BR", "th", "fr", "ca", "es", "ru"];
+export const LANGUAGES: Language[] = ["en", "pt-BR", "es", "zh"];
 
 /**
- * Language options for UI - single source of truth
+ * Language options for UI - single source of truth.
+ * `tag` is the shared tag, `code` is the short text shown in the badge and
+ * `flag` is the image under `public/flags`.
  */
 export const LANGUAGE_OPTIONS = [
-  { value: "en" as Language, label: "English", nativeName: "English" },
-  { value: "ja" as Language, label: "Japanese", nativeName: "日本語" },
-  { value: "zh" as Language, label: "Chinese (Simplified)", nativeName: "简体中文" },
-  { value: "vi" as Language, label: "Vietnamese", nativeName: "Tiếng Việt" },
-  { value: "pt-BR" as Language, label: "Portuguese (BR)", nativeName: "Português (BR)" },
-  { value: "th" as Language, label: "Thai", nativeName: "ไทย" },
-  { value: "fr" as Language, label: "French", nativeName: "Français" },
-  { value: "ca" as Language, label: "Catalan", nativeName: "Català" },
-  { value: "es" as Language, label: "Spanish", nativeName: "Español" },
-  { value: "ru" as Language, label: "Russian", nativeName: "Русский" },
+  { value: "en" as Language, label: "English", nativeName: "English", tag: "en-US", code: "EN-US", flag: "us" },
+  { value: "pt-BR" as Language, label: "Portuguese (Brazil)", nativeName: "Português (Brasil)", tag: "pt-BR", code: "PT-BR", flag: "br" },
+  { value: "es" as Language, label: "Spanish", nativeName: "Español", tag: "es-ES", code: "ES-ES", flag: "es" },
+  { value: "zh" as Language, label: "Chinese (Simplified)", nativeName: "中文 (简体)", tag: "zh-CN", code: "ZH-CN", flag: "cn" },
 ] as const;
 
-const PLURAL_SUFFIX_EMPTY_LANGUAGES = new Set<Language>(["ja", "zh", "th"]);
+const PLURAL_SUFFIX_EMPTY_LANGUAGES = new Set<Language>(["zh"]);
 
 /**
  * Current translation strings use an English-style plural suffix placeholder.
@@ -57,15 +55,9 @@ export const pluralSuffix = (locale: Language, count: number): string => {
  */
 const TRANSLATIONS: Record<Language, Record<string, string>> = {
   en,
-  ja,
   zh,
-  vi,
   "pt-BR": ptBR,
-  th,
-  fr,
-  ca,
   es,
-  ru,
 };
 
 /**
@@ -87,7 +79,26 @@ function locale(): Language {
 }
 
 /**
- * Set locale and persist to localStorage
+ * BCP 47 tag of the current language (`en-US`, `pt-BR`, `es-ES`, `zh-CN`).
+ * Used for the `lang` attribute and for date and number formats.
+ */
+export const currentLanguageTag = (): string => TAG_BY_CODE[localeValue];
+
+/**
+ * Ordered list of preferred languages given by the browser or the system.
+ */
+export const systemLanguageList = (): string[] => {
+  if (typeof navigator === "undefined") return [];
+  if (Array.isArray(navigator.languages) && navigator.languages.length > 0) {
+    return navigator.languages.filter((tag): tag is string => typeof tag === "string");
+  }
+  return typeof navigator.language === "string" && navigator.language ? [navigator.language] : [];
+};
+
+/**
+ * Set locale and persist only a difference: the choice is written when it
+ * differs from the language the system would give, and the stored value is
+ * deleted when it equals it.
  */
 export const setLocale = (newLocale: Language) => {
   if (!isLanguage(newLocale)) {
@@ -98,13 +109,17 @@ export const setLocale = (newLocale: Language) => {
   localeValue = newLocale;
 
   if (typeof document !== "undefined") {
-    document.documentElement.setAttribute("lang", newLocale);
+    document.documentElement.setAttribute("lang", TAG_BY_CODE[newLocale]);
   }
 
-  // Persist to localStorage
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(LANGUAGE_PREF_KEY, newLocale);
+      const toStore = languageToStore(TAG_BY_CODE[newLocale], systemLanguageList());
+      if (toStore === null) {
+        window.localStorage.removeItem(LANGUAGE_PREF_KEY);
+      } else {
+        window.localStorage.setItem(LANGUAGE_PREF_KEY, CODE_BY_TAG[toStore]);
+      }
     } catch (e) {
       console.warn("Failed to persist language preference:", e);
     }
@@ -122,15 +137,9 @@ const lookupEntry = (loc: Language, candidateKey: string): string | null => {
 
 const pluralRulesByLanguage: Record<Language, Intl.PluralRules> = {
   en: new Intl.PluralRules("en"),
-  ja: new Intl.PluralRules("ja"),
   zh: new Intl.PluralRules("zh"),
-  vi: new Intl.PluralRules("vi"),
   "pt-BR": new Intl.PluralRules("pt-BR"),
-  th: new Intl.PluralRules("th"),
-  fr: new Intl.PluralRules("fr"),
-  ca: new Intl.PluralRules("ca"),
   es: new Intl.PluralRules("es"),
-  ru: new Intl.PluralRules("ru"),
 };
 const pluralRule = (loc: Language, count: number): Intl.LDMLPluralRule => {
   return pluralRulesByLanguage[loc].select(count);
@@ -139,9 +148,9 @@ const pluralRule = (loc: Language, count: number): Intl.LDMLPluralRule => {
 /**
  * Pick the right key variant for a count. Tries `${key}_zero` (only when count === 0),
  * then `${key}_${rule}` (e.g. `_one` / `_other`), then `${key}_other`, then the bare
- * key. Asian locales (no grammatical plural) define only the bare key and hit the
- * final step. Each candidate runs through the locale → English fallback so an
- * untranslated key still resolves to the English `_one` / `_other` variant.
+ * key. Chinese defines only the bare key and hits the final step. Each candidate
+ * runs through the locale → English fallback so an untranslated key still resolves
+ * to the English `_one` / `_other` variant.
  */
 const resolvePluralKey = (loc: Language, key: string, count: number): string => {
   const candidates: string[] = [];
@@ -192,31 +201,34 @@ export const t = (
 };
 
 /**
- * Initialize locale from localStorage
- * Call this during app initialization.
- * Rocket institutional default is pt-BR when no preference is stored.
+ * Initialize locale. Call this during app initialization.
+ *
+ * Start sequence: read the stored override, drop a value that is not one of
+ * the four languages (for example `ja` stored by an earlier version) and
+ * delete it, then resolve with the system language list. With nothing stored
+ * and no matching system language the result is English (en-US).
  */
 export const initLocale = (): Language => {
   if (typeof window === "undefined") {
-    return "pt-BR";
+    return CODE_BY_TAG[resolveLanguage([], null)];
   }
 
+  let stored: string | null = null;
   try {
-    const stored = window.localStorage.getItem(LANGUAGE_PREF_KEY);
-    if (isLanguage(stored)) {
-      localeValue = stored;
-      if (typeof document !== "undefined") {
-        document.documentElement.setAttribute("lang", stored);
-      }
-      return stored;
+    stored = window.localStorage.getItem(LANGUAGE_PREF_KEY);
+    if (stored !== null && sanitizeStored(stored) === null) {
+      window.localStorage.removeItem(LANGUAGE_PREF_KEY);
+      stored = null;
     }
   } catch (e) {
     console.warn("Failed to read language preference:", e);
+    stored = null;
   }
 
+  const resolved = CODE_BY_TAG[resolveLanguage(systemLanguageList(), stored)];
+  localeValue = resolved;
   if (typeof document !== "undefined") {
-    document.documentElement.setAttribute("lang", "pt-BR");
+    document.documentElement.setAttribute("lang", TAG_BY_CODE[resolved]);
   }
-
-  return "pt-BR";
+  return resolved;
 };
