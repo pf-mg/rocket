@@ -204,3 +204,35 @@ describe("message timestamps", () => {
     expect(getMessageCompleted(message)).toBeNull();
   });
 });
+
+describe("getAssistantRenderGroups reasoning block", () => {
+  test("shows reasoning as its own group before the answer text", () => {
+    const groups = getAssistantRenderGroups(
+      [reasoningPart("weighing the options"), textPart("The answer.")],
+      true
+    );
+    expect(groups).toEqual([
+      { kind: "reasoning", text: "weighing the options", isStreaming: false },
+      { kind: "text", text: "The answer." },
+    ]);
+  });
+  test("renders no reasoning group when the response has none", () => {
+    const groups = getAssistantRenderGroups([textPart("Only the answer.")], true);
+    expect(groups.map((group) => group.kind)).toEqual(["text"]);
+  });
+  test("renders no reasoning group when the reasoning is empty", () => {
+    const groups = getAssistantRenderGroups(
+      [reasoningPart(""), reasoningPart(" \n"), textPart("Only the answer.")],
+      true
+    );
+    expect(groups.map((group) => group.kind)).toEqual(["text"]);
+  });
+  test("keeps reasoning text out of the answer text", () => {
+    const groups = getAssistantRenderGroups(
+      [reasoningPart("secret thoughts"), textPart("Visible.")],
+      true
+    );
+    const text = groups.flatMap((group) => (group.kind === "text" ? [group.text] : [])).join("");
+    expect(text).toBe("Visible.");
+  });
+});
