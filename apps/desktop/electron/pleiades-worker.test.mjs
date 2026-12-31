@@ -230,3 +230,108 @@ test("a refused reply is an error", async () => {
     { code: "local_api_refused" },
   );
 });
+
+test("a size that differs from the manifest aborts before writing or running", async () => {
+  const { deps, runs, written, files } = installDeps();
+  const script = "Write-Output 'installer'\n";
+  files["/worker-bundles/manifest.json"] = JSON.stringify({
+    version: "1.2.0",
+    installers: [{ file: "install.ps1", sha256: sha256(script), size: Buffer.byteLength(script) + 1 }],
+  });
+  await assert.rejects(
+    createPleiadesWorker(deps).install({ serverUrl: SERVER, code: CODE }),
+    { code: "hash_mismatch" },
+  );
+  assert.equal(runs.length, 0);
+  assert.equal(written.length, 0);
+});
+
+test("a failed download aborts without running anything", async () => {
+  const { deps, runs, files } = installDeps();
+  delete files["/install.ps1"];
+  await assert.rejects(
+    createPleiadesWorker(deps).install({ serverUrl: SERVER, code: CODE }),
+    { code: "download_failed" },
+  );
+  assert.equal(runs.length, 0);
+});
+
+test("on Linux the installer runs with bash, a file argument and user mode only", async () => {
+  const script = "echo installer\n";
+  const files = {
+    "/worker-bundles/manifest.json": JSON.stringify({
+      installers: [{ file: "install.sh", sha256: sha256(script), size: Buffer.byteLength(script) }],
+    }),
+    "/install.sh": script,
+  };
+  const { fetcher } = fakeFetcher(files);
+  const { spawn, runs } = fakeSpawn();
+  const written = [];
+  const worker = createPleiadesWorker({
+    fetcher, spawn, platform: "linux", env: {}, workDir: "work",
+    writeScript: async (file) => { written.push(file); },
+    removeDir: async () => {},
+  });
+  await worker.install({ serverUrl: SERVER, code: CODE });
+  assert.equal(runs[0].command, "bash");
+  assert.equal(runs[0].args[0], written[0]);
+  assert.equal(runs[0].args[runs[0].args.indexOf("--mode") + 1], "user");
+  assert.equal(runs[0].options.env.PLEIADES_CODE, CODE);
+  assert.ok(!runs[0].args.some((arg) => arg.includes(CODE)));
+});
+
+test("the code is scrubbed from output on success, never reaches the console and the work dir is removed on failure", async () => {
+  const logged = [];
+  const originals = {};
+  for (const name of ["log", "info", "warn", "error", "debug"]) {
+    originals[name] = console[name];
+    console[name] = (...parts) => { logged.push(parts.join(" ")); };
+  }
+  try {
+    const ok = installDeps();
+    const okSpawn = fakeSpawn({ stdout: `code ${CODE} accepted` });
+    const result = await createPleiadesWorker({ ...ok.deps, spawn: okSpawn.spawn })
+      .install({ serverUrl: SERVER, code: CODE });
+    assert.ok(!result.output.includes(CODE));
+    assert.match(result.output, /accepted/);
+
+    const bad = installDeps();
+    const badSpawn = fakeSpawn({ exitCode: 1, stdout: CODE });
+    await assert.rejects(
+      createPleiadesWorker({ ...bad.deps, spawn: badSpawn.spawn }).install({ serverUrl: SERVER, code: CODE }),
+      (error) => !error.message.includes(CODE),
+    );
+    assert.equal(bad.removed.length, 1);
+  } finally {
+    Object.assign(console, originals);
+  }
+  assert.ok(!logged.some((line) => line.includes(CODE)));
+});
+
+test("a child that cannot start reports spawn_failed without the code", async () => {
+  const { deps } = installDeps();
+  const spawn = () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    setImmediate(() => child.emit("error", new Error(`ENOENT ${CODE}`)));
+    return child;
+  };
+  await assert.rejects(
+    createPleiadesWorker({ ...deps, spawn }).install({ serverUrl: SERVER, code: CODE }),
+    (error) => error.code === "spawn_failed" && !error.message.includes(CODE),
+  );
+});
+
+test("status keeps the Worker state when the models request fails", async () => {
+  const api = fakeLocalApi({
+    status: { ok: true, result: { connected: false, paused: true } },
+    models: { ok: false, error: "x" },
+  });
+  const { deps } = installDeps();
+  const result = await createPleiadesWorker({ ...deps, connect: api.connect }).status();
+  assert.equal(result.state, "available");
+  assert.equal(result.status.paused, true);
+  assert.equal(result.models, null);
+});

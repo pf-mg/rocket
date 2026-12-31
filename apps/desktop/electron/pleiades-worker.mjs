@@ -49,7 +49,9 @@ function workerError(code, details) {
         .map(([key, value]) => ` ${key}=${value}`)
         .join("")
     : "";
-  return /** @type {Error & { code: string, details: unknown }} */ (\n    Object.assign(new Error(`pleiades_worker_${code}${suffix}`), { code, details })\n  );
+  return /** @type {Error & { code: string, details: unknown }} */ (
+    Object.assign(new Error(`pleiades_worker_${code}${suffix}`), { code, details })
+  );
 }
 
 /**
