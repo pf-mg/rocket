@@ -203,6 +203,27 @@ export type PleiadesTlsSettings = {
   extraRootPem: string;
 };
 
+/** Reply of the Pleiades Worker Local_API; the fields come from the Worker. */
+export type PleiadesWorkerStatusResult = {
+  /** `unavailable` when the Local_API does not answer (not installed or not running). */
+  state: "available" | "unavailable";
+  /** `status` op: connected, paused, pause_remaining_seconds, active_jobs, capacity, models, version, last_error. */
+  status: Record<string, unknown> | null;
+  /** `models` op: `{ name, runtime }` per announced model. */
+  models: Array<{ name: string; runtime: string }> | null;
+  reason?: string;
+};
+export type PleiadesWorkerInstallInput = {
+  /** Worker URL of the Pleiades gateway (https origin, worker port). */
+  serverUrl: string;
+  /** Registration code. Required for `user`; passed to the installer by environment only. */
+  code?: string;
+  mode?: "user" | "system";
+};
+export type PleiadesWorkerInstallResult =
+  /** `system` is never run: the command is for an elevated shell. */
+  | { mode: "system"; command: string }
+  | { mode: "user"; exitCode: number | null; output: string };
 export type DesktopBootstrapConfig = {
   baseUrl: string;
   apiBaseUrl?: string | null;
@@ -523,6 +544,19 @@ export type DesktopCommandMap = {
     result: PleiadesTlsSettings;
   };
 
+  // "Pleiades Worker" section. Rejects with an Error whose message starts with
+  // `pleiades_worker_<code>` (for example `pleiades_worker_hash_mismatch
+  // expected=<sha256> actual=<sha256>`); the code never appears in a message.
+  pleiadesWorkerStatus: { args: []; result: PleiadesWorkerStatusResult };
+  pleiadesWorkerInstall: {
+    args: [input: PleiadesWorkerInstallInput];
+    result: PleiadesWorkerInstallResult;
+  };
+  pleiadesWorkerPause: {
+    args: [input?: { duration?: string }];
+    result: Record<string, unknown> | null;
+  };
+  pleiadesWorkerResume: { args: []; result: Record<string, unknown> | null };
   // Connect links use a short-lived HTTPS exchange by default and can use an
   // embedded-key signed token when explicitly enabled. The renderer relays
   // only the raw URL. `connectLinkAccept` resolves it again after confirmation,

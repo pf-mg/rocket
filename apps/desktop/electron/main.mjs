@@ -92,6 +92,7 @@ import {
   runDetachedTask,
 } from "./process-resilience.mjs";
 import { createKeepAwake } from "./keep-awake.mjs";
+import { createPleiadesWorker } from "./pleiades-worker.mjs";
 import { createWindowStateStore } from "./window-state.mjs";
 
 const require = createRequire(import.meta.url);
@@ -1373,6 +1374,12 @@ const pleiadesTlsStore = createPleiadesTlsStore({
   filePath: path.join(app.getPath("userData"), "pleiades-tls.json"),
 });
 
+// "Pleiades Worker" section. The installer download uses electronNet.fetch so
+// the Platform_CA trust path applies; the installer runs only from a file.
+const pleiadesWorker = createPleiadesWorker({
+  fetcher: electronNet.fetch,
+  workDir: path.join(app.getPath("userData"), "pleiades-worker-install"),
+});
 const runtimeManager = createRuntimeManager({
   pleiadesTls: pleiadesTlsStore,
   app,
@@ -2054,6 +2061,18 @@ const desktopCommandHandlers = {
   },
   "getPleiadesTlsSettings": async (event, ...args) => {
       return pleiadesTlsStore.get();
+  },
+  "pleiadesWorkerStatus": async (event, ...args) => {
+      return pleiadesWorker.status();
+  },
+  "pleiadesWorkerInstall": async (event, ...args) => {
+      return pleiadesWorker.install(args[0] ?? {});
+  },
+  "pleiadesWorkerPause": async (event, ...args) => {
+      return pleiadesWorker.pause(args[0] ?? {});
+  },
+  "pleiadesWorkerResume": async (event, ...args) => {
+      return pleiadesWorker.resume();
   },
   "setPleiadesTlsSettings": async (event, ...args) => {
       return pleiadesTlsStore.set(args[0] ?? {});

@@ -47,6 +47,7 @@ import type {
   NukeManifestPreview,
   NukeOptions,
   NukeReceipt,
+  PleiadesWorkerInstallInput,
   WorkspaceList,
 } from "./desktop-types";
 import type {
@@ -690,6 +691,19 @@ export function setPleiadesTlsSettings(input: { serverUrl?: string; extraRootPem
   return desktopBridge.setPleiadesTlsSettings(input);
 }
 
+/** "Pleiades Worker" section: install and manage this machine's Worker. */
+export function pleiadesWorkerStatus() {
+  return desktopBridge.pleiadesWorkerStatus();
+}
+export function pleiadesWorkerInstall(input: PleiadesWorkerInstallInput) {
+  return desktopBridge.pleiadesWorkerInstall(input);
+}
+export function pleiadesWorkerPause(input?: { duration?: string }) {
+  return desktopBridge.pleiadesWorkerPause(input);
+}
+export function pleiadesWorkerResume() {
+  return desktopBridge.pleiadesWorkerResume();
+}
 export function readInitialDesktopBootstrapConfig(): DesktopBootstrapConfig | null | undefined {
   if (typeof window === "undefined") return undefined;
   return window.__OPENWORK_ELECTRON__?.meta?.desktopBootstrap;
