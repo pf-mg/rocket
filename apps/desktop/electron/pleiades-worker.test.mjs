@@ -14,6 +14,9 @@ import {
 const SERVER = "https://pleiades.example.test:4001";
 const CODE = "pld_rc_TestCode0123456789";
 
+// Opaque stand-in: the certificate check is a fake in these tests.
+const FAKE_CA_PEM = "fake-platform-ca-pem";
+
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
 function fakeFetcher(files) {
@@ -58,8 +61,11 @@ function installDeps(overrides = {}) {
   const { spawn, runs } = fakeSpawn();
   const written = [];
   const removed = [];
+  const checks = [];
   const deps = {
     fetcher,
+    getPlatformCa: () => ({ host: "pleiades.example.test", extraRootPem: FAKE_CA_PEM }),
+    verifyCertificate: async (input) => { checks.push(input); return { authorized: true }; },
     platform: "win32",
     env: { PATH: "x" },
     workDir: "work",
@@ -68,7 +74,7 @@ function installDeps(overrides = {}) {
     removeDir: async (dir) => { removed.push(dir); },
     ...overrides,
   };
-  return { deps, calls, runs, written, removed, script, files };
+  return { deps, calls, runs, written, removed, script, files, checks };
 }
 
 test("system mode returns the elevated command and runs nothing", async () => {
@@ -97,6 +103,56 @@ test("user mode checks the hash, runs the installer from a file and keeps the co
   assert.ok(!run.args.some((arg) => arg.includes(CODE)));
   assert.ok(!written[0].file.includes(CODE) && !written[0].bytes.includes(CODE));
   assert.equal(removed.length, 1);
+});
+
+test("a trusted gateway certificate is checked against the Platform_CA before the first download", async () => {
+  const { deps, calls, checks } = installDeps();
+  const order = [];
+  const verifyCertificate = async (input) => { order.push(`verify:${calls.length}`); return deps.verifyCertificate(input); };
+  await createPleiadesWorker({ ...deps, verifyCertificate }).install({ serverUrl: SERVER, code: CODE });
+  assert.deepEqual(order, ["verify:0"]);
+  assert.deepEqual(checks, [{ host: "pleiades.example.test", port: 4001, caPem: FAKE_CA_PEM }]);
+  assert.equal(calls.length, 2);
+});
+
+test("an untrusted certificate is refused before any download and nothing runs", async () => {
+  const { deps, calls, runs, written } = installDeps({
+    verifyCertificate: async () => { throw Object.assign(new Error("x"), { code: "SELF_SIGNED_CERT_IN_CHAIN" }); },
+  });
+  await assert.rejects(
+    createPleiadesWorker(deps).install({ serverUrl: SERVER, code: CODE }),
+    (error) => {
+      assert.equal(error.code, "certificate_untrusted");
+      assert.match(error.message, /reason=SELF_SIGNED_CERT_IN_CHAIN/);
+      return true;
+    },
+  );
+  assert.equal(calls.length, 0);
+  assert.equal(runs.length, 0);
+  assert.equal(written.length, 0);
+});
+
+test("without a configured Platform_CA, or for another host, the install is refused before any download", async () => {
+  for (const [getPlatformCa, code] of [
+    [undefined, "platform_ca_missing"],
+    [() => ({ host: "pleiades.example.test", extraRootPem: "" }), "platform_ca_missing"],
+    [() => ({ host: "other.example.test", extraRootPem: FAKE_CA_PEM }), "platform_ca_host_mismatch"],
+  ]) {
+    const { deps, calls, runs, checks } = installDeps({ getPlatformCa });
+    await assert.rejects(createPleiadesWorker(deps).install({ serverUrl: SERVER, code: CODE }), { code });
+    assert.equal(calls.length, 0);
+    assert.equal(runs.length, 0);
+    assert.equal(checks.length, 0);
+  }
+});
+
+test("the execution policy bypass is only on the child command line", async () => {
+  const { deps, runs } = installDeps();
+  await createPleiadesWorker(deps).install({ serverUrl: SERVER, code: CODE });
+  const args = runs[0].args;
+  assert.equal(args[args.indexOf("-ExecutionPolicy") + 1], "Bypass");
+  assert.ok(args.indexOf("-ExecutionPolicy") < args.indexOf("-File"));
+  assert.ok(!Object.keys(runs[0].options.env).some((key) => /PSExecutionPolicyPreference/i.test(key)));
 });
 
 test("a hash mismatch aborts before writing or running anything and reports both hashes", async () => {
@@ -269,6 +325,8 @@ test("on Linux the installer runs with bash, a file argument and user mode only"
   const written = [];
   const worker = createPleiadesWorker({
     fetcher, spawn, platform: "linux", env: {}, workDir: "work",
+    getPlatformCa: () => ({ host: "pleiades.example.test", extraRootPem: FAKE_CA_PEM }),
+    verifyCertificate: async () => ({ authorized: true }),
     writeScript: async (file) => { written.push(file); },
     removeDir: async () => {},
   });

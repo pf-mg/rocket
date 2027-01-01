@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import net from "node:net";
 import os from "node:os";
+import tls from "node:tls";
 import path from "node:path";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { spawn as nodeSpawn } from "node:child_process";
@@ -8,8 +9,13 @@ import { spawn as nodeSpawn } from "node:child_process";
 /**
  * "Pleiades Worker" section: install and manage the Worker of this machine.
  *
+ * - Trust chain: Platform_CA -> TLS certificate of the gateway -> manifest ->
+ *   installer SHA-256. The manifest and the installer come from the same
+ *   server, so the hash alone only proves integrity against that server. The
+ *   trust comes from the gateway certificate chaining to the Platform_CA, which
+ *   is checked (strictly, against that CA only) before anything is downloaded.
  * - The installer is downloaded through the injected `fetcher` (electronNet.fetch,
- *   which applies the Platform_CA), checked against the SHA-256 in the
+ *   which applies the Platform_CA), checked against the SHA-256 and size in the
  *   gateway's worker manifest, and only then run from a file.
  * - The registration code reaches the installer through the environment of the
  *   child process only. It is never an argument, never written to disk and
@@ -125,6 +131,42 @@ export function buildElevatedCommand({ platform, serverUrl }) {
   throw workerError("unsupported_platform");
 }
 
+/**
+ * Default certificate check: a TLS handshake with the gateway that trusts the
+ * Platform_CA only (`ca` replaces the default roots). Verification is always on
+ * (`rejectUnauthorized: true`, host name checked); nothing is sent over the
+ * connection. Rejects with the TLS error (its `code` is the reason).
+ * @param {{ host: string, port: number, caPem: string, timeoutMs?: number }} input
+ * @returns {Promise<{ authorized: true }>}
+ */
+export function verifyGatewayCertificate({ host, port, caPem, timeoutMs = FETCH_TIMEOUT_MS }) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.destroy();
+      if (error) reject(error);
+      else resolve({ authorized: true });
+    };
+    const socket = tls.connect({
+      host,
+      port,
+      servername: net.isIP(host) === 0 ? host : undefined,
+      ca: caPem,
+      rejectUnauthorized: true,
+      minVersion: "TLSv1.2",
+    });
+    const timer = setTimeout(() => finish(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), timeoutMs);
+    socket.once("secureConnect", () => {
+      if (socket.authorized) finish(null);
+      else finish(Object.assign(new Error("unauthorized"), { code: String(socket.authorizationError || "UNAUTHORIZED") }));
+    });
+    socket.once("error", finish);
+  });
+}
+
 function installerFileName(platform) {
   if (platform === "win32") return "install.ps1";
   if (platform === "linux") return "install.sh";
@@ -134,6 +176,12 @@ function installerFileName(platform) {
 /** Command and arguments that run the installer file in user mode. */
 export function buildInstallerInvocation({ platform, scriptPath, serverUrl }) {
   if (platform === "win32") {
+    // `-ExecutionPolicy Bypass` exists only on this child's command line
+    // (Process scope). It is needed because the installer is a downloaded,
+    // unsigned .ps1 that the machine's policy would otherwise block. It changes
+    // no registry value and no machine or user policy, and it ends with the
+    // process. The script is trusted through the Platform_CA, the TLS
+    // check and the manifest SHA-256 and size check, not through signing.
     return {
       command: "powershell.exe",
       args: [
@@ -177,6 +225,8 @@ function outputTail(text, code) {
 /**
  * @param {{
  *   fetcher: (url: string, init?: any) => Promise<Response>,
+ *   getPlatformCa?: () => { host: string, extraRootPem: string },
+ *   verifyCertificate?: (input: { host: string, port: number, caPem: string }) => Promise<unknown>,
  *   platform?: string,
  *   env?: Record<string, string | undefined>,
  *   uid?: number | null,
@@ -199,6 +249,28 @@ export function createPleiadesWorker(deps) {
     if (platform !== "win32") await chmod(file, 0o700);
   });
   const removeDir = deps.removeDir ?? ((dir) => rm(dir, { recursive: true, force: true }));
+
+  const verifyCertificate = deps.verifyCertificate ?? verifyGatewayCertificate;
+
+  /**
+   * Refuse unless the gateway certificate chains to the Platform_CA configured
+   * for this gateway host. Fails closed: no configured CA, a different host or
+   * any handshake error stops the install before the first download.
+   */
+  async function requireTrustedGateway(serverUrl) {
+    const url = new URL(serverUrl);
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const trust = deps.getPlatformCa?.();
+    const caPem = typeof trust?.extraRootPem === "string" ? trust.extraRootPem.trim() : "";
+    if (!caPem) throw workerError("platform_ca_missing");
+    if (trust.host !== host) throw workerError("platform_ca_host_mismatch");
+    try {
+      await verifyCertificate({ host, port: Number(url.port) || 443, caPem });
+    } catch (error) {
+      const reason = typeof error?.code === "string" && /^[A-Za-z0-9_]{1,64}$/.test(error.code) ? error.code : "unknown";
+      throw workerError("certificate_untrusted", { reason });
+    }
+  }
 
   async function fetchLimited(url, limit) {
     const response = await deps.fetcher(url, {
@@ -311,6 +383,9 @@ export function createPleiadesWorker(deps) {
       }
       const code = validateRegistrationCode(input?.code);
       const file = installerFileName(platform);
+
+      // Trust first: nothing is downloaded from a gateway the Platform_CA did not issue.
+      await requireTrustedGateway(serverUrl);
 
       const manifestBytes = await fetchLimited(`${serverUrl}${MANIFEST_PATH}`, MAX_MANIFEST_BYTES);
       let manifest;

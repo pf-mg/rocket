@@ -1378,6 +1378,7 @@ const pleiadesTlsStore = createPleiadesTlsStore({
 // the Platform_CA trust path applies; the installer runs only from a file.
 const pleiadesWorker = createPleiadesWorker({
   fetcher: electronNet.fetch,
+  getPlatformCa: () => pleiadesTlsStore.get(),
   workDir: path.join(app.getPath("userData"), "pleiades-worker-install"),
 });
 const runtimeManager = createRuntimeManager({
