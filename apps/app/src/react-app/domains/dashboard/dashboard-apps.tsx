@@ -1,3 +1,4 @@
+import { currentLanguageTag } from "@/i18n";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -100,7 +101,7 @@ function SavedDashboardApp({ app, onRemove, removing }: { app: SavedAppSummary; 
         : detail.isError ? <div className="space-y-3 py-4"><p role="alert" className="text-sm">This app could not be loaded.</p><Button variant="outline" size="sm" onClick={() => void detail.refetch()}>Try again</Button></div>
         : detail.data.html && detail.data.payload && detail.data.revision ? <>
           <GeneratedAppPreview html={detail.data.html} payload={detail.data.payload} title={app.view.title} revision={detail.data.revision} />
-          <p className="mt-3 text-xs text-muted-foreground">Updated {new Date(detail.data.payload.artifact.generatedAt).toLocaleString()}</p>
+          <p className="mt-3 text-xs text-muted-foreground">Updated {new Date(detail.data.payload.artifact.generatedAt).toLocaleString(currentLanguageTag())}</p>
         </> : <p className="py-4 text-sm text-muted-foreground">{detail.data.previewNotice}</p>}
     </div>
   </article>;

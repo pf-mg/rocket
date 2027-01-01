@@ -7,6 +7,9 @@ import type { WorkspaceWire } from "@openwork/types/workspace";
 
 export type {
   AppBuildInfo,
+  PleiadesWorkerInstallInput,
+  PleiadesWorkerInstallResult,
+  PleiadesWorkerStatusResult,
   BrandIconApplyResult,
   BrandIconState,
   CacheResetResult,

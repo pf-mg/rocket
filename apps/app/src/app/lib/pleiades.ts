@@ -1,3 +1,4 @@
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import type { ProviderConfig } from "@opencode-ai/sdk/v2/client";
 
 import { DenApiError } from "./den";
@@ -232,7 +233,7 @@ export function normalizePleiadesModels(payload: unknown): PleiadesModelSummary[
   for (const entry of list) {
     const id = readModelId(entry);
     if (!id) continue;
-    const summary: PleiadesModelSummary = { id, name: isRecord(entry) ? readModelName(entry, id) : id };
+    const summary: PleiadesModelSummary = { id, name: labelForModel({ id, name: isRecord(entry) ? readModelName(entry, id) : id }) };
     const multiplier = isRecord(entry) ? readModelMultiplier(entry) : null;
     if (multiplier !== null) summary.multiplier = multiplier;
     models.push(summary);

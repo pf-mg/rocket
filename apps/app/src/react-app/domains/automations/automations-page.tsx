@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { currentLanguageTag } from "@/i18n";
 import { useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -136,8 +137,8 @@ function eventSummary(event: AutomationRunEvent) {
 }
 
 function usageLabel(run: AutomationRun) {
-  const input = run.usage.inputTokens === null ? "—" : run.usage.inputTokens.toLocaleString()
-  const output = run.usage.outputTokens === null ? "—" : run.usage.outputTokens.toLocaleString()
+  const input = run.usage.inputTokens === null ? "—" : run.usage.inputTokens.toLocaleString(currentLanguageTag())
+  const output = run.usage.outputTokens === null ? "—" : run.usage.outputTokens.toLocaleString(currentLanguageTag())
   const cost = run.usage.costMicros === null ? "—" : `$${(run.usage.costMicros / 1_000_000).toFixed(4)}`
   return `${input} input · ${output} output · ${cost}`
 }

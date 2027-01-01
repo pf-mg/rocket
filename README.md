@@ -143,6 +143,10 @@ Além do [Pleiades](https://github.com/pf-mg/pleiades), o Rocket pode usar model
 - **Guardas do navegador.** Ações consideradas destrutivas em sistemas configurados podem ser bloqueadas nas abas controladas pelo agente.
 - **Proxy institucional.** O encaminhamento pelo proxy do sistema pode ser ativado por configuração local; veja [Proxy do sistema](docs/proxy-do-sistema.md).
 
+## 🌐 Idiomas
+
+O app está disponível em quatro idiomas: inglês (Estados Unidos), português (Brasil), espanhol (Espanha) e chinês simplificado. Na primeira abertura, o Rocket usa o idioma do sistema; se o sistema estiver em outro idioma, usa inglês (`en-US`). Ao escolher um idioma em **Configurações → Aparência**, a escolha só é guardada quando difere do idioma do sistema; escolher o idioma do sistema apaga a preferência guardada. As traduções para espanhol e chinês foram feitas por máquina e aguardam revisão por falante nativo (veja [revisão de traduções](docs/translation-review.md)).
+
 ## 📚 Documentação
 
 | Documento | Conteúdo |

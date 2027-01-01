@@ -23,6 +23,7 @@ Este registro contém apenas decisões que afetam o **harness Rocket**. O projet
 | 2026-12-11 | [DEC-011 — Autonomia separada das permissões](#dec-011) | Adotada |
 | 2026-12-15 | [DEC-012 — RAG local do workspace](#dec-012) | Adotada; especificada |
 | 2026-12-17 | [DEC-013 — Ajuda do usuário, tour guiado e site público](#dec-013) | Adotada; especificada |
+| 2027-01-01 | [DEC-014 — Cadeia de confiança da instalação do Worker no Desktop](#dec-014) | Adotada |
 
 ---
 
@@ -434,3 +435,23 @@ Atender ao perfil local-first e institucional sem duplicar conteúdo nem introdu
 - Nova rota `/help` e componentes de tour, checklist e feedback no app; links de Docs do Electron e do command palette passam a apontar para o Rocket.
 - Novo app `apps/site/` e workflow de GitHub Pages; código do Worker em `services/feedback-worker/`.
 - Regra de manutenção: mudança de tela ou fluxo atualiza a documentação e o tour no mesmo PR.
+
+## DEC-014
+**Cadeia de confiança da instalação do Worker no Desktop**
+- **Data:** 2027-01-01
+- **Status:** adotada
+- **Responsáveis:** desenvolvimento do Desktop
+- **Referência:** `apps/desktop/electron/pleiades-worker.mjs`, `apps/desktop/electron/pleiades-tls.mjs`
+### Contexto
+A seção “Pleiades Worker” baixa `/worker-bundles/manifest.json` e o instalador (`install.ps1` ou `install.sh`) do mesmo servidor e confere o SHA-256 e o tamanho do instalador contra o manifesto. Como os dois vêm do mesmo servidor, o hash só prova integridade em relação a esse servidor; não prova que o servidor é o da instituição.
+### Decisão
+A confiança vem da cadeia **Platform_CA → certificado TLS do gateway → hash do manifesto → instalador**:
+1. **Platform_CA.** É o certificado configurado em “Raiz extra confiável (PEM)” (`pleiades-tls.json`), associado ao host do servidor Pleiades.
+2. **TLS.** Antes de qualquer download, o Desktop faz um handshake TLS com o gateway confiando somente na Platform_CA, com a verificação de certificado e de nome de host sempre ligada. Sem Platform_CA configurada (`platform_ca_missing`), com host diferente do configurado (`platform_ca_host_mismatch`) ou com certificado não emitido por ela (`certificate_untrusted reason=<código TLS>`), a instalação é recusada e nada é baixado nem executado.
+3. **Manifesto e instalador.** Os downloads passam por `electronNet.fetch`, cuja sessão aplica a mesma Platform_CA ao host do Pleiades sem caminho de “continuar mesmo assim”. O SHA-256 e o tamanho do instalador são conferidos contra o manifesto antes de gravar o arquivo (`hash_mismatch`).
+4. **Execução.** No Windows, `-ExecutionPolicy Bypass` fica somente na linha de comando do processo filho (escopo de processo): nada é gravado no registro nem na política da máquina ou do usuário. O instalador baixado não é assinado; a confiança nele vem dos passos 1 a 3.
+### Motivo
+Fechar a lacuna entre “o hash confere” e “o servidor é o esperado”, sem desligar a verificação TLS e sem persistir mudança de política do PowerShell.
+### Impactos
+- Quem usa um gateway com certificado da Platform_CA precisa configurar a raiz extra antes de instalar o Worker pelo Desktop; o modo `system` só devolve o comando e não baixa nada.
+- O handshake de verificação e o download são conexões separadas; a sessão do Electron reaplica a Platform_CA no download.

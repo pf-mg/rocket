@@ -563,7 +563,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     title: "settings.language",
     texts: ["settings.language.description"],
     // Lets people stuck in the wrong interface language find this option.
-    keywords: "idioma language English Português Español Français",
+    keywords: "idioma language English Português Español 中文",
   },
   {
     id: "appearance.window",

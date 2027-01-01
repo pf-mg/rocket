@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { currentLanguageTag } from "@/i18n";
 import {
   CircleAlert,
   Copy,
@@ -278,7 +279,7 @@ function ExecutionDetails(props: { execution: OpencodeExecutionSnapshot }) {
 
 function formatManagedFileTime(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value)
-    ? new Date(value).toLocaleString()
+    ? new Date(value).toLocaleString(currentLanguageTag())
     : t("settings.runtime_config_missing");
 }
 

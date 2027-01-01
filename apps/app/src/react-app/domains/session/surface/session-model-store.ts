@@ -3,6 +3,7 @@
 // localStorage so returning to a conversation restores the model it last
 // used. Sessions without a remembered choice fall back to the global
 // default model preference.
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import { useMemo } from "react";
 import { create } from "zustand";
 
@@ -163,7 +164,7 @@ export function useSessionModelSelection(input: UseSessionModelSelectionInput): 
       : null;
     return {
       selectedModel: selection.model,
-      modelLabel: providerModel?.name || resolveModelDisplayName(selection.model.modelID),
+      modelLabel: labelForModel({ id: selection.model.modelID, name: providerModel?.name || resolveModelDisplayName(selection.model.modelID) }),
       modelVariant: summary ? summary.value : selection.variant,
       modelVariantLabel: summary?.label ?? formatGenericBehaviorLabel(selection.variant),
       modelBehaviorOptions: summary?.options ?? [],

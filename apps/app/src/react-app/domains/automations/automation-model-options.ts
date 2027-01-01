@@ -1,3 +1,4 @@
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import type { DenOrgLlmProvider } from "@/app/lib/den"
 import { getModelBehaviorSummary } from "@/app/lib/model-behavior"
 import type { ModelOption, ProviderListItem } from "@/app/types"
@@ -33,7 +34,7 @@ function openWorkManagedModels(provider: DenOrgLlmProvider): AutomationModelOpti
       providerId: "openwork",
       modelId,
       providerName: provider.name,
-      modelName: model.displayName.replace(/^OpenWork:\s*/, ""),
+      modelName: labelForModel({ id: modelId, name: model.displayName.replace(/^OpenWork:\s*/, "") }),
       accessKind: "openwork_managed" as const,
     }))
 }
@@ -43,7 +44,7 @@ function authorizedProviderModels(provider: DenOrgLlmProvider): AutomationModelO
     providerId: provider.id,
     modelId: model.id,
     providerName: provider.name,
-    modelName: model.name,
+    modelName: labelForModel({ id: model.id, name: model.name }),
     accessKind: "authorized_custom" as const,
   }))
 }

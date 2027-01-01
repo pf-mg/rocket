@@ -66,6 +66,7 @@ import {
   type PleiadesStatus as PleiadesErrorStatus,
 } from "../../../app/lib/pleiades";
 import { PleiadesExtraRoot } from "./pleiades-extra-root";
+import { PleiadesWorkerSection } from "./pleiades-worker-section";
 import type { LocalProviderInstallInput } from "./openai-image-extension";
 import { registerExtensionConfig, type ExtensionConfigContext } from "./extension-registry";
 
@@ -326,6 +327,7 @@ export function PleiadesConfig(props: PleiadesConfigProps) {
               ) : null}
             </Field>
             <PleiadesExtraRoot serverUrl={baseUrl} />
+            <PleiadesWorkerSection serverUrl={baseUrl} />
           </FieldGroup>
         </FieldSet>
 

@@ -8,6 +8,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { LANGUAGE_OPTIONS, t } from "@/i18n";
+import { LanguageBadge } from "./language-badge";
 import type { AppearanceViewProps } from "../pages/appearance-view";
 import {
   LayoutSectionItem,
@@ -37,13 +38,18 @@ export function LanguageSection(props: LanguageSectionProps) {
               disabled={props.busy}
             >
               <SelectTrigger className="w-full" aria-label={t("settings.language")}>
-                <SelectValue placeholder={t("settings.language")} />
+                <SelectValue placeholder={t("settings.language")}>
+                  {(value: string | null) => {
+                    const option = LANGUAGE_OPTIONS.find((item) => item.value === value);
+                    return option ? <LanguageBadge language={option.value} showName /> : t("settings.language");
+                  }}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
                   {LANGUAGE_OPTIONS.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
-                      {option.nativeName}
+                      <LanguageBadge language={option.value} showName />
                     </SelectItem>
                   ))}
                 </SelectGroup>

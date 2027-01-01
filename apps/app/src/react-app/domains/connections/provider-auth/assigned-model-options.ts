@@ -1,3 +1,4 @@
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import type { DenOrgLlmProvider } from "@/app/lib/den";
 import type { ModelOption } from "@/app/types";
 import {
@@ -47,7 +48,7 @@ export function assignedModelOptions(
       const option: ModelOption = {
         providerID,
         modelID,
-        title: model.name.trim() || modelID,
+        title: labelForModel({ id: modelID, name: model.name.trim() }),
         description: provider.name.trim() || provider.providerId.trim() || providerID,
         behaviorTitle: "Reasoning",
         behaviorLabel: "Default",

@@ -1,3 +1,4 @@
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import type { Part, Session } from "@opencode-ai/sdk/v2/client";
 import { t } from "../../i18n";
 import type {
@@ -118,6 +119,7 @@ export const FRIENDLY_MODEL_LABELS: [pattern: string, label: string][] = [
  * to humanizeModelLabel which title-cases the raw ID.
  */
 export function resolveModelDisplayName(modelID: string): string {
+  if (modelID.trim() === "auto") return labelForModel({ id: "auto" });
   const normalized = modelID.trim().toLowerCase();
   for (const [pattern, label] of FRIENDLY_MODEL_LABELS) {
     if (normalized.includes(pattern)) return label;
@@ -170,9 +172,9 @@ export function formatModelLabel(model: ModelRef, providers: ProviderListItem[] 
   const modelInfo = provider?.models?.[model.modelID];
 
   const providerLabel = provider?.name ?? resolveProviderDisplayName(model.providerID);
-  const modelLabel = modelInfo?.name ?? resolveModelDisplayName(model.modelID);
+  const modelText = labelForModel({ id: model.modelID, name: modelInfo?.name ?? resolveModelDisplayName(model.modelID) });
 
-  return `${providerLabel} · ${modelLabel}`;
+  return `${providerLabel} · ${modelText}`;
 }
 
 export { isDesktopRuntime, isElectronRuntime } from "../lib/runtime-env";

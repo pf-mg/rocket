@@ -1,5 +1,6 @@
 "use memo";
 
+import { currentLanguageTag } from "@/i18n";
 import * as React from "react"
 import {
   AlertTriangle,
@@ -197,7 +198,7 @@ function MessageTimestamp({ message, className }: { message: UIMessage; classNam
         "select-none whitespace-nowrap text-[11px] tabular-nums text-muted-foreground/70",
         className
       )}
-      title={new Date(created).toLocaleString()}
+      title={new Date(created).toLocaleString(currentLanguageTag())}
     >
       {formatMessageTimestamp(created)}
     </span>

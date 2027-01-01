@@ -3,7 +3,7 @@ import { externalBrowserCommand, opensExternalBrowser } from "./external-browser
 
 describe("external browser commands", () => {
   test.each([
-    "open https://mooc41.escolavirtual.gov.br/course/view.php?id=32113",
+    "open https://lms.example.test/course/view.php?id=32113",
     "open 'https://example.test/a?b=1&c=2'",
     "open -a 'Google Chrome' https://example.test",
     "open -na \"Google Chrome\" --args --new-window",

@@ -1,3 +1,4 @@
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import { useMemo } from "react";
 
 import { createClient } from "@/app/lib/opencode";
@@ -47,7 +48,7 @@ export function useTaskModels(
         return {
           providerID: provider.id,
           modelID: id,
-          title: model.name || id,
+          title: labelForModel({ id, name: model.name }),
           description: provider.name,
           behaviorTitle: summary.title,
           behaviorLabel: summary.label,

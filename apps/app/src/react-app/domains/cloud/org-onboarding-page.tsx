@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { modelLabel as labelForModel } from "@/lib/model-label";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -1038,7 +1039,7 @@ function ProviderCard({ provider, selectedDefault, onSelectDefault }: ProviderCa
       onSelectDefault({
         providerId: localProviderId,
         modelId: firstModel.id,
-        label: `${resolveProviderDisplayName(provider.name || provider.providerId)} · ${firstModel.name || resolveModelDisplayName(firstModel.id)}`,
+        label: `${resolveProviderDisplayName(provider.name || provider.providerId)} · ${labelForModel({ id: firstModel.id, name: firstModel.name || resolveModelDisplayName(firstModel.id) })}`,
       });
     }
   };
@@ -1091,7 +1092,7 @@ function ProviderCard({ provider, selectedDefault, onSelectDefault }: ProviderCa
               key={model.id}
               className="inline-flex items-center rounded-md border border-border bg-hover px-2 py-0.5 font-mono text-xs text-muted-foreground"
             >
-              {model.name || resolveModelDisplayName(model.id)}
+              {labelForModel({ id: model.id, name: model.name || resolveModelDisplayName(model.id) })}
             </span>
           ))}
           {provider.models.length > 5 ? (

@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { currentLanguageTag } from "@/i18n";
 import { useEffect, useReducer, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import {
   BookOpen,
@@ -192,7 +193,7 @@ function skillMemoryFacts(skill: SkillItem): Array<{ label: string; value: strin
     if (memory.updatedAt) {
       facts.push({
         label: t("skills.memory_fact_updated"),
-        value: new Date(memory.updatedAt).toLocaleString(),
+        value: new Date(memory.updatedAt).toLocaleString(currentLanguageTag()),
       });
     }
     if (memory.skillChanged) {
